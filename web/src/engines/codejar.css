@@ -1,0 +1,133 @@
+/* Lightweight engine (CodeJar + Prism). Loaded only with that engine's chunk. */
+.cj-root {
+  --cj-bg: var(--bg-editor);
+  --cj-fg: var(--text);
+  --cj-gutter: #555b64;
+  --cj-comment: #6a9955;
+  --cj-keyword: #569cd6;
+  --cj-string: #ce9178;
+  --cj-number: #b5cea8;
+  --cj-function: #dcdcaa;
+  --cj-type: #4ec9b0;
+  --cj-directive: #c586c0;
+  --cj-punct: #a9b1bb;
+  position: absolute;
+  inset: 0;
+  background: var(--cj-bg);
+  color: var(--cj-fg);
+  font-family: var(--font-mono);
+  line-height: 1.5;
+}
+
+.cj-root[data-theme='light'] {
+  --cj-gutter: #a3a9b1;
+  --cj-comment: #008000;
+  --cj-keyword: #0000ff;
+  --cj-string: #a31515;
+  --cj-number: #098658;
+  --cj-function: #795e26;
+  --cj-type: #267f99;
+  --cj-directive: #af00db;
+  --cj-punct: #3b424b;
+}
+
+.cj-root[data-contrast='high'][data-theme='dark'] {
+  --cj-bg: #000000;
+  --cj-fg: #ffffff;
+  --cj-gutter: #c0c0c0;
+  --cj-punct: #ffffff;
+}
+
+.cj-root[data-contrast='high'][data-theme='light'] {
+  --cj-bg: #ffffff;
+  --cj-fg: #000000;
+  --cj-gutter: #333333;
+  --cj-punct: #000000;
+}
+
+.cj-scroller {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.cj-row {
+  display: flex;
+  min-height: 100%;
+  padding-top: 8px;
+}
+
+.cj-gutter {
+  flex: none;
+  min-width: 3.5em;
+  padding: 0 1em 0 0.5em;
+  text-align: right;
+  white-space: pre;
+  color: var(--cj-gutter);
+  user-select: none;
+}
+
+.cj-code {
+  flex: 1;
+  min-width: 0;
+  padding: 0 1em 2em 0;
+  white-space: pre;
+  outline: none;
+  caret-color: var(--cj-fg);
+}
+
+/* Wrapped lines no longer match one number per line, so the gutter is hidden. */
+.cj-wrap .cj-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-left: 1em;
+}
+
+.cj-wrap .cj-gutter {
+  display: none;
+}
+
+.cj-code .token.comment,
+.cj-code .token.prolog {
+  color: var(--cj-comment);
+  font-style: italic;
+}
+
+.cj-code .token.keyword,
+.cj-code .token.boolean,
+.cj-code .token.builtin {
+  color: var(--cj-keyword);
+}
+
+.cj-code .token.string,
+.cj-code .token.char,
+.cj-code .token.triple-quoted-string {
+  color: var(--cj-string);
+}
+
+.cj-code .token.number {
+  color: var(--cj-number);
+}
+
+.cj-code .token.function {
+  color: var(--cj-function);
+}
+
+.cj-code .token.class-name {
+  color: var(--cj-type);
+}
+
+.cj-code .token.macro,
+.cj-code .token.directive,
+.cj-code .token.decorator {
+  color: var(--cj-directive);
+}
+
+.cj-code .token.punctuation,
+.cj-code .token.operator {
+  color: var(--cj-punct);
+}
+
+.cj-root[data-contrast='high'] .cj-code .token.keyword {
+  font-weight: bold;
+}

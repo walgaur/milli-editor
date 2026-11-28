@@ -41,16 +41,16 @@ func TestSettingsLoadMerge(t *testing.T) {
 			name: "partial file keeps other defaults",
 			file: `{"editor":{"fontSize":20}}`,
 			check: func(t *testing.T, s api.Settings) {
-				if s.Editor.FontSize != 20 || s.Editor.TabSize != 4 || s.Editor.Theme != "dark" {
+				if s.Editor.FontSize != 20 || s.Editor.TabSize != 4 || s.Editor.Theme != "dark" || s.Editor.Engine != "monaco" {
 					t.Fatalf("bad merge: %+v", s.Editor)
 				}
 			},
 		},
 		{
 			name: "invalid values repaired",
-			file: `{"editor":{"fontSize":99,"theme":"purple","tabSize":3},"limits":{"memoryLimitMB":1,"outputLimitMB":0}}`,
+			file: `{"editor":{"fontSize":99,"theme":"purple","tabSize":3,"engine":"emacs"},"limits":{"memoryLimitMB":1,"outputLimitMB":0}}`,
 			check: func(t *testing.T, s api.Settings) {
-				if s.Editor.FontSize != 14 || s.Editor.Theme != "dark" || s.Editor.TabSize != 4 {
+				if s.Editor.FontSize != 14 || s.Editor.Theme != "dark" || s.Editor.TabSize != 4 || s.Editor.Engine != "monaco" {
 					t.Fatalf("not repaired: %+v", s.Editor)
 				}
 				if s.Limits.MemoryLimitMB != 1024 || s.Limits.OutputLimitMB != 2 {
@@ -123,6 +123,11 @@ func TestValidate(t *testing.T) {
 		{"bad theme", func(s *api.Settings) { s.Editor.Theme = "blue" }, true},
 		{"bad color theme", func(s *api.Settings) { s.Editor.ColorTheme = "x" }, true},
 		{"bad tab size", func(s *api.Settings) { s.Editor.TabSize = 3 }, true},
+		{"engine codemirror", func(s *api.Settings) { s.Editor.Engine = "codemirror" }, false},
+		{"engine ace", func(s *api.Settings) { s.Editor.Engine = "ace" }, false},
+		{"engine codejar", func(s *api.Settings) { s.Editor.Engine = "codejar" }, false},
+		{"unknown engine", func(s *api.Settings) { s.Editor.Engine = "vim" }, true},
+		{"empty engine", func(s *api.Settings) { s.Editor.Engine = "" }, true},
 		{"memory too low", func(s *api.Settings) { s.Limits.MemoryLimitMB = 8 }, true},
 		{"output zero", func(s *api.Settings) { s.Limits.OutputLimitMB = 0 }, true},
 	}

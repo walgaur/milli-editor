@@ -25,6 +25,8 @@ var (
 	themes      = []string{"light", "dark"}
 	colorThemes = []string{"default", "high-contrast"}
 	tabSizes    = []int{2, 4, 8}
+	// Engines are the editor implementations the frontend can load.
+	engines = []string{"monaco", "codemirror", "ace", "codejar"}
 )
 
 // Defaults returns the default settings document.
@@ -40,6 +42,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			ColorTheme: "default",
 			WordWrap:   false,
 			TabSize:    4,
+			Engine:     "monaco",
 		},
 		Languages: langs,
 		Limits: api.LimitSettings{
@@ -63,6 +66,9 @@ func Validate(s api.Settings) error {
 	}
 	if !slices.Contains(tabSizes, s.Editor.TabSize) {
 		errs = append(errs, fmt.Errorf("editor.tabSize must be one of %v", tabSizes))
+	}
+	if !slices.Contains(engines, s.Editor.Engine) {
+		errs = append(errs, fmt.Errorf("editor.engine must be one of %v", engines))
 	}
 	if s.Limits.MemoryLimitMB < MinMemoryLimitMB || s.Limits.MemoryLimitMB > MaxMemoryLimitMB {
 		errs = append(errs, fmt.Errorf("limits.memoryLimitMB must be between %d and %d", MinMemoryLimitMB, MaxMemoryLimitMB))
@@ -92,6 +98,9 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 	}
 	if !slices.Contains(tabSizes, s.Editor.TabSize) {
 		s.Editor.TabSize = def.Editor.TabSize
+	}
+	if !slices.Contains(engines, s.Editor.Engine) {
+		s.Editor.Engine = def.Editor.Engine
 	}
 	if s.Limits.MemoryLimitMB < MinMemoryLimitMB || s.Limits.MemoryLimitMB > MaxMemoryLimitMB {
 		s.Limits.MemoryLimitMB = def.Limits.MemoryLimitMB

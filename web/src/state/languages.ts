@@ -34,6 +34,7 @@ export function effectiveLanguage(relPath: string): Language | undefined {
   return overrideFor(relPath) ?? detectLanguage(relPath);
 }
 
-export function monacoLanguageId(relPath: string): string {
+/** Highlighting language for a file (the language's `monacoId`, understood by every engine). */
+export function highlightLanguageId(relPath: string): string {
   return effectiveLanguage(relPath)?.monacoId ?? 'plaintext';
 }

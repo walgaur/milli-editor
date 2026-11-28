@@ -52,6 +52,7 @@ export interface Settings {
 
 export type ThemeName = 'light' | 'dark';
 export type ColorTheme = 'default' | 'high-contrast';
+export type EditorEngineId = 'monaco' | 'codemirror' | 'ace' | 'codejar';
 
 export interface EditorSettings {
   fontSize: number;
@@ -59,6 +60,7 @@ export interface EditorSettings {
   colorTheme: ColorTheme;
   wordWrap: boolean;
   tabSize: number;
+  engine: EditorEngineId;
 }
 
 export interface LanguageSettings {

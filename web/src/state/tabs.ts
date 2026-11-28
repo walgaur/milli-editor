@@ -6,14 +6,13 @@ import { basename, isWithin, replacePrefix } from '../util/paths';
 import { type Tab, getTab, showToast, store, updateTab } from './appState';
 import {
   createDocument,
-  currentVersionId,
   disposeDocument,
   getContent,
   markSaved,
   renameDocument,
   replaceContent,
 } from './documents';
-import { monacoLanguageId } from './languages';
+import { highlightLanguageId } from './languages';
 
 /** Unsaved = edited in the editor, or the file vanished from disk while open. */
 export function isUnsaved(tab: Tab): boolean {
@@ -55,7 +54,7 @@ async function loadTab(path: string): Promise<void> {
   try {
     const file = await api.readFile(path);
     if (!getTab(path)) return; // closed while loading
-    createDocument(path, file.content, monacoLanguageId(path));
+    createDocument(path, file.content, highlightLanguageId(path));
     updateTab(path, { status: 'ready', message: '', diskVersion: file.version, deletedOnDisk: false, dirty: false });
   } catch (err) {
     if (!getTab(path)) return;
@@ -77,7 +76,6 @@ export async function saveFile(path: string, force = false): Promise<boolean> {
   const tab = getTab(path);
   if (!tab || tab.status !== 'ready' || tab.saving) return false;
   const content = getContent(path) ?? '';
-  const versionId = currentVersionId(path);
   updateTab(path, { saving: true });
   try {
     const res = await api.saveFile({
@@ -86,7 +84,7 @@ export async function saveFile(path: string, force = false): Promise<boolean> {
       baseVersion: force || tab.deletedOnDisk ? '' : tab.diskVersion,
     });
     updateTab(path, { saving: false, diskVersion: res.version, deletedOnDisk: false, notice: null });
-    markSaved(path, versionId);
+    markSaved(path, content); // edits made during the save stay unsaved
     return true;
   } catch (err) {
     updateTab(path, { saving: false });

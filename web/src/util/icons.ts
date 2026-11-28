@@ -7,8 +7,9 @@ const wrap = (body: string, size = 16): string =>
 
 const ICONS = {
   explorer: '<path d="M3 2.5h6l3 3v8H3z"/><path d="M9 2.5v3h3"/><path d="M5.5 8.5h4M5.5 11h4"/>',
+  // 8-tooth gear outline (outer r=7, root r=5.3) around a hub; distinct from the sun icon.
   settings:
-    '<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.8M8 12.7v1.8M14.5 8h-1.8M3.3 8H1.5M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3M12.6 12.6l-1.3-1.3M4.7 4.7 3.4 3.4"/>',
+    '<path d="M13.15 6.76 14.94 7.12 14.94 8.88 13.15 9.24 12.52 10.77 13.53 12.29 12.29 13.53 10.77 12.52 9.24 13.15 8.88 14.94 7.12 14.94 6.76 13.15 5.23 12.52 3.71 13.53 2.47 12.29 3.48 10.77 2.85 9.24 1.06 8.88 1.06 7.12 2.85 6.76 3.48 5.23 2.47 3.71 3.71 2.47 5.23 3.48 6.76 2.85 7.12 1.06 8.88 1.06 9.24 2.85 10.77 3.48 12.29 2.47 13.53 3.71 12.52 5.23Z"/><circle cx="8" cy="8" r="2.2"/>',
   newFile: '<path d="M3.5 1.5h5l3 3v4"/><path d="M8.5 1.5v3h3"/><path d="M3.5 1.5v13h5"/><path d="M12 10.5v4M10 12.5h4"/>',
   newFolder: '<path d="M1.5 3.5h4l1.5 1.5h7.5v3"/><path d="M1.5 3.5v9h7"/><path d="M12 9.5v5M9.5 12h5"/>',
   openFolder: '<path d="M1.5 3.5h4l1.5 1.5h6v2"/><path d="M1.5 3.5v9l2-5.5h11l-2 5.5h-11"/>',

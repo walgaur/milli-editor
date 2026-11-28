@@ -1,9 +1,10 @@
 // Settings modal: Editor, Languages and Limits sections. Changes apply instantly.
-import type { ColorTheme, Language, Settings } from '../api/types';
+import type { ColorTheme, EditorEngineId, Language, Settings } from '../api/types';
 import { store } from '../state/appState';
 import { resetSettings, updateSettings } from '../state/settings';
 import {
   COLOR_THEMES,
+  EDITOR_ENGINES,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   MEMORY_LIMIT_MIN_MB,
@@ -45,6 +46,7 @@ class SettingsView {
       ]),
       h('div', { class: 'modal-body' }, [
         this.section('Editor', [
+          this.row('Editor engine', this.engineSelect(), 'Open files carry over; undo history restarts.'),
           this.row('Font size', this.fontSizeStepper()),
           this.row('Theme', this.segmented(['light', 'dark'], ['Light', 'Dark'], (s) => s.editor.theme, (d, v) => (d.editor.theme = v))),
           this.row('Color theme', this.colorThemeSelect()),
@@ -199,6 +201,23 @@ class SettingsView {
       sw.setAttribute('aria-checked', String(on));
     });
     return sw;
+  }
+
+  private engineSelect(): HTMLElement {
+    const select = h(
+      'select',
+      { class: 'select engine-select' },
+      EDITOR_ENGINES.map((e) => h('option', { text: e.name, attrs: { value: e.id, title: e.hint } })),
+    );
+    select.addEventListener('change', () =>
+      updateSettings((d) => {
+        d.editor.engine = select.value as EditorEngineId;
+      }),
+    );
+    this.syncers.push(() => {
+      select.value = store.get().settings.editor.engine;
+    });
+    return select;
   }
 
   private colorThemeSelect(): HTMLElement {

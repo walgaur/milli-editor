@@ -1,128 +1,86 @@
-// The editor area body: one Monaco instance (one model per tab), notice bar, and placeholders.
-import * as monaco from 'monaco-editor/editor/editor.api';
-import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
-// Only the editor features milli needs (no suggest, hover, parameter hints, code actions, ...).
-import 'monaco-editor/features/bracketMatching/register';
-import 'monaco-editor/features/caretOperations/register';
-import 'monaco-editor/features/clipboard/register';
-import 'monaco-editor/features/comment/register';
-import 'monaco-editor/features/contextmenu/register';
-import 'monaco-editor/features/cursorUndo/register';
-import 'monaco-editor/features/find/register';
-import 'monaco-editor/features/folding/register';
-import 'monaco-editor/features/gotoLine/register';
-import 'monaco-editor/features/indentation/register';
-import 'monaco-editor/features/linesOperations/register';
-import 'monaco-editor/features/multicursor/register';
-import 'monaco-editor/features/smartSelect/register';
-import 'monaco-editor/features/wordOperations/register';
-// Syntax highlighting: C and C++ (one contribution), Python. Plaintext is built in.
-import 'monaco-editor/languages/definitions/cpp/register';
-import 'monaco-editor/languages/definitions/python/register';
-
-import type { EditorSettings } from '../api/types';
+// The editor area body: the selected editor engine (loaded on demand), notice bar, and
+// placeholders. Engine-specific code lives in src/engines/.
+import type { EditorEngineId } from '../api/types';
+import { type EditorEngine, loadEngine } from '../engines/engine';
 import { type Tab, activeTab, store } from '../state/appState';
-import { getModel, getViewState, saveViewState, setDocumentLanguage, setReplaceHooks } from '../state/documents';
-import { monacoLanguageId } from '../state/languages';
+import { attachEngine, getSession, setDocumentLanguage } from '../state/documents';
+import { highlightLanguageId } from '../state/languages';
 import { toggleRun } from '../state/run';
+import { EDITOR_ENGINES } from '../state/settingsDefaults';
 import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/tabs';
 import { clearChildren, h, isMac } from '../util/dom';
-import { basename } from '../util/paths';
 import { icon } from '../util/icons';
+import { basename } from '../util/paths';
 
-function setupMonacoEnvironment(): void {
-  self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
-  monaco.editor.defineTheme('milli-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [],
-    colors: {
-      'editor.background': '#1e1f23',
-      'editorGutter.background': '#1e1f23',
-      'editor.lineHighlightBackground': '#25272c',
-      'editorLineNumber.foreground': '#555b64',
-      'editorLineNumber.activeForeground': '#b4bac3',
-    },
-  });
-  monaco.editor.defineTheme('milli-light', {
-    base: 'vs',
-    inherit: true,
-    rules: [],
-    colors: {
-      'editor.background': '#ffffff',
-      'editor.lineHighlightBackground': '#f3f5f8',
-      'editorLineNumber.foreground': '#a3a9b1',
-      'editorLineNumber.activeForeground': '#3b424b',
-    },
-  });
-}
+const commands = {
+  save: saveActive,
+  run: () => {
+    if (!store.get().run.running) toggleRun();
+  },
+};
 
-function monacoTheme(editor: EditorSettings): string {
-  if (editor.colorTheme === 'high-contrast') return editor.theme === 'dark' ? 'hc-black' : 'hc-light';
-  return editor.theme === 'dark' ? 'milli-dark' : 'milli-light';
-}
-
-function editorOptions(s: EditorSettings): monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions {
-  return {
-    fontSize: s.fontSize,
-    wordWrap: s.wordWrap ? 'on' : 'off',
-    tabSize: s.tabSize,
-  };
+function engineName(id: EditorEngineId): string {
+  return EDITOR_ENGINES.find((e) => e.id === id)?.name ?? id;
 }
 
 export function mountEditor(parent: HTMLElement): void {
-  setupMonacoEnvironment();
-
   const notice = h('div', { class: 'notice-bar' });
   notice.hidden = true;
-  const host = h('div', { class: 'monaco-host' });
+  const host = h('div', { class: 'editor-host' });
   const placeholder = h('div', { class: 'editor-placeholder' });
   parent.append(notice, h('div', { class: 'editor-body' }, [host, placeholder]));
 
-  const settings = store.get().settings.editor;
-  const editor = monaco.editor.create(host, {
-    model: null,
-    theme: monacoTheme(settings),
-    ...editorOptions(settings),
-    // Highlighting only: no completion, hints, hovers or lightbulbs.
-    quickSuggestions: false,
-    suggestOnTriggerCharacters: false,
-    wordBasedSuggestions: 'off',
-    parameterHints: { enabled: false },
-    hover: { enabled: 'off' },
-    lightbulb: { enabled: monaco.editor.ShowLightbulbIconMode.Off },
-    inlineSuggest: { enabled: false },
-    codeLens: false,
-    links: false,
-    minimap: { enabled: false },
-    automaticLayout: true,
-    fontFamily: "ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace",
-    scrollBeyondLastLine: false,
-    renderLineHighlight: 'all',
-    smoothScrolling: false,
-    fixedOverflowWidgets: true,
-    padding: { top: 8 },
-  });
+  let engine: EditorEngine | null = null;
+  let mount: HTMLElement | null = null;
+  /** Shown instead of the editor while an engine loads or after it failed to load. */
+  let engineStatus: string | null = null;
+  let loadSeq = 0;
 
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, saveActive);
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-    if (!store.get().run.running) toggleRun();
-  });
+  async function switchEngine(id: EditorEngineId): Promise<void> {
+    const seq = ++loadSeq;
+    engineStatus = `Loading the ${engineName(id)} editor…`;
+    showActive();
+    try {
+      const factory = await loadEngine(id);
+      if (seq !== loadSeq) return; // a newer switch won
+      const nextMount = h('div', { class: 'engine-mount' });
+      host.append(nextMount);
+      const next = factory({ host: nextMount, settings: store.get().settings.editor, commands });
+      attachEngine(next); // moves open documents over and disposes the previous engine
+      mount?.remove();
+      mount = nextMount;
+      engine = next;
+      engineStatus = null;
+    } catch (err) {
+      if (seq !== loadSeq) return;
+      engineStatus = `Couldn't load the ${engineName(id)} editor: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    showActive();
+  }
 
-  // Keep cursor/scroll stable when the active document is reloaded from disk.
-  let replacingViewState: monaco.editor.ICodeEditorViewState | null = null;
-  setReplaceHooks({
-    before: (path) => {
-      replacingViewState = path === shownPath ? editor.saveViewState() : null;
-    },
-    after: (path) => {
-      if (path === shownPath && replacingViewState) editor.restoreViewState(replacingViewState);
-      replacingViewState = null;
-    },
-  });
+  function showActive(): void {
+    const tab = activeTab();
+    const session = engine && !engineStatus && tab?.status === 'ready' ? getSession(tab.path) : null;
+    if (engine && session) {
+      host.hidden = false;
+      placeholder.hidden = true;
+      engine.show(session);
+      engine.focus();
+    } else {
+      engine?.show(null);
+      host.hidden = true;
+      placeholder.hidden = false;
+      renderPlaceholder(placeholder, tab, engineStatus);
+    }
+  }
 
-  // Swap models when the active tab (or its readiness) changes.
-  let shownPath: string | null = null;
+  // Engine selection (Settings → Editor engine).
+  store.select(
+    (s) => s.settings.editor.engine,
+    (id) => void switchEngine(id),
+  );
+
+  // Show the active tab's document when the tab (or its readiness) changes.
   store.select(
     (s) => {
       const tab = activeTab();
@@ -131,48 +89,18 @@ export function mountEditor(parent: HTMLElement): void {
     () => showActive(),
   );
 
-  function showActive(): void {
-    const tab = activeTab();
-    const model = tab && tab.status === 'ready' ? getModel(tab.path) : undefined;
-
-    if (shownPath !== null && editor.getModel()) {
-      saveViewState(shownPath, editor.saveViewState());
-    }
-
-    if (tab && model) {
-      if (editor.getModel() !== model) {
-        editor.setModel(model);
-        const viewState = getViewState(tab.path);
-        if (viewState) editor.restoreViewState(viewState);
-      }
-      shownPath = tab.path;
-      host.hidden = false;
-      placeholder.hidden = true;
-      editor.focus();
-    } else {
-      editor.setModel(null);
-      shownPath = null;
-      host.hidden = true;
-      placeholder.hidden = false;
-      renderPlaceholder(placeholder, tab);
-    }
-  }
-
   // Settings → editor options and theme.
   store.select(
     (s) => s.settings.editor,
-    (s) => {
-      editor.updateOptions(editorOptions(s));
-      monaco.editor.setTheme(monacoTheme(s));
-    },
+    (s) => engine?.updateSettings(s),
   );
 
-  // Languages or overrides changed → refresh each open model's highlighting.
+  // Languages or overrides changed → refresh each open document's highlighting.
   store.select(
     (s) => [s.languages, s.overrides, s.workspace] as const,
     () => {
       for (const tab of store.get().tabs) {
-        if (tab.status === 'ready') setDocumentLanguage(tab.path, monacoLanguageId(tab.path));
+        if (tab.status === 'ready') setDocumentLanguage(tab.path, highlightLanguageId(tab.path));
       }
     },
     (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2],
@@ -216,7 +144,7 @@ function renderNotice(el: HTMLElement, tab: Tab | undefined): void {
   el.hidden = false;
 }
 
-function renderPlaceholder(el: HTMLElement, tab: Tab | undefined): void {
+function renderPlaceholder(el: HTMLElement, tab: Tab | undefined, engineStatus: string | null): void {
   clearChildren(el);
   if (!tab) {
     const mod = isMac() ? '⌘' : 'Ctrl';
@@ -238,6 +166,10 @@ function renderPlaceholder(el: HTMLElement, tab: Tab | undefined): void {
   }
   if (tab.status === 'loading') {
     el.append(h('div', { class: 'placeholder-message muted', text: `Loading ${basename(tab.path)}…` }));
+    return;
+  }
+  if (tab.status === 'ready') {
+    el.append(h('div', { class: 'placeholder-message muted', text: engineStatus ?? '' }));
     return;
   }
   el.append(

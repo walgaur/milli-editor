@@ -1,105 +1,106 @@
-// Open documents: one Monaco text model per tab, plus saved-version tracking and view state.
-import * as monaco from 'monaco-editor/editor/editor.api';
+// Open documents, independent of the editor engine. Each document has its on-disk content
+// (for the dirty check) and, once an engine is loaded, an engine session holding the live
+// text, undo history and view state. Switching engines moves every document's text across.
+import type { EditorEngine, EditorSession } from '../engines/engine';
 import { getTab, updateTab } from './appState';
 
 interface Doc {
   path: string;
-  model: monaco.editor.ITextModel;
-  /** Alternative version id at the last load/save; equal to the current one means "clean". */
-  savedVersionId: number;
-  viewState: monaco.editor.ICodeEditorViewState | null;
-  subscription: monaco.IDisposable;
+  languageId: string;
+  /** Content as last loaded from or saved to disk. */
+  savedContent: string;
+  /** Live text while no engine session exists (before the engine loads, or mid-switch). */
+  text: string;
+  session: EditorSession | null;
+  dirtyCheckQueued: boolean;
 }
 
 const docs = new Map<string, Doc>();
-let uriSeq = 0;
+let engine: EditorEngine | null = null;
 
-/** Hooks the editor uses to keep cursor/scroll stable when content is replaced from disk. */
-export interface ReplaceHooks {
-  before(path: string): void;
-  after(path: string): void;
-}
-
-let replaceHooks: ReplaceHooks = { before: () => {}, after: () => {} };
-
-export function setReplaceHooks(hooks: ReplaceHooks): void {
-  replaceHooks = hooks;
+function contentOf(doc: Doc): string {
+  return doc.session ? doc.session.getValue() : doc.text;
 }
 
 function syncDirty(doc: Doc): void {
-  const dirty = doc.model.getAlternativeVersionId() !== doc.savedVersionId;
+  const dirty = contentOf(doc) !== doc.savedContent;
   const tab = getTab(doc.path);
   if (tab && tab.dirty !== dirty) updateTab(doc.path, { dirty });
 }
 
-export function createDocument(path: string, content: string, languageId: string): monaco.editor.ITextModel {
-  disposeDocument(path);
-  // URIs are opaque and unique so renames never collide with existing models.
-  const uri = monaco.Uri.from({ scheme: 'milli', path: `/${++uriSeq}/${path}` });
-  const model = monaco.editor.createModel(content, languageId, uri);
-  const doc: Doc = {
-    path,
-    model,
-    savedVersionId: model.getAlternativeVersionId(),
-    viewState: null,
-    subscription: model.onDidChangeContent(() => syncDirty(doc)),
-  };
-  docs.set(path, doc);
-  return model;
+/** Coalesces bursts of edits into one dirty check. */
+function queueDirtyCheck(doc: Doc): void {
+  if (doc.dirtyCheckQueued) return;
+  doc.dirtyCheckQueued = true;
+  queueMicrotask(() => {
+    doc.dirtyCheckQueued = false;
+    if (docs.get(doc.path) === doc) syncDirty(doc);
+  });
 }
 
-export function getModel(path: string): monaco.editor.ITextModel | undefined {
-  return docs.get(path)?.model;
+function openSession(doc: Doc): void {
+  if (engine) doc.session = engine.createSession(doc.text, doc.languageId, () => queueDirtyCheck(doc));
 }
 
-export function getContent(path: string): string | undefined {
-  return docs.get(path)?.model.getValue();
-}
-
-/** Current alternative version id (capture before an async save, pass to markSaved after). */
-export function currentVersionId(path: string): number | undefined {
-  return docs.get(path)?.model.getAlternativeVersionId();
-}
-
-/** Marks the given content version (default: current) as the one on disk. */
-export function markSaved(path: string, versionId?: number): void {
-  const doc = docs.get(path);
-  if (!doc) return;
-  doc.savedVersionId = versionId ?? doc.model.getAlternativeVersionId();
-  syncDirty(doc);
+function closeSession(doc: Doc): void {
+  if (!doc.session) return;
+  doc.text = doc.session.getValue();
+  doc.session.dispose();
+  doc.session = null;
 }
 
 /**
- * Replaces the whole content as an undoable edit (so the user can undo a reload)
- * and marks it as saved.
+ * Replaces the editor engine (null detaches it). Open documents keep their text and dirty
+ * state; undo history belongs to the old engine and is lost.
  */
+export function attachEngine(next: EditorEngine | null): void {
+  for (const doc of docs.values()) closeSession(doc);
+  engine?.dispose();
+  engine = next;
+  for (const doc of docs.values()) openSession(doc);
+}
+
+export function createDocument(path: string, content: string, languageId: string): void {
+  disposeDocument(path);
+  const doc: Doc = { path, languageId, savedContent: content, text: content, session: null, dirtyCheckQueued: false };
+  docs.set(path, doc);
+  openSession(doc);
+}
+
+/** The engine session for a document, if the engine has loaded. */
+export function getSession(path: string): EditorSession | null {
+  return docs.get(path)?.session ?? null;
+}
+
+export function getContent(path: string): string | undefined {
+  const doc = docs.get(path);
+  return doc ? contentOf(doc) : undefined;
+}
+
+/** Marks the given content (default: the current content) as what is on disk. */
+export function markSaved(path: string, content?: string): void {
+  const doc = docs.get(path);
+  if (!doc) return;
+  doc.savedContent = content ?? contentOf(doc);
+  syncDirty(doc);
+}
+
+/** Replaces the whole content as an undoable edit (a reload can be undone) and marks it saved. */
 export function replaceContent(path: string, content: string): void {
   const doc = docs.get(path);
   if (!doc) return;
-  if (doc.model.getValue() !== content) {
-    replaceHooks.before(path);
-    doc.model.pushStackElement();
-    doc.model.pushEditOperations([], [{ range: doc.model.getFullModelRange(), text: content }], () => null);
-    doc.model.pushStackElement();
-    replaceHooks.after(path);
+  if (contentOf(doc) !== content) {
+    if (doc.session) doc.session.replaceAll(content);
+    else doc.text = content;
   }
-  markSaved(path);
+  markSaved(path, content);
 }
 
 export function setDocumentLanguage(path: string, languageId: string): void {
   const doc = docs.get(path);
-  if (doc && doc.model.getLanguageId() !== languageId) {
-    monaco.editor.setModelLanguage(doc.model, languageId);
-  }
-}
-
-export function saveViewState(path: string, state: monaco.editor.ICodeEditorViewState | null): void {
-  const doc = docs.get(path);
-  if (doc) doc.viewState = state;
-}
-
-export function getViewState(path: string): monaco.editor.ICodeEditorViewState | null {
-  return docs.get(path)?.viewState ?? null;
+  if (!doc || doc.languageId === languageId) return;
+  doc.languageId = languageId;
+  doc.session?.setLanguage(languageId);
 }
 
 /** Moves a document to a new path (after a rename on disk). */
@@ -114,7 +115,6 @@ export function renameDocument(from: string, to: string): void {
 export function disposeDocument(path: string): void {
   const doc = docs.get(path);
   if (!doc) return;
-  doc.subscription.dispose();
-  doc.model.dispose();
+  doc.session?.dispose();
   docs.delete(path);
 }

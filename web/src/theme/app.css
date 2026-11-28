@@ -736,7 +736,9 @@ body.resizing-y * {
   min-height: 0;
 }
 
-.monaco-host {
+.editor-host,
+.engine-mount,
+.ace-host {
   position: absolute;
   inset: 0;
 }

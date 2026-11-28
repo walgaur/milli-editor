@@ -1,5 +1,5 @@
 // Settings defaults and validation (mirrors the server's rules so the UI never shows invalid values).
-import type { ColorTheme, Settings, ThemeName } from '../api/types';
+import type { ColorTheme, EditorEngineId, Settings, ThemeName } from '../api/types';
 
 export const FONT_SIZE_MIN = 8;
 export const FONT_SIZE_MAX = 32;
@@ -11,9 +11,17 @@ export const COLOR_THEMES: { id: ColorTheme; name: string }[] = [
   { id: 'high-contrast', name: 'High contrast' },
 ];
 
+/** Editor engines, in the order shown in Settings. Each loads only when selected. */
+export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[] = [
+  { id: 'monaco', name: 'Monaco', hint: 'The VS Code editor. Most features, largest download.' },
+  { id: 'codemirror', name: 'CodeMirror 6', hint: 'Fast and light, with search and multi-cursor.' },
+  { id: 'ace', name: 'Ace', hint: 'Mature classic editor, VS Code-like feel.' },
+  { id: 'codejar', name: 'Lightweight (CodeJar + Prism)', hint: 'Tiny and simple. Best for small files.' },
+];
+
 export function defaultSettings(): Settings {
   return {
-    editor: { fontSize: 14, theme: 'dark', colorTheme: 'default', wordWrap: false, tabSize: 4 },
+    editor: { fontSize: 14, theme: 'dark', colorTheme: 'default', wordWrap: false, tabSize: 4, engine: 'monaco' },
     languages: {},
     limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
   };
@@ -45,6 +53,7 @@ export function normalizeSettings(raw: unknown): Settings {
     ? (editor.colorTheme as ColorTheme)
     : d.editor.colorTheme;
   const tabSize = intOr(editor.tabSize, d.editor.tabSize);
+  const engine = EDITOR_ENGINES.find((e) => e.id === editor.engine)?.id ?? d.editor.engine;
 
   return {
     editor: {
@@ -53,6 +62,7 @@ export function normalizeSettings(raw: unknown): Settings {
       colorTheme,
       wordWrap: typeof editor.wordWrap === 'boolean' ? editor.wordWrap : d.editor.wordWrap,
       tabSize: (TAB_SIZES as readonly number[]).includes(tabSize) ? tabSize : d.editor.tabSize,
+      engine,
     },
     languages,
     limits: {

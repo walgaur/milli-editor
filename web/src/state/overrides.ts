@@ -3,7 +3,7 @@ import * as api from '../api/client';
 import { replacePrefix } from '../util/paths';
 import { showToast, store } from './appState';
 import { setDocumentLanguage } from './documents';
-import { absolutePath, detectLanguage, monacoLanguageId } from './languages';
+import { absolutePath, detectLanguage, highlightLanguageId } from './languages';
 
 function persist(patch: Record<string, string>): void {
   api.patchState({ languageOverrides: patch }).catch((err: unknown) => {
@@ -25,7 +25,7 @@ export function setLanguageOverride(relPath: string, languageId: string | null):
     else delete overrides[key];
     return { overrides, run: { ...s.run, needsLanguage: false } };
   });
-  setDocumentLanguage(relPath, monacoLanguageId(relPath));
+  setDocumentLanguage(relPath, highlightLanguageId(relPath));
   persist({ [key]: value });
 }
 

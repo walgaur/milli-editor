@@ -64,6 +64,7 @@ type EditorSettings struct {
 	ColorTheme string `json:"colorTheme"` // "default" | "high-contrast"
 	WordWrap   bool   `json:"wordWrap"`
 	TabSize    int    `json:"tabSize"` // 2 | 4 | 8
+	Engine     string `json:"engine"`  // "monaco" | "codemirror" | "ace" | "codejar"
 }
 
 // LanguageSettings hold per-language user settings.

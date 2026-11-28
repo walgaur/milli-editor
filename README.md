@@ -8,6 +8,7 @@ A local, browser-based code runner. One Go binary serves a fast web editor on `l
 - **Real files on disk**: open any folder, the way VS Code's "Open Folder" works.
 - **No AI, no autocomplete, no linting.** Syntax highlighting only.
 - Languages: C, C++, Python. Adding one is a single definition (see below).
+- Choose your editor in Settings → Editor engine: **Monaco** (VS Code's editor, the default), **CodeMirror 6**, **Ace**, or **Lightweight** (CodeJar + Prism). Only the selected engine is downloaded. Switching keeps open files and unsaved edits; undo history restarts.
 
 ## Quick start
 
@@ -99,7 +100,8 @@ internal/workspace/   open folder, file ops, path safety, browse, fsnotify watch
 internal/settings/    config dir, settings/state/token persistence
 internal/service/     background service (kardianos/service)
 internal/webui/       serves web/dist (embedded or from a folder)
-web/                  TypeScript + Vite frontend (no framework), Monaco editor
+web/                  TypeScript + Vite frontend (no framework)
+web/src/engines/      editor engines behind one interface: monaco, codemirror, ace, codejar
 ```
 
 ### Extension points
@@ -109,6 +111,7 @@ These are designed in but not built yet.
 - **Project/multi-file runs:** implement `runner.RunMode`. `SingleFileMode` is the only mode today.
 - **Live output:** implement `runner.OutputSink` and add an SSE or WebSocket endpoint. `Runner.Run` already writes output through the sink as it is produced.
 - **More languages:** add definitions only (see the checklist below).
+- **More editor engines:** implement `EditorEngine` in a new `web/src/engines/<name>.ts`, add a case to `loadEngine`, and add the id to `EDITOR_ENGINES` (frontend) and `engines` in `internal/settings/defaults.go`.
 
 ## Adding a language
 
@@ -121,7 +124,13 @@ These are designed in but not built yet.
      - `{out}`: the compiled executable.
    - `Detect` candidates. Each candidate can be limited to certain OSes.
    - Optional `Env` variables.
-2. **Monaco grammar.** If the language isn't bundled yet, import its `basic-languages/<lang>/<lang>.contribution` in [`web/src/components/editor.ts`](web/src/components/editor.ts).
+2. **Highlighting.** `monacoId` is the highlight id every engine receives. If a grammar isn't bundled yet, register it in each engine:
+   - Monaco: import `monaco-editor/languages/definitions/<lang>/register` in [`web/src/engines/monaco.ts`](web/src/engines/monaco.ts).
+   - CodeMirror: map the id to a `@codemirror/lang-*` language in `languageExtension` in [`web/src/engines/codemirror.ts`](web/src/engines/codemirror.ts).
+   - Ace: import `ace-builds/src-noconflict/mode-<lang>` and map it in `modeFor` in [`web/src/engines/ace.ts`](web/src/engines/ace.ts).
+   - Lightweight: import `prismjs/components/prism-<lang>` and allow it in `grammarFor` in [`web/src/engines/codejar.ts`](web/src/engines/codejar.ts).
+
+   A language an engine doesn't know is shown as plain text in that engine.
 3. **Icon.** Add an icon badge for it in [`web/src/util/icons.ts`](web/src/util/icons.ts).
 4. **Install recipes.** Add an `Install` recipe for each package manager (`dnf`, `apt`, `pacman`, `zypper`, `brew`, `xcode`, `winget`).
 5. **Tests.** Run `make test`. The registry tests catch duplicate ids or extensions and missing templates. Add a case to `internal/runner/runner_test.go`.
