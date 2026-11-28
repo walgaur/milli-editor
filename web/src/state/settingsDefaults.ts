@@ -1,0 +1,63 @@
+// Settings defaults and validation (mirrors the server's rules so the UI never shows invalid values).
+import type { ColorTheme, Settings, ThemeName } from '../api/types';
+
+export const FONT_SIZE_MIN = 8;
+export const FONT_SIZE_MAX = 32;
+export const TAB_SIZES = [2, 4, 8] as const;
+export const MEMORY_LIMIT_MIN_MB = 16;
+export const OUTPUT_LIMIT_MIN_MB = 1;
+export const COLOR_THEMES: { id: ColorTheme; name: string }[] = [
+  { id: 'default', name: 'Default' },
+  { id: 'high-contrast', name: 'High contrast' },
+];
+
+export function defaultSettings(): Settings {
+  return {
+    editor: { fontSize: 14, theme: 'dark', colorTheme: 'default', wordWrap: false, tabSize: 4 },
+    languages: {},
+    limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
+  };
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function intOr(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : fallback;
+}
+
+/** Coerces any (possibly partial or stale) value into a valid Settings document. */
+export function normalizeSettings(raw: unknown): Settings {
+  const d = defaultSettings();
+  if (!isObject(raw)) return d;
+  const editor = isObject(raw.editor) ? raw.editor : {};
+  const limits = isObject(raw.limits) ? raw.limits : {};
+  const languages: Settings['languages'] = {};
+  if (isObject(raw.languages)) {
+    for (const [id, value] of Object.entries(raw.languages)) {
+      if (isObject(value) && typeof value.flags === 'string') languages[id] = { flags: value.flags };
+    }
+  }
+
+  const theme: ThemeName = editor.theme === 'light' ? 'light' : editor.theme === 'dark' ? 'dark' : d.editor.theme;
+  const colorTheme: ColorTheme = COLOR_THEMES.some((c) => c.id === editor.colorTheme)
+    ? (editor.colorTheme as ColorTheme)
+    : d.editor.colorTheme;
+  const tabSize = intOr(editor.tabSize, d.editor.tabSize);
+
+  return {
+    editor: {
+      fontSize: Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, intOr(editor.fontSize, d.editor.fontSize))),
+      theme,
+      colorTheme,
+      wordWrap: typeof editor.wordWrap === 'boolean' ? editor.wordWrap : d.editor.wordWrap,
+      tabSize: (TAB_SIZES as readonly number[]).includes(tabSize) ? tabSize : d.editor.tabSize,
+    },
+    languages,
+    limits: {
+      memoryLimitMB: Math.max(MEMORY_LIMIT_MIN_MB, intOr(limits.memoryLimitMB, d.limits.memoryLimitMB)),
+      outputLimitMB: Math.max(OUTPUT_LIMIT_MIN_MB, intOr(limits.outputLimitMB, d.limits.outputLimitMB)),
+    },
+  };
+}

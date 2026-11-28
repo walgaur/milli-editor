@@ -1,0 +1,61 @@
+// Inline SVG icons (stroke-based, 16px grid) and language badges for the file tree.
+import { h, svg } from './dom';
+
+const wrap = (body: string, size = 16): string =>
+  `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" ` +
+  `stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+const ICONS = {
+  explorer: '<path d="M3 2.5h6l3 3v8H3z"/><path d="M9 2.5v3h3"/><path d="M5.5 8.5h4M5.5 11h4"/>',
+  settings:
+    '<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.8M8 12.7v1.8M14.5 8h-1.8M3.3 8H1.5M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3M12.6 12.6l-1.3-1.3M4.7 4.7 3.4 3.4"/>',
+  newFile: '<path d="M3.5 1.5h5l3 3v4"/><path d="M8.5 1.5v3h3"/><path d="M3.5 1.5v13h5"/><path d="M12 10.5v4M10 12.5h4"/>',
+  newFolder: '<path d="M1.5 3.5h4l1.5 1.5h7.5v3"/><path d="M1.5 3.5v9h7"/><path d="M12 9.5v5M9.5 12h5"/>',
+  openFolder: '<path d="M1.5 3.5h4l1.5 1.5h6v2"/><path d="M1.5 3.5v9l2-5.5h11l-2 5.5h-11"/>',
+  play: '<path d="M4.5 2.8v10.4L13 8z" fill="currentColor" stroke="none"/>',
+  stop: '<rect x="3.5" y="3.5" width="9" height="9" rx="1.2" fill="currentColor" stroke="none"/>',
+  sun: '<circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1"/>',
+  moon: '<path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z"/>',
+  close: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
+  chevronRight: '<path d="M6 3.5 10.5 8 6 12.5"/>',
+  chevronDown: '<path d="M3.5 6 8 10.5 12.5 6"/>',
+  up: '<path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/>',
+  folder: '<path d="M1.5 3.5h4.5l1.5 1.5h7v8h-13z"/>',
+  file: '<path d="M3.5 1.5h6l3 3v10h-9z"/><path d="M9.5 1.5v3h3"/>',
+  reset: '<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2v3h3"/>',
+  minus: '<path d="M3 8h10"/>',
+  warning: '<path d="M8 2 14.5 13.5h-13z"/><path d="M8 6.5v3.5M8 12v.01"/>',
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export function icon(name: IconName, size = 16): SVGElement {
+  return svg(wrap(ICONS[name], size));
+}
+
+/** Badge colors for known language ids; unknown ids get a neutral badge with their initials. */
+const LANGUAGE_BADGES: Record<string, { label: string; color: string }> = {
+  c: { label: 'C', color: '#5c8dd6' },
+  cpp: { label: 'C++', color: '#9b6bd6' },
+  python: { label: 'Py', color: '#e0b43a' },
+};
+
+/** A small colored badge for a language id, or a generic file icon when `langId` is undefined. */
+export function fileIcon(langId: string | undefined): HTMLElement {
+  if (!langId) {
+    const el = h('span', { class: 'file-icon generic' });
+    el.append(icon('file', 14));
+    return el;
+  }
+  const badge = LANGUAGE_BADGES[langId] ?? { label: langId.slice(0, 2), color: 'var(--text-muted)' };
+  const el = h('span', { class: 'file-icon lang-badge', text: badge.label });
+  el.style.color = badge.color;
+  return el;
+}
+
+export function folderIcon(): HTMLElement {
+  const el = h('span', { class: 'file-icon folder' });
+  el.append(icon('folder', 14));
+  return el;
+}

@@ -1,0 +1,328 @@
+// Explorer panel: folder header actions, lazy file tree, inline create/rename, context menu, resize.
+import * as api from '../api/client';
+import { ErrorCode, type TreeEntry } from '../api/types';
+import { showToast, store } from '../state/appState';
+import { detectLanguage, effectiveLanguage } from '../state/languages';
+import { resizeLayout } from '../state/layout';
+import { openFile } from '../state/tabs';
+import { createFile, createFolder, deleteEntry, renameEntry, toggleDir } from '../state/workspace';
+import { clearChildren, h } from '../util/dom';
+import { fileIcon, folderIcon, icon } from '../util/icons';
+import { basename, isWithin, validateName } from '../util/paths';
+import { clamp, makeResizable } from '../util/resize';
+import { confirmDialog } from './confirmDialog';
+import { type MenuEntry, showContextMenu } from './contextMenu';
+
+const MIN_WIDTH = 160;
+const MAX_WIDTH = 640;
+const INDENT_PX = 12;
+
+/** What the inline name input is doing, if anything. */
+type InlineEdit =
+  | { kind: 'newFile' | 'newFolder'; dir: string }
+  | { kind: 'rename'; path: string; type: TreeEntry['type'] };
+
+export function mountExplorer(parent: HTMLElement): void {
+  const title = h('span', { class: 'explorer-title' });
+  const actionBtn = (name: 'newFile' | 'newFolder' | 'openFolder', label: string, onClick: () => void): HTMLButtonElement => {
+    const b = h('button', { class: 'icon-btn', title: label, attrs: { 'aria-label': label }, on: { click: onClick } });
+    b.append(icon(name, 16));
+    return b;
+  };
+  const header = h('div', { class: 'explorer-header' }, [
+    title,
+    h('div', { class: 'explorer-actions' }, [
+      actionBtn('newFile', 'New File', () => startEdit({ kind: 'newFile', dir: targetDir() })),
+      actionBtn('newFolder', 'New Folder', () => startEdit({ kind: 'newFolder', dir: targetDir() })),
+      actionBtn('openFolder', 'Open Folder…', () => store.set({ modal: 'openFolder' })),
+    ]),
+  ]);
+  const tree = h('div', { class: 'tree', attrs: { role: 'tree', tabindex: '-1' } });
+  const panel = h('aside', { class: 'explorer' }, [header, tree]);
+  const handle = h('div', { class: 'resize-handle resize-x', attrs: { 'aria-hidden': 'true' } });
+  parent.append(panel, handle);
+
+  // Inline name input, reused across renders so focus and typed text survive re-renders.
+  const input = h('input', { class: 'tree-input', attrs: { type: 'text', spellcheck: 'false' } });
+  const inputError = h('div', { class: 'tree-input-error' });
+  let edit: InlineEdit | null = null;
+  let committing = false;
+  let rendering = false;
+  /** Directory selected by the last click (target of header "New File/Folder"). */
+  let selectedDir = '';
+
+  function targetDir(): string {
+    return selectedDir;
+  }
+
+  // --- Layout ---------------------------------------------------------------------------------
+
+  store.select(
+    (s) => s.layout.explorerVisible,
+    (visible) => {
+      panel.hidden = !visible;
+      handle.hidden = !visible;
+    },
+  );
+  store.select(
+    (s) => s.layout.explorerWidth,
+    (width) => (panel.style.width = `${width}px`),
+  );
+  let startWidth = 0;
+  makeResizable(handle, {
+    axis: 'x',
+    onStart: () => (startWidth = store.get().layout.explorerWidth),
+    onDrag: (delta) => resizeLayout({ explorerWidth: clamp(startWidth + delta, MIN_WIDTH, MAX_WIDTH) }),
+  });
+
+  // --- Rendering ------------------------------------------------------------------------------
+
+  store.select(
+    (s) => s.workspace,
+    (ws) => {
+      title.textContent = ws ? ws.name || ws.root : 'No folder';
+      title.title = ws?.root ?? '';
+      selectedDir = '';
+      edit = null;
+    },
+  );
+  store.select(
+    (s) => [s.tree, s.activePath, s.languages, s.overrides] as const,
+    () => render(),
+    (a, b) => a.every((v, i) => v === b[i]),
+  );
+
+  function render(): void {
+    const hadFocus = document.activeElement === input;
+    rendering = true;
+    const { tree: state, workspace } = store.get();
+    clearChildren(tree);
+    if (!workspace) {
+      rendering = false;
+      return;
+    }
+    if (edit && edit.kind !== 'rename' && edit.dir === '') tree.append(inputRow(0, edit.kind));
+    const rootEntries = state.children[''];
+    if (rootEntries) {
+      for (const entry of rootEntries) appendEntry(entry, 0);
+      if (rootEntries.length === 0 && !edit) {
+        tree.append(h('div', { class: 'tree-empty', text: 'This folder is empty. Use New File to start.' }));
+      }
+    } else {
+      tree.append(h('div', { class: 'tree-empty', text: 'Loading…' }));
+    }
+    if (hadFocus) input.focus();
+    rendering = false;
+  }
+
+  function appendEntry(entry: TreeEntry, depth: number): void {
+    const { tree: state, activePath } = store.get();
+    const isDir = entry.type === 'dir';
+    const expanded = isDir && state.expanded[entry.path] === true;
+    const renaming = edit?.kind === 'rename' && edit.path === entry.path;
+
+    const chevron = h('span', { class: 'tree-chevron' });
+    if (isDir) chevron.append(icon(expanded ? 'chevronDown' : 'chevronRight', 12));
+    const langId = isDir ? undefined : effectiveLanguage(entry.path)?.id ?? detectLanguage(entry.path)?.id;
+
+    const row = h(
+      'div',
+      {
+        class: `tree-row${!isDir && entry.path === activePath ? ' active' : ''}`,
+        title: entry.path,
+        attrs: {
+          role: 'treeitem',
+          tabindex: '-1',
+          ...(isDir ? { 'aria-expanded': String(expanded) } : {}),
+        },
+      },
+      [
+        chevron,
+        isDir ? folderIcon() : fileIcon(langId),
+        renaming ? inputWithError() : h('span', { class: 'tree-name', text: entry.name }),
+      ],
+    );
+    row.style.paddingLeft = `${8 + depth * INDENT_PX}px`;
+
+    if (!renaming) {
+      row.addEventListener('click', () => {
+        if (isDir) {
+          selectedDir = entry.path;
+          toggleDir(entry.path).catch((err: unknown) => showToast(`Couldn't open folder: ${api.errorMessage(err)}`));
+        } else {
+          selectedDir = entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : '';
+          void openFile(entry.path);
+        }
+      });
+      row.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showContextMenu(e.clientX, e.clientY, entryMenu(entry));
+      });
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'F2') startEdit({ kind: 'rename', path: entry.path, type: entry.type });
+        else if (e.key === 'Delete') void confirmDelete(entry);
+        else if (e.key === 'Enter') row.click();
+      });
+    }
+    tree.append(row);
+
+    if (expanded) {
+      if (edit && edit.kind !== 'rename' && edit.dir === entry.path) tree.append(inputRow(depth + 1, edit.kind));
+      const children = state.children[entry.path];
+      if (children) for (const child of children) appendEntry(child, depth + 1);
+      else tree.append(h('div', { class: 'tree-empty nested', text: 'Loading…' }));
+    }
+  }
+
+  function inputWithError(): HTMLElement {
+    return h('div', { class: 'tree-input-wrap' }, [input, inputError]);
+  }
+
+  function inputRow(depth: number, kind: 'newFile' | 'newFolder'): HTMLElement {
+    const chevron = h('span', { class: 'tree-chevron' });
+    const row = h('div', { class: 'tree-row editing' }, [
+      chevron,
+      kind === 'newFolder' ? folderIcon() : fileIcon(undefined),
+      inputWithError(),
+    ]);
+    row.style.paddingLeft = `${8 + depth * INDENT_PX}px`;
+    return row;
+  }
+
+  // --- Inline create / rename -----------------------------------------------------------------
+
+  async function startEdit(next: InlineEdit): Promise<void> {
+    if (!store.get().workspace) return;
+    if (next.kind !== 'rename' && next.dir !== '') {
+      try {
+        await toggleDir(next.dir, true);
+      } catch (err) {
+        showToast(`Couldn't open folder: ${api.errorMessage(err)}`);
+        return;
+      }
+    }
+    edit = next;
+    input.value = next.kind === 'rename' ? basename(next.path) : '';
+    input.placeholder = next.kind === 'newFolder' ? 'folder name' : next.kind === 'newFile' ? 'name.ext' : '';
+    setInputError(null);
+    render();
+    input.focus();
+    if (next.kind === 'rename') {
+      // Select the name without its extension, like most editors.
+      const dot = input.value.lastIndexOf('.');
+      input.setSelectionRange(0, next.type === 'file' && dot > 0 ? dot : input.value.length);
+    }
+  }
+
+  function endEdit(): void {
+    edit = null;
+    setInputError(null);
+    render();
+  }
+
+  function setInputError(message: string | null): void {
+    inputError.textContent = message ?? '';
+    inputError.hidden = message === null;
+    input.classList.toggle('invalid', message !== null);
+  }
+
+  async function commitEdit(): Promise<void> {
+    if (!edit || committing) return;
+    const current = edit;
+    const name = input.value.trim();
+    if (name === '' || (current.kind === 'rename' && name === basename(current.path))) {
+      endEdit();
+      return;
+    }
+    const invalid = validateName(name);
+    if (invalid) {
+      setInputError(invalid);
+      return;
+    }
+    committing = true;
+    try {
+      if (current.kind === 'newFile') await createFile(current.dir, name);
+      else if (current.kind === 'newFolder') await createFolder(current.dir, name);
+      else if (current.kind === 'rename') await renameEntry(current.path, name);
+      committing = false;
+      endEdit();
+    } catch (err) {
+      committing = false;
+      setInputError(
+        api.isApiError(err, ErrorCode.Exists) ? `"${name}" already exists here.` : api.errorMessage(err),
+      );
+      input.focus();
+    }
+  }
+
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void commitEdit();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      endEdit();
+    }
+  });
+  input.addEventListener('input', () => setInputError(null));
+  input.addEventListener('blur', () => {
+    if (rendering || committing || !edit) return;
+    // Clicking away cancels (keeps the tree tidy); Enter commits.
+    endEdit();
+  });
+
+  // --- Context menu and delete ----------------------------------------------------------------
+
+  function entryMenu(entry: TreeEntry): MenuEntry[] {
+    const common: MenuEntry[] = [
+      { label: 'Rename', action: () => void startEdit({ kind: 'rename', path: entry.path, type: entry.type }) },
+      { label: 'Delete', danger: true, action: () => void confirmDelete(entry) },
+    ];
+    if (entry.type !== 'dir') return common;
+    return [
+      { label: 'New File', action: () => void startEdit({ kind: 'newFile', dir: entry.path }) },
+      { label: 'New Folder', action: () => void startEdit({ kind: 'newFolder', dir: entry.path }) },
+      null,
+      ...common,
+    ];
+  }
+
+  tree.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (!store.get().workspace) return;
+    showContextMenu(e.clientX, e.clientY, [
+      { label: 'New File', action: () => void startEdit({ kind: 'newFile', dir: '' }) },
+      { label: 'New Folder', action: () => void startEdit({ kind: 'newFolder', dir: '' }) },
+    ]);
+  });
+  tree.addEventListener('click', (e) => {
+    if (e.target === tree) selectedDir = '';
+  });
+
+  async function confirmDelete(entry: TreeEntry): Promise<void> {
+    const isDir = entry.type === 'dir';
+    const openTabs = store.get().tabs.filter((t) => isWithin(t.path, entry.path)).length;
+    const choice = await confirmDialog({
+      title: `Delete "${entry.name}"?`,
+      message:
+        (isDir
+          ? 'This folder and everything in it will be permanently deleted from disk.'
+          : 'This file will be permanently deleted from disk.') +
+        (openTabs > 0 ? ' Open tabs for it will be closed.' : ''),
+      buttons: [
+        { label: 'Delete', value: 'delete', kind: 'danger' },
+        { label: 'Cancel', value: 'cancel' },
+      ],
+      cancelValue: 'cancel',
+    });
+    if (choice !== 'delete') return;
+    try {
+      await deleteEntry(entry.path);
+      if (isWithin(selectedDir, entry.path)) selectedDir = '';
+    } catch (err) {
+      showToast(`Couldn't delete "${entry.name}": ${api.errorMessage(err)}`);
+    }
+  }
+}

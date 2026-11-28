@@ -1,0 +1,101 @@
+// Package workspace manages the open folder: path safety, file operations, the
+// directory browser and the file watcher.
+package workspace
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Errors returned by workspace operations; the server maps them to API error codes.
+var (
+	ErrInvalidPath = errors.New("invalid path")
+	ErrNotFound    = errors.New("not found")
+	ErrExists      = errors.New("already exists")
+	ErrConflict    = errors.New("file changed on disk")
+	ErrBinary      = errors.New("binary file")
+	ErrTooLarge    = errors.New("file too large")
+	ErrNotDir      = errors.New("not a directory")
+	ErrIsDir       = errors.New("is a directory")
+)
+
+// Resolve maps a workspace-relative path to an absolute path under root.
+// It rejects absolute paths, ".." segments, and anything that resolves (following
+// symlinks) outside root. root must be absolute with symlinks already resolved.
+// "" and "." resolve to root itself.
+func Resolve(root, rel string) (string, error) {
+	if strings.ContainsRune(rel, 0) {
+		return "", fmt.Errorf("%w: contains NUL", ErrInvalidPath)
+	}
+	if rel == "" || rel == "." {
+		return root, nil
+	}
+	if filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, `\`) {
+		return "", fmt.Errorf("%w: %q is absolute", ErrInvalidPath, rel)
+	}
+	for _, seg := range strings.FieldsFunc(rel, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if seg == ".." {
+			return "", fmt.Errorf("%w: %q contains '..'", ErrInvalidPath, rel)
+		}
+	}
+	abs := filepath.Join(root, filepath.FromSlash(rel))
+	real, err := evalExisting(abs)
+	if err != nil {
+		return "", fmt.Errorf("resolve %q: %w", rel, err)
+	}
+	if !within(root, real) {
+		return "", fmt.Errorf("%w: %q leaves the workspace", ErrInvalidPath, rel)
+	}
+	return abs, nil
+}
+
+// evalExisting resolves symlinks in the longest existing prefix of p and appends the
+// not-yet-existing remainder (so paths for files about to be created can be checked).
+func evalExisting(p string) (string, error) {
+	var rest []string
+	cur := p
+	for {
+		real, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			return filepath.Join(append([]string{real}, rest...)...), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return p, nil
+		}
+		rest = append([]string{filepath.Base(cur)}, rest...)
+		cur = parent
+	}
+}
+
+// within reports whether p is root or inside it.
+func within(root, p string) bool {
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+// toRel converts an absolute path under root to the API's "/"-separated relative form.
+func toRel(root, abs string) (string, bool) {
+	rel, err := filepath.Rel(root, abs)
+	if err != nil || !within(root, abs) {
+		return "", false
+	}
+	if rel == "." {
+		return "", true
+	}
+	return filepath.ToSlash(rel), true
+}
+
+// isRoot reports whether rel denotes the workspace root.
+func isRoot(rel string) bool {
+	return strings.Trim(filepath.ToSlash(rel), "/.") == ""
+}

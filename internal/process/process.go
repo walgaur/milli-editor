@@ -1,0 +1,218 @@
+// Package process starts program trees that can be killed as a whole and limits their
+// memory. It is the only package (besides toolchain install recipes) that knows about
+// the operating system; OS-specific parts live in build-tagged files.
+package process
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"sync"
+	"time"
+)
+
+// drainTimeout bounds how long we wait for output pipes to close after the process tree
+// was killed (a process that escaped the tree could otherwise hold them open forever).
+const drainTimeout = 2 * time.Second
+
+// Spec describes a process to run.
+type Spec struct {
+	Args   []string // Args[0] is the program
+	Dir    string   // working directory
+	Env    []string // nil inherits milli's environment
+	Stdin  []byte   // written to the program's stdin, which is then closed
+	Stdout io.Writer
+	Stderr io.Writer
+	// MemoryLimitBytes limits the total memory of the process tree; 0 disables the limit.
+	MemoryLimitBytes int64
+}
+
+// Result describes how a process ended.
+type Result struct {
+	ExitCode       int
+	Signal         string // set when the process was terminated by a signal (Unix)
+	Killed         bool   // killed because the context was cancelled
+	MemoryExceeded bool   // killed (or failed) because the memory limit was exceeded
+	Duration       time.Duration
+}
+
+// ProcessRunner runs a process tree to completion.
+type ProcessRunner interface {
+	// Run starts spec and waits for it. Cancelling ctx kills the entire process tree.
+	// An error is returned only when the process could not be started.
+	Run(ctx context.Context, spec Spec) (Result, error)
+}
+
+// ProcessGroup is a started process tree that can be killed as a whole.
+type ProcessGroup interface {
+	// Kill terminates every process in the tree. Safe to call repeatedly.
+	Kill()
+	// Limiter returns the memory limiter attached to the group (never nil).
+	Limiter() MemoryLimiter
+	// Close releases OS resources (and kills anything left in the tree).
+	Close()
+}
+
+// MemoryLimiter watches a process tree's memory use.
+type MemoryLimiter interface {
+	// Exceeded is closed once the tree exceeded the limit.
+	Exceeded() <-chan struct{}
+}
+
+// NewRunner returns the ProcessRunner for the current OS.
+func NewRunner() ProcessRunner { return osRunner{} }
+
+type osRunner struct{}
+
+func (osRunner) Run(ctx context.Context, spec Spec) (Result, error) {
+	if len(spec.Args) == 0 {
+		return Result{}, errors.New("process: empty command")
+	}
+	cmd := exec.Command(spec.Args[0], spec.Args[1:]...)
+	cmd.Dir = spec.Dir
+	cmd.Env = spec.Env
+	configureCmd(cmd)
+
+	p, err := newPipes()
+	if err != nil {
+		return Result{}, err
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = p.stdinR, p.stdoutW, p.stderrW
+
+	start := time.Now()
+	if err := cmd.Start(); err != nil {
+		p.closeAll()
+		return Result{}, fmt.Errorf("start %s: %w", spec.Args[0], err)
+	}
+	p.closeChildEnds()
+
+	group, err := attachGroup(cmd, spec.MemoryLimitBytes)
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		p.closeAll()
+		return Result{}, fmt.Errorf("attach process group: %w", err)
+	}
+	defer group.Close()
+
+	drained := p.pump(spec)
+
+	waitDone := make(chan error, 1)
+	go func() { waitDone <- cmd.Wait() }()
+
+	var res Result
+	select {
+	case <-waitDone:
+	case <-ctx.Done():
+		res.Killed = true
+		group.Kill()
+		<-waitDone
+	case <-group.Limiter().Exceeded():
+		res.MemoryExceeded = true
+		group.Kill()
+		<-waitDone
+	}
+	res.Duration = time.Since(start)
+
+	// The main process is gone; kill anything it left behind so pipes close.
+	group.Kill()
+	select {
+	case <-group.Limiter().Exceeded():
+		// Some OSes (Windows) fail allocations instead of killing; report it either way.
+		res.MemoryExceeded = true
+	default:
+	}
+
+	select {
+	case <-drained:
+	case <-time.After(drainTimeout):
+		p.closeParentEnds()
+		<-drained
+	}
+	p.closeParentEnds()
+
+	res.ExitCode, res.Signal = exitStatus(cmd.ProcessState)
+	return res, nil
+}
+
+// pipes are created explicitly (instead of letting os/exec copy) so that Wait returns
+// as soon as the main process exits, even if a child still holds the pipes open.
+type pipes struct {
+	stdinR, stdinW   *os.File
+	stdoutR, stdoutW *os.File
+	stderrR, stderrW *os.File
+}
+
+func newPipes() (*pipes, error) {
+	var p pipes
+	var err error
+	if p.stdinR, p.stdinW, err = os.Pipe(); err != nil {
+		return nil, fmt.Errorf("create stdin pipe: %w", err)
+	}
+	if p.stdoutR, p.stdoutW, err = os.Pipe(); err != nil {
+		p.closeAll()
+		return nil, fmt.Errorf("create stdout pipe: %w", err)
+	}
+	if p.stderrR, p.stderrW, err = os.Pipe(); err != nil {
+		p.closeAll()
+		return nil, fmt.Errorf("create stderr pipe: %w", err)
+	}
+	return &p, nil
+}
+
+// pump feeds stdin and copies stdout/stderr; the returned channel closes when both
+// output streams reached EOF (or were closed).
+func (p *pipes) pump(spec Spec) <-chan struct{} {
+	go func() {
+		_, _ = p.stdinW.Write(spec.Stdin) // EPIPE if the program exits without reading
+		_ = p.stdinW.Close()
+	}()
+	var wg sync.WaitGroup
+	copyStream := func(dst io.Writer, src *os.File) {
+		defer wg.Done()
+		if dst == nil {
+			dst = io.Discard
+		}
+		_, _ = io.Copy(dst, src)
+	}
+	wg.Add(2)
+	go copyStream(spec.Stdout, p.stdoutR)
+	go copyStream(spec.Stderr, p.stderrR)
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	return done
+}
+
+func (p *pipes) closeChildEnds() {
+	closeFiles(p.stdinR, p.stdoutW, p.stderrW)
+}
+
+func (p *pipes) closeParentEnds() {
+	closeFiles(p.stdinW, p.stdoutR, p.stderrR)
+}
+
+func (p *pipes) closeAll() {
+	p.closeChildEnds()
+	p.closeParentEnds()
+}
+
+func closeFiles(files ...*os.File) {
+	for _, f := range files {
+		if f != nil {
+			_ = f.Close()
+		}
+	}
+}
+
+// noLimit is a MemoryLimiter that never triggers.
+type noLimit struct{}
+
+var neverClosed = make(chan struct{})
+
+func (noLimit) Exceeded() <-chan struct{} { return neverClosed }

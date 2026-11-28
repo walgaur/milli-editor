@@ -1,0 +1,37 @@
+// Panel sizes: applied instantly, persisted to server state in the background.
+import * as api from '../api/client';
+import type { State } from '../api/types';
+import { debounce } from '../util/debounce';
+import { DEFAULT_LAYOUT, type Layout, setLayout, store } from './appState';
+
+const persist = debounce((layout: Layout) => {
+  api
+    .patchState({
+      explorerWidth: layout.explorerWidth,
+      ioPanelWidth: layout.ioPanelWidth,
+      stdinHeight: layout.stdinHeight,
+    })
+    .catch(() => {
+      // Layout is cosmetic; a failed save is not worth interrupting the user.
+    });
+}, 400);
+
+/** Updates sizes immediately and schedules a save. */
+export function resizeLayout(patch: Partial<Layout>): void {
+  setLayout(patch);
+  persist(store.get().layout);
+}
+
+export function toggleExplorer(): void {
+  setLayout({ explorerVisible: !store.get().layout.explorerVisible });
+}
+
+/** Applies layout and overrides from server state (values of 0 mean "unset"). */
+export function applyServerState(state: State): void {
+  setLayout({
+    explorerWidth: state.explorerWidth > 0 ? state.explorerWidth : DEFAULT_LAYOUT.explorerWidth,
+    ioPanelWidth: state.ioPanelWidth > 0 ? state.ioPanelWidth : DEFAULT_LAYOUT.ioPanelWidth,
+    stdinHeight: state.stdinHeight > 0 ? state.stdinHeight : DEFAULT_LAYOUT.stdinHeight,
+  });
+  store.set({ overrides: { ...(state.languageOverrides ?? {}) } });
+}

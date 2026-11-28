@@ -1,0 +1,152 @@
+// Package server implements milli's HTTP server: routing, middleware (host/origin
+// checks, token-cookie auth), consistent errors and thin API handlers.
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"time"
+
+	"milli/internal/api"
+	"milli/internal/runner"
+)
+
+// Services the handlers depend on. Handlers only decode, call these, and encode.
+type (
+	// LanguageService lists languages with toolchain availability.
+	LanguageService interface {
+		List(ctx context.Context) []api.Language
+	}
+	// SettingsService reads and writes settings and UI state.
+	SettingsService interface {
+		Settings() (api.Settings, error)
+		SaveSettings(api.Settings) (api.Settings, error)
+		State() (api.State, error)
+		PatchState(api.StatePatch) (api.State, error)
+	}
+	// RunService executes code.
+	RunService interface {
+		RunBuffered(ctx context.Context, req runner.Request) api.RunResult
+	}
+	// WorkspaceService manages the open folder and its files.
+	WorkspaceService interface {
+		Info() api.Workspace
+		Open(path string) error
+		Browse(path string) (api.BrowseResult, error)
+		Tree(rel string) (api.TreeResult, error)
+		Read(rel string) (api.FileContent, error)
+		Save(req api.SaveFileRequest) (api.FileVersion, error)
+		CreateFile(rel string) (api.FileVersion, error)
+		CreateDir(rel string) error
+		Rename(from, to string) error
+		Delete(rel string) error
+		Events() (<-chan api.FSEvent, func())
+	}
+)
+
+// Config configures the server.
+type Config struct {
+	Port int
+	// Token returns the current access token (re-read so regeneration applies live).
+	Token     func() string
+	Version   string
+	OS        string
+	Languages LanguageService
+	Settings  SettingsService
+	Runner    RunService
+	Workspace WorkspaceService
+	WebUI     http.Handler
+	Log       *slog.Logger
+}
+
+// Server is milli's HTTP server.
+type Server struct {
+	cfg     Config
+	handler http.Handler
+}
+
+// New builds the server and its routes.
+func New(cfg Config) *Server {
+	s := &Server{cfg: cfg}
+	s.handler = s.routes()
+	return s
+}
+
+// Handler returns the root HTTP handler (useful for tests).
+func (s *Server) Handler() http.Handler { return s.handler }
+
+// Addr is the listen address: always loopback only.
+func (s *Server) Addr() string { return net.JoinHostPort("127.0.0.1", strconv.Itoa(s.cfg.Port)) }
+
+// URL is the link users open, including the token.
+func URL(port int, token string) string {
+	return fmt.Sprintf("http://localhost:%d/?token=%s", port, token)
+}
+
+// ListenAndServe serves until ctx is cancelled, then shuts down gracefully.
+func (s *Server) ListenAndServe(ctx context.Context, ready func()) error {
+	ln, err := net.Listen("tcp", s.Addr())
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", s.Addr(), err)
+	}
+	srv := &http.Server{
+		Handler:           s.handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+		ErrorLog:          slog.NewLogLogger(s.cfg.Log.Handler(), slog.LevelWarn),
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.Serve(ln) }()
+	if ready != nil {
+		ready()
+	}
+	select {
+	case err := <-errCh:
+		return fmt.Errorf("serve: %w", err)
+	case <-ctx.Done():
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	return nil
+}
+
+func (s *Server) routes() http.Handler {
+	apiMux := http.NewServeMux()
+	h := &handlers{cfg: s.cfg}
+	const p = "/api/v1"
+	apiMux.HandleFunc("GET "+p+"/info", h.info)
+	apiMux.HandleFunc("GET "+p+"/languages", h.languages)
+	apiMux.HandleFunc("GET "+p+"/settings", h.getSettings)
+	apiMux.HandleFunc("PUT "+p+"/settings", h.putSettings)
+	apiMux.HandleFunc("GET "+p+"/state", h.getState)
+	apiMux.HandleFunc("PATCH "+p+"/state", h.patchState)
+	apiMux.HandleFunc("POST "+p+"/run", h.run)
+	apiMux.HandleFunc("GET "+p+"/workspace", h.getWorkspace)
+	apiMux.HandleFunc("PUT "+p+"/workspace", h.putWorkspace)
+	apiMux.HandleFunc("GET "+p+"/browse", h.browse)
+	apiMux.HandleFunc("GET "+p+"/fs/tree", h.tree)
+	apiMux.HandleFunc("GET "+p+"/fs/file", h.readFile)
+	apiMux.HandleFunc("PUT "+p+"/fs/file", h.saveFile)
+	apiMux.HandleFunc("POST "+p+"/fs/file", h.createFile)
+	apiMux.HandleFunc("POST "+p+"/fs/dir", h.createDir)
+	apiMux.HandleFunc("POST "+p+"/fs/rename", h.rename)
+	apiMux.HandleFunc("DELETE "+p+"/fs/entry", h.deleteEntry)
+	apiMux.HandleFunc("GET "+p+"/fs/events", h.events)
+	apiMux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such endpoint")
+	})
+
+	mux := http.NewServeMux()
+	mux.Handle("/api/", s.requireAuth(apiMux))
+	mux.Handle("/", s.tokenLogin(s.cfg.WebUI))
+
+	return s.checkHost(s.checkOrigin(mux))
+}

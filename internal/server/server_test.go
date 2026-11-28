@@ -1,0 +1,334 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"milli/internal/api"
+	"milli/internal/runner"
+	"milli/internal/settings"
+	"milli/internal/workspace"
+)
+
+const (
+	testPort  = 7070
+	testToken = "secret-token"
+	host      = "localhost:7070"
+)
+
+type fakeRunner struct{}
+
+func (fakeRunner) RunBuffered(_ context.Context, req runner.Request) api.RunResult {
+	return api.RunResult{Status: api.StatusSuccess, Stdout: "ran " + req.FileName}
+}
+
+type fakeLanguages struct{}
+
+func (fakeLanguages) List(context.Context) []api.Language {
+	return []api.Language{{ID: "c", Name: "C", Available: true}}
+}
+
+type staticUI struct{}
+
+func (staticUI) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("<html>ui</html>"))
+}
+
+func newTestServer(t *testing.T) (*Server, string) {
+	t.Helper()
+	store, err := settings.NewStore(filepath.Join(t.TempDir(), "cfg"), map[string]string{"c": "-O2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	w, err := workspace.NewWatcher(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { w.Close() })
+	ws := workspace.NewService(store, w)
+	if err := ws.Open(root); err != nil {
+		t.Fatal(err)
+	}
+	return New(Config{
+		Port:      testPort,
+		Token:     func() string { return testToken },
+		Version:   "test",
+		OS:        "testos",
+		Languages: fakeLanguages{},
+		Settings:  store,
+		Runner:    fakeRunner{},
+		Workspace: ws,
+		WebUI:     staticUI{},
+		Log:       log,
+	}), root
+}
+
+type req struct {
+	method, path, body string
+	host, origin       string
+	noCookie           bool
+	cookie             string
+}
+
+func do(t *testing.T, s *Server, r req) *httptest.ResponseRecorder {
+	t.Helper()
+	hr := httptest.NewRequest(r.method, r.path, strings.NewReader(r.body))
+	hr.Host = host
+	if r.host != "" {
+		hr.Host = r.host
+	}
+	if r.origin != "" {
+		hr.Header.Set("Origin", r.origin)
+	}
+	if !r.noCookie {
+		val := testToken
+		if r.cookie != "" {
+			val = r.cookie
+		}
+		hr.AddCookie(&http.Cookie{Name: cookieName, Value: val})
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, hr)
+	return rec
+}
+
+func errCode(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body api.ErrorBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("not an error body: %q", rec.Body.String())
+	}
+	return body.Error.Code
+}
+
+func TestSecurityMiddleware(t *testing.T) {
+	s, _ := newTestServer(t)
+	tests := []struct {
+		name     string
+		r        req
+		status   int
+		wantCode string
+	}{
+		{"api with cookie", req{method: "GET", path: "/api/v1/info"}, 200, ""},
+		{"127.0.0.1 host", req{method: "GET", path: "/api/v1/info", host: "127.0.0.1:7070"}, 200, ""},
+		{"api without cookie", req{method: "GET", path: "/api/v1/info", noCookie: true}, 401, api.CodeUnauthorized},
+		{"api wrong cookie", req{method: "GET", path: "/api/v1/info", cookie: "nope"}, 401, api.CodeUnauthorized},
+		{"rebinding host", req{method: "GET", path: "/api/v1/info", host: "evil.example:7070"}, 403, api.CodeForbidden},
+		{"wrong port host", req{method: "GET", path: "/api/v1/info", host: "localhost:9999"}, 403, api.CodeForbidden},
+		{"same origin", req{method: "GET", path: "/api/v1/info", origin: "http://localhost:7070"}, 200, ""},
+		{"cross origin", req{method: "POST", path: "/api/v1/run", origin: "http://evil.example", body: `{}`}, 403, api.CodeForbidden},
+		{"null origin", req{method: "GET", path: "/api/v1/info", origin: "null"}, 403, api.CodeForbidden},
+		{"ui without cookie", req{method: "GET", path: "/", noCookie: true}, 200, ""},
+		{"unknown api route", req{method: "GET", path: "/api/v1/nope"}, 404, api.CodeNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := do(t, s, tt.r)
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d; body %s", rec.Code, tt.status, rec.Body)
+			}
+			if tt.wantCode != "" {
+				if got := errCode(t, rec); got != tt.wantCode {
+					t.Fatalf("code = %q, want %q", got, tt.wantCode)
+				}
+			}
+		})
+	}
+}
+
+func TestTokenLogin(t *testing.T) {
+	s, _ := newTestServer(t)
+
+	rec := do(t, s, req{method: "GET", path: "/?token=" + testToken, noCookie: true})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
+		t.Fatalf("status %d location %q", rec.Code, rec.Header().Get("Location"))
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("cookies = %v", cookies)
+	}
+	c := cookies[0]
+	if c.Name != cookieName || c.Value != testToken || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("bad cookie: %+v", c)
+	}
+
+	rec = do(t, s, req{method: "GET", path: "/?token=wrong", noCookie: true})
+	if rec.Code != http.StatusSeeOther || len(rec.Result().Cookies()) != 0 {
+		t.Fatalf("invalid token: status %d cookies %v", rec.Code, rec.Result().Cookies())
+	}
+}
+
+func TestFileOperationsAPI(t *testing.T) {
+	s, root := newTestServer(t)
+	jsonOK := func(r req, status int, out any) {
+		t.Helper()
+		rec := do(t, s, r)
+		if rec.Code != status {
+			t.Fatalf("%s %s: status %d, want %d; body %s", r.method, r.path, rec.Code, status, rec.Body)
+		}
+		if out != nil {
+			if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	var created api.FileVersion
+	jsonOK(req{method: "POST", path: "/api/v1/fs/file", body: `{"path":"main.c"}`}, 201, &created)
+	jsonOK(req{method: "POST", path: "/api/v1/fs/dir", body: `{"path":"lib"}`}, 201, nil)
+
+	var saved api.FileVersion
+	body, _ := json.Marshal(api.SaveFileRequest{Path: "main.c", Content: "int main(){}", BaseVersion: created.Version})
+	jsonOK(req{method: "PUT", path: "/api/v1/fs/file", body: string(body)}, 200, &saved)
+
+	var file api.FileContent
+	jsonOK(req{method: "GET", path: "/api/v1/fs/file?path=main.c"}, 200, &file)
+	if file.Content != "int main(){}" || file.Version != saved.Version {
+		t.Fatalf("file = %+v", file)
+	}
+
+	// Stale base version → 409 conflict.
+	rec := do(t, s, req{method: "PUT", path: "/api/v1/fs/file", body: string(body)})
+	if rec.Code != http.StatusConflict || errCode(t, rec) != api.CodeConflict {
+		t.Fatalf("stale save: %d %s", rec.Code, rec.Body)
+	}
+
+	var tree api.TreeResult
+	jsonOK(req{method: "GET", path: "/api/v1/fs/tree?path="}, 200, &tree)
+	if len(tree.Entries) != 2 || tree.Entries[0].Path != "lib" {
+		t.Fatalf("tree = %+v", tree)
+	}
+
+	jsonOK(req{method: "POST", path: "/api/v1/fs/rename", body: `{"from":"main.c","to":"lib/main.c"}`}, 200, nil)
+	rec = do(t, s, req{method: "POST", path: "/api/v1/fs/file", body: `{"path":"lib/main.c"}`})
+	if rec.Code != http.StatusConflict || errCode(t, rec) != api.CodeExists {
+		t.Fatalf("duplicate create: %d %s", rec.Code, rec.Body)
+	}
+
+	// Path safety at the API level.
+	for _, p := range []string{"../etc/passwd", "/etc/passwd", "lib/../../x"} {
+		rec = do(t, s, req{method: "GET", path: "/api/v1/fs/file?path=" + p})
+		if rec.Code != http.StatusBadRequest || errCode(t, rec) != api.CodeInvalidPath {
+			t.Fatalf("path %q: %d %s", p, rec.Code, rec.Body)
+		}
+	}
+
+	// Binary and missing files.
+	if err := os.WriteFile(filepath.Join(root, "a.out"), []byte{0, 1, 2}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec = do(t, s, req{method: "GET", path: "/api/v1/fs/file?path=a.out"})
+	if rec.Code != http.StatusUnprocessableEntity || errCode(t, rec) != api.CodeBinaryFile {
+		t.Fatalf("binary: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(t, s, req{method: "GET", path: "/api/v1/fs/file?path=nope.c"})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing: %d", rec.Code)
+	}
+
+	rec = do(t, s, req{method: "DELETE", path: "/api/v1/fs/entry?path=lib"})
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(root, "lib")); !os.IsNotExist(err) {
+		t.Fatal("lib not deleted")
+	}
+	rec = do(t, s, req{method: "DELETE", path: "/api/v1/fs/entry?path="})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("delete root: %d", rec.Code)
+	}
+}
+
+func TestSettingsStateWorkspaceAPI(t *testing.T) {
+	s, root := newTestServer(t)
+
+	rec := do(t, s, req{method: "GET", path: "/api/v1/settings"})
+	var st api.Settings
+	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || st.Editor.FontSize != 14 {
+		t.Fatalf("settings: %s", rec.Body)
+	}
+	st.Editor.FontSize = 99
+	b, _ := json.Marshal(st)
+	if rec = do(t, s, req{method: "PUT", path: "/api/v1/settings", body: string(b)}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid settings accepted: %d", rec.Code)
+	}
+	st.Editor.FontSize = 18
+	b, _ = json.Marshal(st)
+	if rec = do(t, s, req{method: "PUT", path: "/api/v1/settings", body: string(b)}); rec.Code != http.StatusOK {
+		t.Fatalf("valid settings rejected: %d %s", rec.Code, rec.Body)
+	}
+	if rec = do(t, s, req{method: "PUT", path: "/api/v1/settings", body: `{"bogus":1}`}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown field accepted: %d", rec.Code)
+	}
+
+	rec = do(t, s, req{method: "PATCH", path: "/api/v1/state", body: `{"explorerWidth":321,"languageOverrides":{"/x/a.c":"cpp"}}`})
+	var state api.State
+	if err := json.Unmarshal(rec.Body.Bytes(), &state); err != nil || state.ExplorerWidth != 321 || state.LanguageOverrides["/x/a.c"] != "cpp" {
+		t.Fatalf("state: %s", rec.Body)
+	}
+
+	rec = do(t, s, req{method: "GET", path: "/api/v1/workspace"})
+	var ws api.Workspace
+	if err := json.Unmarshal(rec.Body.Bytes(), &ws); err != nil || ws.Root != root {
+		t.Fatalf("workspace: %s", rec.Body)
+	}
+	other, _ := filepath.EvalSymlinks(t.TempDir())
+	b, _ = json.Marshal(api.OpenWorkspaceRequest{Path: other})
+	if rec = do(t, s, req{method: "PUT", path: "/api/v1/workspace", body: string(b)}); rec.Code != http.StatusOK {
+		t.Fatalf("open folder: %d %s", rec.Code, rec.Body)
+	}
+	if rec = do(t, s, req{method: "PUT", path: "/api/v1/workspace", body: `{"path":"relative"}`}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("relative folder accepted: %d", rec.Code)
+	}
+
+	rec = do(t, s, req{method: "POST", path: "/api/v1/run", body: `{"fileName":"a.c","language":"c","content":"","stdin":""}`})
+	var res api.RunResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || res.Stdout != "ran a.c" {
+		t.Fatalf("run: %s", rec.Body)
+	}
+}
+
+func TestEventsSSE(t *testing.T) {
+	s, _ := newTestServer(t)
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+
+	r, _ := http.NewRequest("GET", ts.URL+"/api/v1/fs/events", nil)
+	r.Host = host
+	r.AddCookie(&http.Cookie{Name: cookieName, Value: testToken})
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Fatalf("content type %q", ct)
+	}
+	buf := make([]byte, 64)
+	n, _ := resp.Body.Read(buf)
+	if !bytes.HasPrefix(buf[:n], []byte(": connected")) {
+		t.Fatalf("first chunk %q", buf[:n])
+	}
+
+	create, _ := http.NewRequest("POST", ts.URL+"/api/v1/fs/file", strings.NewReader(`{"path":"new.py"}`))
+	create.Host = host
+	create.AddCookie(&http.Cookie{Name: cookieName, Value: testToken})
+	if cr, err := http.DefaultClient.Do(create); err != nil || cr.StatusCode != 201 {
+		t.Fatalf("create: %v %v", err, cr)
+	}
+	n, _ = resp.Body.Read(buf)
+	if got := string(buf[:n]); got != `data: {"type":"created","path":"new.py"}`+"\n\n" {
+		t.Fatalf("event %q", got)
+	}
+}

@@ -1,0 +1,66 @@
+// Package language holds the declarative language definitions and the registry
+// through which the rest of milli obtains language information.
+package language
+
+// Kind tells whether a language needs a compile step.
+type Kind string
+
+// Language kinds.
+const (
+	Compiled    Kind = "compiled"
+	Interpreted Kind = "interpreted"
+)
+
+// Template placeholders. Command templates are argument arrays, never shell strings.
+const (
+	// PlaceholderTool expands to the detected toolchain command (e.g. "g++" or "py", "-3").
+	PlaceholderTool = "{tool}"
+	// PlaceholderFlags expands to zero or more arguments parsed from the user's flags string.
+	PlaceholderFlags = "{flags}"
+	// PlaceholderSrc expands to the path of the source file in the temp run dir.
+	PlaceholderSrc = "{src}"
+	// PlaceholderOut expands to the path of the output executable.
+	PlaceholderOut = "{out}"
+)
+
+// Candidate is one way of invoking a toolchain, tried in order during detection.
+type Candidate struct {
+	// Command is the base invocation, e.g. ["python3"] or ["py", "-3"].
+	Command []string
+	// VersionArgs are appended to Command to print the version, e.g. ["--version"].
+	VersionArgs []string
+	// OS restricts the candidate to these GOOS values; empty means every OS.
+	OS []string
+}
+
+// InstallRecipe is a package-manager command that installs the toolchain.
+type InstallRecipe struct {
+	// Manager is a package manager id: dnf, apt, pacman, zypper, brew, xcode, winget.
+	Manager string
+	// Command is the full command (without sudo; the installer adds it where needed).
+	Command []string
+}
+
+// Definition declaratively describes one language. Adding a language means adding one
+// Definition to definitions.go (plus its Monaco grammar and icon on the frontend).
+type Definition struct {
+	ID           string
+	Name         string
+	Extensions   []string
+	MonacoID     string
+	Kind         Kind
+	DefaultFlags string
+	// Compile is the compile command template (compiled languages only).
+	Compile []string
+	// Run is the run command template.
+	Run []string
+	// Env holds extra KEY=VALUE environment variables for compile and run steps.
+	Env []string
+	// Detect lists toolchain candidates in priority order.
+	Detect []Candidate
+	// Install lists install recipes; the first one whose manager is available is used.
+	Install []InstallRecipe
+}
+
+// Compiled reports whether the language has a compile step.
+func (d Definition) Compiled() bool { return d.Kind == Compiled }

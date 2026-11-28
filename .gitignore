@@ -1,0 +1,24 @@
+# Build output
+/bin/
+*.test
+*.out
+coverage.out
+
+# Frontend
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+npm-debug.log*
+
+# Local-only files
+.env
+.env.*
+*.local
+milli-spec.md
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

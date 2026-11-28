@@ -1,0 +1,280 @@
+package runner
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"milli/internal/api"
+	"milli/internal/language"
+	"milli/internal/process"
+	"milli/internal/settings"
+	"milli/internal/toolchain"
+)
+
+type staticSettings struct{ s api.Settings }
+
+func (s staticSettings) Settings() (api.Settings, error) { return s.s, nil }
+
+func newTestRunner(t *testing.T, mutate func(*api.Settings)) *Runner {
+	t.Helper()
+	langs := language.MustDefault()
+	st := settings.Defaults(langs.DefaultFlags())
+	st.Limits.MemoryLimitMB = 256
+	if mutate != nil {
+		mutate(&st)
+	}
+	r, err := New(Config{
+		Languages: langs,
+		Detector:  toolchain.NewDetector(time.Minute),
+		Settings:  staticSettings{st},
+		Process:   process.NewRunner(),
+		TempRoot:  filepath.Join(t.TempDir(), "runs"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func requireToolchain(t *testing.T, id string) {
+	t.Helper()
+	def, _ := language.MustDefault().Get(id)
+	if !toolchain.NewDetector(time.Minute).Detect(context.Background(), def).Available {
+		t.Skipf("%s toolchain not installed", id)
+	}
+}
+
+func TestRunValidation(t *testing.T) {
+	r := newTestRunner(t, nil)
+	tests := []struct {
+		name string
+		req  Request
+		want string
+	}{
+		{"empty name", Request{FileName: ""}, api.StatusInvalidRequest},
+		{"path in name", Request{FileName: "../x.c"}, api.StatusInvalidRequest},
+		{"backslash in name", Request{FileName: `a\x.c`}, api.StatusInvalidRequest},
+		{"unknown extension", Request{FileName: "notes.txt"}, api.StatusInvalidRequest},
+		{"unknown language", Request{FileName: "a.c", Language: "cobol"}, api.StatusInvalidRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := r.RunBuffered(context.Background(), tt.req); got.Status != tt.want {
+				t.Fatalf("status = %s (%s), want %s", got.Status, got.Message, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunCases(t *testing.T) {
+	tests := []struct {
+		name   string
+		lang   string
+		req    Request
+		status string
+		check  func(t *testing.T, res api.RunResult)
+	}{
+		{
+			name: "c success", lang: "c", status: api.StatusSuccess,
+			req: Request{FileName: "main.c", Content: "#include <stdio.h>\nint main(void){printf(\"hi\\n\");return 0;}\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if res.Stdout != "hi\n" || res.ExitCode == nil || *res.ExitCode != 0 || res.CompileTimeMs == nil || res.RunTimeMs == nil {
+					t.Fatalf("unexpected result: %+v", res)
+				}
+			},
+		},
+		{
+			name: "cpp stdin", lang: "cpp", status: api.StatusSuccess,
+			req: Request{FileName: "a.cpp", Stdin: "3 4\n",
+				Content: "#include <iostream>\nint main(){int a,b;std::cin>>a>>b;std::cout<<a+b<<'\\n';}\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if res.Stdout != "7\n" {
+					t.Fatalf("stdout = %q", res.Stdout)
+				}
+			},
+		},
+		{
+			name: "c file run as cpp via override", lang: "cpp", status: api.StatusSuccess,
+			req: Request{FileName: "x.c", Language: "cpp", Content: "#include <iostream>\nint main(){std::cout<<\"ok\";}\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if res.Stdout != "ok" {
+					t.Fatalf("stdout = %q", res.Stdout)
+				}
+			},
+		},
+		{
+			name: "compile error strips temp path", lang: "c", status: api.StatusCompileError,
+			req: Request{FileName: "bad.c", Content: "int main(void){ return x; }\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if !strings.Contains(res.CompileOutput, "bad.c:1") {
+					t.Fatalf("compile output lacks file name: %q", res.CompileOutput)
+				}
+				if strings.Contains(res.CompileOutput, "milli-runs") || strings.Contains(res.CompileOutput, string(filepath.Separator)+"run-") {
+					t.Fatalf("temp path not stripped: %q", res.CompileOutput)
+				}
+				if res.RunTimeMs != nil {
+					t.Fatal("program should not have run")
+				}
+			},
+		},
+		{
+			name: "runtime error exit code", lang: "c", status: api.StatusRuntimeError,
+			req: Request{FileName: "e.c", Content: "#include <stdio.h>\nint main(void){fprintf(stderr,\"boom\");return 3;}\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if res.ExitCode == nil || *res.ExitCode != 3 || res.Stderr != "boom" {
+					t.Fatalf("unexpected result: %+v", res)
+				}
+			},
+		},
+		{
+			name: "sibling include fails", lang: "c", status: api.StatusCompileError,
+			req: Request{FileName: "inc.c", Content: "#include \"sibling.h\"\nint main(void){return 0;}\n"},
+		},
+		{
+			name: "python success with stdin", lang: "python", status: api.StatusSuccess,
+			req: Request{FileName: "s.py", Stdin: "world\n", Content: "print('hello', input())\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if res.Stdout != "hello world\n" || res.CompileTimeMs != nil {
+					t.Fatalf("unexpected result: %+v", res)
+				}
+			},
+		},
+		{
+			name: "python sibling import fails", lang: "python", status: api.StatusRuntimeError,
+			req: Request{FileName: "imp.py", Content: "import sibling_module_xyz\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if !strings.Contains(res.Stderr, "ModuleNotFoundError") {
+					t.Fatalf("stderr = %q", res.Stderr)
+				}
+			},
+		},
+		{
+			name: "python traceback shows only file name", lang: "python", status: api.StatusRuntimeError,
+			req: Request{FileName: "tb.py", Content: "raise ValueError('x')\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if !strings.Contains(res.Stderr, `File "tb.py"`) {
+					t.Fatalf("stderr = %q", res.Stderr)
+				}
+			},
+		},
+	}
+	r := newTestRunner(t, nil)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireToolchain(t, tt.lang)
+			res := r.RunBuffered(context.Background(), tt.req)
+			if res.Status != tt.status {
+				t.Fatalf("status = %s, want %s; result: %+v", res.Status, tt.status, res)
+			}
+			if tt.check != nil {
+				tt.check(t, res)
+			}
+		})
+	}
+	assertTempEmpty(t, r)
+}
+
+func TestSiblingFileIsNotVisible(t *testing.T) {
+	requireToolchain(t, "python")
+	r := newTestRunner(t, nil)
+	// Even with a sibling in the same temp root, the run dir only has the one file.
+	res := r.RunBuffered(context.Background(), Request{
+		FileName: "ls.py",
+		Content:  "import os\nprint(sorted(os.listdir('.')))\n",
+	})
+	if res.Status != api.StatusSuccess || strings.TrimSpace(res.Stdout) != "['ls.py']" {
+		t.Fatalf("run dir is not isolated: %+v", res)
+	}
+}
+
+func TestOutputLimit(t *testing.T) {
+	requireToolchain(t, "python")
+	r := newTestRunner(t, func(s *api.Settings) { s.Limits.OutputLimitMB = 1 })
+	res := r.RunBuffered(context.Background(), Request{
+		FileName: "spam.py",
+		Content:  "while True:\n    print('x' * 1000)\n",
+	})
+	if res.Status != api.StatusOutputLimitExceeded || !res.Truncated {
+		t.Fatalf("status = %s truncated=%v", res.Status, res.Truncated)
+	}
+	if got := len(res.Stdout) + len(res.Stderr); got != 1<<20 {
+		t.Fatalf("captured %d bytes, want exactly %d", got, 1<<20)
+	}
+}
+
+func TestMemoryLimit(t *testing.T) {
+	requireToolchain(t, "python")
+	r := newTestRunner(t, func(s *api.Settings) { s.Limits.MemoryLimitMB = 64 })
+	res := r.RunBuffered(context.Background(), Request{
+		FileName: "mem.py",
+		Content:  "import time\nb = []\nwhile True:\n    b.append(bytearray(8 << 20))\n    time.sleep(0.01)\n",
+	})
+	if res.Status != api.StatusMemoryLimitExceeded {
+		t.Fatalf("status = %s (%s)", res.Status, res.Message)
+	}
+}
+
+func TestStopKillsProcessTree(t *testing.T) {
+	requireToolchain(t, "python")
+	r := newTestRunner(t, nil)
+	marker := filepath.Join(t.TempDir(), "child-alive")
+	// The parent spawns a child that would create the marker file after 1.5s.
+	content := `import subprocess, sys, time
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1.5); open(` + pyQuote(marker) + `, 'w').close()"])
+print("started", flush=True)
+time.sleep(60)
+`
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(500*time.Millisecond, cancel)
+	start := time.Now()
+	res := r.RunBuffered(ctx, Request{FileName: "tree.py", Content: content})
+	if res.Status != api.StatusStopped {
+		t.Fatalf("status = %s (%s)", res.Status, res.Message)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("stop took %v", elapsed)
+	}
+	if !strings.Contains(res.Stdout, "started") {
+		t.Fatalf("output so far not kept: %q", res.Stdout)
+	}
+	time.Sleep(2 * time.Second)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("child process survived Stop")
+	}
+	assertTempEmpty(t, r)
+}
+
+func TestOutputPath(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"main.c", "main" + process.ExeSuffix},
+		{".c", "program" + process.ExeSuffix},
+	}
+	for _, tt := range tests {
+		if got := filepath.Base(outputPath("/d", tt.in)); got != tt.want {
+			t.Errorf("outputPath(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+	// A file without extension must not be overwritten by its own executable.
+	if process.ExeSuffix == "" {
+		if got := filepath.Base(outputPath("/d", "prog")); got == "prog" {
+			t.Errorf("outputPath clashes with source")
+		}
+	}
+}
+
+func assertTempEmpty(t *testing.T, r *Runner) {
+	t.Helper()
+	entries, err := os.ReadDir(r.tempRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("temp root not cleaned: %d entries left", len(entries))
+	}
+}
+
+func pyQuote(s string) string { return "r'" + s + "'" }

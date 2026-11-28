@@ -1,0 +1,230 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"milli/internal/api"
+	"milli/internal/runner"
+)
+
+const sseHeartbeat = 20 * time.Second
+
+// handlers stay thin: decode → call a service → encode.
+type handlers struct {
+	cfg Config
+}
+
+func (h *handlers) info(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, api.Info{Name: "milli", Version: h.cfg.Version, APIVersion: api.APIVersion, OS: h.cfg.OS})
+}
+
+func (h *handlers) languages(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, h.cfg.Languages.List(r.Context()))
+}
+
+func (h *handlers) getSettings(w http.ResponseWriter, _ *http.Request) {
+	st, err := h.cfg.Settings.Settings()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (h *handlers) putSettings(w http.ResponseWriter, r *http.Request) {
+	var in api.Settings
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	saved, err := h.cfg.Settings.SaveSettings(in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, saved)
+}
+
+func (h *handlers) getState(w http.ResponseWriter, _ *http.Request) {
+	st, err := h.cfg.Settings.State()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (h *handlers) patchState(w http.ResponseWriter, r *http.Request) {
+	var in api.StatePatch
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	st, err := h.cfg.Settings.PatchState(in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
+	var in api.RunRequest
+	if err := decode(w, r, maxLargeBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	res := h.cfg.Runner.RunBuffered(r.Context(), runner.Request{
+		FileName: in.FileName,
+		Language: in.Language,
+		Content:  in.Content,
+		Stdin:    in.Stdin,
+	})
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *handlers) getWorkspace(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.cfg.Workspace.Info())
+}
+
+func (h *handlers) putWorkspace(w http.ResponseWriter, r *http.Request) {
+	var in api.OpenWorkspaceRequest
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := h.cfg.Workspace.Open(in.Path); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.cfg.Workspace.Info())
+}
+
+func (h *handlers) browse(w http.ResponseWriter, r *http.Request) {
+	res, err := h.cfg.Workspace.Browse(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *handlers) tree(w http.ResponseWriter, r *http.Request) {
+	res, err := h.cfg.Workspace.Tree(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *handlers) readFile(w http.ResponseWriter, r *http.Request) {
+	res, err := h.cfg.Workspace.Read(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *handlers) saveFile(w http.ResponseWriter, r *http.Request) {
+	var in api.SaveFileRequest
+	if err := decode(w, r, maxLargeBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	res, err := h.cfg.Workspace.Save(in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *handlers) createFile(w http.ResponseWriter, r *http.Request) {
+	var in api.PathRequest
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	res, err := h.cfg.Workspace.CreateFile(in.Path)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, res)
+}
+
+func (h *handlers) createDir(w http.ResponseWriter, r *http.Request) {
+	var in api.PathRequest
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := h.cfg.Workspace.CreateDir(in.Path); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, in)
+}
+
+func (h *handlers) rename(w http.ResponseWriter, r *http.Request) {
+	var in api.RenameRequest
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := h.cfg.Workspace.Rename(in.From, in.To); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, in)
+}
+
+func (h *handlers) deleteEntry(w http.ResponseWriter, r *http.Request) {
+	if err := h.cfg.Workspace.Delete(r.URL.Query().Get("path")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// events streams workspace changes as Server-Sent Events.
+func (h *handlers) events(w http.ResponseWriter, r *http.Request) {
+	rc := http.NewResponseController(w)
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write([]byte(": connected\n\n")); err != nil || rc.Flush() != nil {
+		return
+	}
+
+	events, unsubscribe := h.cfg.Workspace.Events()
+	defer unsubscribe()
+	heartbeat := time.NewTicker(sseHeartbeat)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-heartbeat.C:
+			if _, err := w.Write([]byte(": ping\n\n")); err != nil {
+				return
+			}
+		case ev := <-events:
+			data, err := json.Marshal(ev)
+			if err != nil {
+				continue
+			}
+			if _, err := w.Write(append(append([]byte("data: "), data...), '\n', '\n')); err != nil {
+				return
+			}
+		}
+		if err := rc.Flush(); err != nil {
+			return
+		}
+	}
+}

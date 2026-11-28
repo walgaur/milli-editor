@@ -1,0 +1,292 @@
+// Settings modal: Editor, Languages and Limits sections. Changes apply instantly.
+import type { ColorTheme, Language, Settings } from '../api/types';
+import { store } from '../state/appState';
+import { resetSettings, updateSettings } from '../state/settings';
+import {
+  COLOR_THEMES,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  MEMORY_LIMIT_MIN_MB,
+  OUTPUT_LIMIT_MIN_MB,
+  TAB_SIZES,
+} from '../state/settingsDefaults';
+import { clearChildren, h } from '../util/dom';
+import { icon } from '../util/icons';
+import { confirmDialog } from './confirmDialog';
+
+export function mountSettingsModal(): void {
+  let view: SettingsView | null = null;
+
+  store.select(
+    (s) => s.modal === 'settings',
+    (open) => {
+      if (open && !view) view = new SettingsView(() => store.set({ modal: null }));
+      if (!open && view) {
+        view.destroy();
+        view = null;
+      }
+    },
+  );
+  store.subscribe(() => view?.sync());
+}
+
+/** Builds the modal once and keeps its controls in sync without clobbering focused inputs. */
+class SettingsView {
+  private readonly backdrop: HTMLElement;
+  private readonly syncers: (() => void)[] = [];
+  private readonly languageList = h('div', { class: 'settings-languages' });
+  private languagesKey = '';
+
+  constructor(private readonly close: () => void) {
+    const modal = h('div', { class: 'modal settings-modal', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Settings' } }, [
+      h('div', { class: 'modal-header' }, [
+        h('h2', { text: 'Settings' }),
+        this.iconButton('close', 'Close', close),
+      ]),
+      h('div', { class: 'modal-body' }, [
+        this.section('Editor', [
+          this.row('Font size', this.fontSizeStepper()),
+          this.row('Theme', this.segmented(['light', 'dark'], ['Light', 'Dark'], (s) => s.editor.theme, (d, v) => (d.editor.theme = v))),
+          this.row('Color theme', this.colorThemeSelect()),
+          this.row('Word wrap', this.toggle((s) => s.editor.wordWrap, (d, v) => (d.editor.wordWrap = v))),
+          this.row(
+            'Tab size',
+            this.segmented(
+              TAB_SIZES.map(String),
+              TAB_SIZES.map(String),
+              (s) => String(s.editor.tabSize),
+              (d, v) => (d.editor.tabSize = Number(v)),
+            ),
+          ),
+        ]),
+        this.section('Languages', [this.languageList]),
+        this.section('Limits', [
+          this.row(
+            'Memory limit (MB)',
+            this.numberInput(MEMORY_LIMIT_MIN_MB, (s) => s.limits.memoryLimitMB, (d, v) => (d.limits.memoryLimitMB = v)),
+            'Applies to the running program, not the compiler.',
+          ),
+          this.row(
+            'Output limit (MB)',
+            this.numberInput(OUTPUT_LIMIT_MIN_MB, (s) => s.limits.outputLimitMB, (d, v) => (d.limits.outputLimitMB = v)),
+            'stdout and stderr combined.',
+          ),
+        ]),
+      ]),
+      h('div', { class: 'modal-footer' }, [
+        h('button', { class: 'btn', text: 'Reset to defaults', on: { click: () => void this.confirmReset() } }),
+        h('div', { class: 'spacer' }),
+        h('button', { class: 'btn btn-primary', text: 'Done', on: { click: close } }),
+      ]),
+    ]);
+
+    this.backdrop = h('div', { class: 'modal-backdrop' }, [modal]);
+    this.backdrop.addEventListener('mousedown', (e) => {
+      if (e.target === this.backdrop) close();
+    });
+    document.addEventListener('keydown', this.onKey, true);
+    document.body.append(this.backdrop);
+    this.sync();
+    modal.querySelector<HTMLElement>('button, input, select')?.focus();
+  }
+
+  destroy(): void {
+    document.removeEventListener('keydown', this.onKey, true);
+    const el = this.backdrop;
+    el.classList.add('closing');
+    setTimeout(() => el.remove(), 120);
+  }
+
+  sync(): void {
+    const languages = store.get().languages;
+    const key = languages.map((l) => `${l.id}:${l.available}:${l.version}`).join('|');
+    if (key !== this.languagesKey) {
+      this.languagesKey = key;
+      this.renderLanguages(languages);
+    }
+    for (const fn of this.syncers) fn();
+  }
+
+  private readonly onKey = (e: KeyboardEvent): void => {
+    // Only handle Escape when no dialog is stacked above us.
+    const stack = document.querySelectorAll('.modal-backdrop');
+    if (e.key === 'Escape' && stack[stack.length - 1] === this.backdrop) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.close();
+    }
+  };
+
+  private async confirmReset(): Promise<void> {
+    const choice = await confirmDialog({
+      title: 'Reset all settings to their defaults?',
+      message: 'Editor preferences, language flags and limits will be reset.',
+      buttons: [
+        { label: 'Reset', value: 'reset', kind: 'danger' },
+        { label: 'Cancel', value: 'cancel' },
+      ],
+      cancelValue: 'cancel',
+    });
+    if (choice === 'reset') resetSettings();
+  }
+
+  // --- Building blocks --------------------------------------------------------------------------
+
+  private section(title: string, children: HTMLElement[]): HTMLElement {
+    return h('section', { class: 'settings-section' }, [h('h3', { text: title }), ...children]);
+  }
+
+  private row(label: string, control: HTMLElement, hint?: string): HTMLElement {
+    return h('div', { class: 'settings-row' }, [
+      h('div', { class: 'settings-label' }, [h('span', { text: label }), hint ? h('small', { text: hint }) : null]),
+      control,
+    ]);
+  }
+
+  private iconButton(name: 'close' | 'reset' | 'minus' | 'plus', label: string, onClick: () => void): HTMLButtonElement {
+    const b = h('button', { class: 'icon-btn', title: label, attrs: { 'aria-label': label }, on: { click: onClick } });
+    b.append(icon(name, 14));
+    return b;
+  }
+
+  private fontSizeStepper(): HTMLElement {
+    const value = h('span', { class: 'stepper-value' });
+    const step = (delta: number) => () =>
+      updateSettings((d) => {
+        d.editor.fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, d.editor.fontSize + delta));
+      });
+    const minus = this.iconButton('minus', 'Decrease font size', step(-1));
+    const plus = this.iconButton('plus', 'Increase font size', step(1));
+    this.syncers.push(() => {
+      const size = store.get().settings.editor.fontSize;
+      value.textContent = String(size);
+      minus.disabled = size <= FONT_SIZE_MIN;
+      plus.disabled = size >= FONT_SIZE_MAX;
+    });
+    return h('div', { class: 'stepper' }, [minus, value, plus]);
+  }
+
+  private segmented<V extends string>(
+    values: readonly V[],
+    labels: readonly string[],
+    get: (s: Settings) => string,
+    set: (draft: Settings, value: V) => void,
+  ): HTMLElement {
+    const buttons = values.map((v, i) =>
+      h('button', {
+        class: 'segment',
+        text: labels[i] ?? v,
+        on: { click: () => updateSettings((d) => set(d, v)) },
+      }),
+    );
+    this.syncers.push(() => {
+      const current = get(store.get().settings);
+      buttons.forEach((b, i) => {
+        const on = values[i] === current;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+    });
+    return h('div', { class: 'segmented', attrs: { role: 'group' } }, buttons);
+  }
+
+  private toggle(get: (s: Settings) => boolean, set: (draft: Settings, value: boolean) => void): HTMLElement {
+    const sw = h('button', { class: 'switch', attrs: { role: 'switch' } }, [h('span', { class: 'switch-knob' })]);
+    sw.addEventListener('click', () => updateSettings((d) => set(d, !get(d))));
+    this.syncers.push(() => {
+      const on = get(store.get().settings);
+      sw.classList.toggle('on', on);
+      sw.setAttribute('aria-checked', String(on));
+    });
+    return sw;
+  }
+
+  private colorThemeSelect(): HTMLElement {
+    const select = h(
+      'select',
+      { class: 'select' },
+      COLOR_THEMES.map((c) => h('option', { text: c.name, attrs: { value: c.id } })),
+    );
+    select.addEventListener('change', () =>
+      updateSettings((d) => {
+        d.editor.colorTheme = select.value as ColorTheme;
+      }),
+    );
+    this.syncers.push(() => {
+      select.value = store.get().settings.editor.colorTheme;
+    });
+    return select;
+  }
+
+  private numberInput(min: number, get: (s: Settings) => number, set: (draft: Settings, value: number) => void): HTMLElement {
+    const input = h('input', { class: 'input number-input', attrs: { type: 'number', min: String(min), step: '1' } });
+    const commit = (): void => {
+      const n = Math.round(Number(input.value));
+      if (!Number.isFinite(n) || input.value.trim() === '') {
+        input.value = String(get(store.get().settings));
+        return;
+      }
+      updateSettings((d) => set(d, Math.max(min, n)));
+      input.value = String(get(store.get().settings));
+    };
+    input.addEventListener('change', commit);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') commit();
+    });
+    this.syncers.push(() => {
+      if (document.activeElement !== input) input.value = String(get(store.get().settings));
+    });
+    return input;
+  }
+
+  private renderLanguages(languages: Language[]): void {
+    clearChildren(this.languageList);
+    if (languages.length === 0) {
+      this.languageList.append(h('p', { class: 'muted', text: 'Loading languages…' }));
+      return;
+    }
+    for (const lang of languages) this.languageList.append(this.languageRow(lang));
+  }
+
+  private languageRow(lang: Language): HTMLElement {
+    const flagsOf = (s: Settings): string => s.languages[lang.id]?.flags ?? lang.defaultFlags;
+    const input = h('input', {
+      class: 'input flags-input',
+      attrs: { type: 'text', spellcheck: 'false', placeholder: 'no flags', 'aria-label': `${lang.name} flags` },
+    });
+    input.addEventListener('input', () =>
+      updateSettings((d) => {
+        d.languages[lang.id] = { flags: input.value };
+      }),
+    );
+    const reset = this.iconButton('reset', 'Reset to default flags', () => {
+      updateSettings((d) => {
+        d.languages[lang.id] = { flags: lang.defaultFlags };
+      });
+      input.value = lang.defaultFlags;
+    });
+    this.syncers.push(() => {
+      const flags = flagsOf(store.get().settings);
+      if (document.activeElement !== input) input.value = flags;
+      reset.disabled = flags === lang.defaultFlags;
+    });
+
+    const badge = lang.available
+      ? h('span', { class: 'badge ok', text: 'Installed', title: lang.version || lang.name })
+      : h('span', {
+          class: 'badge missing',
+          text: 'Not installed',
+          title: `Install with: milli lang install ${lang.id}`,
+        });
+
+    return h('div', { class: 'language-row' }, [
+      h('div', { class: 'language-info' }, [
+        h('span', { class: 'language-name', text: lang.name }),
+        badge,
+        lang.available && lang.version ? h('small', { class: 'language-version', text: lang.version }) : null,
+        !lang.available ? h('small', { class: 'language-version', text: `milli lang install ${lang.id}` }) : null,
+      ]),
+      h('div', { class: 'language-flags' }, [input, reset]),
+    ]);
+  }
+}

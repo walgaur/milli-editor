@@ -1,0 +1,236 @@
+// Tab lifecycle: open, save, close, and reconciliation with changes on disk.
+import * as api from '../api/client';
+import { ErrorCode, type FileContent } from '../api/types';
+import { confirmUnsaved } from '../components/confirmDialog';
+import { basename, isWithin, replacePrefix } from '../util/paths';
+import { type Tab, getTab, showToast, store, updateTab } from './appState';
+import {
+  createDocument,
+  currentVersionId,
+  disposeDocument,
+  getContent,
+  markSaved,
+  renameDocument,
+  replaceContent,
+} from './documents';
+import { monacoLanguageId } from './languages';
+
+/** Unsaved = edited in the editor, or the file vanished from disk while open. */
+export function isUnsaved(tab: Tab): boolean {
+  return tab.dirty || tab.deletedOnDisk;
+}
+
+export function hasUnsavedTabs(): boolean {
+  return store.get().tabs.some(isUnsaved);
+}
+
+function newTab(path: string): Tab {
+  return {
+    path,
+    status: 'loading',
+    message: '',
+    dirty: false,
+    saving: false,
+    diskVersion: '',
+    deletedOnDisk: false,
+    notice: null,
+  };
+}
+
+export function activateTab(path: string): void {
+  if (getTab(path)) store.set({ activePath: path });
+}
+
+/** Opens a file in a tab, or focuses it if it is already open. */
+export async function openFile(path: string): Promise<void> {
+  if (getTab(path)) {
+    activateTab(path);
+    return;
+  }
+  store.update((s) => ({ tabs: [...s.tabs, newTab(path)], activePath: path }));
+  await loadTab(path);
+}
+
+async function loadTab(path: string): Promise<void> {
+  try {
+    const file = await api.readFile(path);
+    if (!getTab(path)) return; // closed while loading
+    createDocument(path, file.content, monacoLanguageId(path));
+    updateTab(path, { status: 'ready', message: '', diskVersion: file.version, deletedOnDisk: false, dirty: false });
+  } catch (err) {
+    if (!getTab(path)) return;
+    if (api.isApiError(err, ErrorCode.BinaryFile)) {
+      updateTab(path, { status: 'binary', message: "Binary file — can't be opened" });
+    } else if (api.isApiError(err, ErrorCode.FileTooLarge)) {
+      updateTab(path, { status: 'too_large', message: err.message || 'File is larger than 5 MB and cannot be opened.' });
+    } else {
+      updateTab(path, { status: 'error', message: `Couldn't open file: ${api.errorMessage(err)}` });
+    }
+  }
+}
+
+/**
+ * Saves a tab to disk. With `force` the conflict check is skipped (overwrite).
+ * Returns true on success.
+ */
+export async function saveFile(path: string, force = false): Promise<boolean> {
+  const tab = getTab(path);
+  if (!tab || tab.status !== 'ready' || tab.saving) return false;
+  const content = getContent(path) ?? '';
+  const versionId = currentVersionId(path);
+  updateTab(path, { saving: true });
+  try {
+    const res = await api.saveFile({
+      path,
+      content,
+      baseVersion: force || tab.deletedOnDisk ? '' : tab.diskVersion,
+    });
+    updateTab(path, { saving: false, diskVersion: res.version, deletedOnDisk: false, notice: null });
+    markSaved(path, versionId);
+    return true;
+  } catch (err) {
+    updateTab(path, { saving: false });
+    if (api.isApiError(err, ErrorCode.Conflict)) {
+      updateTab(path, { notice: 'conflict' });
+    } else {
+      showToast(`Couldn't save ${basename(path)}: ${api.errorMessage(err)}`);
+    }
+    return false;
+  }
+}
+
+export function saveActive(): void {
+  const path = store.get().activePath;
+  if (path) void saveFile(path);
+}
+
+/** Drops a tab without prompting and picks a neighbour as the new active tab. */
+function removeTab(path: string): void {
+  disposeDocument(path);
+  store.update((s) => {
+    const index = s.tabs.findIndex((t) => t.path === path);
+    const tabs = s.tabs.filter((t) => t.path !== path);
+    let activePath = s.activePath;
+    if (activePath === path) {
+      const next = tabs[Math.min(index, tabs.length - 1)];
+      activePath = next ? next.path : null;
+    }
+    return { tabs, activePath };
+  });
+}
+
+/** Closes a tab, asking Save / Don't Save / Cancel for unsaved changes. Returns false if cancelled. */
+export async function closeTab(path: string): Promise<boolean> {
+  const tab = getTab(path);
+  if (!tab) return true;
+  if (isUnsaved(tab) && tab.status === 'ready') {
+    activateTab(path);
+    const choice = await confirmUnsaved(basename(path));
+    if (choice === 'cancel') return false;
+    if (choice === 'save' && !(await saveFile(path))) return false;
+  }
+  removeTab(path);
+  return true;
+}
+
+/** Closes every tab, prompting for unsaved ones. Returns false if the user cancelled. */
+export async function closeAllTabs(): Promise<boolean> {
+  for (const tab of [...store.get().tabs]) {
+    if (!(await closeTab(tab.path))) return false;
+  }
+  return true;
+}
+
+/** Closes tabs at or under `path` without prompting (after the user confirmed a delete). */
+export function discardTabsWithin(path: string): void {
+  for (const tab of store.get().tabs) {
+    if (isWithin(tab.path, path)) removeTab(tab.path);
+  }
+}
+
+/** Re-points tabs after a rename of a file or folder from `from` to `to`. */
+export function renameTabs(from: string, to: string): void {
+  const moved = store.get().tabs.filter((t) => isWithin(t.path, from));
+  if (moved.length === 0) return;
+  for (const tab of moved) renameDocument(tab.path, replacePrefix(tab.path, from, to));
+  store.update((s) => ({
+    tabs: s.tabs.map((t) =>
+      isWithin(t.path, from) ? { ...t, path: replacePrefix(t.path, from, to), deletedOnDisk: false } : t,
+    ),
+    activePath: s.activePath !== null && isWithin(s.activePath, from) ? replacePrefix(s.activePath, from, to) : s.activePath,
+  }));
+}
+
+/** Replaces the tab's content with the disk version. */
+export async function reloadFromDisk(path: string): Promise<void> {
+  const tab = getTab(path);
+  if (!tab) return;
+  if (tab.status !== 'ready') {
+    updateTab(path, { status: 'loading', message: '' });
+    await loadTab(path);
+    return;
+  }
+  try {
+    const file = await api.readFile(path);
+    replaceContent(path, file.content);
+    updateTab(path, { diskVersion: file.version, deletedOnDisk: false, notice: null });
+  } catch (err) {
+    showToast(`Couldn't load ${basename(path)} from disk: ${api.errorMessage(err)}`);
+  }
+}
+
+/** Keeps the editor content and rebases it on the current disk version. */
+export async function keepMine(path: string): Promise<void> {
+  try {
+    const file = await api.readFile(path);
+    updateTab(path, { diskVersion: file.version, deletedOnDisk: false, notice: null });
+  } catch (err) {
+    if (api.isApiError(err, ErrorCode.NotFound)) {
+      updateTab(path, { deletedOnDisk: true, notice: null });
+    } else {
+      showToast(`Couldn't check ${basename(path)} on disk: ${api.errorMessage(err)}`);
+    }
+  }
+}
+
+/** Overwrites the disk file with the editor content (resolves a save conflict). */
+export function overwriteDisk(path: string): void {
+  void saveFile(path, true);
+}
+
+/** Called when a file may have changed on disk (created/changed events). */
+export async function checkDiskChange(path: string): Promise<void> {
+  const tab = getTab(path);
+  if (!tab || tab.status === 'loading') return;
+  if (tab.status !== 'ready') {
+    await reloadFromDisk(path);
+    return;
+  }
+  let file: FileContent;
+  try {
+    file = await api.readFile(path);
+  } catch {
+    return; // vanished again or unreadable; a delete event will follow if relevant
+  }
+  const current = getTab(path);
+  if (!current || current.status !== 'ready') return;
+  if (file.version === current.diskVersion && !current.deletedOnDisk) return; // e.g. our own save
+
+  if (getContent(path) === file.content) {
+    // Same content (our own save, or an identical external write): just rebase.
+    updateTab(path, { diskVersion: file.version, deletedOnDisk: false, notice: null });
+    markSaved(path);
+  } else if (!current.dirty) {
+    replaceContent(path, file.content);
+    updateTab(path, { diskVersion: file.version, deletedOnDisk: false, notice: null });
+  } else {
+    updateTab(path, { notice: 'external' });
+  }
+}
+
+/** Marks tabs at or under `path` as deleted on disk (content is kept). */
+export function markDeletedOnDisk(path: string): void {
+  store.update((s) => ({
+    tabs: s.tabs.map((t) => (isWithin(t.path, path) && t.status === 'ready' ? { ...t, deletedOnDisk: true } : t)),
+  }));
+}

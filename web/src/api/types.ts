@@ -1,0 +1,186 @@
+// JSON shapes of the /api/v1 contract. Mirrors internal/api/types.go exactly.
+
+export const API_VERSION = 'v1';
+
+export interface ErrorBody {
+  error: ErrorDetail;
+}
+
+export interface ErrorDetail {
+  code: string;
+  message: string;
+}
+
+export const ErrorCode = {
+  BadRequest: 'bad_request',
+  Unauthorized: 'unauthorized',
+  Forbidden: 'forbidden',
+  NotFound: 'not_found',
+  Conflict: 'conflict',
+  Exists: 'already_exists',
+  BinaryFile: 'binary_file',
+  FileTooLarge: 'file_too_large',
+  InvalidPath: 'invalid_path',
+  Internal: 'internal_error',
+} as const;
+
+export interface Info {
+  name: string;
+  version: string;
+  apiVersion: string;
+  os: string;
+}
+
+export type LanguageKind = 'compiled' | 'interpreted';
+
+export interface Language {
+  id: string;
+  name: string;
+  extensions: string[];
+  monacoId: string;
+  kind: LanguageKind;
+  defaultFlags: string;
+  available: boolean;
+  version: string;
+}
+
+export interface Settings {
+  editor: EditorSettings;
+  languages: Record<string, LanguageSettings>;
+  limits: LimitSettings;
+}
+
+export type ThemeName = 'light' | 'dark';
+export type ColorTheme = 'default' | 'high-contrast';
+
+export interface EditorSettings {
+  fontSize: number;
+  theme: ThemeName;
+  colorTheme: ColorTheme;
+  wordWrap: boolean;
+  tabSize: number;
+}
+
+export interface LanguageSettings {
+  flags: string;
+}
+
+export interface LimitSettings {
+  memoryLimitMB: number;
+  outputLimitMB: number;
+}
+
+export interface State {
+  lastFolder: string;
+  /** Absolute file path → language id. */
+  languageOverrides: Record<string, string>;
+  explorerWidth: number;
+  ioPanelWidth: number;
+  stdinHeight: number;
+}
+
+/** Body of PATCH /state. In languageOverrides an empty string removes the override. */
+export interface StatePatch {
+  languageOverrides?: Record<string, string>;
+  explorerWidth?: number;
+  ioPanelWidth?: number;
+  stdinHeight?: number;
+}
+
+export interface RunRequest {
+  fileName: string;
+  language: string;
+  content: string;
+  stdin: string;
+}
+
+export type RunStatus =
+  | 'success'
+  | 'compile_error'
+  | 'runtime_error'
+  | 'stopped'
+  | 'memory_limit_exceeded'
+  | 'output_limit_exceeded'
+  | 'toolchain_missing'
+  | 'invalid_request'
+  | 'internal_error';
+
+export interface RunResult {
+  status: RunStatus;
+  compileOutput: string;
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+  compileTimeMs: number | null;
+  runTimeMs: number | null;
+  truncated: boolean;
+  message: string;
+}
+
+export interface Workspace {
+  root: string;
+  name: string;
+  sep: string;
+}
+
+export interface OpenWorkspaceRequest {
+  path: string;
+}
+
+export interface BrowseResult {
+  path: string;
+  parent: string;
+  entries: BrowseEntry[];
+}
+
+export interface BrowseEntry {
+  name: string;
+  path: string;
+}
+
+export interface TreeResult {
+  path: string;
+  entries: TreeEntry[];
+}
+
+export type EntryType = 'file' | 'dir';
+
+export interface TreeEntry {
+  name: string;
+  path: string;
+  type: EntryType;
+}
+
+export interface FileContent {
+  path: string;
+  content: string;
+  version: string;
+}
+
+export interface SaveFileRequest {
+  path: string;
+  content: string;
+  baseVersion: string;
+}
+
+export interface FileVersion {
+  path: string;
+  version: string;
+}
+
+export interface PathRequest {
+  path: string;
+}
+
+export interface RenameRequest {
+  from: string;
+  to: string;
+}
+
+export type FSEventType = 'created' | 'changed' | 'deleted' | 'renamed';
+
+export interface FSEvent {
+  type: FSEventType;
+  path: string;
+  oldPath?: string;
+}

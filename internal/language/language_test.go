@@ -1,0 +1,144 @@
+package language
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestParseFlags(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      string
+		want    []string
+		wantErr bool
+	}{
+		{"empty", "", nil, false},
+		{"spaces only", "   \t ", nil, false},
+		{"simple", "-std=c17 -O2 -Wall", []string{"-std=c17", "-O2", "-Wall"}, false},
+		{"extra whitespace", "  -O2\t\t-Wall  ", []string{"-O2", "-Wall"}, false},
+		{"double quotes", `-DMSG="hello world" -O2`, []string{"-DMSG=hello world", "-O2"}, false},
+		{"single quotes", `-D'A B'`, []string{"-DA B"}, false},
+		{"empty quoted arg", `"" x`, []string{"", "x"}, false},
+		{"escaped space", `a\ b`, []string{"a b"}, false},
+		{"escaped quote in double", `"say \"hi\""`, []string{`say "hi"`}, false},
+		{"backslash literal in single", `'a\b'`, []string{`a\b`}, false},
+		{"windows path kept", `-IC:\include\dir`, []string{`-IC:\include\dir`}, false},
+		{"trailing backslash", `a\`, []string{`a\`}, false},
+		{"unterminated double", `"abc`, nil, true},
+		{"unterminated single", `'abc`, nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseFlags(tt.in)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("ParseFlags(%q) err = %v, wantErr %v", tt.in, err, tt.wantErr)
+			}
+			if !tt.wantErr && !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("ParseFlags(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestExpand(t *testing.T) {
+	tests := []struct {
+		name     string
+		template []string
+		vars     Vars
+		want     []string
+		wantErr  bool
+	}{
+		{
+			name:     "compile with flags",
+			template: []string{"{tool}", "{flags}", "-x", "c++", "{src}", "-o", "{out}"},
+			vars:     Vars{Tool: []string{"g++"}, Flags: []string{"-O2", "-Wall"}, Src: "/t/a.cpp", Out: "/t/a"},
+			want:     []string{"g++", "-O2", "-Wall", "-x", "c++", "/t/a.cpp", "-o", "/t/a"},
+		},
+		{
+			name:     "no flags",
+			template: []string{"{tool}", "{flags}", "{src}"},
+			vars:     Vars{Tool: []string{"py", "-3"}, Src: "x.py"},
+			want:     []string{"py", "-3", "x.py"},
+		},
+		{
+			name:     "run output",
+			template: []string{"{out}"},
+			vars:     Vars{Out: "/t/a.exe"},
+			want:     []string{"/t/a.exe"},
+		},
+		{name: "missing tool", template: []string{"{tool}"}, vars: Vars{}, wantErr: true},
+		{name: "unknown placeholder", template: []string{"{nope}"}, vars: Vars{}, wantErr: true},
+		{name: "embedded placeholder", template: []string{"-o{out}"}, vars: Vars{Out: "x"}, wantErr: true},
+		{name: "empty", template: []string{"{flags}"}, vars: Vars{}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Expand(tt.template, tt.vars)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Expand err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !tt.wantErr && !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("Expand = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRegistry(t *testing.T) {
+	r := MustDefault()
+
+	tests := []struct {
+		file   string
+		wantID string
+		found  bool
+	}{
+		{"main.c", "c", true},
+		{"main.cpp", "cpp", true},
+		{"MAIN.CPP", "cpp", true},
+		{"a.cc", "cpp", true},
+		{"script.py", "python", true},
+		{"dir.with.dots/readme", "", false},
+		{"Makefile", "", false},
+		{"notes.txt", "", false},
+		{".bashrc", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			d, ok := r.ByFileName(tt.file)
+			if ok != tt.found || d.ID != tt.wantID {
+				t.Fatalf("ByFileName(%q) = (%q, %v), want (%q, %v)", tt.file, d.ID, ok, tt.wantID, tt.found)
+			}
+		})
+	}
+
+	if _, ok := r.Get("cpp"); !ok {
+		t.Fatal("Get(cpp) not found")
+	}
+	if _, ok := r.Get("rust"); ok {
+		t.Fatal("Get(rust) unexpectedly found")
+	}
+	if got := len(r.All()); got != len(Definitions()) {
+		t.Fatalf("All() returned %d, want %d", got, len(Definitions()))
+	}
+}
+
+func TestNewRegistryRejectsInvalid(t *testing.T) {
+	base := Definition{ID: "x", Name: "X", Extensions: []string{".x"}, Kind: Interpreted, Run: []string{"{tool}"}}
+	tests := []struct {
+		name string
+		defs []Definition
+	}{
+		{"duplicate id", []Definition{base, base}},
+		{"duplicate ext", []Definition{base, {ID: "y", Extensions: []string{".X"}, Kind: Interpreted, Run: []string{"y"}}}},
+		{"empty id", []Definition{{Name: "n", Run: []string{"a"}}}},
+		{"no run", []Definition{{ID: "z", Kind: Interpreted}}},
+		{"compiled without compile", []Definition{{ID: "z", Kind: Compiled, Run: []string{"{out}"}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := NewRegistry(tt.defs); err == nil {
+				t.Fatal("expected error")
+			}
+		})
+	}
+}

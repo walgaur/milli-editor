@@ -1,0 +1,237 @@
+package settings
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"milli/internal/api"
+)
+
+var testLangs = map[string]string{"c": "-O2", "python": ""}
+
+func newTestStore(t *testing.T) *Store {
+	t.Helper()
+	s, err := NewStore(filepath.Join(t.TempDir(), "milli"), testLangs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestSettingsLoadMerge(t *testing.T) {
+	tests := []struct {
+		name  string
+		file  string // settings.json content; "" = missing
+		check func(t *testing.T, s api.Settings)
+	}{
+		{
+			name: "missing file gives defaults",
+			check: func(t *testing.T, s api.Settings) {
+				if s.Editor.FontSize != 14 || s.Editor.Theme != "dark" || s.Limits.MemoryLimitMB != 1024 || s.Limits.OutputLimitMB != 2 {
+					t.Fatalf("unexpected defaults: %+v", s)
+				}
+				if s.Languages["c"].Flags != "-O2" {
+					t.Fatalf("missing language default: %+v", s.Languages)
+				}
+			},
+		},
+		{
+			name: "partial file keeps other defaults",
+			file: `{"editor":{"fontSize":20}}`,
+			check: func(t *testing.T, s api.Settings) {
+				if s.Editor.FontSize != 20 || s.Editor.TabSize != 4 || s.Editor.Theme != "dark" {
+					t.Fatalf("bad merge: %+v", s.Editor)
+				}
+			},
+		},
+		{
+			name: "invalid values repaired",
+			file: `{"editor":{"fontSize":99,"theme":"purple","tabSize":3},"limits":{"memoryLimitMB":1,"outputLimitMB":0}}`,
+			check: func(t *testing.T, s api.Settings) {
+				if s.Editor.FontSize != 14 || s.Editor.Theme != "dark" || s.Editor.TabSize != 4 {
+					t.Fatalf("not repaired: %+v", s.Editor)
+				}
+				if s.Limits.MemoryLimitMB != 1024 || s.Limits.OutputLimitMB != 2 {
+					t.Fatalf("limits not repaired: %+v", s.Limits)
+				}
+			},
+		},
+		{
+			name: "user flags kept, new language added, unknown kept",
+			file: `{"languages":{"c":{"flags":"-O0"},"rust":{"flags":"-g"}}}`,
+			check: func(t *testing.T, s api.Settings) {
+				if s.Languages["c"].Flags != "-O0" {
+					t.Fatalf("user flags lost: %+v", s.Languages)
+				}
+				if _, ok := s.Languages["python"]; !ok {
+					t.Fatalf("new language missing: %+v", s.Languages)
+				}
+				if s.Languages["rust"].Flags != "-g" {
+					t.Fatalf("unknown language dropped: %+v", s.Languages)
+				}
+			},
+		},
+		{
+			name: "empty flags preserved (not replaced by default)",
+			file: `{"languages":{"c":{"flags":""}}}`,
+			check: func(t *testing.T, s api.Settings) {
+				if s.Languages["c"].Flags != "" {
+					t.Fatalf("empty flags overwritten: %q", s.Languages["c"].Flags)
+				}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := newTestStore(t)
+			if tt.file != "" {
+				if err := os.WriteFile(filepath.Join(st.Dir(), settingsFile), []byte(tt.file), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := st.Settings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt.check(t, got)
+		})
+	}
+}
+
+func TestSettingsCorruptFile(t *testing.T) {
+	st := newTestStore(t)
+	if err := os.WriteFile(filepath.Join(st.Dir(), settingsFile), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Settings(); err == nil {
+		t.Fatal("expected parse error")
+	}
+}
+
+func TestValidate(t *testing.T) {
+	ok := Defaults(testLangs)
+	tests := []struct {
+		name    string
+		mutate  func(*api.Settings)
+		wantErr bool
+	}{
+		{"defaults valid", func(*api.Settings) {}, false},
+		{"font too small", func(s *api.Settings) { s.Editor.FontSize = 7 }, true},
+		{"font max", func(s *api.Settings) { s.Editor.FontSize = 32 }, false},
+		{"bad theme", func(s *api.Settings) { s.Editor.Theme = "blue" }, true},
+		{"bad color theme", func(s *api.Settings) { s.Editor.ColorTheme = "x" }, true},
+		{"bad tab size", func(s *api.Settings) { s.Editor.TabSize = 3 }, true},
+		{"memory too low", func(s *api.Settings) { s.Limits.MemoryLimitMB = 8 }, true},
+		{"output zero", func(s *api.Settings) { s.Limits.OutputLimitMB = 0 }, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := ok
+			tt.mutate(&s)
+			if err := Validate(s); (err != nil) != tt.wantErr {
+				t.Fatalf("Validate err = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestSaveSettingsRoundTrip(t *testing.T) {
+	st := newTestStore(t)
+	s := Defaults(testLangs)
+	s.Editor.Theme = "light"
+	s.Languages["c"] = api.LanguageSettings{Flags: "-g"}
+	if _, err := st.SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Editor.Theme != "light" || got.Languages["c"].Flags != "-g" {
+		t.Fatalf("round trip mismatch: %+v", got)
+	}
+	bad := s
+	bad.Editor.FontSize = 1
+	if _, err := st.SaveSettings(bad); err == nil {
+		t.Fatal("expected validation error")
+	}
+}
+
+func TestTokenStableAndRegenerate(t *testing.T) {
+	st := newTestStore(t)
+	a, err := st.Token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Token()
+	if a == "" || a != b {
+		t.Fatalf("token not stable: %q vs %q", a, b)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(filepath.Join(st.Dir(), tokenFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("token perms = %v, want 0600", info.Mode().Perm())
+		}
+	}
+	c, err := st.RegenerateToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c == a {
+		t.Fatal("regenerated token equals old one")
+	}
+	d, _ := st.Token()
+	if d != c {
+		t.Fatal("regenerated token not persisted")
+	}
+}
+
+func TestPatchState(t *testing.T) {
+	st := newTestStore(t)
+	w := 300
+	if _, err := st.PatchState(api.StatePatch{
+		ExplorerWidth:     &w,
+		LanguageOverrides: map[string]string{"/a/x.c": "cpp", "/a/y.txt": "python"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetLastFolder("/a"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.PatchState(api.StatePatch{LanguageOverrides: map[string]string{"/a/x.c": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ExplorerWidth != 300 || got.LastFolder != "/a" {
+		t.Fatalf("state lost fields: %+v", got)
+	}
+	if _, ok := got.LanguageOverrides["/a/x.c"]; ok {
+		t.Fatal("override not removed")
+	}
+	if got.LanguageOverrides["/a/y.txt"] != "python" {
+		t.Fatal("other override lost")
+	}
+}
+
+func TestConfigDefaults(t *testing.T) {
+	st := newTestStore(t)
+	cfg, err := st.Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Port != DefaultPort {
+		t.Fatalf("port = %d", cfg.Port)
+	}
+	if err := os.WriteFile(filepath.Join(st.Dir(), configFile), []byte(`{"port":8080}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ = st.Config()
+	if cfg.Port != 8080 {
+		t.Fatalf("port = %d, want 8080", cfg.Port)
+	}
+}
