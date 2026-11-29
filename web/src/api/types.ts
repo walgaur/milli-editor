@@ -21,6 +21,8 @@ export const ErrorCode = {
   BinaryFile: 'binary_file',
   FileTooLarge: 'file_too_large',
   InvalidPath: 'invalid_path',
+  RunNotFound: 'run_not_found',
+  StdinClosed: 'stdin_closed',
   Internal: 'internal_error',
 } as const;
 
@@ -48,11 +50,13 @@ export interface Settings {
   editor: EditorSettings;
   languages: Record<string, LanguageSettings>;
   limits: LimitSettings;
+  /** Shortcut overrides: action id → combo like "Mod+Shift+K" ("" = unbound). */
+  keybindings: Record<string, string>;
 }
 
 export type ThemeName = 'light' | 'dark';
 export type ColorTheme = 'default' | 'high-contrast';
-export type EditorEngineId = 'monaco' | 'codemirror' | 'ace' | 'codejar';
+export type EditorEngineId = 'monaco' | 'codemirror' | 'ace' | 'prism';
 
 export interface EditorSettings {
   fontSize: number;
@@ -61,6 +65,9 @@ export interface EditorSettings {
   wordWrap: boolean;
   tabSize: number;
   engine: EditorEngineId;
+  /** Animated cursor movement (Monaco, CodeMirror, Ace). */
+  smoothCaret: boolean;
+  minimap: boolean;
 }
 
 export interface LanguageSettings {
@@ -79,6 +86,9 @@ export interface State {
   explorerWidth: number;
   ioPanelWidth: number;
   stdinHeight: number;
+  ioPanelCollapsed: boolean;
+  stdinCollapsed: boolean;
+  outputCollapsed: boolean;
 }
 
 /** Body of PATCH /state. In languageOverrides an empty string removes the override. */
@@ -87,6 +97,9 @@ export interface StatePatch {
   explorerWidth?: number;
   ioPanelWidth?: number;
   stdinHeight?: number;
+  ioPanelCollapsed?: boolean;
+  stdinCollapsed?: boolean;
+  outputCollapsed?: boolean;
 }
 
 export interface RunRequest {
@@ -94,6 +107,23 @@ export interface RunRequest {
   language: string;
   content: string;
   stdin: string;
+  /** Keep stdin open after `stdin` so input can be typed while the program runs. */
+  interactive?: boolean;
+}
+
+export type RunPhase = 'compiling' | 'running';
+export type OutputStream = 'compile' | 'stdout' | 'stderr';
+
+/** One line of the POST /run/stream response. */
+export type RunEvent =
+  | { type: 'started'; id: string }
+  | { type: 'phase'; phase: RunPhase }
+  | { type: 'output'; stream: OutputStream; data: string }
+  | { type: 'result'; result: RunResult };
+
+export interface StdinRequest {
+  data: string;
+  eof?: boolean;
 }
 
 export type RunStatus =

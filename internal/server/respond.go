@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"milli/internal/api"
+	"milli/internal/runner"
 	"milli/internal/settings"
 	"milli/internal/workspace"
 )
@@ -53,6 +54,12 @@ func writeErr(w http.ResponseWriter, err error) {
 		status, code = http.StatusUnprocessableEntity, api.CodeFileTooLarge
 	case errors.Is(err, workspace.ErrNotDir), errors.Is(err, workspace.ErrIsDir):
 		status, code = http.StatusBadRequest, api.CodeBadRequest
+	case errors.Is(err, runner.ErrRunNotFound):
+		status, code = http.StatusNotFound, api.CodeRunNotFound
+	case errors.Is(err, runner.ErrStdinClosed):
+		status, code = http.StatusConflict, api.CodeStdinClosed
+	case errors.Is(err, runner.ErrStdinFull):
+		status, code = http.StatusRequestEntityTooLarge, api.CodeBadRequest
 	}
 	writeError(w, status, code, err.Error())
 }

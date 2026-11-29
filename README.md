@@ -8,7 +8,22 @@ A local, browser-based code runner. One Go binary serves a fast web editor on `l
 - **Real files on disk**: open any folder, the way VS Code's "Open Folder" works.
 - **No AI, no autocomplete, no linting.** Syntax highlighting only.
 - Languages: C, C++, Python. Adding one is a single definition (see below).
-- Choose your editor in Settings → Editor engine: **Monaco** (VS Code's editor, the default), **CodeMirror 6**, **Ace**, or **Lightweight** (CodeJar + Prism). Only the selected engine is downloaded. Switching keeps open files and unsaved edits; undo history restarts.
+- Choose your editor in Settings → Editor engine: **Monaco** (VS Code's editor, the default), **CodeMirror 6**, **Ace**, or **Lightweight** ([prism-code-editor](https://github.com/FIameCaster/prism-code-editor): typing goes into a native textarea, the fastest feel for typical snippets; it re-highlights the whole file per keystroke, so it slows down past ~1,000 lines). Only the selected engine is downloaded. Switching keeps open files and unsaved edits; undo history restarts. Settings → **Smooth caret** animates the cursor in Monaco, CodeMirror and Ace.
+
+## Editing
+
+- **Font size:** Ctrl+scroll (or pinch) over the editor, or Ctrl+= / Ctrl+- / Ctrl+0.
+- **Lines:** Alt+↑/↓ moves a line, Alt+Shift+↑/↓ copies it, Ctrl+Shift+K deletes it, Ctrl+/ toggles a comment.
+- **Multiple cursors:** Ctrl+click, Ctrl+Alt+↑/↓ adds a cursor above or below, Ctrl+D adds the next occurrence, Ctrl+Shift+L selects all occurrences. Not available in the Lightweight engine (a native textarea has one cursor).
+- **Shortcuts are configurable** in Settings → Keyboard shortcuts and work the same in every engine (on macOS, Ctrl is ⌘).
+- **Minimap:** Settings → Minimap. Monaco uses its built-in one; the other engines get milli's own (click or drag to scroll).
+
+## Running
+
+- **Live output:** stdout and stderr stream into the STDOUT panel while the program runs (stderr in red), the way a terminal shows them.
+- **Input up front or live:** text in the STDIN box is sent at the start and input then closes, so programs that read until end of input work as usual. Leave the box **empty** and the program's input stays open: type into the line under the output and press Enter. **EOF** (or Ctrl+D) closes the input.
+- In live-input runs of C/C++, milli links a small helper that turns off output buffering, so prompts like `printf("n: ")` appear before the program waits. Your file is compiled unchanged; runs with STDIN filled in keep full output speed.
+- API: `POST /api/v1/run/stream` answers with newline-delimited JSON events (`started`, `phase`, `output`, `result`); `POST /api/v1/run/{id}/stdin` with `{"data": "...", "eof": false}` sends input. `POST /api/v1/run` still returns everything at once.
 
 ## Quick start
 
@@ -68,7 +83,7 @@ Both limits are set in Settings → Limits.
 ## Development
 
 ```sh
-make dev     # Go API on :7070 + Vite on :5173 (proxying /api)
+make dev     # Go API on :7070 (auto-rebuilt on .go changes) + Vite on :5173 (hot reload, proxying /api)
 ```
 
 To start a dev session:
@@ -101,7 +116,7 @@ internal/settings/    config dir, settings/state/token persistence
 internal/service/     background service (kardianos/service)
 internal/webui/       serves web/dist (embedded or from a folder)
 web/                  TypeScript + Vite frontend (no framework)
-web/src/engines/      editor engines behind one interface: monaco, codemirror, ace, codejar
+web/src/engines/      editor engines behind one interface: monaco, codemirror, ace, prism
 ```
 
 ### Extension points
@@ -128,7 +143,7 @@ These are designed in but not built yet.
    - Monaco: import `monaco-editor/languages/definitions/<lang>/register` in [`web/src/engines/monaco.ts`](web/src/engines/monaco.ts).
    - CodeMirror: map the id to a `@codemirror/lang-*` language in `languageExtension` in [`web/src/engines/codemirror.ts`](web/src/engines/codemirror.ts).
    - Ace: import `ace-builds/src-noconflict/mode-<lang>` and map it in `modeFor` in [`web/src/engines/ace.ts`](web/src/engines/ace.ts).
-   - Lightweight: import `prismjs/components/prism-<lang>` and allow it in `grammarFor` in [`web/src/engines/codejar.ts`](web/src/engines/codejar.ts).
+   - Lightweight: import `prism-code-editor/prism/languages/<lang>` (and `prism-code-editor/languages/<lang>` for comment/indent behavior) and allow it in `languageFor` in [`web/src/engines/prism.ts`](web/src/engines/prism.ts).
 
    A language an engine doesn't know is shown as plain text in that engine.
 3. **Icon.** Add an icon badge for it in [`web/src/util/icons.ts`](web/src/util/icons.ts).
@@ -144,4 +159,4 @@ These are marked `TODO(spec)` in the code.
 - **Windows job assignment:** the process is assigned to its Job Object just after it starts. A program that spawns children in its very first instructions could escape.
 - **Windows service account:** Windows services run as LocalSystem (kardianos ignores `UserService` there).
 - **Open Folder on Windows:** the dialog does not list drive letters.
-- **C/C++ output on Stop:** C stdio is fully buffered when writing to a pipe. Output a C or C++ program printed just before you press Stop may not appear. Python runs unbuffered.
+- **C/C++ output on Stop (STDIN filled in):** in batch runs C stdio buffers output, so what a C or C++ program printed just before you press Stop may not appear. Live-input runs (empty STDIN) are unbuffered.

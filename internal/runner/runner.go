@@ -32,6 +32,15 @@ type Request struct {
 	Language string // "" = detect from the file extension
 	Content  string
 	Stdin    string
+	// Interactive keeps stdin open after Stdin: StdinStream supplies the rest of the input,
+	// and the language's interactive helper (unbuffered output) is compiled in.
+	Interactive bool
+	StdinStream io.Reader
+}
+
+// PhaseListener is implemented by sinks that want to know when compiling or running starts.
+type PhaseListener interface {
+	Phase(phase string)
 }
 
 // SettingsProvider returns the current (disk-backed) settings at run time.
@@ -62,6 +71,7 @@ type Runner struct {
 	proc     process.ProcessRunner
 	mode     RunMode
 	tempRoot string
+	live     liveRuns // interactive runs accepting stdin, by run id
 }
 
 // New creates a Runner and removes leftovers from previous runs in its temp root.
@@ -162,10 +172,19 @@ func (r *Runner) execute(ctx context.Context, x execution) api.RunResult {
 		return failure(api.StatusInternalError, err.Error())
 	}
 	vars := language.Vars{Tool: x.tool, Flags: x.flags, Src: src, Out: outputPath(x.dir, x.req.FileName)}
+	if x.def.Helper != nil {
+		if vars.Helper, err = writeHelper(x.dir, x.def.Helper, x.req.Interactive); err != nil {
+			return failure(api.StatusInternalError, err.Error())
+		}
+	}
 	env := append(os.Environ(), x.def.Env...)
+	phase, _ := x.sink.(PhaseListener)
 
 	var res api.RunResult
 	if x.def.Compiled() {
+		if phase != nil {
+			phase.Phase(api.PhaseCompiling)
+		}
 		ok, compileRes := r.compile(ctx, x, vars, env)
 		res = compileRes
 		if !ok {
@@ -180,12 +199,19 @@ func (r *Runner) execute(ctx context.Context, x execution) api.RunResult {
 	runCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	out := newBudget(int64(x.lim.OutputLimitMB)*mb, func() { cancel(errOutputLimit) })
+	var stdin io.Reader = strings.NewReader(x.req.Stdin)
+	if x.req.Interactive && x.req.StdinStream != nil {
+		stdin = io.MultiReader(stdin, x.req.StdinStream)
+	}
+	if phase != nil {
+		phase.Phase(api.PhaseRunning)
+	}
 
 	pr, err := r.proc.Run(runCtx, process.Spec{
 		Args:             args,
 		Dir:              x.dir,
 		Env:              env,
-		Stdin:            []byte(x.req.Stdin),
+		Stdin:            stdin,
 		Stdout:           out.writer(x.sink, StreamStdout),
 		Stderr:           out.writer(x.sink, StreamStderr),
 		MemoryLimitBytes: int64(x.lim.MemoryLimitMB) * mb,
@@ -262,6 +288,16 @@ func (r *Runner) resolveLanguage(req Request) (language.Definition, error) {
 	return def, nil
 }
 
+// writeHelper writes a language helper source (batch or interactive variant) next to the
+// user's file.
+func writeHelper(dir string, h *language.HelperFile, interactive bool) (string, error) {
+	path := filepath.Join(dir, h.Name)
+	if err := os.WriteFile(path, []byte(h.For(interactive)), 0o600); err != nil {
+		return "", fmt.Errorf("write helper: %w", err)
+	}
+	return path, nil
+}
+
 func validateFileName(name string) error {
 	switch {
 	case name == "", name == ".", name == "..":
@@ -318,6 +354,13 @@ type strippingSink struct {
 
 func (s *strippingSink) Write(stream Stream, p []byte) {
 	s.next.Write(stream, []byte(s.strip(string(p))))
+}
+
+// Phase forwards phase changes to the wrapped sink.
+func (s *strippingSink) Phase(phase string) {
+	if l, ok := s.next.(PhaseListener); ok {
+		l.Phase(phase)
+	}
 }
 
 func failure(status, msg string) api.RunResult {

@@ -14,12 +14,13 @@ import { mountToast } from './components/toast';
 import { mountTopbar } from './components/topbar';
 import { showToast, store } from './state/appState';
 import { startWatching } from './state/events';
+import { installKeybindings } from './state/keybindings';
 import { applyServerState } from './state/layout';
 import { runActive } from './state/run';
 import { applyLocalSettings, flushSettings, syncSettingsFromDisk } from './state/settings';
 import { hasUnsavedTabs, saveActive } from './state/tabs';
 import { setWorkspace } from './state/workspace';
-import { h, isPrimaryModifier } from './util/dom';
+import { h } from './util/dom';
 
 function buildShell(root: HTMLElement): void {
   mountTopbar(root);
@@ -41,16 +42,12 @@ function buildShell(root: HTMLElement): void {
 }
 
 function bindGlobalShortcuts(): void {
-  // Monaco handles these itself while it has focus (and stops propagation); this covers the rest of the UI.
-  window.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || !isPrimaryModifier(e) || e.altKey) return;
-    if (e.key === 's' || e.key === 'S') {
-      e.preventDefault();
-      saveActive();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
+  // One dispatcher for every configurable shortcut (Settings → Keyboard shortcuts).
+  installKeybindings({
+    save: saveActive,
+    run: () => {
       if (!store.get().run.running) void runActive();
-    }
+    },
   });
 
   window.addEventListener('beforeunload', (e) => {

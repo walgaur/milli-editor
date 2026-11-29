@@ -31,6 +31,62 @@ func (fakeRunner) RunBuffered(_ context.Context, req runner.Request) api.RunResu
 	return api.RunResult{Status: api.StatusSuccess, Stdout: "ran " + req.FileName}
 }
 
+func (fakeRunner) RunStream(_ context.Context, req runner.Request, emit func(api.RunEvent)) {
+	emit(api.RunEvent{Type: api.RunEventStarted, ID: "r1"})
+	emit(api.RunEvent{Type: api.RunEventOutput, Stream: api.StreamStdout, Data: "ran " + req.FileName})
+	res := api.RunResult{Status: api.StatusSuccess}
+	if req.Interactive {
+		res.Message = "interactive"
+	}
+	emit(api.RunEvent{Type: api.RunEventResult, Result: &res})
+}
+
+func (fakeRunner) WriteStdin(id, _ string, eof bool) error {
+	switch {
+	case id != "r1":
+		return runner.ErrRunNotFound
+	case eof:
+		return runner.ErrStdinClosed
+	}
+	return nil
+}
+
+func TestRunStreamAPI(t *testing.T) {
+	s, _ := newTestServer(t)
+	rec := do(t, s, req{method: "POST", path: "/api/v1/run/stream", body: `{"fileName":"a.py","language":"","content":"","stdin":"","interactive":true}`})
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/x-ndjson" {
+		t.Fatalf("status %d type %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("lines = %q", lines)
+	}
+	var last api.RunEvent
+	if err := json.Unmarshal([]byte(lines[2]), &last); err != nil || last.Type != api.RunEventResult || last.Result.Message != "interactive" {
+		t.Fatalf("last event %q (%v)", lines[2], err)
+	}
+
+	tests := []struct {
+		path, body string
+		status     int
+		code       string
+	}{
+		{"/api/v1/run/r1/stdin", `{"data":"x\n"}`, http.StatusNoContent, ""},
+		{"/api/v1/run/nope/stdin", `{"data":"x"}`, http.StatusNotFound, api.CodeRunNotFound},
+		{"/api/v1/run/r1/stdin", `{"data":"","eof":true}`, http.StatusConflict, api.CodeStdinClosed},
+		{"/api/v1/run/r1/stdin", `{"bogus":1}`, http.StatusBadRequest, api.CodeBadRequest},
+	}
+	for _, tt := range tests {
+		rec := do(t, s, req{method: "POST", path: tt.path, body: tt.body})
+		if rec.Code != tt.status || (tt.code != "" && errCode(t, rec) != tt.code) {
+			t.Fatalf("%s %s: %d %s", tt.path, tt.body, rec.Code, rec.Body)
+		}
+	}
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/run/stream", body: `{}`, noCookie: true}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("stream without cookie: %d", rec.Code)
+	}
+}
+
 type fakeLanguages struct{}
 
 func (fakeLanguages) List(context.Context) []api.Language {

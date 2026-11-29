@@ -3,21 +3,18 @@
 import type { EditorEngineId } from '../api/types';
 import { type EditorEngine, loadEngine } from '../engines/engine';
 import { type Tab, activeTab, store } from '../state/appState';
-import { attachEngine, getSession, setDocumentLanguage } from '../state/documents';
+import { attachEngine, getContent, getSession, onDocumentEdit, setDocumentLanguage } from '../state/documents';
+import { changeFontSize, setEditorActionHandler, setEditorRoot } from '../state/keybindings';
 import { highlightLanguageId } from '../state/languages';
-import { toggleRun } from '../state/run';
 import { EDITOR_ENGINES } from '../state/settingsDefaults';
 import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/tabs';
 import { clearChildren, h, isMac } from '../util/dom';
 import { icon } from '../util/icons';
 import { basename } from '../util/paths';
+import { MINIMAP_WIDTH, createMinimap } from './minimap';
 
-const commands = {
-  save: saveActive,
-  run: () => {
-    if (!store.get().run.running) toggleRun();
-  },
-};
+/** Wheel distance (px) per font-size step for Ctrl+wheel / pinch zoom. */
+const WHEEL_ZOOM_STEP = 60;
 
 function engineName(id: EditorEngineId): string {
   return EDITOR_ENGINES.find((e) => e.id === id)?.name ?? id;
@@ -28,7 +25,19 @@ export function mountEditor(parent: HTMLElement): void {
   notice.hidden = true;
   const host = h('div', { class: 'editor-host' });
   const placeholder = h('div', { class: 'editor-placeholder' });
-  parent.append(notice, h('div', { class: 'editor-body' }, [host, placeholder]));
+  const body = h('div', { class: 'editor-body' }, [host, placeholder]);
+  parent.append(notice, body);
+  setEditorRoot(body);
+
+  // Shared minimap for engines without a built-in one.
+  const minimap = createMinimap(() => {
+    const tab = activeTab();
+    return tab?.status === 'ready' ? (getContent(tab.path) ?? null) : null;
+  });
+  host.append(minimap.element);
+  onDocumentEdit((path) => {
+    if (path === store.get().activePath) minimap.textChanged();
+  });
 
   let engine: EditorEngine | null = null;
   let mount: HTMLElement | null = null;
@@ -45,12 +54,13 @@ export function mountEditor(parent: HTMLElement): void {
       if (seq !== loadSeq) return; // a newer switch won
       const nextMount = h('div', { class: 'engine-mount' });
       host.append(nextMount);
-      const next = factory({ host: nextMount, settings: store.get().settings.editor, commands });
+      const next = factory({ host: nextMount, settings: store.get().settings.editor });
       attachEngine(next); // moves open documents over and disposes the previous engine
       mount?.remove();
       mount = nextMount;
       engine = next;
       engineStatus = null;
+      applyMinimap();
     } catch (err) {
       if (seq !== loadSeq) return;
       engineStatus = `Couldn't load the ${engineName(id)} editor: ${err instanceof Error ? err.message : String(err)}`;
@@ -66,6 +76,7 @@ export function mountEditor(parent: HTMLElement): void {
       placeholder.hidden = true;
       engine.show(session);
       engine.focus();
+      minimap.textChanged(true);
     } else {
       engine?.show(null);
       host.hidden = true;
@@ -92,7 +103,50 @@ export function mountEditor(parent: HTMLElement): void {
   // Settings → editor options and theme.
   store.select(
     (s) => s.settings.editor,
-    (s) => engine?.updateSettings(s),
+    (s) => {
+      engine?.updateSettings(s);
+      applyMinimap();
+    },
+  );
+  store.select(
+    (s) => s.settings.editor.theme,
+    () => requestAnimationFrame(() => minimap.themeChanged()),
+  );
+
+  /** Shows the shared minimap when enabled and the engine has no built-in one. */
+  function applyMinimap(): void {
+    const settings = store.get().settings.editor;
+    const shared = !!engine && !engine.nativeMinimap && settings.minimap;
+    minimap.element.hidden = !shared;
+    if (mount) mount.style.right = shared ? `${MINIMAP_WIDTH}px` : '';
+    minimap.setTabSize(settings.tabSize);
+    minimap.setEngine(shared ? engine : null);
+  }
+
+  // Editor shortcuts from the keybinding dispatcher run in the active engine.
+  setEditorActionHandler((id) => {
+    if (engine && !engineStatus) engine.runAction(id);
+  });
+
+  // Ctrl+wheel (and trackpad pinch, which arrives as Ctrl+wheel) changes the font size.
+  let wheelAccum = 0;
+  let wheelReset: ReturnType<typeof setTimeout> | undefined;
+  body.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey && !(isMac() && e.metaKey)) return;
+      e.preventDefault(); // no page zoom
+      e.stopPropagation(); // no engine scrolling
+      wheelAccum += e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 33 : e.deltaY;
+      clearTimeout(wheelReset);
+      wheelReset = setTimeout(() => (wheelAccum = 0), 300);
+      while (Math.abs(wheelAccum) >= WHEEL_ZOOM_STEP) {
+        const up = wheelAccum < 0;
+        changeFontSize(up ? 1 : -1);
+        wheelAccum += up ? WHEEL_ZOOM_STEP : -WHEEL_ZOOM_STEP;
+      }
+    },
+    { passive: false, capture: true },
   );
 
   // Languages or overrides changed → refresh each open document's highlighting.

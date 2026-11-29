@@ -206,6 +206,9 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	if p.StdinHeight != nil {
 		st.StdinHeight = clamp(*p.StdinHeight, 0, 4000)
 	}
+	setIf(&st.IOPanelCollapsed, p.IOPanelCollapsed)
+	setIf(&st.StdinCollapsed, p.StdinCollapsed)
+	setIf(&st.OutputCollapsed, p.OutputCollapsed)
 	if err := s.writeJSON(stateFile, st); err != nil {
 		return api.State{}, err
 	}
@@ -275,6 +278,12 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 		return err
 	}
 	return os.Rename(tmpName, path)
+}
+
+func setIf[T any](dst *T, v *T) {
+	if v != nil {
+		*dst = *v
+	}
 }
 
 func clamp(v, lo, hi int) int {

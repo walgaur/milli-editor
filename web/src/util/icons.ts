@@ -20,6 +20,9 @@ const ICONS = {
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
   chevronRight: '<path d="M6 3.5 10.5 8 6 12.5"/>',
+  /** "Hide panel to the right" / "show panel from the right". */
+  panelHide: '<path d="M4 3.5 8.5 8 4 12.5M8.5 3.5 13 8l-4.5 4.5"/>',
+  panelShow: '<path d="M12 3.5 7.5 8l4.5 4.5M7.5 3.5 3 8l4.5 4.5"/>',
   chevronDown: '<path d="M3.5 6 8 10.5 12.5 6"/>',
   up: '<path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/>',
   folder: '<path d="M1.5 3.5h4.5l1.5 1.5h7v8h-13z"/>',

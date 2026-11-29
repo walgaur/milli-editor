@@ -1,8 +1,12 @@
-// Right panel: STDIN on top, Output below (resizable), plus the editor/panel resize handle.
+// Right panel: STDIN on top, STDOUT below (resizable), plus the editor/panel resize handle.
+// The whole panel folds into a thin rail (horizontal), and each section folds to its header
+// (vertical). Collapse states persist with the other layout state.
 import type { RunResult, RunStatus } from '../api/types';
-import { type RunState, store } from '../state/appState';
+import { type Layout, type RunState, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
+import { onConsole, sendEOF, sendInput } from '../state/run';
 import { clearChildren, h } from '../util/dom';
+import { icon } from '../util/icons';
 import { basename } from '../util/paths';
 import { clamp, makeResizable } from '../util/resize';
 
@@ -32,10 +36,22 @@ export function mountIOPanel(parent: HTMLElement): void {
 
   const stdin = h('textarea', {
     class: 'stdin-input',
-    attrs: { placeholder: 'Input for the program (optional)', spellcheck: 'false', 'aria-label': 'Standard input' },
+    attrs: {
+      placeholder: 'Input for the program (optional). Leave empty to type input while it runs.',
+      spellcheck: 'false',
+      'aria-label': 'Standard input',
+    },
   });
+  const hidePanel = h('button', {
+    class: 'icon-btn io-hide-panel',
+    title: 'Hide STDIN / STDOUT',
+    attrs: { 'aria-label': 'Hide the input and output panel' },
+    on: { click: () => resizeLayout({ ioPanelCollapsed: true }) },
+  });
+  hidePanel.append(icon('panelHide', 14));
+  const stdinToggle = sectionToggle('STDIN', 'stdinCollapsed');
   const stdinSection = h('section', { class: 'io-section stdin-section' }, [
-    h('div', { class: 'io-header' }, [h('span', { class: 'io-title', text: 'STDIN' })]),
+    h('div', { class: 'io-header' }, [stdinToggle, h('div', { class: 'spacer' }), hidePanel]),
     stdin,
   ]);
   const splitHandle = h('div', { class: 'resize-handle resize-y', attrs: { 'aria-hidden': 'true' } });
@@ -43,25 +59,52 @@ export function mountIOPanel(parent: HTMLElement): void {
   const statusLabel = h('span', { class: 'run-status' });
   const meta = h('span', { class: 'run-meta' });
   const body = h('div', { class: 'output-body' });
+  const outputToggle = sectionToggle('STDOUT', 'outputCollapsed');
   const outputSection = h('section', { class: 'io-section output-section' }, [
-    h('div', { class: 'io-header' }, [h('span', { class: 'io-title', text: 'Output' }), statusLabel, meta]),
+    h('div', { class: 'io-header' }, [outputToggle, statusLabel, meta]),
     body,
   ]);
-  const panel = h('aside', { class: 'iopanel' }, [stdinSection, splitHandle, outputSection]);
+
+  // Shown instead of the panel when it is collapsed; the dot mirrors the run status.
+  const railDot = h('span', { class: 'io-rail-dot' });
+  const rail = h(
+    'button',
+    {
+      class: 'io-rail',
+      title: 'Show STDIN / STDOUT',
+      attrs: { 'aria-label': 'Show the input and output panel' },
+      on: { click: () => resizeLayout({ ioPanelCollapsed: false }) },
+    },
+    [icon('panelShow', 14), railDot, h('span', { class: 'io-rail-label', text: 'STDIN · STDOUT' })],
+  );
+
+  const panel = h('aside', { class: 'iopanel' }, [rail, stdinSection, splitHandle, outputSection]);
   parent.append(handle, panel);
 
   // --- STDIN ---
   stdin.addEventListener('input', () => store.set({ stdin: stdin.value }));
 
-  // --- Sizes ---
+  // --- Sizes and collapse states ---
   store.select(
-    (s) => s.layout.ioPanelWidth,
-    (w) => (panel.style.width = `${w}px`),
+    (s) => s.layout,
+    (layout) => applyLayout(layout),
   );
-  store.select(
-    (s) => s.layout.stdinHeight,
-    (hgt) => (stdinSection.style.height = `${hgt}px`),
-  );
+
+  function applyLayout(l: Layout): void {
+    panel.classList.toggle('collapsed', l.ioPanelCollapsed);
+    panel.style.width = l.ioPanelCollapsed ? '' : `${l.ioPanelWidth}px`;
+    handle.hidden = l.ioPanelCollapsed;
+    rail.hidden = !l.ioPanelCollapsed;
+
+    panel.classList.toggle('stdin-collapsed', l.stdinCollapsed);
+    panel.classList.toggle('output-collapsed', l.outputCollapsed);
+    stdinToggle.setAttribute('aria-expanded', String(!l.stdinCollapsed));
+    outputToggle.setAttribute('aria-expanded', String(!l.outputCollapsed));
+    // The fixed STDIN height and the split handle only apply while both sections are open.
+    const bothOpen = !l.stdinCollapsed && !l.outputCollapsed;
+    splitHandle.hidden = !bothOpen;
+    stdinSection.style.height = bothOpen ? `${l.stdinHeight}px` : '';
+  }
 
   let startWidth = 0;
   makeResizable(handle, {
@@ -92,52 +135,158 @@ export function mountIOPanel(parent: HTMLElement): void {
     },
   });
 
-  // --- Output ---
+  // --- Output: live console ---
+  // Persistent elements, updated in place: streamed output is appended as it arrives
+  // (plain text nodes, never re-rendered), and run-state changes only touch the chrome.
+  const messages = h('div', { class: 'output-messages' });
+  const compilePre = h('pre', { class: 'output-pre warn' });
+  const compileBlock = h('div', { class: 'output-block' }, [h('div', { class: 'output-label', text: 'Compiler output' }), compilePre]);
+  const consolePre = h('pre', { class: 'output-pre console', attrs: { 'aria-live': 'polite' } });
+  const inputField = h('input', {
+    class: 'console-input',
+    attrs: {
+      type: 'text',
+      spellcheck: 'false',
+      autocomplete: 'off',
+      placeholder: 'Type input for the program, Enter to send',
+      'aria-label': 'Input for the running program',
+    },
+  });
+  const eofButton = h('button', {
+    class: 'btn btn-small',
+    text: 'EOF',
+    title: 'End of input (Ctrl+D): close the program’s stdin',
+    attrs: { type: 'button' },
+    on: { click: () => endInput() },
+  });
+  const inputRow = h('div', { class: 'console-input-row' }, [h('span', { class: 'console-prompt', text: '›' }), inputField, eofButton]);
+  const hint = h('div', { class: 'output-hint' });
+  body.append(messages, compileBlock, consolePre, inputRow, hint);
+  compileBlock.hidden = true;
+  consolePre.hidden = true;
+  inputRow.hidden = true;
+  let consoleEmpty = true;
+
+  function endInput(): void {
+    sendEOF(inputField.value);
+    inputField.value = '';
+  }
+
+  inputField.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      sendInput(`${inputField.value}\n`);
+      inputField.value = '';
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) {
+      e.preventDefault();
+      endInput();
+    }
+  });
+
+  onConsole((chunk) => {
+    if (chunk.kind === 'reset') {
+      compilePre.textContent = '';
+      consolePre.textContent = '';
+      compileBlock.hidden = true;
+      consoleEmpty = true;
+      return;
+    }
+    const stick = isScrolledToBottom(body);
+    if (chunk.stream === 'compile') {
+      compilePre.append(chunk.data);
+      compileBlock.hidden = false;
+    } else if (chunk.stream === 'stdout') {
+      consolePre.append(chunk.data);
+    } else {
+      // stderr in red; typed input echoed like a terminal would.
+      const cls = chunk.stream === 'stderr' ? 'console-stderr' : 'console-echo';
+      const last = consolePre.lastChild;
+      if (last instanceof HTMLElement && last.className === cls) last.append(chunk.data);
+      else consolePre.append(h('span', { class: cls, text: chunk.data }));
+    }
+    if (chunk.stream !== 'compile') {
+      consoleEmpty = false;
+      consolePre.hidden = false;
+    }
+    hint.hidden = true;
+    if (stick) body.scrollTop = body.scrollHeight;
+  });
+
   let ticker: ReturnType<typeof setInterval> | undefined;
+  let tickingFor = -1;
   store.select(
     (s) => s.run,
     (run) => renderRun(run),
   );
 
   function renderRun(run: RunState): void {
-    if (ticker !== undefined) {
+    clearChildren(messages);
+    meta.textContent = '';
+    if (!run.running && ticker !== undefined) {
       clearInterval(ticker);
       ticker = undefined;
+      tickingFor = -1;
     }
-    clearChildren(body);
-    meta.textContent = '';
+    const acceptsInput = run.running && run.interactive && run.stdinOpen && run.phase === 'running';
+    const wasHidden = inputRow.hidden;
+    inputRow.hidden = !acceptsInput;
+    if (acceptsInput && wasHidden && document.activeElement === document.body) inputField.focus();
+    consolePre.hidden = consoleEmpty && !acceptsInput;
 
     if (run.running) {
-      setStatus('Running…', 'running');
+      revealOutput();
+      setStatus(run.phase === 'compiling' ? 'Compiling…' : 'Running…', 'running');
       const elapsed = (): string => `${((performance.now() - run.startedAt) / 1000).toFixed(1)} s`;
       meta.textContent = elapsed();
-      ticker = setInterval(() => (meta.textContent = elapsed()), 100);
-      body.append(h('div', { class: 'output-hint', text: run.path ? `Running ${basename(run.path)}…` : 'Running…' }));
+      if (tickingFor !== run.startedAt) {
+        clearInterval(ticker);
+        tickingFor = run.startedAt;
+        ticker = setInterval(() => (meta.textContent = elapsed()), 100);
+      }
+      setHint(consoleEmpty && compileBlock.hidden ? (run.path ? `Running ${basename(run.path)}…` : 'Running…') : '');
       return;
     }
     if (run.needsLanguage) {
       setStatus('Choose a language', 'warn');
-      body.append(
+      messages.append(
         h('div', {
           class: 'output-message warn',
           text: "milli can't tell which language this file is. Pick one in the language dropdown, then run again.",
         }),
       );
+      setHint('');
       return;
     }
     if (!run.result) {
       setStatus('', 'muted');
-      body.append(h('div', { class: 'output-hint', text: 'Run the file to see its output here.' }));
+      setHint('Run the file to see its output here.');
       return;
     }
     renderResult(run.result);
   }
 
+  function setHint(text: string): void {
+    hint.textContent = text;
+    hint.hidden = text === '';
+  }
+
   function setStatus(text: string, tone: string): void {
     statusLabel.textContent = text;
     statusLabel.className = `run-status ${tone}`;
+    railDot.className = `io-rail-dot ${tone}`;
+    railDot.hidden = text === '';
+    rail.title = text ? `Show STDIN / STDOUT (${text})` : 'Show STDIN / STDOUT';
   }
 
+  /** A run's result is useless unseen: unfold the panel and STDOUT when a run starts. */
+  function revealOutput(): void {
+    const l = store.get().layout;
+    if (l.ioPanelCollapsed || l.outputCollapsed) {
+      queueMicrotask(() => resizeLayout({ ioPanelCollapsed: false, outputCollapsed: false }));
+    }
+  }
+
+  /** Final status, timings and notices; the output itself is already in the console. */
   function renderResult(r: RunResult): void {
     const status = STATUS_LABELS[r.status] ?? { label: r.status, tone: 'error' as const };
     setStatus(status.label, status.tone);
@@ -148,35 +297,48 @@ export function mountIOPanel(parent: HTMLElement): void {
     if (r.exitCode !== null) parts.push(`exit code ${r.exitCode}`);
     meta.textContent = parts.join(' · ');
 
-    // The truncation notice below already explains an output-limit stop.
+    // The truncation notice already explains an output-limit stop.
     if (r.message && !r.truncated) {
-      body.append(h('div', { class: `output-message ${status.tone}`, text: r.message }));
-    }
-    if (r.compileOutput) {
-      body.append(outputBlock('Compiler output', r.compileOutput, r.status === 'compile_error' ? 'error' : 'warn'));
+      messages.append(h('div', { class: `output-message ${status.tone}`, text: r.message }));
     }
     if (r.truncated) {
       const limit = store.get().settings.limits.outputLimitMB;
-      body.append(
+      messages.append(
         h('div', {
           class: 'output-message warn',
           text: `Output truncated: the ${limit} MB output limit was reached and the program was stopped.`,
         }),
       );
     }
-    if (r.stdout) body.append(outputBlock(r.stderr ? 'stdout' : null, r.stdout, 'plain'));
-    if (r.stderr) body.append(outputBlock('stderr', r.stderr, 'error'));
-    if (!r.stdout && !r.stderr && (r.status === 'success' || r.status === 'runtime_error')) {
-      body.append(h('div', { class: 'output-hint', text: 'The program produced no output.' }));
-    }
+    const noOutput = !r.stdout && !r.stderr && (r.status === 'success' || r.status === 'runtime_error');
+    setHint(noOutput && consoleEmpty ? 'The program produced no output.' : '');
   }
 }
 
-/** One labelled <pre> block; text is set via textContent (no per-line DOM). */
-function outputBlock(label: string | null, text: string, tone: 'plain' | 'error' | 'warn'): HTMLElement {
-  const pre = h('pre', { class: `output-pre ${tone}` });
-  pre.textContent = text;
-  return h('div', { class: 'output-block' }, [label ? h('div', { class: 'output-label', text: label }) : null, pre]);
+function isScrolledToBottom(el: HTMLElement): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+}
+
+/** A section header button (chevron + title) that folds the section to its header. */
+function sectionToggle(title: string, key: 'stdinCollapsed' | 'outputCollapsed'): HTMLButtonElement {
+  const chevron = h('span', { class: 'io-chevron' });
+  chevron.append(icon('chevronDown', 12));
+  return h(
+    'button',
+    {
+      class: 'io-toggle',
+      title: `Collapse or expand ${title}`,
+      attrs: { 'aria-expanded': 'true' },
+      on: {
+        click: () => {
+          const patch: Partial<Layout> = {};
+          patch[key] = !store.get().layout[key];
+          resizeLayout(patch);
+        },
+      },
+    },
+    [chevron, h('span', { class: 'io-title', text: title })],
+  );
 }
 
 function formatMs(ms: number): string {

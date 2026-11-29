@@ -85,6 +85,47 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+// runStream answers with newline-delimited JSON run events, flushed as they happen.
+// Aborting the request stops the run.
+func (h *handlers) runStream(w http.ResponseWriter, r *http.Request) {
+	var in api.RunRequest
+	if err := decode(w, r, maxLargeBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	rc := http.NewResponseController(w)
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	enc := json.NewEncoder(w) // Encode ends every event with a newline
+	h.cfg.Runner.RunStream(r.Context(), runner.Request{
+		FileName:    in.FileName,
+		Language:    in.Language,
+		Content:     in.Content,
+		Stdin:       in.Stdin,
+		Interactive: in.Interactive,
+	}, func(e api.RunEvent) {
+		if enc.Encode(e) == nil {
+			_ = rc.Flush()
+		}
+	})
+}
+
+// runStdin sends input to an interactive run.
+func (h *handlers) runStdin(w http.ResponseWriter, r *http.Request) {
+	var in api.StdinRequest
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := h.cfg.Runner.WriteStdin(r.PathValue("id"), in.Data, in.EOF); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *handlers) getWorkspace(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.cfg.Workspace.Info())
 }

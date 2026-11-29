@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"milli/internal/api"
@@ -34,6 +35,9 @@ func TestSettingsLoadMerge(t *testing.T) {
 				}
 				if s.Languages["c"].Flags != "-O2" {
 					t.Fatalf("missing language default: %+v", s.Languages)
+				}
+				if s.Keybindings == nil || s.Editor.Minimap {
+					t.Fatalf("keybindings must default to an empty map, minimap off: %+v", s)
 				}
 			},
 		},
@@ -70,6 +74,15 @@ func TestSettingsLoadMerge(t *testing.T) {
 				}
 				if s.Languages["rust"].Flags != "-g" {
 					t.Fatalf("unknown language dropped: %+v", s.Languages)
+				}
+			},
+		},
+		{
+			name: "renamed engine migrated",
+			file: `{"editor":{"engine":"codejar","smoothCaret":true}}`,
+			check: func(t *testing.T, s api.Settings) {
+				if s.Editor.Engine != "prism" || !s.Editor.SmoothCaret {
+					t.Fatalf("engine not migrated: %+v", s.Editor)
 				}
 			},
 		},
@@ -125,9 +138,13 @@ func TestValidate(t *testing.T) {
 		{"bad tab size", func(s *api.Settings) { s.Editor.TabSize = 3 }, true},
 		{"engine codemirror", func(s *api.Settings) { s.Editor.Engine = "codemirror" }, false},
 		{"engine ace", func(s *api.Settings) { s.Editor.Engine = "ace" }, false},
-		{"engine codejar", func(s *api.Settings) { s.Editor.Engine = "codejar" }, false},
+		{"engine prism", func(s *api.Settings) { s.Editor.Engine = "prism" }, false},
+		{"old engine id rejected on write", func(s *api.Settings) { s.Editor.Engine = "codejar" }, true},
 		{"unknown engine", func(s *api.Settings) { s.Editor.Engine = "vim" }, true},
 		{"empty engine", func(s *api.Settings) { s.Editor.Engine = "" }, true},
+		{"keybinding ok", func(s *api.Settings) { s.Keybindings = map[string]string{"moveLineUp": "Mod+Shift+ArrowUp", "run": ""} }, false},
+		{"keybinding bad id", func(s *api.Settings) { s.Keybindings = map[string]string{"bad id!": "Mod+K"} }, true},
+		{"keybinding long combo", func(s *api.Settings) { s.Keybindings = map[string]string{"save": strings.Repeat("x", 65)} }, true},
 		{"memory too low", func(s *api.Settings) { s.Limits.MemoryLimitMB = 8 }, true},
 		{"output zero", func(s *api.Settings) { s.Limits.OutputLimitMB = 0 }, true},
 	}
@@ -208,9 +225,16 @@ func TestPatchState(t *testing.T) {
 	if err := st.SetLastFolder("/a"); err != nil {
 		t.Fatal(err)
 	}
+	yes := true
+	if _, err := st.PatchState(api.StatePatch{IOPanelCollapsed: &yes, OutputCollapsed: &yes}); err != nil {
+		t.Fatal(err)
+	}
 	got, err := st.PatchState(api.StatePatch{LanguageOverrides: map[string]string{"/a/x.c": ""}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !got.IOPanelCollapsed || !got.OutputCollapsed || got.StdinCollapsed {
+		t.Fatalf("collapse flags wrong: %+v", got)
 	}
 	if got.ExplorerWidth != 300 || got.LastFolder != "/a" {
 		t.Fatalf("state lost fields: %+v", got)

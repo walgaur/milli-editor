@@ -32,6 +32,8 @@ type (
 	// RunService executes code.
 	RunService interface {
 		RunBuffered(ctx context.Context, req runner.Request) api.RunResult
+		RunStream(ctx context.Context, req runner.Request, emit func(api.RunEvent))
+		WriteStdin(id, data string, eof bool) error
 	}
 	// WorkspaceService manages the open folder and its files.
 	WorkspaceService interface {
@@ -129,6 +131,8 @@ func (s *Server) routes() http.Handler {
 	apiMux.HandleFunc("GET "+p+"/state", h.getState)
 	apiMux.HandleFunc("PATCH "+p+"/state", h.patchState)
 	apiMux.HandleFunc("POST "+p+"/run", h.run)
+	apiMux.HandleFunc("POST "+p+"/run/stream", h.runStream)
+	apiMux.HandleFunc("POST "+p+"/run/{id}/stdin", h.runStdin)
 	apiMux.HandleFunc("GET "+p+"/workspace", h.getWorkspace)
 	apiMux.HandleFunc("PUT "+p+"/workspace", h.putWorkspace)
 	apiMux.HandleFunc("GET "+p+"/browse", h.browse)

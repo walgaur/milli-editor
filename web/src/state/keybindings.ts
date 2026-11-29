@@ -1,0 +1,315 @@
+// Keyboard shortcuts: the action list with defaults, key-combo parsing/formatting, and one
+// window-level dispatcher. The dispatcher runs in the capture phase, before any editor
+// engine sees the key, so configured shortcuts behave the same in every engine.
+import type { EditorEngineId } from '../api/types';
+import { isMac } from '../util/dom';
+import { store } from './appState';
+import { updateSettings } from './settings';
+import { FONT_SIZE_MAX, FONT_SIZE_MIN, defaultSettings } from './settingsDefaults';
+
+/** Actions implemented by the editor engines. */
+export type EditorActionId =
+  | 'find'
+  | 'replace'
+  | 'moveLineUp'
+  | 'moveLineDown'
+  | 'copyLineUp'
+  | 'copyLineDown'
+  | 'deleteLine'
+  | 'toggleComment'
+  | 'addCursorAbove'
+  | 'addCursorBelow'
+  | 'selectNextOccurrence'
+  | 'selectAllOccurrences';
+
+/** Actions milli handles itself (they work anywhere in the UI). */
+export type AppActionId = 'run' | 'save' | 'fontIncrease' | 'fontDecrease' | 'fontReset' | 'toggleMinimap';
+
+export type ActionId = AppActionId | EditorActionId;
+
+export interface ActionDef {
+  id: ActionId;
+  label: string;
+  group: 'General' | 'Editing' | 'Multiple cursors' | 'Search';
+  scope: 'app' | 'editor';
+  /** Default combo ("" = unbound by default). "Mod" is Ctrl, or Cmd on macOS. */
+  defaultKey: string;
+  /** Engines that cannot do this action. */
+  unsupported?: EditorEngineId[];
+}
+
+const SINGLE_CURSOR: EditorEngineId[] = ['prism'];
+
+/** Every configurable action, in the order shown in Settings. Defaults follow VS Code. */
+export const ACTIONS: readonly ActionDef[] = [
+  { id: 'run', label: 'Run file', group: 'General', scope: 'app', defaultKey: 'Mod+Enter' },
+  { id: 'save', label: 'Save file', group: 'General', scope: 'app', defaultKey: 'Mod+S' },
+  { id: 'fontIncrease', label: 'Increase font size', group: 'General', scope: 'app', defaultKey: 'Mod+=' },
+  { id: 'fontDecrease', label: 'Decrease font size', group: 'General', scope: 'app', defaultKey: 'Mod+-' },
+  { id: 'fontReset', label: 'Reset font size', group: 'General', scope: 'app', defaultKey: 'Mod+0' },
+  { id: 'toggleMinimap', label: 'Toggle minimap', group: 'General', scope: 'app', defaultKey: '' },
+  { id: 'moveLineUp', label: 'Move line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowUp' },
+  { id: 'moveLineDown', label: 'Move line down', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowDown' },
+  { id: 'copyLineUp', label: 'Copy line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+Shift+ArrowUp' },
+  { id: 'copyLineDown', label: 'Copy line down', group: 'Editing', scope: 'editor', defaultKey: 'Alt+Shift+ArrowDown' },
+  { id: 'deleteLine', label: 'Delete line', group: 'Editing', scope: 'editor', defaultKey: 'Mod+Shift+K' },
+  { id: 'toggleComment', label: 'Toggle line comment', group: 'Editing', scope: 'editor', defaultKey: 'Mod+/' },
+  {
+    id: 'addCursorAbove',
+    label: 'Add cursor above',
+    group: 'Multiple cursors',
+    scope: 'editor',
+    defaultKey: 'Mod+Alt+ArrowUp',
+    unsupported: SINGLE_CURSOR,
+  },
+  {
+    id: 'addCursorBelow',
+    label: 'Add cursor below',
+    group: 'Multiple cursors',
+    scope: 'editor',
+    defaultKey: 'Mod+Alt+ArrowDown',
+    unsupported: SINGLE_CURSOR,
+  },
+  {
+    id: 'selectNextOccurrence',
+    label: 'Add next occurrence to selection',
+    group: 'Multiple cursors',
+    scope: 'editor',
+    defaultKey: 'Mod+D',
+    unsupported: SINGLE_CURSOR,
+  },
+  {
+    id: 'selectAllOccurrences',
+    label: 'Select all occurrences',
+    group: 'Multiple cursors',
+    scope: 'editor',
+    defaultKey: 'Mod+Shift+L',
+    unsupported: SINGLE_CURSOR,
+  },
+  { id: 'find', label: 'Find', group: 'Search', scope: 'editor', defaultKey: 'Mod+F' },
+  { id: 'replace', label: 'Find and replace', group: 'Search', scope: 'editor', defaultKey: 'Mod+H' },
+];
+
+export function actionDef(id: ActionId): ActionDef {
+  const def = ACTIONS.find((a) => a.id === id);
+  if (!def) throw new Error(`unknown action ${id}`);
+  return def;
+}
+
+/** The effective combo for an action ("" = unbound). */
+export function bindingFor(id: ActionId, overrides = store.get().settings.keybindings): string {
+  return overrides[id] ?? actionDef(id).defaultKey;
+}
+
+// ---------------------------------------------------------------- combos
+
+const MODIFIER_ORDER = ['Mod', 'Ctrl', 'Alt', 'Shift'] as const;
+
+/** Physical key → label, so shortcuts don't depend on Shift or keyboard layout. */
+function keyFromCode(code: string, key: string): string | null {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (/^Numpad[0-9]$/.test(code)) return code.slice(6);
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
+  const named: Record<string, string> = {
+    Equal: '=',
+    Minus: '-',
+    NumpadAdd: '=',
+    NumpadSubtract: '-',
+    Slash: '/',
+    NumpadDivide: '/',
+    Backslash: '\\',
+    BracketLeft: '[',
+    BracketRight: ']',
+    Semicolon: ';',
+    Quote: "'",
+    Comma: ',',
+    Period: '.',
+    Backquote: '`',
+    Enter: 'Enter',
+    NumpadEnter: 'Enter',
+    Space: 'Space',
+    Tab: 'Tab',
+    Escape: 'Escape',
+    Backspace: 'Backspace',
+    Delete: 'Delete',
+    Insert: 'Insert',
+    Home: 'Home',
+    End: 'End',
+    PageUp: 'PageUp',
+    PageDown: 'PageDown',
+    ArrowUp: 'ArrowUp',
+    ArrowDown: 'ArrowDown',
+    ArrowLeft: 'ArrowLeft',
+    ArrowRight: 'ArrowRight',
+  };
+  if (named[code]) return named[code];
+  // Unknown physical key: fall back to the produced character.
+  if (key.length === 1) return key.toUpperCase();
+  return null;
+}
+
+function isModifierKey(key: string): boolean {
+  return key === 'Control' || key === 'Shift' || key === 'Alt' || key === 'Meta' || key === 'AltGraph';
+}
+
+/** Canonical combo for a key event, or null for a lone modifier press. */
+export function comboFromEvent(e: KeyboardEvent): string | null {
+  if (isModifierKey(e.key)) return null;
+  const key = keyFromCode(e.code, e.key);
+  if (!key) return null;
+  const mac = isMac();
+  const parts: string[] = [];
+  if (mac ? e.metaKey : e.ctrlKey) parts.push('Mod');
+  if (mac && e.ctrlKey) parts.push('Ctrl');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey) parts.push('Shift');
+  parts.push(key);
+  return parts.join('+');
+}
+
+/** Normalizes a stored combo (modifier order, letter case) so lookups are exact. */
+export function normalizeCombo(combo: string): string {
+  if (!combo) return '';
+  const parts = combo.split('+');
+  // A trailing empty part means the key itself was "+" ("Mod++" splits to [..., "", ""]).
+  const key = parts[parts.length - 1] === '' ? '+' : parts[parts.length - 1];
+  const mods = new Set(parts.slice(0, -1).filter(Boolean));
+  const ordered = MODIFIER_ORDER.filter((m) => mods.has(m));
+  return [...ordered, key.length === 1 ? key.toUpperCase() : key].join('+');
+}
+
+const KEY_LABELS: Record<string, string> = {
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+};
+
+/** Human-readable combo, e.g. "Ctrl+Shift+K" or "⌘⇧K" on macOS. */
+export function formatCombo(combo: string): string {
+  if (!combo) return '';
+  const mac = isMac();
+  const parts = normalizeCombo(combo).split('+');
+  const key = parts.pop() ?? '';
+  const label = KEY_LABELS[key] ?? key;
+  const mods = parts.map((m) => {
+    if (m === 'Mod') return mac ? '⌘' : 'Ctrl';
+    if (m === 'Ctrl') return mac ? '⌃' : 'Ctrl';
+    if (m === 'Alt') return mac ? '⌥' : 'Alt';
+    if (m === 'Shift') return mac ? '⇧' : 'Shift';
+    return m;
+  });
+  return mac ? [...mods, label].join('') : [...mods, label].join('+');
+}
+
+/**
+ * Whether a combo is safe to bind: it must not swallow ordinary typing, so plain keys
+ * (and Shift+key) are only allowed for function keys.
+ */
+export function isBindableCombo(combo: string): boolean {
+  const parts = normalizeCombo(combo).split('+');
+  const key = parts[parts.length - 1] ?? '';
+  const mods = parts.slice(0, -1).filter((m) => m !== 'Shift');
+  return mods.length > 0 || /^F\d+$/.test(key);
+}
+
+/** The action currently bound to a combo, if any. */
+export function actionForCombo(combo: string, overrides = store.get().settings.keybindings): ActionDef | undefined {
+  const wanted = normalizeCombo(combo);
+  return ACTIONS.find((a) => normalizeCombo(bindingFor(a.id, overrides)) === wanted && wanted !== '');
+}
+
+// ---------------------------------------------------------------- dispatch
+
+/** Implemented by the editor component: runs an action in the active engine. */
+export type EditorActionHandler = (id: EditorActionId) => void;
+
+let editorHandler: EditorActionHandler = () => {};
+
+export function setEditorActionHandler(handler: EditorActionHandler): void {
+  editorHandler = handler;
+}
+
+export interface AppActionHandlers {
+  run(): void;
+  save(): void;
+}
+
+/** Changes the font size by `delta` (0 = reset), clamped and persisted. */
+export function changeFontSize(delta: number): void {
+  updateSettings((d) => {
+    const next = delta === 0 ? defaultSettings().editor.fontSize : d.editor.fontSize + delta;
+    d.editor.fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, next));
+  });
+}
+
+/** True while the settings modal records a new shortcut (the dispatcher stands aside). */
+let capturing = false;
+
+export function setCapturingShortcut(on: boolean): void {
+  capturing = on;
+}
+
+export function isCapturingShortcut(): boolean {
+  return capturing;
+}
+
+/** Installs the single window-level shortcut dispatcher. */
+export function installKeybindings(app: AppActionHandlers): void {
+  const runApp: Record<AppActionId, () => void> = {
+    run: app.run,
+    save: app.save,
+    fontIncrease: () => changeFontSize(1),
+    fontDecrease: () => changeFontSize(-1),
+    fontReset: () => changeFontSize(0),
+    toggleMinimap: () => updateSettings((d) => (d.editor.minimap = !d.editor.minimap)),
+  };
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (capturing || e.isComposing) return;
+      const combo = comboFromEvent(e);
+      if (!combo) return;
+      const overrides = store.get().settings.keybindings;
+      const action = actionForCombo(combo, overrides);
+      if (action?.scope === 'app') {
+        e.preventDefault();
+        e.stopPropagation();
+        runApp[action.id as AppActionId]();
+        return;
+      }
+      // Editor actions only apply while focus is in the editor (STDIN etc. keep their keys).
+      if (!isInEditor(e.target)) return;
+      if (action) {
+        // Consumed even if the engine can't do it (e.g. Ctrl+D must not bookmark the page).
+        e.preventDefault();
+        e.stopPropagation();
+        editorHandler(action.id as EditorActionId);
+        return;
+      }
+      // An editor action moved to another key: its old default key must stop doing it,
+      // even though the engine has its own built-in binding for that key.
+      const rebound = ACTIONS.some(
+        (a) => a.scope === 'editor' && normalizeCombo(a.defaultKey) === combo && bindingFor(a.id, overrides) !== a.defaultKey,
+      );
+      if (rebound) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    { capture: true },
+  );
+}
+
+let editorRoot: HTMLElement | null = null;
+
+/** The editor component registers its root so the dispatcher can scope editor actions. */
+export function setEditorRoot(el: HTMLElement): void {
+  editorRoot = el;
+}
+
+export function isInEditor(target: EventTarget | null): boolean {
+  return !!editorRoot && target instanceof Node && editorRoot.contains(target);
+}

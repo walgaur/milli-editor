@@ -1,10 +1,27 @@
-// Running the active file: one run at a time, Stop aborts the request.
+// Running the active file with live output. One run at a time; Stop aborts the request (the
+// server kills the process tree). When the STDIN box is empty the run is interactive: the
+// program's input stays open and can be typed while it runs.
 import * as api from '../api/client';
-import type { RunResult } from '../api/types';
+import { ErrorCode, type OutputStream, type RunResult } from '../api/types';
 import { basename } from '../util/paths';
-import { activeTab, setRun, store } from './appState';
+import { activeTab, setRun, showToast, store } from './appState';
 import { getContent } from './documents';
 import { effectiveLanguage } from './languages';
+
+/** A piece of console output: program output, or input the user typed (echoed). */
+export type ConsoleChunk = { kind: 'reset' } | { kind: 'output'; stream: OutputStream | 'input'; data: string };
+
+const consoleListeners = new Set<(chunk: ConsoleChunk) => void>();
+
+/** Subscribes to live console output (streamed chunks arrive here, not through the store). */
+export function onConsole(listener: (chunk: ConsoleChunk) => void): () => void {
+  consoleListeners.add(listener);
+  return () => consoleListeners.delete(listener);
+}
+
+function emitConsole(chunk: ConsoleChunk): void {
+  for (const listener of consoleListeners) listener(chunk);
+}
 
 let controller: AbortController | null = null;
 
@@ -30,32 +47,101 @@ export async function runActive(): Promise<void> {
 
   const language = effectiveLanguage(tab.path);
   if (!language) {
+    emitConsole({ kind: 'reset' });
     setRun({ needsLanguage: true, path: tab.path, result: null });
     return;
   }
 
   const ctrl = new AbortController();
   controller = ctrl;
-  setRun({ running: true, path: tab.path, result: null, startedAt: performance.now(), needsLanguage: false });
+  const stdin = store.get().stdin;
+  const interactive = stdin === '';
+  emitConsole({ kind: 'reset' });
+  setRun({
+    running: true,
+    path: tab.path,
+    result: null,
+    startedAt: performance.now(),
+    needsLanguage: false,
+    runId: null,
+    phase: null,
+    interactive,
+    stdinOpen: interactive,
+  });
 
+  // Output is streamed to the console; the final result carries the totals.
+  const collected: Record<OutputStream, string> = { compile: '', stdout: '', stderr: '' };
+  let result: RunResult | null = null;
   try {
-    const result = await api.run(
+    await api.runStream(
       {
         fileName: basename(tab.path),
         language: language.id,
         content: getContent(tab.path) ?? '',
-        stdin: store.get().stdin,
+        stdin,
+        interactive,
       },
       ctrl.signal,
+      (event) => {
+        if (controller !== ctrl) return;
+        switch (event.type) {
+          case 'started':
+            setRun({ runId: event.id });
+            break;
+          case 'phase':
+            setRun({ phase: event.phase });
+            break;
+          case 'output':
+            collected[event.stream] += event.data;
+            emitConsole({ kind: 'output', stream: event.stream, data: event.data });
+            break;
+          case 'result':
+            result = {
+              ...event.result,
+              compileOutput: collected.compile,
+              stdout: collected.stdout,
+              stderr: collected.stderr,
+            };
+            break;
+        }
+      },
     );
     if (controller !== ctrl) return;
-    setRun({ running: false, result });
+    setRun({
+      running: false,
+      result: result ?? localResult('internal_error', 'The run ended unexpectedly.'),
+      runId: null,
+      stdinOpen: false,
+    });
   } catch (err) {
     if (controller !== ctrl) return; // stopped: the UI already shows "Stopped"
-    setRun({ running: false, result: localResult('internal_error', api.errorMessage(err)) });
+    setRun({ running: false, result: localResult('internal_error', api.errorMessage(err)), runId: null, stdinOpen: false });
   } finally {
     if (controller === ctrl) controller = null;
   }
+}
+
+/** Sends typed input to the running program (and echoes it in the console). */
+export function sendInput(text: string): void {
+  const { runId, stdinOpen, running } = store.get().run;
+  if (!running || !runId || !stdinOpen || text === '') return;
+  emitConsole({ kind: 'output', stream: 'input', data: text });
+  api.sendStdin(runId, { data: text }).catch(reportStdinError);
+}
+
+/** Closes the program's stdin (end of input), sending `pending` text first. */
+export function sendEOF(pending = ''): void {
+  const { runId, stdinOpen, running } = store.get().run;
+  if (!running || !runId || !stdinOpen) return;
+  if (pending) emitConsole({ kind: 'output', stream: 'input', data: pending });
+  setRun({ stdinOpen: false });
+  api.sendStdin(runId, { data: pending, eof: true }).catch(reportStdinError);
+}
+
+function reportStdinError(err: unknown): void {
+  // The program finishing while input is in flight is normal, not an error.
+  if (api.isApiError(err, ErrorCode.RunNotFound) || api.isApiError(err, ErrorCode.StdinClosed)) return;
+  showToast(`Couldn't send input: ${api.errorMessage(err)}`);
 }
 
 /** Aborts the running request; the server kills the process tree. */
@@ -64,7 +150,7 @@ export function stopRun(): void {
   if (!ctrl) return;
   controller = null;
   ctrl.abort();
-  setRun({ running: false, result: localResult('stopped', 'Stopped') });
+  setRun({ running: false, result: localResult('stopped', 'Stopped'), runId: null, stdinOpen: false });
 }
 
 export function toggleRun(): void {

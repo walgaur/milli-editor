@@ -12,11 +12,22 @@ interface Doc {
   /** Live text while no engine session exists (before the engine loads, or mid-switch). */
   text: string;
   session: EditorSession | null;
-  dirtyCheckQueued: boolean;
+  /** Pending deferred "is it back to the saved text?" comparison. */
+  cleanCheck: ReturnType<typeof setTimeout> | undefined;
 }
+
+/** Typing pause after which the full saved-vs-current comparison runs. */
+const CLEAN_CHECK_DELAY_MS = 150;
 
 const docs = new Map<string, Doc>();
 let engine: EditorEngine | null = null;
+const editListeners = new Set<(path: string) => void>();
+
+/** Subscribes to edits of any document (e.g. to redraw the minimap). Keep listeners cheap. */
+export function onDocumentEdit(listener: (path: string) => void): () => void {
+  editListeners.add(listener);
+  return () => editListeners.delete(listener);
+}
 
 function contentOf(doc: Doc): string {
   return doc.session ? doc.session.getValue() : doc.text;
@@ -28,18 +39,25 @@ function syncDirty(doc: Doc): void {
   if (tab && tab.dirty !== dirty) updateTab(doc.path, { dirty });
 }
 
-/** Coalesces bursts of edits into one dirty check. */
-function queueDirtyCheck(doc: Doc): void {
-  if (doc.dirtyCheckQueued) return;
-  doc.dirtyCheckQueued = true;
-  queueMicrotask(() => {
-    doc.dirtyCheckQueued = false;
+/**
+ * Called on every edit, so it must stay cheap. An edit to a clean document marks it dirty at
+ * once (no text read; a close or folder switch can never slip through unprompted). Whether
+ * the edits led back to the saved text (e.g. after undo) needs a full comparison, which runs
+ * once typing pauses instead of on every keystroke.
+ */
+function onEdit(doc: Doc): void {
+  for (const listener of editListeners) listener(doc.path);
+  const tab = getTab(doc.path);
+  if (tab && !tab.dirty) updateTab(doc.path, { dirty: true });
+  clearTimeout(doc.cleanCheck);
+  doc.cleanCheck = setTimeout(() => {
+    doc.cleanCheck = undefined;
     if (docs.get(doc.path) === doc) syncDirty(doc);
-  });
+  }, CLEAN_CHECK_DELAY_MS);
 }
 
 function openSession(doc: Doc): void {
-  if (engine) doc.session = engine.createSession(doc.text, doc.languageId, () => queueDirtyCheck(doc));
+  if (engine) doc.session = engine.createSession(doc.text, doc.languageId, () => onEdit(doc));
 }
 
 function closeSession(doc: Doc): void {
@@ -62,7 +80,7 @@ export function attachEngine(next: EditorEngine | null): void {
 
 export function createDocument(path: string, content: string, languageId: string): void {
   disposeDocument(path);
-  const doc: Doc = { path, languageId, savedContent: content, text: content, session: null, dirtyCheckQueued: false };
+  const doc: Doc = { path, languageId, savedContent: content, text: content, session: null, cleanCheck: undefined };
   docs.set(path, doc);
   openSession(doc);
 }
@@ -115,6 +133,7 @@ export function renameDocument(from: string, to: string): void {
 export function disposeDocument(path: string): void {
   const doc = docs.get(path);
   if (!doc) return;
+  clearTimeout(doc.cleanCheck);
   doc.session?.dispose();
   docs.delete(path);
 }

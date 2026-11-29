@@ -3,6 +3,7 @@ package settings
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 
 	"milli/internal/api"
@@ -18,6 +19,15 @@ const (
 	MaxOutputLimitMB = 1024
 )
 
+// Keybinding limits: ids are identifiers, combos are short strings.
+const (
+	maxKeybindings     = 200
+	maxKeybindingIDLen = 64
+	maxKeyComboLen     = 64
+)
+
+var keybindingID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*$`)
+
 // ErrInvalid marks a settings document that failed validation.
 var ErrInvalid = errors.New("invalid settings")
 
@@ -26,7 +36,9 @@ var (
 	colorThemes = []string{"default", "high-contrast"}
 	tabSizes    = []int{2, 4, 8}
 	// Engines are the editor implementations the frontend can load.
-	engines = []string{"monaco", "codemirror", "ace", "codejar"}
+	engines = []string{"monaco", "codemirror", "ace", "prism"}
+	// renamedEngines maps old engine ids to their replacements.
+	renamedEngines = map[string]string{"codejar": "prism"}
 )
 
 // Defaults returns the default settings document.
@@ -49,6 +61,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			MemoryLimitMB: 1024,
 			OutputLimitMB: 2,
 		},
+		Keybindings: map[string]string{},
 	}
 }
 
@@ -76,6 +89,17 @@ func Validate(s api.Settings) error {
 	if s.Limits.OutputLimitMB < MinOutputLimitMB || s.Limits.OutputLimitMB > MaxOutputLimitMB {
 		errs = append(errs, fmt.Errorf("limits.outputLimitMB must be between %d and %d", MinOutputLimitMB, MaxOutputLimitMB))
 	}
+	if len(s.Keybindings) > maxKeybindings {
+		errs = append(errs, fmt.Errorf("at most %d keybindings", maxKeybindings))
+	}
+	for id, combo := range s.Keybindings {
+		if len(id) > maxKeybindingIDLen || !keybindingID.MatchString(id) {
+			errs = append(errs, fmt.Errorf("keybindings: invalid action id %q", id))
+		}
+		if len(combo) > maxKeyComboLen {
+			errs = append(errs, fmt.Errorf("keybindings.%s: combo too long", id))
+		}
+	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
@@ -99,6 +123,9 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 	if !slices.Contains(tabSizes, s.Editor.TabSize) {
 		s.Editor.TabSize = def.Editor.TabSize
 	}
+	if renamed, ok := renamedEngines[s.Editor.Engine]; ok {
+		s.Editor.Engine = renamed
+	}
 	if !slices.Contains(engines, s.Editor.Engine) {
 		s.Editor.Engine = def.Editor.Engine
 	}
@@ -116,5 +143,8 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 		langs[id] = ls
 	}
 	s.Languages = langs
+	if s.Keybindings == nil {
+		s.Keybindings = map[string]string{}
+	}
 	return s
 }

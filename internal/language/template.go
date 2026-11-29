@@ -12,6 +12,8 @@ type Vars struct {
 	Flags []string // parsed user flags
 	Src   string
 	Out   string
+	// Helper is the helper source path for interactive runs ("" = none).
+	Helper string
 }
 
 // Expand turns a command template into an argument array. Placeholders must be whole
@@ -31,6 +33,10 @@ func Expand(template []string, v Vars) ([]string, error) {
 			args = append(args, v.Src)
 		case PlaceholderOut:
 			args = append(args, v.Out)
+		case PlaceholderHelper:
+			if v.Helper != "" {
+				args = append(args, v.Helper)
+			}
 		default:
 			if strings.Contains(t, "{") && strings.Contains(t, "}") {
 				return nil, fmt.Errorf("unknown or embedded placeholder in template argument %q", t)

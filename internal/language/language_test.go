@@ -66,6 +66,18 @@ func TestExpand(t *testing.T) {
 			vars:     Vars{Out: "/t/a.exe"},
 			want:     []string{"/t/a.exe"},
 		},
+		{
+			name:     "helper included",
+			template: []string{"{tool}", "-x", "c", "{src}", "{helper}", "-o", "{out}"},
+			vars:     Vars{Tool: []string{"gcc"}, Src: "a.c", Helper: "h.c", Out: "a"},
+			want:     []string{"gcc", "-x", "c", "a.c", "h.c", "-o", "a"},
+		},
+		{
+			name:     "helper omitted",
+			template: []string{"{tool}", "-x", "c", "{src}", "{helper}", "-o", "{out}"},
+			vars:     Vars{Tool: []string{"gcc"}, Src: "a.c", Out: "a"},
+			want:     []string{"gcc", "-x", "c", "a.c", "-o", "a"},
+		},
 		{name: "missing tool", template: []string{"{tool}"}, vars: Vars{}, wantErr: true},
 		{name: "unknown placeholder", template: []string{"{nope}"}, vars: Vars{}, wantErr: true},
 		{name: "embedded placeholder", template: []string{"-o{out}"}, vars: Vars{Out: "x"}, wantErr: true},

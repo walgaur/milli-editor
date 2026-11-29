@@ -16,14 +16,18 @@ export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[
   { id: 'monaco', name: 'Monaco', hint: 'The VS Code editor. Most features, largest download.' },
   { id: 'codemirror', name: 'CodeMirror 6', hint: 'Fast and light, with search and multi-cursor.' },
   { id: 'ace', name: 'Ace', hint: 'Mature classic editor, VS Code-like feel.' },
-  { id: 'codejar', name: 'Lightweight (CodeJar + Prism)', hint: 'Tiny and simple. Best for small files.' },
+  { id: 'prism', name: 'Lightweight (prism-code-editor)', hint: 'Native textarea input: the fastest typing.' },
 ];
+
+/** Old engine ids, mapped to their replacements. */
+const RENAMED_ENGINES: Record<string, EditorEngineId> = { codejar: 'prism' };
 
 export function defaultSettings(): Settings {
   return {
-    editor: { fontSize: 14, theme: 'dark', colorTheme: 'default', wordWrap: false, tabSize: 4, engine: 'monaco' },
+    editor: { fontSize: 14, theme: 'dark', colorTheme: 'default', wordWrap: false, tabSize: 4, engine: 'monaco', smoothCaret: false, minimap: false },
     languages: {},
     limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
+    keybindings: {},
   };
 }
 
@@ -48,12 +52,20 @@ export function normalizeSettings(raw: unknown): Settings {
     }
   }
 
+  const keybindings: Settings['keybindings'] = {};
+  if (isObject(raw.keybindings)) {
+    for (const [id, combo] of Object.entries(raw.keybindings)) {
+      if (typeof combo === 'string' && /^[A-Za-z][A-Za-z0-9]*$/.test(id)) keybindings[id] = combo;
+    }
+  }
+
   const theme: ThemeName = editor.theme === 'light' ? 'light' : editor.theme === 'dark' ? 'dark' : d.editor.theme;
   const colorTheme: ColorTheme = COLOR_THEMES.some((c) => c.id === editor.colorTheme)
     ? (editor.colorTheme as ColorTheme)
     : d.editor.colorTheme;
   const tabSize = intOr(editor.tabSize, d.editor.tabSize);
-  const engine = EDITOR_ENGINES.find((e) => e.id === editor.engine)?.id ?? d.editor.engine;
+  const engineId = typeof editor.engine === 'string' ? (RENAMED_ENGINES[editor.engine] ?? editor.engine) : '';
+  const engine = EDITOR_ENGINES.find((e) => e.id === engineId)?.id ?? d.editor.engine;
 
   return {
     editor: {
@@ -63,11 +75,14 @@ export function normalizeSettings(raw: unknown): Settings {
       wordWrap: typeof editor.wordWrap === 'boolean' ? editor.wordWrap : d.editor.wordWrap,
       tabSize: (TAB_SIZES as readonly number[]).includes(tabSize) ? tabSize : d.editor.tabSize,
       engine,
+      smoothCaret: typeof editor.smoothCaret === 'boolean' ? editor.smoothCaret : d.editor.smoothCaret,
+      minimap: typeof editor.minimap === 'boolean' ? editor.minimap : d.editor.minimap,
     },
     languages,
     limits: {
       memoryLimitMB: Math.max(MEMORY_LIMIT_MIN_MB, intOr(limits.memoryLimitMB, d.limits.memoryLimitMB)),
       outputLimitMB: Math.max(OUTPUT_LIMIT_MIN_MB, intOr(limits.outputLimitMB, d.limits.outputLimitMB)),
     },
+    keybindings,
   };
 }

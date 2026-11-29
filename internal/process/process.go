@@ -20,10 +20,13 @@ const drainTimeout = 2 * time.Second
 
 // Spec describes a process to run.
 type Spec struct {
-	Args   []string // Args[0] is the program
-	Dir    string   // working directory
-	Env    []string // nil inherits milli's environment
-	Stdin  []byte   // written to the program's stdin, which is then closed
+	Args []string // Args[0] is the program
+	Dir  string   // working directory
+	Env  []string // nil inherits milli's environment
+	// Stdin is copied to the program's stdin, which is closed when Stdin returns EOF
+	// (nil = empty input). It may block (interactive input); the caller must make it
+	// return once Run has returned, e.g. by closing the pipe it reads from.
+	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
 	// MemoryLimitBytes limits the total memory of the process tree; 0 disables the limit.
@@ -167,7 +170,9 @@ func newPipes() (*pipes, error) {
 // output streams reached EOF (or were closed).
 func (p *pipes) pump(spec Spec) <-chan struct{} {
 	go func() {
-		_, _ = p.stdinW.Write(spec.Stdin) // EPIPE if the program exits without reading
+		if spec.Stdin != nil {
+			_, _ = io.Copy(p.stdinW, spec.Stdin) // EPIPE if the program exits without reading
+		}
 		_ = p.stdinW.Close()
 	}()
 	var wg sync.WaitGroup

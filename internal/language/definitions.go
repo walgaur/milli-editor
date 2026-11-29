@@ -2,6 +2,37 @@ package language
 
 var versionFlag = []string{"--version"}
 
+// outputHelper controls how C/C++ stdout is buffered. When stdout is a pipe (not a terminal),
+// C stdio buffers 4 KB before writing, so output would only show up at exit:
+//   - every run: line-buffered stdout, so output streams line by line (cheap: stdio only);
+//   - interactive runs: unbuffered, so prompts printed without a newline (printf("n: ");
+//     scanf(...)) appear before the program waits, also for C++ with sync_with_stdio(false).
+//
+// Both sources are valid C and C++.
+var outputHelper = &HelperFile{
+	Name: "milli_output_helper",
+	Content: `/* Added by milli: line-buffered stdout, so output streams line by line. */
+#include <stdio.h>
+__attribute__((constructor)) static void milli_line_buffered(void) { setvbuf(stdout, NULL, _IOLBF, BUFSIZ); }
+`,
+	InteractiveContent: `/* Added by milli to interactive runs: unbuffered output so prompts appear at once. */
+#include <stdio.h>
+#ifdef __cplusplus
+#include <iostream>
+namespace {
+struct MilliUnbuffered {
+  MilliUnbuffered() {
+    setvbuf(stdout, NULL, _IONBF, 0);
+    std::cout.setf(std::ios::unitbuf); /* also covers sync_with_stdio(false) */
+  }
+} milli_unbuffered;
+}
+#else
+__attribute__((constructor)) static void milli_unbuffered(void) { setvbuf(stdout, NULL, _IONBF, 0); }
+#endif
+`,
+}
+
 // Definitions returns every built-in language definition.
 // This is the single place where languages are described.
 func Definitions() []Definition {
@@ -13,8 +44,9 @@ func Definitions() []Definition {
 			MonacoID:     "c",
 			Kind:         Compiled,
 			DefaultFlags: "-std=c17 -O2 -Wall",
-			Compile:      []string{PlaceholderTool, PlaceholderFlags, "-x", "c", PlaceholderSrc, "-o", PlaceholderOut},
+			Compile:      []string{PlaceholderTool, PlaceholderFlags, "-x", "c", PlaceholderSrc, PlaceholderHelper, "-o", PlaceholderOut},
 			Run:          []string{PlaceholderOut},
+			Helper:       outputHelper,
 			Detect: []Candidate{
 				{Command: []string{"gcc"}, VersionArgs: versionFlag},
 			},
@@ -34,8 +66,9 @@ func Definitions() []Definition {
 			MonacoID:     "cpp",
 			Kind:         Compiled,
 			DefaultFlags: "-std=c++17 -O2 -Wall",
-			Compile:      []string{PlaceholderTool, PlaceholderFlags, "-x", "c++", PlaceholderSrc, "-o", PlaceholderOut},
+			Compile:      []string{PlaceholderTool, PlaceholderFlags, "-x", "c++", PlaceholderSrc, PlaceholderHelper, "-o", PlaceholderOut},
 			Run:          []string{PlaceholderOut},
+			Helper:       outputHelper,
 			Detect: []Candidate{
 				{Command: []string{"g++"}, VersionArgs: versionFlag},
 			},

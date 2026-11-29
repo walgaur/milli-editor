@@ -21,7 +21,28 @@ const (
 	PlaceholderSrc = "{src}"
 	// PlaceholderOut expands to the path of the output executable.
 	PlaceholderOut = "{out}"
+	// PlaceholderHelper expands to the path of the language's Helper source (nothing if the
+	// language has none).
+	PlaceholderHelper = "{helper}"
 )
+
+// HelperFile is a small extra source compiled into the program (a separate translation
+// unit: the user's file is compiled exactly as written).
+type HelperFile struct {
+	Name string
+	// Content is used for every run.
+	Content string
+	// InteractiveContent replaces Content when the run is interactive ("" = use Content).
+	InteractiveContent string
+}
+
+// For returns the helper source for a run.
+func (h HelperFile) For(interactive bool) string {
+	if interactive && h.InteractiveContent != "" {
+		return h.InteractiveContent
+	}
+	return h.Content
+}
 
 // Candidate is one way of invoking a toolchain, tried in order during detection.
 type Candidate struct {
@@ -56,6 +77,8 @@ type Definition struct {
 	Run []string
 	// Env holds extra KEY=VALUE environment variables for compile and run steps.
 	Env []string
+	// Helper is compiled into every run via {helper}; nil if not needed.
+	Helper *HelperFile
 	// Detect lists toolchain candidates in priority order.
 	Detect []Candidate
 	// Install lists install recipes; the first one whose manager is available is used.

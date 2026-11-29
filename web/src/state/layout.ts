@@ -10,13 +10,16 @@ const persist = debounce((layout: Layout) => {
       explorerWidth: layout.explorerWidth,
       ioPanelWidth: layout.ioPanelWidth,
       stdinHeight: layout.stdinHeight,
+      ioPanelCollapsed: layout.ioPanelCollapsed,
+      stdinCollapsed: layout.stdinCollapsed,
+      outputCollapsed: layout.outputCollapsed,
     })
     .catch(() => {
       // Layout is cosmetic; a failed save is not worth interrupting the user.
     });
 }, 400);
 
-/** Updates sizes immediately and schedules a save. */
+/** Updates sizes or collapse states immediately and schedules a save. */
 export function resizeLayout(patch: Partial<Layout>): void {
   setLayout(patch);
   persist(store.get().layout);
@@ -32,6 +35,9 @@ export function applyServerState(state: State): void {
     explorerWidth: state.explorerWidth > 0 ? state.explorerWidth : DEFAULT_LAYOUT.explorerWidth,
     ioPanelWidth: state.ioPanelWidth > 0 ? state.ioPanelWidth : DEFAULT_LAYOUT.ioPanelWidth,
     stdinHeight: state.stdinHeight > 0 ? state.stdinHeight : DEFAULT_LAYOUT.stdinHeight,
+    ioPanelCollapsed: state.ioPanelCollapsed === true,
+    stdinCollapsed: state.stdinCollapsed === true,
+    outputCollapsed: state.outputCollapsed === true,
   });
   store.set({ overrides: { ...(state.languageOverrides ?? {}) } });
 }

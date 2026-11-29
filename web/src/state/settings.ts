@@ -63,6 +63,7 @@ export function resetSettings(): void {
     const d = defaultSettings();
     draft.editor = d.editor;
     draft.limits = d.limits;
+    draft.keybindings = {};
     draft.languages = {};
     for (const lang of store.get().languages) draft.languages[lang.id] = { flags: lang.defaultFlags };
   });

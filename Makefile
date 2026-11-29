@@ -19,12 +19,13 @@ web:
 go:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/milli
 
-## dev: Go API on :$(PORT) + Vite dev server on :5173 (proxying /api).
-## Open the link printed by the Go server once (sets the cookie), then use http://localhost:5173
+## dev: Go API on :$(PORT) (rebuilt + restarted when .go files change) + Vite dev server on
+## :5173 (hot reload, proxying /api). Open the link printed by the Go server once (sets the
+## cookie), then use http://localhost:5173
 dev:
 	@test -d web/node_modules || (cd web && npm ci)
 	@trap 'kill 0' INT TERM EXIT; \
-	go run ./cmd/milli serve --port $(PORT) & \
+	scripts/dev-server.sh $(PORT) & \
 	cd web && npm run dev
 
 ## test: all Go tests (runner integration tests skip missing toolchains) + frontend typecheck

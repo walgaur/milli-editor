@@ -1,0 +1,289 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"milli/internal/api"
+)
+
+func TestSplitIncompleteUTF8(t *testing.T) {
+	e := "é" // 2 bytes
+	euro := "€"
+	tests := []struct {
+		name           string
+		in             []byte
+		complete, rest string
+	}{
+		{"ascii", []byte("abc"), "abc", ""},
+		{"empty", nil, "", ""},
+		{"complete multibyte", []byte("a" + e), "a" + e, ""},
+		{"split 2-byte", []byte("a" + e[:1]), "a", e[:1]},
+		{"split 3-byte after 1", []byte("x" + euro[:1]), "x", euro[:1]},
+		{"split 3-byte after 2", []byte("x" + euro[:2]), "x", euro[:2]},
+		{"invalid byte passes through", []byte{'a', 0xff}, "a\xff", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, r := splitIncompleteUTF8(tt.in)
+			if string(c) != tt.complete || string(r) != tt.rest {
+				t.Fatalf("split(%q) = %q, %q; want %q, %q", tt.in, c, r, tt.complete, tt.rest)
+			}
+		})
+	}
+}
+
+func TestStreamSinkKeepsCharactersWholeAndOrdered(t *testing.T) {
+	var mu sync.Mutex
+	var events []api.RunEvent
+	s := newStreamSink(func(evs []api.RunEvent) {
+		mu.Lock()
+		events = append(events, evs...)
+		mu.Unlock()
+	})
+	e := []byte("é")
+	s.Phase(api.PhaseRunning)
+	s.Write(StreamStdout, []byte("h"))
+	s.Write(StreamStdout, e[:1])
+	time.Sleep(40 * time.Millisecond) // force a flush between the two halves
+	s.Write(StreamStdout, e[1:])
+	s.Write(StreamStderr, []byte("err"))
+	s.close()
+
+	var stdout, stderr strings.Builder
+	for i, ev := range events {
+		if ev.Type == api.RunEventOutput && !strings.ContainsRune(ev.Data, '\uFFFD') {
+			if ev.Stream == api.StreamStdout {
+				stdout.WriteString(ev.Data)
+			} else {
+				stderr.WriteString(ev.Data)
+			}
+		} else if ev.Type == api.RunEventOutput {
+			t.Fatalf("event %d has a broken character: %q", i, ev.Data)
+		}
+	}
+	if events[0].Type != api.RunEventPhase || stdout.String() != "hé" || stderr.String() != "err" {
+		t.Fatalf("events = %+v", events)
+	}
+}
+
+// streamRecorder collects events from RunStream and lets tests wait for conditions.
+type streamRecorder struct {
+	mu     sync.Mutex
+	events []api.RunEvent
+	times  []time.Time
+	notify chan struct{}
+}
+
+func newRecorder() *streamRecorder { return &streamRecorder{notify: make(chan struct{}, 1)} }
+
+func (r *streamRecorder) emit(e api.RunEvent) {
+	r.mu.Lock()
+	r.events = append(r.events, e)
+	r.times = append(r.times, time.Now())
+	r.mu.Unlock()
+	select {
+	case r.notify <- struct{}{}:
+	default:
+	}
+}
+
+func (r *streamRecorder) output(stream string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var b strings.Builder
+	for _, e := range r.events {
+		if e.Type == api.RunEventOutput && e.Stream == stream {
+			b.WriteString(e.Data)
+		}
+	}
+	return b.String()
+}
+
+func (r *streamRecorder) id() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range r.events {
+		if e.Type == api.RunEventStarted {
+			return e.ID
+		}
+	}
+	return ""
+}
+
+func (r *streamRecorder) result() *api.RunResult {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range r.events {
+		if e.Type == api.RunEventResult {
+			return e.Result
+		}
+	}
+	return nil
+}
+
+// waitFor polls cond until it holds or the timeout passes.
+func (r *streamRecorder) waitFor(t *testing.T, what string, timeout time.Duration, cond func() bool) {
+	t.Helper()
+	deadline := time.After(timeout)
+	for !cond() {
+		select {
+		case <-r.notify:
+		case <-time.After(20 * time.Millisecond):
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s; events: %+v", what, r.events)
+		}
+	}
+}
+
+func startStream(t *testing.T, r *Runner, ctx context.Context, req Request) (*streamRecorder, <-chan struct{}) {
+	t.Helper()
+	rec := newRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.RunStream(ctx, req, rec.emit)
+	}()
+	return rec, done
+}
+
+// Output must stream in batch runs too (STDIN given up front), where stdout is a pipe and C
+// stdio would otherwise hold everything until exit.
+func TestRunStreamDeliversOutputLive(t *testing.T) {
+	tests := []struct{ name, lang, file, content string }{
+		{"python", "python", "live.py", "import time\nprint('first')\ntime.sleep(0.8)\nprint('second')\n"},
+		{"c printf", "c", "live.c", "#define _DEFAULT_SOURCE\n#include <stdio.h>\n#include <unistd.h>\nint main(void){printf(\"first\\n\");usleep(800000);printf(\"second\\n\");return 0;}\n"},
+		{"c++ cout", "cpp", "live.cpp", "#include <iostream>\n#include <unistd.h>\nint main(){std::cout<<\"first\\n\";usleep(800000);std::cout<<\"second\\n\";}\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireToolchain(t, tt.lang)
+			r := newTestRunner(t, nil)
+			rec, done := startStream(t, r, context.Background(), Request{FileName: tt.file, Content: tt.content, Stdin: "unused"})
+			rec.waitFor(t, "first line", 30*time.Second, func() bool { return strings.Contains(rec.output(api.StreamStdout), "first") })
+			if rec.result() != nil {
+				t.Fatal("result arrived before the program finished")
+			}
+			firstAt := time.Now()
+			<-done
+			if res := rec.result(); res == nil || res.Status != api.StatusSuccess || res.Stdout != "" {
+				t.Fatalf("result = %+v (output must not be repeated in the result)", res)
+			}
+			if got := rec.output(api.StreamStdout); got != "first\nsecond\n" {
+				t.Fatalf("stdout = %q", got)
+			}
+			if elapsed := time.Since(firstAt); elapsed < 400*time.Millisecond {
+				t.Fatalf("first line was not live: program ended only %v after it arrived", elapsed)
+			}
+			if rec.events[0].Type != api.RunEventStarted {
+				t.Fatalf("first event = %+v", rec.events[0])
+			}
+		})
+	}
+}
+
+func TestRunStreamInteractive(t *testing.T) {
+	tests := []struct {
+		name, lang, file, content, prompt, input, want string
+	}{
+		{
+			name: "python", lang: "python", file: "ask.py",
+			content: "name = input('name? ')\nprint('hi', name)\n",
+			prompt:  "name? ", input: "bob\n", want: "name? hi bob\n",
+		},
+		{
+			name: "c prompt without newline", lang: "c", file: "ask.c",
+			content: "#include <stdio.h>\nint main(void){int n;printf(\"n: \");if(scanf(\"%d\",&n)!=1)return 1;printf(\"%d\\n\",n*2);return 0;}\n",
+			prompt:  "n: ", input: "21\n", want: "n: 42\n",
+		},
+		{
+			name: "c++ with sync_with_stdio(false)", lang: "cpp", file: "ask.cpp",
+			content: "#include <iostream>\nint main(){std::ios::sync_with_stdio(false);int n;std::cout<<\"n: \";std::cin>>n;std::cout<<n+1<<'\\n';}\n",
+			prompt:  "n: ", input: "41\n", want: "n: 42\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireToolchain(t, tt.lang)
+			r := newTestRunner(t, nil)
+			rec, done := startStream(t, r, context.Background(), Request{FileName: tt.file, Content: tt.content, Interactive: true})
+			// The prompt must arrive while the program is still waiting for input.
+			rec.waitFor(t, "prompt", 30*time.Second, func() bool { return rec.output(api.StreamStdout) == tt.prompt })
+			if err := r.WriteStdin(rec.id(), tt.input, false); err != nil {
+				t.Fatal(err)
+			}
+			<-done
+			if res := rec.result(); res == nil || res.Status != api.StatusSuccess {
+				t.Fatalf("result = %+v, compile/stderr: %q %q", res, rec.output(api.StreamCompile), rec.output(api.StreamStderr))
+			}
+			if got := rec.output(api.StreamStdout); got != tt.want {
+				t.Fatalf("stdout = %q, want %q", got, tt.want)
+			}
+			if err := r.WriteStdin(rec.id(), "late", false); !errors.Is(err, ErrRunNotFound) {
+				t.Fatalf("stdin after the run ended: %v", err)
+			}
+		})
+	}
+}
+
+func TestRunStreamEOFAndInitialInput(t *testing.T) {
+	requireToolchain(t, "python")
+	r := newTestRunner(t, nil)
+	rec, done := startStream(t, r, context.Background(), Request{
+		FileName:    "count.py",
+		Content:     "import sys\ndata = sys.stdin.read()\nprint(repr(data))\n",
+		Stdin:       "pre\n",
+		Interactive: true,
+	})
+	rec.waitFor(t, "run id", 10*time.Second, func() bool { return rec.id() != "" })
+	if err := r.WriteStdin(rec.id(), "typed", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.WriteStdin(rec.id(), "more", false); !errors.Is(err, ErrStdinClosed) && !errors.Is(err, ErrRunNotFound) {
+		t.Fatalf("stdin after EOF: %v", err)
+	}
+	<-done
+	if got := rec.output(api.StreamStdout); got != "'pre\\ntyped'\n" {
+		t.Fatalf("stdout = %q", got)
+	}
+}
+
+func TestRunStreamStopWhileWaitingForInput(t *testing.T) {
+	requireToolchain(t, "python")
+	r := newTestRunner(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	rec, done := startStream(t, r, ctx, Request{FileName: "wait.py", Content: "print('ready', flush=True)\ninput()\n", Interactive: true})
+	rec.waitFor(t, "ready", 10*time.Second, func() bool { return strings.Contains(rec.output(api.StreamStdout), "ready") })
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stop did not end a run that was waiting for input")
+	}
+	if res := rec.result(); res == nil || res.Status != api.StatusStopped {
+		t.Fatalf("result = %+v", res)
+	}
+	assertTempEmpty(t, r)
+}
+
+func TestRunStreamBatchModeStillCloses(t *testing.T) {
+	requireToolchain(t, "python")
+	r := newTestRunner(t, nil)
+	rec, done := startStream(t, r, context.Background(), Request{
+		FileName: "batch.py",
+		Content:  "import sys\nprint(len(sys.stdin.read()))\n",
+		Stdin:    "abc",
+	})
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("non-interactive run waited for more input")
+	}
+	if got := rec.output(api.StreamStdout); got != "3\n" {
+		t.Fatalf("stdout = %q", got)
+	}
+}

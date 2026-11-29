@@ -21,6 +21,7 @@ import 'monaco-editor/languages/definitions/cpp/register';
 import 'monaco-editor/languages/definitions/python/register';
 
 import type { EditorSettings } from '../api/types';
+import type { EditorActionId } from '../state/keybindings';
 import { EDITOR_FONT_FAMILY, type EditorEngine, type EditorSession, type EngineFactory } from './engine';
 
 let environmentReady = false;
@@ -60,12 +61,36 @@ function themeName(s: EditorSettings): string {
 }
 
 function options(s: EditorSettings): monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions {
-  return { fontSize: s.fontSize, wordWrap: s.wordWrap ? 'on' : 'off', tabSize: s.tabSize };
+  return {
+    fontSize: s.fontSize,
+    wordWrap: s.wordWrap ? 'on' : 'off',
+    tabSize: s.tabSize,
+    // VS Code's "smooth caret": the cursor glides between positions and fades as it blinks.
+    cursorSmoothCaretAnimation: s.smoothCaret ? 'on' : 'off',
+    cursorBlinking: s.smoothCaret ? 'smooth' : 'blink',
+    minimap: { enabled: s.minimap },
+  };
 }
+
+/** milli actions → Monaco's built-in editor actions. */
+const ACTION_IDS: Record<EditorActionId, string> = {
+  find: 'actions.find',
+  replace: 'editor.action.startFindReplaceAction',
+  moveLineUp: 'editor.action.moveLinesUpAction',
+  moveLineDown: 'editor.action.moveLinesDownAction',
+  copyLineUp: 'editor.action.copyLinesUpAction',
+  copyLineDown: 'editor.action.copyLinesDownAction',
+  deleteLine: 'editor.action.deleteLines',
+  toggleComment: 'editor.action.commentLine',
+  addCursorAbove: 'editor.action.insertCursorAbove',
+  addCursorBelow: 'editor.action.insertCursorBelow',
+  selectNextOccurrence: 'editor.action.addSelectionToNextFindMatch',
+  selectAllOccurrences: 'editor.action.selectHighlights',
+};
 
 let uriSeq = 0;
 
-export const createMonacoEngine: EngineFactory = ({ host, settings, commands }) => {
+export const createMonacoEngine: EngineFactory = ({ host, settings }) => {
   setupEnvironment();
   const editor = monaco.editor.create(host, {
     model: null,
@@ -81,7 +106,16 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, commands }) 
     inlineSuggest: { enabled: false },
     codeLens: false,
     links: false,
-    minimap: { enabled: false },
+    multiCursorModifier: 'ctrlCmd', // Ctrl/Cmd+click adds a cursor, as in the other engines
+    mouseWheelZoom: false, // Ctrl+wheel is handled by milli for every engine
+    // Lean: skip per-keystroke decorations that add typing latency.
+    occurrencesHighlight: 'off',
+    selectionHighlight: false,
+    bracketPairColorization: { enabled: false },
+    guides: { bracketPairs: false, highlightActiveIndentation: false },
+    renderWhitespace: 'none',
+    stickyScroll: { enabled: false },
+    unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false, nonBasicASCII: false },
     automaticLayout: true,
     fontFamily: EDITOR_FONT_FAMILY,
     scrollBeyondLastLine: false,
@@ -90,8 +124,6 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, commands }) 
     fixedOverflowWidgets: true,
     padding: { top: 8 },
   });
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, commands.save);
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, commands.run);
 
   let shown: MonacoSession | null = null;
 
@@ -140,6 +172,21 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, commands }) 
       shown = next;
     },
     focus: () => editor.focus(),
+    runAction(id) {
+      const action = editor.getAction(ACTION_IDS[id]);
+      if (!action || !shown) return false;
+      editor.focus();
+      void action.run();
+      return true;
+    },
+    nativeMinimap: true,
+    scrollMetrics: () =>
+      shown ? { top: editor.getScrollTop(), height: editor.getScrollHeight(), viewport: editor.getLayoutInfo().height } : null,
+    scrollTo: (top) => editor.setScrollTop(top),
+    onScroll(listener) {
+      const sub = editor.onDidScrollChange(listener);
+      return () => sub.dispose();
+    },
     updateSettings(s) {
       editor.updateOptions(options(s));
       monaco.editor.setTheme(themeName(s));

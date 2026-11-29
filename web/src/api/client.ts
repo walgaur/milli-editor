@@ -2,17 +2,19 @@
 import type {
   BrowseResult,
   ErrorBody,
-  FSEvent,
   FileContent,
   FileVersion,
+  FSEvent,
   Info,
   Language,
+  RunEvent,
   RunRequest,
   RunResult,
   SaveFileRequest,
   Settings,
   State,
   StatePatch,
+  StdinRequest,
   TreeResult,
   Workspace,
 } from './types';
@@ -141,6 +143,49 @@ export function patchState(patch: StatePatch): Promise<State> {
 
 export function run(req: RunRequest, signal: AbortSignal): Promise<RunResult> {
   return request('POST', '/run', req, signal);
+}
+
+/**
+ * Runs with live events (newline-delimited JSON). Resolves when the stream ends; aborting
+ * `signal` stops the run on the server.
+ */
+export async function runStream(req: RunRequest, signal: AbortSignal, onEvent: (event: RunEvent) => void): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/run/stream`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/x-ndjson', 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+      signal,
+    });
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    throw new ApiError(0, 'network_error', 'Cannot reach the milli server. Is it still running?');
+  }
+  if (res.status === 401) unauthorizedHandler();
+  if (!res.ok || !res.body) throw await toApiError(res);
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffered = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffered += value;
+    let newline = buffered.indexOf('\n');
+    while (newline !== -1) {
+      const line = buffered.slice(0, newline);
+      buffered = buffered.slice(newline + 1);
+      if (line) onEvent(JSON.parse(line) as RunEvent);
+      newline = buffered.indexOf('\n');
+    }
+  }
+  if (buffered.trim()) onEvent(JSON.parse(buffered) as RunEvent);
+}
+
+/** Sends input to an interactive run (`eof` closes the program's stdin afterwards). */
+export function sendStdin(runId: string, body: StdinRequest): Promise<void> {
+  return request('POST', `/run/${encodeURIComponent(runId)}/stdin`, body);
 }
 
 // Workspace

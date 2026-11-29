@@ -24,6 +24,8 @@ const (
 	CodeNotFound     = "not_found"
 	CodeConflict     = "conflict"       // file changed on disk since baseVersion (409)
 	CodeExists       = "already_exists" // create/rename target exists (409)
+	CodeRunNotFound  = "run_not_found"  // stdin for a run that ended or never existed (404)
+	CodeStdinClosed  = "stdin_closed"   // stdin was already closed (EOF sent) (409)
 	CodeBinaryFile   = "binary_file"    // file is not text (422)
 	CodeFileTooLarge = "file_too_large" // file exceeds 5 MB (422)
 	CodeInvalidPath  = "invalid_path"   // absolute, "..", or escapes the root (400)
@@ -55,6 +57,10 @@ type Settings struct {
 	Editor    EditorSettings              `json:"editor"`
 	Languages map[string]LanguageSettings `json:"languages"`
 	Limits    LimitSettings               `json:"limits"`
+	// Keybindings overrides default shortcuts: action id → key combo such as "Mod+Shift+K".
+	// "Mod" is Ctrl (Cmd on macOS); an empty combo unbinds the action. Defaults live with
+	// the action list in the frontend.
+	Keybindings map[string]string `json:"keybindings"`
 }
 
 // EditorSettings configure the Monaco editor and the UI theme.
@@ -64,7 +70,10 @@ type EditorSettings struct {
 	ColorTheme string `json:"colorTheme"` // "default" | "high-contrast"
 	WordWrap   bool   `json:"wordWrap"`
 	TabSize    int    `json:"tabSize"` // 2 | 4 | 8
-	Engine     string `json:"engine"`  // "monaco" | "codemirror" | "ace" | "codejar"
+	Engine     string `json:"engine"`  // "monaco" | "codemirror" | "ace" | "prism"
+	// SmoothCaret animates cursor movement (engines with a custom-drawn caret only).
+	SmoothCaret bool `json:"smoothCaret"`
+	Minimap     bool `json:"minimap"`
 }
 
 // LanguageSettings hold per-language user settings.
@@ -86,6 +95,9 @@ type State struct {
 	ExplorerWidth     int               `json:"explorerWidth"`
 	IOPanelWidth      int               `json:"ioPanelWidth"`
 	StdinHeight       int               `json:"stdinHeight"`
+	IOPanelCollapsed  bool              `json:"ioPanelCollapsed"` // right panel folded to a rail
+	StdinCollapsed    bool              `json:"stdinCollapsed"`
+	OutputCollapsed   bool              `json:"outputCollapsed"`
 }
 
 // StatePatch is the body of PATCH /state. Nil fields are left unchanged.
@@ -95,14 +107,53 @@ type StatePatch struct {
 	ExplorerWidth     *int              `json:"explorerWidth,omitempty"`
 	IOPanelWidth      *int              `json:"ioPanelWidth,omitempty"`
 	StdinHeight       *int              `json:"stdinHeight,omitempty"`
+	IOPanelCollapsed  *bool             `json:"ioPanelCollapsed,omitempty"`
+	StdinCollapsed    *bool             `json:"stdinCollapsed,omitempty"`
+	OutputCollapsed   *bool             `json:"outputCollapsed,omitempty"`
 }
 
-// RunRequest is the body of POST /run.
+// RunRequest is the body of POST /run and POST /run/stream.
 type RunRequest struct {
 	FileName string `json:"fileName"` // base name only, e.g. "main.cpp"
 	Language string `json:"language"` // language id; "" means detect from the extension
 	Content  string `json:"content"`
 	Stdin    string `json:"stdin"`
+	// Interactive keeps the program's stdin open after Stdin, so more input can be sent
+	// with POST /run/{id}/stdin while it runs (stream endpoint only).
+	Interactive bool `json:"interactive"`
+}
+
+// Run stream event types (POST /run/stream answers with one JSON event per line).
+const (
+	RunEventStarted = "started" // first event; carries the run id
+	RunEventPhase   = "phase"   // "compiling" or "running"
+	RunEventOutput  = "output"  // a chunk of compile output, stdout or stderr
+	RunEventResult  = "result"  // last event; output fields are empty (already streamed)
+)
+
+// Run phases and output streams in run events.
+const (
+	PhaseCompiling = "compiling"
+	PhaseRunning   = "running"
+	StreamCompile  = "compile"
+	StreamStdout   = "stdout"
+	StreamStderr   = "stderr"
+)
+
+// RunEvent is one line of the POST /run/stream response.
+type RunEvent struct {
+	Type   string     `json:"type"`
+	ID     string     `json:"id,omitempty"`
+	Phase  string     `json:"phase,omitempty"`
+	Stream string     `json:"stream,omitempty"`
+	Data   string     `json:"data,omitempty"`
+	Result *RunResult `json:"result,omitempty"`
+}
+
+// StdinRequest is the body of POST /run/{id}/stdin.
+type StdinRequest struct {
+	Data string `json:"data"`
+	EOF  bool   `json:"eof"` // close the program's stdin after Data
 }
 
 // Run statuses.

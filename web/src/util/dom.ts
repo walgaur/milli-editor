@@ -51,11 +51,6 @@ export function toggleClass<E extends Element>(el: E, cls: string, on: boolean):
   return el;
 }
 
-/** True for Ctrl on Linux/Windows and Cmd on macOS. */
-export function isPrimaryModifier(event: KeyboardEvent | MouseEvent): boolean {
-  return isMac() ? event.metaKey : event.ctrlKey;
-}
-
 export function isMac(): boolean {
   return /Mac|iPhone|iPad/.test(navigator.platform);
 }

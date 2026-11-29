@@ -14,6 +14,8 @@ import {
 import { clearChildren, h } from '../util/dom';
 import { icon } from '../util/icons';
 import { confirmDialog } from './confirmDialog';
+import { isCapturingShortcut } from '../state/keybindings';
+import { shortcutsEditor } from './shortcutsEditor';
 
 export function mountSettingsModal(): void {
   let view: SettingsView | null = null;
@@ -36,6 +38,7 @@ class SettingsView {
   private readonly backdrop: HTMLElement;
   private readonly syncers: (() => void)[] = [];
   private readonly languageList = h('div', { class: 'settings-languages' });
+  private readonly shortcuts = shortcutsEditor();
   private languagesKey = '';
 
   constructor(private readonly close: () => void) {
@@ -52,6 +55,16 @@ class SettingsView {
           this.row('Color theme', this.colorThemeSelect()),
           this.row('Word wrap', this.toggle((s) => s.editor.wordWrap, (d, v) => (d.editor.wordWrap = v))),
           this.row(
+            'Minimap',
+            this.toggle((s) => s.editor.minimap, (d, v) => (d.editor.minimap = v)),
+            'Code overview on the right edge. Click or drag it to scroll.',
+          ),
+          this.row(
+            'Smooth caret',
+            this.toggle((s) => s.editor.smoothCaret, (d, v) => (d.editor.smoothCaret = v)),
+            'Animated cursor movement (Monaco, CodeMirror, Ace).',
+          ),
+          this.row(
             'Tab size',
             this.segmented(
               TAB_SIZES.map(String),
@@ -61,6 +74,7 @@ class SettingsView {
             ),
           ),
         ]),
+        this.section('Keyboard shortcuts', [this.shortcuts.element]),
         this.section('Languages', [this.languageList]),
         this.section('Limits', [
           this.row(
@@ -107,10 +121,12 @@ class SettingsView {
       this.renderLanguages(languages);
     }
     for (const fn of this.syncers) fn();
+    this.shortcuts.sync();
   }
 
   private readonly onKey = (e: KeyboardEvent): void => {
-    // Only handle Escape when no dialog is stacked above us.
+    // Only handle Escape when no dialog is stacked above us (and no shortcut is being recorded).
+    if (isCapturingShortcut()) return;
     const stack = document.querySelectorAll('.modal-backdrop');
     if (e.key === 'Escape' && stack[stack.length - 1] === this.backdrop) {
       e.preventDefault();

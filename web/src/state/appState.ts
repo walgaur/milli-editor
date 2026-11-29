@@ -1,5 +1,5 @@
 // The central application state and the single store instance.
-import type { Language, RunResult, Settings, TreeEntry, Workspace } from '../api/types';
+import type { Language, RunPhase, RunResult, Settings, TreeEntry, Workspace } from '../api/types';
 import { Store } from './store';
 import { defaultSettings } from './settingsDefaults';
 
@@ -35,6 +35,13 @@ export interface RunState {
   startedAt: number;
   /** Run was requested but the file has no language; the dropdown should be highlighted. */
   needsLanguage: boolean;
+  /** Server-side run id (for sending input), once the run started. */
+  runId: string | null;
+  phase: RunPhase | null;
+  /** Input can be typed while it runs (the STDIN box was empty). */
+  interactive: boolean;
+  /** The program's stdin is still open (no EOF sent yet). */
+  stdinOpen: boolean;
 }
 
 export interface TreeState {
@@ -48,6 +55,12 @@ export interface Layout {
   explorerWidth: number;
   ioPanelWidth: number;
   stdinHeight: number;
+  /** Right panel folded to a thin rail. */
+  ioPanelCollapsed: boolean;
+  /** STDIN section folded to its header. */
+  stdinCollapsed: boolean;
+  /** STDOUT section folded to its header. */
+  outputCollapsed: boolean;
 }
 
 export type ModalKind = 'settings' | 'openFolder' | null;
@@ -80,6 +93,9 @@ export const DEFAULT_LAYOUT: Layout = {
   explorerWidth: 240,
   ioPanelWidth: 420,
   stdinHeight: 160,
+  ioPanelCollapsed: false,
+  stdinCollapsed: false,
+  outputCollapsed: false,
 };
 
 export const store = new Store<AppState>({
@@ -92,7 +108,17 @@ export const store = new Store<AppState>({
   tree: { children: {}, expanded: {} },
   tabs: [],
   activePath: null,
-  run: { running: false, path: null, result: null, startedAt: 0, needsLanguage: false },
+  run: {
+    running: false,
+    path: null,
+    result: null,
+    startedAt: 0,
+    needsLanguage: false,
+    runId: null,
+    phase: null,
+    interactive: false,
+    stdinOpen: false,
+  },
   stdin: '',
   modal: null,
   toast: null,

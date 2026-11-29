@@ -9,6 +9,7 @@ import 'ace-builds/src-noconflict/theme-tomorrow_night_bright';
 import 'ace-builds/src-noconflict/theme-textmate';
 import 'ace-builds/src-noconflict/ext-searchbox';
 import type { EditorSettings } from '../api/types';
+import type { EditorActionId } from '../state/keybindings';
 import { EDITOR_FONT_FAMILY, type EditorEngine, type EditorSession, type EngineFactory } from './engine';
 
 function modeFor(languageId: string): string {
@@ -27,7 +28,23 @@ function sessionOptions(s: EditorSettings): Partial<ace.Ace.EditSessionOptions> 
   return { tabSize: s.tabSize, useSoftTabs: true, wrap: s.wordWrap };
 }
 
-export const createAceEngine: EngineFactory = ({ host, settings: initial, commands }) => {
+/** milli actions → Ace's built-in command names. */
+const ACTIONS: Record<EditorActionId, string> = {
+  find: 'find',
+  replace: 'replace',
+  moveLineUp: 'movelinesup',
+  moveLineDown: 'movelinesdown',
+  copyLineUp: 'copylinesup',
+  copyLineDown: 'copylinesdown',
+  deleteLine: 'removeline',
+  toggleComment: 'togglecomment',
+  addCursorAbove: 'addCursorAbove',
+  addCursorBelow: 'addCursorBelow',
+  selectNextOccurrence: 'selectMoreAfter',
+  selectAllOccurrences: 'findAll',
+};
+
+export const createAceEngine: EngineFactory = ({ host, settings: initial }) => {
   let settings = initial;
   let configStamp = 0;
   const el = document.createElement('div');
@@ -41,19 +58,15 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, comman
     showPrintMargin: false,
     highlightActiveLine: true,
     useWorker: false,
+    highlightSelectedWord: false, // lean: no occurrence highlighting while typing
     scrollPastEnd: 0,
   });
   editor.renderer.setScrollMargin(8, 0, 0, 0);
-  editor.commands.addCommand({
-    name: 'milliSave',
-    bindKey: { win: 'Ctrl-S', mac: 'Command-S' },
-    exec: () => commands.save(),
-  });
-  editor.commands.addCommand({
-    name: 'milliRun',
-    bindKey: { win: 'Ctrl-Enter', mac: 'Command-Enter' },
-    exec: () => commands.run(),
-  });
+  function applySmoothCaret(s: EditorSettings): void {
+    editor.setOption('cursorStyle', s.smoothCaret ? 'smooth' : 'ace');
+    el.classList.toggle('smooth-caret', s.smoothCaret);
+  }
+  applySmoothCaret(settings);
 
   // Ace measures its container explicitly.
   const resizeObserver = new ResizeObserver(() => editor.resize());
@@ -115,10 +128,40 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, comman
       editor.resize();
     },
     focus: () => editor.focus(),
+    runAction(id) {
+      if (!shown) return false;
+      editor.focus();
+      return editor.execCommand(ACTIONS[id]) !== false;
+    },
+    nativeMinimap: false,
+    scrollMetrics() {
+      if (!shown) return null;
+      const s = shown.session;
+      const lineHeight = editor.renderer.lineHeight || 1;
+      return { top: s.getScrollTop(), height: s.getScreenLength() * lineHeight, viewport: editor.renderer.scroller.clientHeight };
+    },
+    scrollTo: (top) => shown?.session.setScrollTop(top),
+    onScroll(listener) {
+      // Ace scrolls virtually: follow the shown session's scroll events.
+      const onChange = (): void => listener();
+      let current: ace.Ace.EditSession | null = null;
+      const follow = (): void => {
+        current?.off('changeScrollTop', onChange);
+        current = shown?.session ?? null;
+        current?.on('changeScrollTop', onChange);
+      };
+      follow();
+      editor.on('changeSession', follow);
+      return () => {
+        current?.off('changeScrollTop', onChange);
+        editor.off('changeSession', follow);
+      };
+    },
     updateSettings(s) {
       settings = s;
       configStamp++;
       editor.setOptions({ fontSize: s.fontSize, theme: themeFor(s) });
+      applySmoothCaret(s);
       if (shown) {
         shown.session.setOptions(sessionOptions(s));
         shown.stamp = configStamp;
