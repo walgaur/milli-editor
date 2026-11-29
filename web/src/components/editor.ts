@@ -2,7 +2,6 @@
 // placeholders. Engine-specific code lives in src/engines/.
 import type { EditorEngineId } from '../api/types';
 import { type EditorEngine, editorFontFamily, loadEngine } from '../engines/engine';
-import { paletteFor } from '../engines/palettes';
 import { type Tab, activeTab, store } from '../state/appState';
 import { publishCursor } from '../state/cursor';
 import { attachEngine, getContent, getSession, onDocumentEdit, setDocumentLanguage } from '../state/documents';
@@ -66,13 +65,21 @@ export function mountEditor(parent: HTMLElement): void {
       if (seq !== loadSeq) return; // a newer switch won
       const nextMount = h('div', { class: 'engine-mount' });
       host.append(nextMount);
-      const next = factory({ host: nextMount, settings: store.get().settings.editor, onCursorActivity: cursorActivity });
+      const next = factory({
+        host: nextMount,
+        settings: store.get().settings.editor,
+        onCursorActivity: cursorActivity,
+        onThemeApplied: () => {
+          if (engine === next) applyEditorColors();
+        },
+      });
       attachEngine(next); // moves open documents over and disposes the previous engine
       mount?.remove();
       mount = nextMount;
       engine = next;
       engineStatus = null;
       applyMinimap();
+      applyEditorColors();
       void document.fonts.ready.then(() => next.refreshFonts());
     } catch (err) {
       if (seq !== loadSeq) return;
@@ -119,19 +126,18 @@ export function mountEditor(parent: HTMLElement): void {
     (s) => s.settings.editor,
     (s) => {
       engine?.updateSettings(s);
-      // Color themes with their own palette: the shared minimap matches the editor.
-      const palette = paletteFor(s);
-      if (palette) {
-        host.style.setProperty('--editor-bg', palette.background);
-        host.style.setProperty('--editor-fg', palette.foreground);
-      } else {
-        host.style.removeProperty('--editor-bg');
-        host.style.removeProperty('--editor-fg');
-      }
       applyMinimap();
-      requestAnimationFrame(() => minimap.themeChanged());
     },
   );
+
+  /** The shared minimap takes the colors of the engine's current color theme. */
+  function applyEditorColors(): void {
+    if (!engine) return;
+    const colors = engine.editorColors();
+    host.style.setProperty('--editor-bg', colors.background);
+    host.style.setProperty('--editor-fg', colors.foreground);
+    requestAnimationFrame(() => minimap.themeChanged());
+  }
 
   // Editor font: also used by STDIN and the output. Engines measure character widths, so
   // they re-measure once the browser has actually loaded the chosen font.
@@ -149,10 +155,6 @@ export function mountEditor(parent: HTMLElement): void {
         if (store.get().settings.editor.fontFamily === family) engine?.refreshFonts();
       });
     },
-  );
-  store.select(
-    (s) => s.settings.editor.theme,
-    () => requestAnimationFrame(() => minimap.themeChanged()),
   );
 
   /** Shows the shared minimap when enabled and the engine has no built-in one. */

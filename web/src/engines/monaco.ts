@@ -16,24 +16,11 @@ import 'monaco-editor/features/linesOperations/register';
 import 'monaco-editor/features/multicursor/register';
 import 'monaco-editor/features/smartSelect/register';
 import 'monaco-editor/features/wordOperations/register';
-// Syntax highlighting: C and C++ (one contribution), Python. Plaintext is built in.
-import 'monaco-editor/languages/definitions/cpp/register';
-import 'monaco-editor/languages/definitions/python/register';
-
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
-import {
-  CONTROL_KEYWORDS,
-  C_MODIFIER_KEYWORDS,
-  OPERATOR_KEYWORDS,
-  C_TYPE_KEYWORDS,
-  CONSTANT_KEYWORDS,
-  type EditorPalette,
-  type SyntaxStyle,
-  bareHex,
-  paletteFor,
-} from './palettes';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
+import { DEFAULT_COLOR_THEME, colorThemeId } from './themes';
+import { type LoadedTheme, applyVSCodeTheme, registerTextMateLanguages } from './vscode/textmate';
 
 let environmentReady = false;
 
@@ -41,91 +28,15 @@ function setupEnvironment(): void {
   if (environmentReady) return;
   environmentReady = true;
   self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
-  monaco.editor.defineTheme('milli-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [],
-    colors: {
-      'editor.background': '#1e1f23',
-      'editorGutter.background': '#1e1f23',
-      'editor.lineHighlightBackground': '#25272c',
-      'editorLineNumber.foreground': '#555b64',
-      'editorLineNumber.activeForeground': '#b4bac3',
-    },
-  });
-  monaco.editor.defineTheme('milli-light', {
-    base: 'vs',
-    inherit: true,
-    rules: [],
-    colors: {
-      'editor.background': '#ffffff',
-      'editor.lineHighlightBackground': '#f3f5f8',
-      'editorLineNumber.foreground': '#a3a9b1',
-      'editorLineNumber.activeForeground': '#3b424b',
-    },
-  });
+  // Syntax coloring: VS Code's TextMate grammars for C, C++ and Python. Plaintext is built in.
+  registerTextMateLanguages();
 }
 
-const definedPalettes = new Set<string>();
-
-/** Defines a Monaco theme from a shared palette (once) and returns its name. */
-function paletteTheme(p: EditorPalette): string {
-  const name = `milli-${p.id}`;
-  if (definedPalettes.has(name)) return name;
-  definedPalettes.add(name);
-  const rule = (token: string, style: SyntaxStyle): monaco.editor.ITokenThemeRule => ({
-    token,
-    foreground: bareHex(style.color),
-    ...(style.italic ? { fontStyle: 'italic' } : {}),
-  });
-  const x = p.syntax;
-  monaco.editor.defineTheme(name, {
-    base: p.dark ? 'vs-dark' : 'vs',
-    inherit: false,
-    rules: [
-      { token: '', foreground: bareHex(p.foreground), background: bareHex(p.background) },
-      rule('comment', x.comment),
-      rule('string', x.string),
-      rule('string.escape', x.escape),
-      rule('string.include', x.includePath),
-      rule('number', x.number),
-      rule('keyword', x.declKeyword),
-      ...[...CONTROL_KEYWORDS].map((k) => rule(`keyword.${k}`, x.keyword)),
-      ...[...OPERATOR_KEYWORDS].map((k) => rule(`keyword.${k}`, x.operatorKeyword)),
-      rule('keyword.directive', x.preprocessor),
-      rule('keyword.this', x.self),
-      ...[...C_TYPE_KEYWORDS].map((k) => rule(`keyword.${k}`, x.typeKeyword)),
-      ...[...C_MODIFIER_KEYWORDS].map((k) => rule(`keyword.${k}`, x.modifier)),
-      ...[...CONSTANT_KEYWORDS].map((k) => rule(`keyword.${k}`, x.constant)),
-      rule('identifier', x.variable),
-      rule('type', x.type),
-      rule('delimiter', x.punctuation),
-      rule('operator', x.operator),
-      rule('annotation', x.decorator),
-    ],
-    colors: {
-      'editor.background': p.background,
-      'editor.foreground': p.foreground,
-      ...(p.lineHighlightBorder
-        ? { 'editor.lineHighlightBackground': '#00000000', 'editor.lineHighlightBorder': p.lineHighlight }
-        : { 'editor.lineHighlightBackground': p.lineHighlight, 'editor.lineHighlightBorder': '#00000000' }),
-      'editor.selectionBackground': p.selection,
-      'editorCursor.foreground': p.cursor,
-      'editorLineNumber.foreground': p.lineNumber,
-      'editorLineNumber.activeForeground': p.lineNumberActive,
-      'editorGutter.background': p.background,
-      ...(p.bracketMatch
-        ? { 'editorBracketMatch.background': p.bracketMatch.background, 'editorBracketMatch.border': p.bracketMatch.border }
-        : {}),
-    },
-  });
-  return name;
-}
-
-function themeName(s: EditorSettings): string {
-  const palette = paletteFor(s);
-  if (palette) return paletteTheme(palette);
-  return s.theme === 'dark' ? 'milli-dark' : 'milli-light';
+/** The VS Code theme for the settings: the engine's pick, or VS Code's default for Light/Dark. */
+function vscodeThemeId(s: EditorSettings): string {
+  const id = colorThemeId(s, 'monaco');
+  if (id !== DEFAULT_COLOR_THEME) return id;
+  return s.theme === 'dark' ? 'dark-2026' : 'light-2026';
 }
 
 function options(s: EditorSettings): monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions {
@@ -161,19 +72,19 @@ const ACTION_IDS: Record<EditorActionId, string> = {
 let uriSeq = 0;
 
 /**
- * Bracket-pair colorization is a per-model option in Monaco (the editor option doesn't reach
- * models): on for palettes that use it (VS Code Dark 2026), off otherwise (lean default).
+ * Bracket-pair colorization is on in VS Code by default; in Monaco it's a per-model option
+ * (the editor option doesn't reach models).
  */
-function applyBracketColors(model: monaco.editor.ITextModel, s: EditorSettings): void {
-  const enabled = paletteFor(s)?.bracketPairColors ?? false;
-  model.updateOptions({ bracketColorizationOptions: { enabled, independentColorPoolPerBracketType: false } });
+function applyBracketColors(model: monaco.editor.ITextModel): void {
+  model.updateOptions({ bracketColorizationOptions: { enabled: true, independentColorPoolPerBracketType: false } });
 }
 
-export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActivity }) => {
+export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActivity, onThemeApplied }) => {
   setupEnvironment();
   const editor = monaco.editor.create(host, {
     model: null,
-    theme: themeName(settings),
+    // Until the VS Code theme has loaded (a moment), Monaco's built-in theme of the same kind.
+    theme: settings.theme === 'dark' ? 'vs-dark' : 'vs',
     ...options(settings),
     // Highlighting only: no completion, hints, hovers or lightbulbs.
     quickSuggestions: false,
@@ -190,14 +101,14 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
     // Lean: skip per-keystroke decorations that add typing latency.
     occurrencesHighlight: 'off',
     selectionHighlight: false,
-    bracketPairColorization: { enabled: false },
+    bracketPairColorization: { enabled: true },
     guides: { bracketPairs: false, highlightActiveIndentation: false },
     renderWhitespace: 'none',
     stickyScroll: { enabled: false },
     unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false, nonBasicASCII: false },
     automaticLayout: true,
     scrollBeyondLastLine: false,
-    renderLineHighlight: 'all',
+    renderLineHighlight: 'line', // VS Code's default
     smoothScrolling: false,
     fixedOverflowWidgets: true,
     padding: { top: 8 },
@@ -207,8 +118,24 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
   editor.onDidChangeModel(onCursorActivity);
 
   let shown: MonacoSession | null = null;
-  let current = settings;
-  const sessions = new Set<MonacoSession>();
+  let theme: LoadedTheme | null = null;
+  let themeId = '';
+  let disposed = false;
+
+  function applyTheme(s: EditorSettings): void {
+    const id = vscodeThemeId(s);
+    if (id === themeId) return;
+    themeId = id;
+    applyVSCodeTheme(id).then(
+      (loaded) => {
+        if (!loaded || disposed) return;
+        theme = loaded;
+        onThemeApplied();
+      },
+      (err: unknown) => console.error(`milli: couldn't load the ${id} theme`, err),
+    );
+  }
+  applyTheme(settings);
 
   class MonacoSession implements EditorSession {
     readonly model: monaco.editor.ITextModel;
@@ -219,8 +146,7 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
       // Opaque unique URIs: renames never collide with existing models.
       const uri = monaco.Uri.from({ scheme: 'milli', path: `/${++uriSeq}` });
       this.model = monaco.editor.createModel(content, languageId, uri);
-      applyBracketColors(this.model, current);
-      sessions.add(this);
+      applyBracketColors(this.model);
       this.subscription = this.model.onDidChangeContent(onChange);
     }
 
@@ -242,7 +168,6 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
 
     dispose(): void {
       if (shown === this) engine.show(null);
-      sessions.delete(this);
       this.subscription.dispose();
       this.model.dispose();
     }
@@ -279,12 +204,19 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
       return () => sub.dispose();
     },
     updateSettings(s) {
-      current = s;
       editor.updateOptions(options(s));
-      monaco.editor.setTheme(themeName(s));
-      for (const session of sessions) applyBracketColors(session.model, s);
+      applyTheme(s);
     },
-    dispose: () => editor.dispose(),
+    editorColors: () =>
+      theme
+        ? { background: theme.background, foreground: theme.foreground }
+        : settings.theme === 'dark'
+          ? { background: '#1E1E1E', foreground: '#D4D4D4' }
+          : { background: '#FFFFFF', foreground: '#000000' },
+    dispose() {
+      disposed = true;
+      editor.dispose();
+    },
   };
   return engine;
 };

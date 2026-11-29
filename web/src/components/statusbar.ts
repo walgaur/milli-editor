@@ -6,7 +6,9 @@ import { onCursor } from '../state/cursor';
 import { changeFontSize, runEditorAction } from '../state/keybindings';
 import { resizeLayout } from '../state/layout';
 import { updateSettings } from '../state/settings';
-import { COLOR_THEMES, EDITOR_ENGINES, TAB_SIZES } from '../state/settingsDefaults';
+import { EDITOR_ENGINES, TAB_SIZES } from '../state/settingsDefaults';
+import { colorThemeMenu } from './colorThemes';
+import { colorThemeName } from '../engines/themes';
 import { saveActive } from '../state/tabs';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
@@ -72,17 +74,11 @@ export function mountStatusbar(parent: HTMLElement): void {
       ),
     ),
   );
-  const colorTheme = item('status-colortheme', 'Color theme', (el) =>
-    togglePopupMenu(
-      el,
-      'Color theme',
-      COLOR_THEMES.map((c) => ({
-        label: c.name,
-        checked: store.get().settings.editor.colorTheme === c.id,
-        onSelect: () => updateSettings((d) => (d.editor.colorTheme = c.id)),
-      })),
-    ),
-  );
+  const colorTheme = item('status-colortheme', 'Color theme', (el) => {
+    const engineId = store.get().settings.editor.engine;
+    const engineLabel = EDITOR_ENGINES.find((x) => x.id === engineId)?.name ?? engineId;
+    togglePopupMenu(el, `Color theme · ${engineLabel}`, colorThemeMenu(engineId));
+  });
   const themeToggle = item('theme-toggle', '', () =>
     updateSettings((d) => (d.editor.theme = d.editor.theme === 'dark' ? 'light' : 'dark')),
   );
@@ -161,7 +157,7 @@ export function mountStatusbar(parent: HTMLElement): void {
     (e) => {
       fill(tabSize, `Spaces: ${e.tabSize}`, undefined, true);
       fill(engine, EDITOR_ENGINES.find((x) => x.id === e.engine)?.name ?? e.engine, 'code', true);
-      fill(colorTheme, COLOR_THEMES.find((x) => x.id === e.colorTheme)?.name ?? e.colorTheme, 'palette', true);
+      fill(colorTheme, colorThemeName(e), 'palette', true);
       fill(themeToggle, e.theme === 'dark' ? 'Dark' : 'Light', e.theme === 'dark' ? 'moon' : 'sun');
       const label = e.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
       themeToggle.title = label;

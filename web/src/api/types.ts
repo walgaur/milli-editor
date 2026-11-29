@@ -55,13 +55,16 @@ export interface Settings {
 }
 
 export type ThemeName = 'light' | 'dark';
-export type ColorTheme = 'default' | 'vscode-dark-2026' | 'monokai';
 export type EditorEngineId = 'monaco' | 'codemirror' | 'ace' | 'prism';
 
 export interface EditorSettings {
   fontSize: number;
   theme: ThemeName;
-  colorTheme: ColorTheme;
+  /**
+   * Color theme per engine: engine id → theme id from that engine's catalog
+   * (engines/themes.ts). Missing or "default" follows the Light/Dark theme.
+   */
+  colorThemes: Partial<Record<EditorEngineId, string>>;
   wordWrap: boolean;
   tabSize: number;
   engine: EditorEngineId;

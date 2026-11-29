@@ -1,14 +1,11 @@
 // Settings defaults and validation (mirrors the server's rules so the UI never shows invalid values).
-import type { ColorTheme, EditorEngineId, Settings, ThemeName } from '../api/types';
+import type { EditorEngineId, Settings, ThemeName } from '../api/types';
 
 export const FONT_SIZE_MIN = 8;
 export const FONT_SIZE_MAX = 32;
 export const TAB_SIZES = [2, 4, 8] as const;
 export const MEMORY_LIMIT_MIN_MB = 16;
 export const OUTPUT_LIMIT_MIN_MB = 1;
-import { COLOR_THEME_OPTIONS } from '../engines/palettes';
-
-export const COLOR_THEMES = COLOR_THEME_OPTIONS;
 
 /** Editor engines, in the order shown in Settings. Each loads only when selected. */
 export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[] = [
@@ -22,11 +19,14 @@ export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[
 const RENAMED_ENGINES: Record<string, EditorEngineId> = { codejar: 'prism' };
 
 /** Same rule as the server: names are used inside CSS strings. */
+/** Same rule as the server: color theme ids are lowercase slugs. */
+const COLOR_THEME_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
 const FONT_FAMILY_PATTERN = /^[\p{L}\p{N} ._\-+&'()!,]{0,100}$/u;
 
 export function defaultSettings(): Settings {
   return {
-    editor: { fontSize: 14, theme: 'dark', colorTheme: 'default', wordWrap: false, tabSize: 4, engine: 'monaco', smoothCaret: false, minimap: false, fontFamily: '' },
+    editor: { fontSize: 14, theme: 'dark', colorThemes: {}, wordWrap: false, tabSize: 4, engine: 'monaco', smoothCaret: false, minimap: false, fontFamily: '' },
     languages: {},
     limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
     keybindings: {},
@@ -62,9 +62,14 @@ export function normalizeSettings(raw: unknown): Settings {
   }
 
   const theme: ThemeName = editor.theme === 'light' ? 'light' : editor.theme === 'dark' ? 'dark' : d.editor.theme;
-  // Earlier VS Code themes were replaced by VS Code Dark 2026.
-  const colorThemeId = editor.colorTheme === 'vscode-2026' || editor.colorTheme === 'vscode-modern' ? 'vscode-dark-2026' : editor.colorTheme;
-  const colorTheme: ColorTheme = COLOR_THEMES.some((c) => c.id === colorThemeId) ? (colorThemeId as ColorTheme) : d.editor.colorTheme;
+  // Theme ids are checked against each engine's catalog where they're used.
+  const colorThemes: Settings['editor']['colorThemes'] = {};
+  if (isObject(editor.colorThemes)) {
+    for (const [engineId, id] of Object.entries(editor.colorThemes)) {
+      const known = EDITOR_ENGINES.find((e) => e.id === engineId);
+      if (known && typeof id === 'string' && COLOR_THEME_ID.test(id)) colorThemes[known.id] = id;
+    }
+  }
   const tabSize = intOr(editor.tabSize, d.editor.tabSize);
   const engineId = typeof editor.engine === 'string' ? (RENAMED_ENGINES[editor.engine] ?? editor.engine) : '';
   const engine = EDITOR_ENGINES.find((e) => e.id === engineId)?.id ?? d.editor.engine;
@@ -73,7 +78,7 @@ export function normalizeSettings(raw: unknown): Settings {
     editor: {
       fontSize: Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, intOr(editor.fontSize, d.editor.fontSize))),
       theme,
-      colorTheme,
+      colorThemes,
       wordWrap: typeof editor.wordWrap === 'boolean' ? editor.wordWrap : d.editor.wordWrap,
       tabSize: (TAB_SIZES as readonly number[]).includes(tabSize) ? tabSize : d.editor.tabSize,
       engine,

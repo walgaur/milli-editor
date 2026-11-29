@@ -28,6 +28,10 @@ const (
 
 var keybindingID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*$`)
 
+// colorThemeID: color theme ids are lowercase slugs (the frontend owns each engine's catalog
+// and falls back to "default" for an id it doesn't know).
+var colorThemeID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
 // fontFamilyPattern: font family names are used inside CSS strings, so quotes, backslashes,
 // semicolons, braces and angle brackets are never allowed.
 var fontFamilyPattern = regexp.MustCompile(`^[\p{L}\p{N} ._\-+&'()!,]{0,100}$`)
@@ -36,11 +40,8 @@ var fontFamilyPattern = regexp.MustCompile(`^[\p{L}\p{N} ._\-+&'()!,]{0,100}$`)
 var ErrInvalid = errors.New("invalid settings")
 
 var (
-	themes      = []string{"light", "dark"}
-	colorThemes = []string{"default", "vscode-dark-2026", "monokai"}
-	// renamedColorThemes maps earlier color theme ids to their replacements.
-	renamedColorThemes = map[string]string{"vscode-2026": "vscode-dark-2026", "vscode-modern": "vscode-dark-2026"}
-	tabSizes           = []int{2, 4, 8}
+	themes   = []string{"light", "dark"}
+	tabSizes = []int{2, 4, 8}
 	// Engines are the editor implementations the frontend can load.
 	engines = []string{"monaco", "codemirror", "ace", "prism"}
 	// renamedEngines maps old engine ids to their replacements.
@@ -55,12 +56,12 @@ func Defaults(langDefaults map[string]string) api.Settings {
 	}
 	return api.Settings{
 		Editor: api.EditorSettings{
-			FontSize:   14,
-			Theme:      "dark",
-			ColorTheme: "default",
-			WordWrap:   false,
-			TabSize:    4,
-			Engine:     "monaco",
+			FontSize:    14,
+			Theme:       "dark",
+			ColorThemes: map[string]string{},
+			WordWrap:    false,
+			TabSize:     4,
+			Engine:      "monaco",
 		},
 		Languages: langs,
 		Limits: api.LimitSettings{
@@ -80,8 +81,13 @@ func Validate(s api.Settings) error {
 	if !slices.Contains(themes, s.Editor.Theme) {
 		errs = append(errs, fmt.Errorf("editor.theme must be one of %v", themes))
 	}
-	if !slices.Contains(colorThemes, s.Editor.ColorTheme) {
-		errs = append(errs, fmt.Errorf("editor.colorTheme must be one of %v", colorThemes))
+	for engine, id := range s.Editor.ColorThemes {
+		if !slices.Contains(engines, engine) {
+			errs = append(errs, fmt.Errorf("editor.colorThemes: unknown engine %q", engine))
+		}
+		if !colorThemeID.MatchString(id) {
+			errs = append(errs, fmt.Errorf("editor.colorThemes.%s: invalid theme id %q", engine, id))
+		}
 	}
 	if !slices.Contains(tabSizes, s.Editor.TabSize) {
 		errs = append(errs, fmt.Errorf("editor.tabSize must be one of %v", tabSizes))
@@ -126,12 +132,13 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 	if !slices.Contains(themes, s.Editor.Theme) {
 		s.Editor.Theme = def.Editor.Theme
 	}
-	if renamed, ok := renamedColorThemes[s.Editor.ColorTheme]; ok {
-		s.Editor.ColorTheme = renamed
+	colorThemes := make(map[string]string, len(s.Editor.ColorThemes))
+	for engine, id := range s.Editor.ColorThemes {
+		if slices.Contains(engines, engine) && colorThemeID.MatchString(id) {
+			colorThemes[engine] = id
+		}
 	}
-	if !slices.Contains(colorThemes, s.Editor.ColorTheme) {
-		s.Editor.ColorTheme = def.Editor.ColorTheme
-	}
+	s.Editor.ColorThemes = colorThemes
 	if !slices.Contains(tabSizes, s.Editor.TabSize) {
 		s.Editor.TabSize = def.Editor.TabSize
 	}

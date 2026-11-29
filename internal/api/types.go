@@ -65,12 +65,15 @@ type Settings struct {
 
 // EditorSettings configure the Monaco editor and the UI theme.
 type EditorSettings struct {
-	FontSize   int    `json:"fontSize"`   // 8–32
-	Theme      string `json:"theme"`      // "light" | "dark"
-	ColorTheme string `json:"colorTheme"` // "default" | "vscode-dark-2026" | "monokai"
-	WordWrap   bool   `json:"wordWrap"`
-	TabSize    int    `json:"tabSize"` // 2 | 4 | 8
-	Engine     string `json:"engine"`  // "monaco" | "codemirror" | "ace" | "prism"
+	FontSize int    `json:"fontSize"` // 8–32
+	Theme    string `json:"theme"`    // "light" | "dark"
+	// ColorThemes holds the color theme picked for each engine: engine id → theme id. Each
+	// engine has its own themes (the frontend owns the catalogs); a missing entry or
+	// "default" follows the light/dark Theme.
+	ColorThemes map[string]string `json:"colorThemes"`
+	WordWrap    bool              `json:"wordWrap"`
+	TabSize     int               `json:"tabSize"` // 2 | 4 | 8
+	Engine      string            `json:"engine"`  // "monaco" | "codemirror" | "ace" | "prism"
 	// SmoothCaret animates cursor movement (engines with a custom-drawn caret only).
 	SmoothCaret bool `json:"smoothCaret"`
 	Minimap     bool `json:"minimap"`

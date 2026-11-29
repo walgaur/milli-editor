@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -78,20 +79,21 @@ func TestSettingsLoadMerge(t *testing.T) {
 			},
 		},
 		{
-			name: "earlier VS Code themes migrated to vscode-dark-2026",
-			file: `{"editor":{"colorTheme":"vscode-modern"}}`,
+			name: "per-engine color themes kept, invalid entries dropped",
+			file: `{"editor":{"colorTheme":"monokai","colorThemes":{"monaco":"dark-2026","ace":"tomorrow_night","vim":"x","prism":"Bad Id!"}}}`,
 			check: func(t *testing.T, s api.Settings) {
-				if s.Editor.ColorTheme != "vscode-dark-2026" {
-					t.Fatalf("colorTheme = %q", s.Editor.ColorTheme)
+				want := map[string]string{"monaco": "dark-2026", "ace": "tomorrow_night"}
+				if !maps.Equal(s.Editor.ColorThemes, want) {
+					t.Fatalf("colorThemes = %v", s.Editor.ColorThemes)
 				}
 			},
 		},
 		{
-			name: "removed high-contrast theme falls back to default",
-			file: `{"editor":{"colorTheme":"high-contrast"}}`,
+			name: "missing color themes become an empty map",
+			file: `{"editor":{"fontSize":14}}`,
 			check: func(t *testing.T, s api.Settings) {
-				if s.Editor.ColorTheme != "default" {
-					t.Fatalf("colorTheme = %q", s.Editor.ColorTheme)
+				if s.Editor.ColorThemes == nil || len(s.Editor.ColorThemes) != 0 {
+					t.Fatalf("colorThemes = %#v", s.Editor.ColorThemes)
 				}
 			},
 		},
@@ -152,11 +154,12 @@ func TestValidate(t *testing.T) {
 		{"font too small", func(s *api.Settings) { s.Editor.FontSize = 7 }, true},
 		{"font max", func(s *api.Settings) { s.Editor.FontSize = 32 }, false},
 		{"bad theme", func(s *api.Settings) { s.Editor.Theme = "blue" }, true},
-		{"bad color theme", func(s *api.Settings) { s.Editor.ColorTheme = "x" }, true},
-		{"vscode dark 2026 theme", func(s *api.Settings) { s.Editor.ColorTheme = "vscode-dark-2026" }, false},
-		{"removed vscode-modern theme rejected on write", func(s *api.Settings) { s.Editor.ColorTheme = "vscode-modern" }, true},
-		{"monokai theme", func(s *api.Settings) { s.Editor.ColorTheme = "monokai" }, false},
-		{"high contrast removed", func(s *api.Settings) { s.Editor.ColorTheme = "high-contrast" }, true},
+		{"color theme per engine", func(s *api.Settings) {
+			s.Editor.ColorThemes = map[string]string{"monaco": "dark-2026", "ace": "tomorrow_night", "codemirror": "default"}
+		}, false},
+		{"color theme unknown engine", func(s *api.Settings) { s.Editor.ColorThemes = map[string]string{"vim": "default"} }, true},
+		{"color theme bad id", func(s *api.Settings) { s.Editor.ColorThemes = map[string]string{"monaco": `x"y`} }, true},
+		{"color theme empty id", func(s *api.Settings) { s.Editor.ColorThemes = map[string]string{"monaco": ""} }, true},
 		{"bad tab size", func(s *api.Settings) { s.Editor.TabSize = 3 }, true},
 		{"engine codemirror", func(s *api.Settings) { s.Editor.Engine = "codemirror" }, false},
 		{"engine ace", func(s *api.Settings) { s.Editor.Engine = "ace" }, false},

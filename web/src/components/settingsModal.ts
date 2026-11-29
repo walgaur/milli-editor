@@ -1,9 +1,8 @@
 // Settings modal: Editor, Languages and Limits sections. Changes apply instantly.
-import type { ColorTheme, EditorEngineId, Language, Settings } from '../api/types';
+import type { EditorEngineId, Language, Settings } from '../api/types';
 import { store } from '../state/appState';
 import { resetSettings, updateSettings } from '../state/settings';
 import {
-  COLOR_THEMES,
   EDITOR_ENGINES,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
@@ -17,6 +16,8 @@ import { confirmDialog } from './confirmDialog';
 import { isCapturingShortcut } from '../state/keybindings';
 import { shortcutsEditor } from './shortcutsEditor';
 import { fontPicker } from './fontPicker';
+import { colorThemeOptions, setColorTheme } from './colorThemes';
+import { colorThemeId } from '../engines/themes';
 
 export function mountSettingsModal(): void {
   let view: SettingsView | null = null;
@@ -61,7 +62,7 @@ class SettingsView {
             this.fonts.element,
           ]),
           this.row('Theme', this.segmented(['light', 'dark'], ['Light', 'Dark'], (s) => s.editor.theme, (d, v) => (d.editor.theme = v))),
-          this.row('Color theme', this.colorThemeSelect()),
+          this.row('Color theme', this.colorThemeSelect(), 'Each editor engine has its own themes and remembers its choice.'),
           this.row('Word wrap', this.toggle((s) => s.editor.wordWrap, (d, v) => (d.editor.wordWrap = v))),
           this.row(
             'Minimap',
@@ -246,19 +247,18 @@ class SettingsView {
     return select;
   }
 
+  /** The active engine's color themes; the list changes with the engine. */
   private colorThemeSelect(): HTMLElement {
-    const select = h(
-      'select',
-      { class: 'select' },
-      COLOR_THEMES.map((c) => h('option', { text: c.name, attrs: { value: c.id } })),
-    );
-    select.addEventListener('change', () =>
-      updateSettings((d) => {
-        d.editor.colorTheme = select.value as ColorTheme;
-      }),
-    );
+    const select = h('select', { class: 'select color-theme-select' });
+    let listedEngine: EditorEngineId | null = null;
+    select.addEventListener('change', () => setColorTheme(store.get().settings.editor.engine, select.value));
     this.syncers.push(() => {
-      select.value = store.get().settings.editor.colorTheme;
+      const editor = store.get().settings.editor;
+      if (listedEngine !== editor.engine) {
+        listedEngine = editor.engine;
+        select.replaceChildren(...colorThemeOptions(editor.engine));
+      }
+      select.value = colorThemeId(editor);
     });
     return select;
   }

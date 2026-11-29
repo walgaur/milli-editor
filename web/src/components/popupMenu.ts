@@ -7,6 +7,8 @@ export interface MenuItem {
   label: string;
   hint?: string;
   checked?: boolean;
+  /** Items with a group get a heading where the group changes (e.g. "Dark", "Light"). */
+  group?: string;
   onSelect(): void;
 }
 
@@ -46,9 +48,16 @@ export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuI
       ],
     );
   });
+  const rows: HTMLElement[] = [];
+  let group: string | undefined;
+  items.forEach((item, i) => {
+    if (item.group && item.group !== group) rows.push(h('div', { class: 'popup-group', attrs: { role: 'presentation' }, text: item.group }));
+    group = item.group;
+    rows.push(buttons[i]);
+  });
   const menu = h('div', { class: 'popup-menu', attrs: { role: 'menu', 'aria-label': title } }, [
     h('div', { class: 'popup-title', text: title }),
-    ...buttons,
+    ...rows,
   ]);
   document.body.append(menu);
 
@@ -60,7 +69,9 @@ export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuI
   menu.style.bottom = `${window.innerHeight - a.top + 6}px`;
 
   anchor.setAttribute('aria-expanded', 'true');
-  (buttons.find((b) => b.classList.contains('checked')) ?? buttons[0])?.focus();
+  (buttons.find((b) => b.classList.contains('checked')) ?? buttons[0])?.focus({ preventScroll: true });
+  // Long lists scroll: bring the current choice into view.
+  buttons.find((b) => b.classList.contains('checked'))?.scrollIntoView({ block: 'center' });
 
   const onKey = (e: KeyboardEvent): void => {
     const i = buttons.indexOf(document.activeElement as HTMLButtonElement);

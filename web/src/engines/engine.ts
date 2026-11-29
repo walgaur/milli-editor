@@ -38,8 +38,18 @@ export interface EditorEngine {
   scrollTo(top: number): void;
   /** Subscribes to scrolling of the shown document; returns an unsubscribe function. */
   onScroll(listener: () => void): () => void;
+  /**
+   * Background and default text color of the current color theme (CSS colors), for the
+   * shared minimap. Valid once `onThemeApplied` fired.
+   */
+  editorColors(): EditorColors;
   /** Disposes the view (sessions must be disposed by their owner first). */
   dispose(): void;
+}
+
+export interface EditorColors {
+  background: string;
+  foreground: string;
 }
 
 export interface ScrollMetrics {
@@ -56,6 +66,8 @@ export interface EngineContext {
   settings: EditorSettings;
   /** Called when the cursor or selection of the shown document may have moved. Cheap. */
   onCursorActivity(): void;
+  /** Called after a color theme finished loading and is shown (themes may load async). */
+  onThemeApplied(): void;
 }
 
 export type EngineFactory = (ctx: EngineContext) => EditorEngine;

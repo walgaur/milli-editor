@@ -18,7 +18,12 @@ A local, browser-based code runner. One Go binary serves a fast web editor on `l
 - **Shortcuts are configurable** in Settings → Keyboard shortcuts and work the same in every engine (on macOS, Ctrl is ⌘).
 - **Status bar** (bottom): save state, cursor position (click: go to line), tab size, last run (click: show output) on the left; editor engine, color theme, light/dark and font size on the right. Everything there is also in Settings.
 - **Font:** Settings → Font lists the fonts installed on your computer (milli's server reads the OS font folders), monospaced ones by default; search to narrow the list. The font is used for the editor, STDIN and the output.
-- **Color themes:** Settings → Color theme: Default, **VS Code Dark 2026** (VS Code's `2026-dark.json`, dark only), **Monokai** as shipped in Sublime Text 4 (dark only). Colors come from the original theme files and look the same in every engine, as far as each engine's tokenizer can tell token kinds apart.
+- **Color themes are per engine** (status bar or Settings → Color theme lists only the current engine's themes; each engine remembers its own choice). **Default** follows the Light/Dark switch.
+  - **Monaco** colors code exactly like VS Code: it runs VS Code's own TextMate grammars (C, C++, Python) with `vscode-textmate` + the oniguruma regex engine, and uses VS Code's built-in themes (Dark/Light 2026, Modern, +, Visual Studio, High Contrast), copied from VS Code 1.143 (see [`web/src/engines/vscode/NOTICE.md`](web/src/engines/vscode/NOTICE.md)). Bracket pairs are colored, as in VS Code. Default = Dark 2026 / Light 2026. Coloring from language-server extensions (semantic highlighting) isn't reproduced.
+  - **Ace:** all 48 of its bundled themes (Default = One Dark / Chrome).
+  - **CodeMirror:** One Dark plus the [@uiw theme pack](https://github.com/uiwjs/react-codemirror/tree/master/themes) (Default = milli's look).
+  - **Lightweight:** prism-code-editor's 14 bundled themes (Default = VS Code Dark / Light).
+  - Themes load on demand, so unused ones cost nothing.
 - **Minimap:** Settings → Minimap. Monaco uses its built-in one; the other engines get milli's own (click or drag to scroll).
 
 ## Running
@@ -147,7 +152,7 @@ These are designed in but not built yet.
    - `Detect` candidates. Each candidate can be limited to certain OSes.
    - Optional `Env` variables.
 2. **Highlighting.** `monacoId` is the highlight id every engine receives. If a grammar isn't bundled yet, register it in each engine:
-   - Monaco: import `monaco-editor/languages/definitions/<lang>/register` in [`web/src/engines/monaco.ts`](web/src/engines/monaco.ts).
+   - Monaco: copy VS Code's grammar (`extensions/<lang>/syntaxes/*.tmLanguage.json`) into `web/src/engines/vscode/grammars/`, then add it to `GRAMMAR_FILES`, `LANGUAGE_SCOPES` and `LANGUAGES` in [`web/src/engines/vscode/textmate.ts`](web/src/engines/vscode/textmate.ts).
    - CodeMirror: map the id to a `@codemirror/lang-*` language in `languageExtension` in [`web/src/engines/codemirror.ts`](web/src/engines/codemirror.ts).
    - Ace: import `ace-builds/src-noconflict/mode-<lang>` and map it in `modeFor` in [`web/src/engines/ace.ts`](web/src/engines/ace.ts).
    - Lightweight: import `prism-code-editor/prism/languages/<lang>` (and `prism-code-editor/languages/<lang>` for comment/indent behavior) and allow it in `languageFor` in [`web/src/engines/prism.ts`](web/src/engines/prism.ts).

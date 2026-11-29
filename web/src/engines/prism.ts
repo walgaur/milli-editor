@@ -2,7 +2,6 @@
 // own input path, so keystrokes are as fast as a plain text box) with Prism highlighting
 // drawn underneath. Each document is its own small editor, so undo and scroll stay per tab.
 import { createEditor, type PrismEditor } from 'prism-code-editor';
-import type { Token } from 'prism-code-editor/prism';
 import {
   copySelectedLines,
   defaultCommands,
@@ -28,93 +27,8 @@ import 'prism-code-editor/search.css';
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
 import type { EditorEngine, EditorSession, EngineFactory } from './engine';
-import {
-  CONTROL_KEYWORDS,
-  C_MODIFIER_KEYWORDS,
-  OPERATOR_KEYWORDS,
-  C_TYPE_KEYWORDS,
-  CONSTANT_KEYWORDS,
-  type EditorPalette,
-  type SyntaxStyle,
-  paletteFor,
-} from './palettes';
+import { DEFAULT_COLOR_THEME, colorThemeId } from './themes';
 import './prism.css';
-
-type TokenStream = (string | Token)[];
-
-function addAlias(token: Token, alias: string): void {
-  token.alias = token.alias ? `${token.alias} ${alias}` : alias;
-}
-
-/**
- * Prism's C/C++ grammar calls every keyword "keyword" and every function name "function".
- * Mark the roles color themes tell apart: type keywords (int, void), modifiers (const),
- * constants (true, nullptr), this/self, and function names where they are defined
- * (right after a type keyword, a class name, or Python's def).
- */
-function annotateTokens(tokens: TokenStream, language: string): void {
-  const cLike = language === 'c' || language === 'cpp';
-  let prev: Token | null = null;
-  for (const token of tokens) {
-    if (typeof token === 'string') {
-      if (token.trim()) prev = null; // other text between tokens breaks the pattern
-      continue;
-    }
-    const word = typeof token.content === 'string' ? token.content : '';
-    if (token.type === 'keyword') {
-      if (cLike && C_TYPE_KEYWORDS.has(word)) addAlias(token, 'type-keyword');
-      else if (cLike && C_MODIFIER_KEYWORDS.has(word)) addAlias(token, 'modifier-keyword');
-      else if (CONSTANT_KEYWORDS.has(word)) addAlias(token, 'constant-keyword');
-      else if (word === 'this' || word === 'self') addAlias(token, 'self-keyword');
-      else if (CONTROL_KEYWORDS.has(word)) addAlias(token, 'control-keyword');
-      else if (OPERATOR_KEYWORDS.has(word)) addAlias(token, 'operator-keyword');
-    } else if (token.type === 'function' && prev) {
-      const prevWord = typeof prev.content === 'string' ? prev.content : '';
-      const afterType = prev.type === 'class-name' || (prev.type === 'keyword' && (C_TYPE_KEYWORDS.has(prevWord) || prevWord === 'def'));
-      if (afterType) addAlias(token, 'function-definition');
-    }
-    if (Array.isArray(token.content)) annotateTokens(token.content, language);
-    prev = token;
-  }
-}
-
-/** Theme CSS for a shared palette, layered on the stock VS Code theme (widgets etc.). */
-function paletteCss(p: EditorPalette): string {
-  const r = '.pce-root.pce-palette .prism-code-editor';
-  const x = p.syntax;
-  const rule = (selectors: string[], style: SyntaxStyle): string =>
-    `${selectors.map((sel) => `${r} ${sel}`).join(',')}{color:${style.color};font-style:${style.italic ? 'italic' : 'normal'}}`;
-  return [
-    `${r}{--pce-bg:${p.background};--pce-cursor:${p.cursor};--pce-selection:${p.selection};` +
-      `--pce-line-number:${p.lineNumber};` +
-      (p.lineHighlightBorder
-        ? `--pce-bg-highlight:transparent;--pce-border-highlight:2px solid ${p.lineHighlight};`
-        : `--pce-bg-highlight:${p.lineHighlight};--pce-border-highlight:0 solid transparent;`) +
-      `color:${p.foreground};color-scheme:${p.dark ? 'dark' : 'light'}}`,
-    `${r} .active-line{--pce-line-number:${p.lineNumberActive}}`,
-    `${r}[class*=language-],${r} [class*=language-]{color:${p.foreground}}`,
-    rule(['.token.punctuation'], x.punctuation),
-    rule(['.token.operator'], x.operator),
-    rule(['.token.comment', '.token.prolog'], x.comment),
-    rule(['.token.string', '.token.triple-quoted-string'], x.string),
-    rule(['.token.char'], x.char),
-    rule(['.token.number'], x.number),
-    rule(['.token.boolean', '.token.constant', '.token.keyword.constant-keyword'], x.constant),
-    rule(['.token.keyword'], x.declKeyword),
-    rule(['.token.keyword.control-keyword'], x.keyword),
-    rule(['.token.keyword.operator-keyword'], x.operatorKeyword),
-    rule(['.token.keyword.type-keyword'], x.typeKeyword),
-    rule(['.token.keyword.modifier-keyword'], x.modifier),
-    rule(['.token.keyword.self-keyword'], x.self),
-    rule(['.token.class-name'], x.type),
-    rule(['.token.function'], x.functionCall),
-    rule(['.token.function.function-definition'], x.functionDef),
-    rule(['.token.builtin'], x.builtin),
-    rule(['.token.macro', '.token.directive', '.token.directive-hash', '.token.macro .token.keyword'], x.preprocessor),
-    rule(['.token.macro .token.string'], x.includePath),
-    rule(['.token.decorator', '.token.decorator .token.punctuation'], x.decorator),
-  ].join('\n');
-}
 
 function languageFor(id: string): string {
   return id === 'c' || id === 'cpp' || id === 'python' ? id : 'text';
@@ -148,7 +62,7 @@ const ACTIONS: Record<EditorActionId, ((editor: PrismEditor) => boolean) | null>
   selectAllOccurrences: null,
 };
 
-export const createPrismEngine: EngineFactory = ({ host, settings: initial, onCursorActivity }) => {
+export const createPrismEngine: EngineFactory = ({ host, settings: initial, onCursorActivity, onThemeApplied }) => {
   let settings = initial;
   const root = document.createElement('div');
   root.className = 'pce-root';
@@ -158,19 +72,25 @@ export const createPrismEngine: EngineFactory = ({ host, settings: initial, onCu
   const themeStyle = document.createElement('style');
   document.head.append(themeStyle);
   let themeKey = '';
+  let disposed = false;
   function applyTheme(s: EditorSettings): void {
-    const palette = paletteFor(s);
-    root.dataset.theme = s.theme;
-    root.classList.toggle('pce-palette', !!palette);
     root.style.fontSize = `${s.fontSize}px`;
-    const dark = palette ? palette.dark : s.theme === 'dark';
-    const base = dark ? 'vs-code-dark' : 'vs-code-light';
-    const key = `${base}|${palette?.id ?? ''}`;
+    const id = colorThemeId(s, 'prism');
+    const isDefault = id === DEFAULT_COLOR_THEME;
+    // Default: VS Code Dark / Light on milli's editor background.
+    const name = isDefault ? (s.theme === 'dark' ? 'vs-code-dark' : 'vs-code-light') : id;
+    const key = `${name}|${isDefault}`;
     if (key === themeKey) return;
     themeKey = key;
-    void loadTheme(base).then((css) => {
-      if (themeKey === key) themeStyle.textContent = (css ?? '') + (palette ? `\n${paletteCss(palette)}` : '');
-    });
+    loadTheme(name).then(
+      (css) => {
+        if (themeKey !== key || disposed) return;
+        themeStyle.textContent = css ?? '';
+        root.classList.toggle('pce-default', isDefault);
+        onThemeApplied();
+      },
+      (err: unknown) => console.error(`milli: couldn't load the ${name} theme`, err),
+    );
   }
   applyTheme(settings);
 
@@ -191,7 +111,6 @@ export const createPrismEngine: EngineFactory = ({ host, settings: initial, onCu
           insertSpaces: true,
           lineNumbers: true,
           wordWrap: settings.wordWrap,
-          onTokenize: (tokens, language) => annotateTokens(tokens, language),
           onSelectionChange: () => {
             if (shown === this) onCursorActivity();
           },
@@ -291,7 +210,13 @@ export const createPrismEngine: EngineFactory = ({ host, settings: initial, onCu
       applyTheme(s);
       if (editorChanged) for (const session of sessions) session.applySettings(s);
     },
+    editorColors() {
+      const el = shown?.editor.container ?? root.querySelector('.prism-code-editor') ?? root;
+      const style = getComputedStyle(el);
+      return { background: style.backgroundColor, foreground: style.color };
+    },
     dispose() {
+      disposed = true;
       themeStyle.remove();
       root.remove();
     },
