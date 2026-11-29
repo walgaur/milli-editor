@@ -1416,33 +1416,12 @@ body.resizing-y * {
   color: var(--warning);
 }
 
-.save-indicator.unsaved::before,
-.status-dot {
+.save-indicator.unsaved::before {
   content: '';
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: currentColor;
-}
-
-.status-dot {
-  background: var(--text-faint);
-}
-
-.status-dot.ok {
-  background: var(--success);
-}
-
-.status-dot.error {
-  background: var(--danger);
-}
-
-.status-dot.warn {
-  background: var(--warning);
-}
-
-.status-dot.running {
-  background: var(--accent);
 }
 
 .status-font {
@@ -1472,8 +1451,7 @@ body.resizing-y * {
 }
 
 @media (max-width: 900px) {
-  .status-cursor,
-  .status-run {
+  .status-cursor {
     display: none;
   }
 }

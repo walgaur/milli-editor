@@ -1,10 +1,9 @@
-// Status bar at the bottom. Left: about the file (save state, cursor, tab size, last run).
+// Status bar at the bottom. Left: about the file (save state, cursor, tab size).
 // Right: how the editor looks (engine, color theme, light/dark, font size). Every control
 // here is also in Settings; both change the same settings.
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
 import { changeFontSize, runEditorAction } from '../state/keybindings';
-import { resizeLayout } from '../state/layout';
 import { updateSettings } from '../state/settings';
 import { EDITOR_ENGINES, TAB_SIZES } from '../state/settingsDefaults';
 import { colorThemeMenu } from './colorThemes';
@@ -13,7 +12,6 @@ import { saveActive } from '../state/tabs';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { type MenuItem, togglePopupMenu } from './popupMenu';
-import { runStatus } from './runView';
 
 type IconName = Parameters<typeof icon>[0];
 
@@ -54,10 +52,6 @@ export function mountStatusbar(parent: HTMLElement): void {
       })),
     ),
   );
-  const lastRun = item('status-run', 'Show the output', () => {
-    const mode = store.get().run.mode;
-    resizeLayout({ ioPanelCollapsed: false, ...(mode === 'io' ? { outputCollapsed: false } : {}), ioMode: mode });
-  });
 
   // --- Right: how the editor looks ---
   const engine = item('status-engine', 'Editor engine', (el) =>
@@ -105,7 +99,7 @@ export function mountStatusbar(parent: HTMLElement): void {
 
   parent.append(
     h('footer', { class: 'statusbar' }, [
-      h('div', { class: 'status-group' }, [save, cursor, tabSize, lastRun]),
+      h('div', { class: 'status-group' }, [save, cursor, tabSize]),
       h('div', { class: 'status-group' }, [
         engine,
         colorTheme,
@@ -141,16 +135,6 @@ export function mountStatusbar(parent: HTMLElement): void {
     if (pos) cursor.textContent = `Ln ${pos.line}, Col ${pos.column}`;
   });
 
-  // Last run.
-  store.select(
-    (s) => s.run,
-    (run) => {
-      const s = runStatus(run);
-      lastRun.hidden = s.text === '';
-      lastRun.replaceChildren(h('span', { class: `status-dot ${s.tone}` }), h('span', { text: runLabel(s.text, run) }));
-    },
-  );
-
   // Editor settings.
   store.select(
     (s) => s.settings.editor,
@@ -166,12 +150,4 @@ export function mountStatusbar(parent: HTMLElement): void {
       fontSize.setAttribute('aria-label', `Font size ${e.fontSize} pixels. Reset to default`);
     },
   );
-}
-
-function runLabel(text: string, run: ReturnType<typeof store.get>['run']): string {
-  const r = run.result;
-  if (run.running || !r) return text;
-  if (r.runTimeMs !== null && (r.status === 'success' || r.status === 'output_limit_exceeded')) return `${text} · ${r.runTimeMs} ms`;
-  if (r.exitCode !== null && r.exitCode !== 0) return `${text} · exit ${r.exitCode}`;
-  return text;
 }
