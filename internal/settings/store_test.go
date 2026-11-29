@@ -78,6 +78,24 @@ func TestSettingsLoadMerge(t *testing.T) {
 			},
 		},
 		{
+			name: "earlier VS Code themes migrated to vscode-dark-2026",
+			file: `{"editor":{"colorTheme":"vscode-modern"}}`,
+			check: func(t *testing.T, s api.Settings) {
+				if s.Editor.ColorTheme != "vscode-dark-2026" {
+					t.Fatalf("colorTheme = %q", s.Editor.ColorTheme)
+				}
+			},
+		},
+		{
+			name: "removed high-contrast theme falls back to default",
+			file: `{"editor":{"colorTheme":"high-contrast"}}`,
+			check: func(t *testing.T, s api.Settings) {
+				if s.Editor.ColorTheme != "default" {
+					t.Fatalf("colorTheme = %q", s.Editor.ColorTheme)
+				}
+			},
+		},
+		{
 			name: "renamed engine migrated",
 			file: `{"editor":{"engine":"codejar","smoothCaret":true}}`,
 			check: func(t *testing.T, s api.Settings) {
@@ -135,6 +153,10 @@ func TestValidate(t *testing.T) {
 		{"font max", func(s *api.Settings) { s.Editor.FontSize = 32 }, false},
 		{"bad theme", func(s *api.Settings) { s.Editor.Theme = "blue" }, true},
 		{"bad color theme", func(s *api.Settings) { s.Editor.ColorTheme = "x" }, true},
+		{"vscode dark 2026 theme", func(s *api.Settings) { s.Editor.ColorTheme = "vscode-dark-2026" }, false},
+		{"removed vscode-modern theme rejected on write", func(s *api.Settings) { s.Editor.ColorTheme = "vscode-modern" }, true},
+		{"monokai theme", func(s *api.Settings) { s.Editor.ColorTheme = "monokai" }, false},
+		{"high contrast removed", func(s *api.Settings) { s.Editor.ColorTheme = "high-contrast" }, true},
 		{"bad tab size", func(s *api.Settings) { s.Editor.TabSize = 3 }, true},
 		{"engine codemirror", func(s *api.Settings) { s.Editor.Engine = "codemirror" }, false},
 		{"engine ace", func(s *api.Settings) { s.Editor.Engine = "ace" }, false},
@@ -142,6 +164,10 @@ func TestValidate(t *testing.T) {
 		{"old engine id rejected on write", func(s *api.Settings) { s.Editor.Engine = "codejar" }, true},
 		{"unknown engine", func(s *api.Settings) { s.Editor.Engine = "vim" }, true},
 		{"empty engine", func(s *api.Settings) { s.Editor.Engine = "" }, true},
+		{"font family ok", func(s *api.Settings) { s.Editor.FontFamily = "JetBrains Mono" }, false},
+		{"font family default", func(s *api.Settings) { s.Editor.FontFamily = "" }, false},
+		{"font family css injection", func(s *api.Settings) { s.Editor.FontFamily = `x"; } body { color: red` }, true},
+		{"font family too long", func(s *api.Settings) { s.Editor.FontFamily = strings.Repeat("a", 101) }, true},
 		{"keybinding ok", func(s *api.Settings) { s.Keybindings = map[string]string{"moveLineUp": "Mod+Shift+ArrowUp", "run": ""} }, false},
 		{"keybinding bad id", func(s *api.Settings) { s.Keybindings = map[string]string{"bad id!": "Mod+K"} }, true},
 		{"keybinding long combo", func(s *api.Settings) { s.Keybindings = map[string]string{"save": strings.Repeat("x", 65)} }, true},

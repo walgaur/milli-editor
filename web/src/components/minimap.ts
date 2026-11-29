@@ -42,8 +42,9 @@ export function createMinimap(getText: () => string | null): Minimap {
 
   function readColors(): void {
     const style = getComputedStyle(element);
-    textColor = style.getPropertyValue('--text').trim() || textColor;
-    const dark = document.documentElement.dataset.theme !== 'light';
+    textColor = (style.getPropertyValue('--editor-fg') || style.getPropertyValue('--text')).trim() || textColor;
+    const bg = style.backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
+    const dark = (bg[0] * 299 + bg[1] * 587 + bg[2] * 114) / 1000 < 128;
     sliderColor = dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)';
     sliderHoverColor = dark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.14)';
   }

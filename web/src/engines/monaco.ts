@@ -22,7 +22,18 @@ import 'monaco-editor/languages/definitions/python/register';
 
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
-import { EDITOR_FONT_FAMILY, type EditorEngine, type EditorSession, type EngineFactory } from './engine';
+import {
+  CONTROL_KEYWORDS,
+  C_MODIFIER_KEYWORDS,
+  OPERATOR_KEYWORDS,
+  C_TYPE_KEYWORDS,
+  CONSTANT_KEYWORDS,
+  type EditorPalette,
+  type SyntaxStyle,
+  bareHex,
+  paletteFor,
+} from './palettes';
+import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
 
 let environmentReady = false;
 
@@ -55,14 +66,72 @@ function setupEnvironment(): void {
   });
 }
 
+const definedPalettes = new Set<string>();
+
+/** Defines a Monaco theme from a shared palette (once) and returns its name. */
+function paletteTheme(p: EditorPalette): string {
+  const name = `milli-${p.id}`;
+  if (definedPalettes.has(name)) return name;
+  definedPalettes.add(name);
+  const rule = (token: string, style: SyntaxStyle): monaco.editor.ITokenThemeRule => ({
+    token,
+    foreground: bareHex(style.color),
+    ...(style.italic ? { fontStyle: 'italic' } : {}),
+  });
+  const x = p.syntax;
+  monaco.editor.defineTheme(name, {
+    base: p.dark ? 'vs-dark' : 'vs',
+    inherit: false,
+    rules: [
+      { token: '', foreground: bareHex(p.foreground), background: bareHex(p.background) },
+      rule('comment', x.comment),
+      rule('string', x.string),
+      rule('string.escape', x.escape),
+      rule('string.include', x.includePath),
+      rule('number', x.number),
+      rule('keyword', x.declKeyword),
+      ...[...CONTROL_KEYWORDS].map((k) => rule(`keyword.${k}`, x.keyword)),
+      ...[...OPERATOR_KEYWORDS].map((k) => rule(`keyword.${k}`, x.operatorKeyword)),
+      rule('keyword.directive', x.preprocessor),
+      rule('keyword.this', x.self),
+      ...[...C_TYPE_KEYWORDS].map((k) => rule(`keyword.${k}`, x.typeKeyword)),
+      ...[...C_MODIFIER_KEYWORDS].map((k) => rule(`keyword.${k}`, x.modifier)),
+      ...[...CONSTANT_KEYWORDS].map((k) => rule(`keyword.${k}`, x.constant)),
+      rule('identifier', x.variable),
+      rule('type', x.type),
+      rule('delimiter', x.punctuation),
+      rule('operator', x.operator),
+      rule('annotation', x.decorator),
+    ],
+    colors: {
+      'editor.background': p.background,
+      'editor.foreground': p.foreground,
+      ...(p.lineHighlightBorder
+        ? { 'editor.lineHighlightBackground': '#00000000', 'editor.lineHighlightBorder': p.lineHighlight }
+        : { 'editor.lineHighlightBackground': p.lineHighlight, 'editor.lineHighlightBorder': '#00000000' }),
+      'editor.selectionBackground': p.selection,
+      'editorCursor.foreground': p.cursor,
+      'editorLineNumber.foreground': p.lineNumber,
+      'editorLineNumber.activeForeground': p.lineNumberActive,
+      'editorGutter.background': p.background,
+      ...(p.bracketMatch
+        ? { 'editorBracketMatch.background': p.bracketMatch.background, 'editorBracketMatch.border': p.bracketMatch.border }
+        : {}),
+    },
+  });
+  return name;
+}
+
 function themeName(s: EditorSettings): string {
-  if (s.colorTheme === 'high-contrast') return s.theme === 'dark' ? 'hc-black' : 'hc-light';
+  const palette = paletteFor(s);
+  if (palette) return paletteTheme(palette);
   return s.theme === 'dark' ? 'milli-dark' : 'milli-light';
 }
 
 function options(s: EditorSettings): monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions {
   return {
     fontSize: s.fontSize,
+    fontFamily: editorFontFamily(s),
     wordWrap: s.wordWrap ? 'on' : 'off',
     tabSize: s.tabSize,
     // VS Code's "smooth caret": the cursor glides between positions and fades as it blinks.
@@ -76,6 +145,7 @@ function options(s: EditorSettings): monaco.editor.IEditorOptions & monaco.edito
 const ACTION_IDS: Record<EditorActionId, string> = {
   find: 'actions.find',
   replace: 'editor.action.startFindReplaceAction',
+  gotoLine: 'editor.action.gotoLine',
   moveLineUp: 'editor.action.moveLinesUpAction',
   moveLineDown: 'editor.action.moveLinesDownAction',
   copyLineUp: 'editor.action.copyLinesUpAction',
@@ -90,7 +160,16 @@ const ACTION_IDS: Record<EditorActionId, string> = {
 
 let uriSeq = 0;
 
-export const createMonacoEngine: EngineFactory = ({ host, settings }) => {
+/**
+ * Bracket-pair colorization is a per-model option in Monaco (the editor option doesn't reach
+ * models): on for palettes that use it (VS Code Dark 2026), off otherwise (lean default).
+ */
+function applyBracketColors(model: monaco.editor.ITextModel, s: EditorSettings): void {
+  const enabled = paletteFor(s)?.bracketPairColors ?? false;
+  model.updateOptions({ bracketColorizationOptions: { enabled, independentColorPoolPerBracketType: false } });
+}
+
+export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActivity }) => {
   setupEnvironment();
   const editor = monaco.editor.create(host, {
     model: null,
@@ -117,7 +196,6 @@ export const createMonacoEngine: EngineFactory = ({ host, settings }) => {
     stickyScroll: { enabled: false },
     unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false, nonBasicASCII: false },
     automaticLayout: true,
-    fontFamily: EDITOR_FONT_FAMILY,
     scrollBeyondLastLine: false,
     renderLineHighlight: 'all',
     smoothScrolling: false,
@@ -125,7 +203,12 @@ export const createMonacoEngine: EngineFactory = ({ host, settings }) => {
     padding: { top: 8 },
   });
 
+  editor.onDidChangeCursorPosition(onCursorActivity);
+  editor.onDidChangeModel(onCursorActivity);
+
   let shown: MonacoSession | null = null;
+  let current = settings;
+  const sessions = new Set<MonacoSession>();
 
   class MonacoSession implements EditorSession {
     readonly model: monaco.editor.ITextModel;
@@ -136,6 +219,8 @@ export const createMonacoEngine: EngineFactory = ({ host, settings }) => {
       // Opaque unique URIs: renames never collide with existing models.
       const uri = monaco.Uri.from({ scheme: 'milli', path: `/${++uriSeq}` });
       this.model = monaco.editor.createModel(content, languageId, uri);
+      applyBracketColors(this.model, current);
+      sessions.add(this);
       this.subscription = this.model.onDidChangeContent(onChange);
     }
 
@@ -157,6 +242,7 @@ export const createMonacoEngine: EngineFactory = ({ host, settings }) => {
 
     dispose(): void {
       if (shown === this) engine.show(null);
+      sessions.delete(this);
       this.subscription.dispose();
       this.model.dispose();
     }
@@ -179,6 +265,11 @@ export const createMonacoEngine: EngineFactory = ({ host, settings }) => {
       void action.run();
       return true;
     },
+    refreshFonts: () => monaco.editor.remeasureFonts(),
+    cursorPosition() {
+      const p = shown ? editor.getPosition() : null;
+      return p ? { line: p.lineNumber, column: p.column } : null;
+    },
     nativeMinimap: true,
     scrollMetrics: () =>
       shown ? { top: editor.getScrollTop(), height: editor.getScrollHeight(), viewport: editor.getLayoutInfo().height } : null,
@@ -188,8 +279,10 @@ export const createMonacoEngine: EngineFactory = ({ host, settings }) => {
       return () => sub.dispose();
     },
     updateSettings(s) {
+      current = s;
       editor.updateOptions(options(s));
       monaco.editor.setTheme(themeName(s));
+      for (const session of sessions) applyBracketColors(session.model, s);
     },
     dispose: () => editor.dispose(),
   };

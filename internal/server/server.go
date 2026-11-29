@@ -35,6 +35,10 @@ type (
 		RunStream(ctx context.Context, req runner.Request, emit func(api.RunEvent))
 		WriteStdin(id, data string, eof bool) error
 	}
+	// FontService lists the fonts installed on this machine.
+	FontService interface {
+		List(refresh bool) []api.Font
+	}
 	// WorkspaceService manages the open folder and its files.
 	WorkspaceService interface {
 		Info() api.Workspace
@@ -62,6 +66,7 @@ type Config struct {
 	Settings  SettingsService
 	Runner    RunService
 	Workspace WorkspaceService
+	Fonts     FontService
 	WebUI     http.Handler
 	Log       *slog.Logger
 }
@@ -126,6 +131,7 @@ func (s *Server) routes() http.Handler {
 	const p = "/api/v1"
 	apiMux.HandleFunc("GET "+p+"/info", h.info)
 	apiMux.HandleFunc("GET "+p+"/languages", h.languages)
+	apiMux.HandleFunc("GET "+p+"/fonts", h.fonts)
 	apiMux.HandleFunc("GET "+p+"/settings", h.getSettings)
 	apiMux.HandleFunc("PUT "+p+"/settings", h.putSettings)
 	apiMux.HandleFunc("GET "+p+"/state", h.getState)

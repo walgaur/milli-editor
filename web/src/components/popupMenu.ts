@@ -1,0 +1,95 @@
+// A small menu that opens above an anchor (status bar items). Arrow keys move, Enter picks,
+// Escape or any outside click closes it. One menu is open at a time.
+import { h } from '../util/dom';
+import { icon } from '../util/icons';
+
+export interface MenuItem {
+  label: string;
+  hint?: string;
+  checked?: boolean;
+  onSelect(): void;
+}
+
+let openMenu: { close(): void } | null = null;
+
+export function closePopupMenu(): void {
+  openMenu?.close();
+}
+
+/** Opens a menu for `anchor` (or closes it if it is already open for that anchor). */
+export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuItem[]): void {
+  const wasOpenHere = anchor.getAttribute('aria-expanded') === 'true';
+  closePopupMenu();
+  if (wasOpenHere) return;
+
+  const buttons = items.map((item) => {
+    const check = h('span', { class: 'popup-check' });
+    if (item.checked) check.append(icon('check', 14));
+    return h(
+      'button',
+      {
+        class: `popup-item${item.checked ? ' checked' : ''}`,
+        attrs: { type: 'button', role: 'menuitemradio', 'aria-checked': String(!!item.checked) },
+        on: {
+          click: () => {
+            close();
+            item.onSelect();
+          },
+        },
+      },
+      [
+        check,
+        h('span', { class: 'popup-text' }, [
+          h('span', { class: 'popup-label', text: item.label }),
+          item.hint ? h('span', { class: 'popup-hint', text: item.hint }) : null,
+        ]),
+      ],
+    );
+  });
+  const menu = h('div', { class: 'popup-menu', attrs: { role: 'menu', 'aria-label': title } }, [
+    h('div', { class: 'popup-title', text: title }),
+    ...buttons,
+  ]);
+  document.body.append(menu);
+
+  // Above the anchor, kept inside the window.
+  const a = anchor.getBoundingClientRect();
+  const m = menu.getBoundingClientRect();
+  const left = Math.max(8, Math.min(a.left, window.innerWidth - m.width - 8));
+  menu.style.left = `${left}px`;
+  menu.style.bottom = `${window.innerHeight - a.top + 6}px`;
+
+  anchor.setAttribute('aria-expanded', 'true');
+  (buttons.find((b) => b.classList.contains('checked')) ?? buttons[0])?.focus();
+
+  const onKey = (e: KeyboardEvent): void => {
+    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      anchor.focus();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = (i + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[next]?.focus();
+    }
+  };
+  const onDown = (e: MouseEvent): void => {
+    if (!menu.contains(e.target as Node) && !anchor.contains(e.target as Node)) close();
+  };
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('mousedown', onDown, true);
+  window.addEventListener('resize', close);
+
+  function close(): void {
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('mousedown', onDown, true);
+    window.removeEventListener('resize', close);
+    anchor.setAttribute('aria-expanded', 'false');
+    menu.remove();
+    if (openMenu === handle) openMenu = null;
+  }
+  const handle = { close };
+  openMenu = handle;
+}

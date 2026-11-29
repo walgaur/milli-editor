@@ -67,13 +67,15 @@ type Settings struct {
 type EditorSettings struct {
 	FontSize   int    `json:"fontSize"`   // 8–32
 	Theme      string `json:"theme"`      // "light" | "dark"
-	ColorTheme string `json:"colorTheme"` // "default" | "high-contrast"
+	ColorTheme string `json:"colorTheme"` // "default" | "vscode-dark-2026" | "monokai"
 	WordWrap   bool   `json:"wordWrap"`
 	TabSize    int    `json:"tabSize"` // 2 | 4 | 8
 	Engine     string `json:"engine"`  // "monaco" | "codemirror" | "ace" | "prism"
 	// SmoothCaret animates cursor movement (engines with a custom-drawn caret only).
 	SmoothCaret bool `json:"smoothCaret"`
 	Minimap     bool `json:"minimap"`
+	// FontFamily is an installed font family (from GET /fonts); "" = the system monospace font.
+	FontFamily string `json:"fontFamily"`
 }
 
 // LanguageSettings hold per-language user settings.
@@ -114,6 +116,17 @@ type StatePatch struct {
 	StdinCollapsed    *bool             `json:"stdinCollapsed,omitempty"`
 	OutputCollapsed   *bool             `json:"outputCollapsed,omitempty"`
 	IOMode            *string           `json:"ioMode,omitempty"`
+}
+
+// Font is an installed font family (GET /fonts).
+type Font struct {
+	Family    string `json:"family"`
+	Monospace bool   `json:"monospace"`
+}
+
+// FontList is returned by GET /fonts?refresh=1 (refresh rescans the font folders).
+type FontList struct {
+	Fonts []Font `json:"fonts"`
 }
 
 // RunRequest is the body of POST /run and POST /run/stream.

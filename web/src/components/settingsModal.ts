@@ -16,6 +16,7 @@ import { icon } from '../util/icons';
 import { confirmDialog } from './confirmDialog';
 import { isCapturingShortcut } from '../state/keybindings';
 import { shortcutsEditor } from './shortcutsEditor';
+import { fontPicker } from './fontPicker';
 
 export function mountSettingsModal(): void {
   let view: SettingsView | null = null;
@@ -39,6 +40,7 @@ class SettingsView {
   private readonly syncers: (() => void)[] = [];
   private readonly languageList = h('div', { class: 'settings-languages' });
   private readonly shortcuts = shortcutsEditor();
+  private readonly fonts = fontPicker();
   private languagesKey = '';
 
   constructor(private readonly close: () => void) {
@@ -51,6 +53,13 @@ class SettingsView {
         this.section('Editor', [
           this.row('Editor engine', this.engineSelect(), 'Open files carry over; undo history restarts.'),
           this.row('Font size', this.fontSizeStepper()),
+          h('div', { class: 'settings-block' }, [
+            h('div', { class: 'settings-label' }, [
+              h('span', { text: 'Font' }),
+              h('small', { text: 'Fonts installed on this computer. Also used for STDIN and the output.' }),
+            ]),
+            this.fonts.element,
+          ]),
           this.row('Theme', this.segmented(['light', 'dark'], ['Light', 'Dark'], (s) => s.editor.theme, (d, v) => (d.editor.theme = v))),
           this.row('Color theme', this.colorThemeSelect()),
           this.row('Word wrap', this.toggle((s) => s.editor.wordWrap, (d, v) => (d.editor.wordWrap = v))),
@@ -122,6 +131,7 @@ class SettingsView {
     }
     for (const fn of this.syncers) fn();
     this.shortcuts.sync();
+    this.fonts.sync();
   }
 
   private readonly onKey = (e: KeyboardEvent): void => {

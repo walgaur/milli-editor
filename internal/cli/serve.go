@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"milli/internal/fonts"
 	"milli/internal/process"
 	"milli/internal/runner"
 	"milli/internal/server"
@@ -103,6 +104,7 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 			Settings:  store,
 			Runner:    run,
 			Workspace: ws,
+			Fonts:     fonts.NewCatalog(),
 			WebUI:     ui,
 			Log:       log,
 		})

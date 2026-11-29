@@ -16,6 +16,9 @@ A local, browser-based code runner. One Go binary serves a fast web editor on `l
 - **Lines:** Alt+↑/↓ moves a line, Alt+Shift+↑/↓ copies it, Ctrl+Shift+K deletes it, Ctrl+/ toggles a comment.
 - **Multiple cursors:** Ctrl+click, Ctrl+Alt+↑/↓ adds a cursor above or below, Ctrl+D adds the next occurrence, Ctrl+Shift+L selects all occurrences. Not available in the Lightweight engine (a native textarea has one cursor).
 - **Shortcuts are configurable** in Settings → Keyboard shortcuts and work the same in every engine (on macOS, Ctrl is ⌘).
+- **Status bar** (bottom): save state, cursor position (click: go to line), tab size, last run (click: show output) on the left; editor engine, color theme, light/dark and font size on the right. Everything there is also in Settings.
+- **Font:** Settings → Font lists the fonts installed on your computer (milli's server reads the OS font folders), monospaced ones by default; search to narrow the list. The font is used for the editor, STDIN and the output.
+- **Color themes:** Settings → Color theme: Default, **VS Code Dark 2026** (VS Code's `2026-dark.json`, dark only), **Monokai** as shipped in Sublime Text 4 (dark only). Colors come from the original theme files and look the same in every engine, as far as each engine's tokenizer can tell token kinds apart.
 - **Minimap:** Settings → Minimap. Monaco uses its built-in one; the other engines get milli's own (click or drag to scroll).
 
 ## Running

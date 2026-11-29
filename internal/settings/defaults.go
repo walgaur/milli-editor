@@ -28,13 +28,19 @@ const (
 
 var keybindingID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*$`)
 
+// fontFamilyPattern: font family names are used inside CSS strings, so quotes, backslashes,
+// semicolons, braces and angle brackets are never allowed.
+var fontFamilyPattern = regexp.MustCompile(`^[\p{L}\p{N} ._\-+&'()!,]{0,100}$`)
+
 // ErrInvalid marks a settings document that failed validation.
 var ErrInvalid = errors.New("invalid settings")
 
 var (
 	themes      = []string{"light", "dark"}
-	colorThemes = []string{"default", "high-contrast"}
-	tabSizes    = []int{2, 4, 8}
+	colorThemes = []string{"default", "vscode-dark-2026", "monokai"}
+	// renamedColorThemes maps earlier color theme ids to their replacements.
+	renamedColorThemes = map[string]string{"vscode-2026": "vscode-dark-2026", "vscode-modern": "vscode-dark-2026"}
+	tabSizes           = []int{2, 4, 8}
 	// Engines are the editor implementations the frontend can load.
 	engines = []string{"monaco", "codemirror", "ace", "prism"}
 	// renamedEngines maps old engine ids to their replacements.
@@ -89,6 +95,9 @@ func Validate(s api.Settings) error {
 	if s.Limits.OutputLimitMB < MinOutputLimitMB || s.Limits.OutputLimitMB > MaxOutputLimitMB {
 		errs = append(errs, fmt.Errorf("limits.outputLimitMB must be between %d and %d", MinOutputLimitMB, MaxOutputLimitMB))
 	}
+	if !fontFamilyPattern.MatchString(s.Editor.FontFamily) {
+		errs = append(errs, fmt.Errorf("editor.fontFamily %q is not a valid font family name", s.Editor.FontFamily))
+	}
 	if len(s.Keybindings) > maxKeybindings {
 		errs = append(errs, fmt.Errorf("at most %d keybindings", maxKeybindings))
 	}
@@ -117,11 +126,17 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 	if !slices.Contains(themes, s.Editor.Theme) {
 		s.Editor.Theme = def.Editor.Theme
 	}
+	if renamed, ok := renamedColorThemes[s.Editor.ColorTheme]; ok {
+		s.Editor.ColorTheme = renamed
+	}
 	if !slices.Contains(colorThemes, s.Editor.ColorTheme) {
 		s.Editor.ColorTheme = def.Editor.ColorTheme
 	}
 	if !slices.Contains(tabSizes, s.Editor.TabSize) {
 		s.Editor.TabSize = def.Editor.TabSize
+	}
+	if !fontFamilyPattern.MatchString(s.Editor.FontFamily) {
+		s.Editor.FontFamily = ""
 	}
 	if renamed, ok := renamedEngines[s.Editor.Engine]; ok {
 		s.Editor.Engine = renamed

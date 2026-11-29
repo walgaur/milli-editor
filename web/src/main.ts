@@ -11,6 +11,7 @@ import { mountOpenFolderDialog } from './components/openFolderDialog';
 import { mountSettingsModal } from './components/settingsModal';
 import { mountTabs } from './components/tabs';
 import { mountToast } from './components/toast';
+import { mountStatusbar } from './components/statusbar';
 import { mountTopbar } from './components/topbar';
 import { showToast, store } from './state/appState';
 import { startWatching } from './state/events';
@@ -36,6 +37,7 @@ function buildShell(root: HTMLElement): void {
   mountEditor(editorArea);
 
   mountIOPanel(main);
+  mountStatusbar(root);
   mountSettingsModal();
   mountOpenFolderDialog();
   mountToast(root);

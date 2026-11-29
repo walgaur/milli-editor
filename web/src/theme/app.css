@@ -751,13 +751,20 @@ body.resizing-y * {
   bottom: 0;
   width: 90px;
   z-index: 2;
-  background: var(--bg-editor);
+  background: var(--editor-bg, var(--bg-editor));
   box-shadow: -1px 0 0 var(--border);
   cursor: default;
 }
 
 .milli-minimap-canvas {
   display: block;
+}
+
+/* Like VS Code (editor.fontLigatures defaults to false): <<, <=, ++ stay as typed. */
+.editor-host .cm-content,
+.editor-host .ace_editor,
+.editor-host .pce-root {
+  font-variant-ligatures: none;
 }
 
 /* Ace smooth caret: glide between positions (blink fading comes from cursorStyle "smooth"). */
@@ -972,7 +979,7 @@ body.resizing-y * {
   border: 0;
   resize: none;
   background: var(--bg-editor);
-  font: 13px/1.5 var(--font-mono);
+  font: 13px/1.5 var(--font-code, var(--font-mono));
   outline: none;
 }
 
@@ -1156,7 +1163,7 @@ body.resizing-y * {
   outline: none;
   background: transparent;
   color: var(--text);
-  font: 13px/1.5 var(--font-mono);
+  font: 13px/1.5 var(--font-code, var(--font-mono));
 }
 
 .console-input::placeholder {
@@ -1212,7 +1219,7 @@ body.resizing-y * {
 
 .output-pre {
   margin: 0;
-  font: 13px/1.5 var(--font-mono);
+  font: 13px/1.5 var(--font-code, var(--font-mono));
   white-space: pre-wrap;
   word-break: break-all;
   tab-size: 4;
@@ -1363,6 +1370,266 @@ body.resizing-y * {
 .settings-label small {
   color: var(--text-faint);
   font-size: 11.5px;
+}
+
+/* ---------- Status bar ---------- */
+
+.statusbar {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  justify-content: space-between;
+  height: 24px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  user-select: none;
+}
+
+.status-group {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.status-item:hover,
+.status-item[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.save-indicator.unsaved {
+  color: var(--warning);
+}
+
+.save-indicator.unsaved::before,
+.status-dot {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-dot {
+  background: var(--text-faint);
+}
+
+.status-dot.ok {
+  background: var(--success);
+}
+
+.status-dot.error {
+  background: var(--danger);
+}
+
+.status-dot.warn {
+  background: var(--warning);
+}
+
+.status-dot.running {
+  background: var(--accent);
+}
+
+.status-font {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 6px 0 4px;
+}
+
+.status-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.status-icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .status-cursor,
+  .status-run {
+    display: none;
+  }
+}
+
+/* ---------- Popup menu (status bar) ---------- */
+
+.popup-menu {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  animation: fade-in var(--dur) var(--ease-out);
+}
+
+.popup-title {
+  padding: 4px 10px 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.popup-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popup-item:hover,
+.popup-item:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+
+.popup-item.checked {
+  background: var(--accent-soft);
+}
+
+.popup-check {
+  flex: none;
+  width: 14px;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.popup-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.popup-hint {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+/* ---------- Font picker (settings) ---------- */
+
+.settings-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.font-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.font-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.font-mono-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.font-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+}
+
+.font-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.font-option:last-child {
+  border-bottom: 0;
+}
+
+.font-option:hover {
+  background: var(--bg-hover);
+}
+
+.font-option.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.font-name {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.font-sample {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.font-count {
+  color: var(--text-faint);
+  font-size: 12px;
 }
 
 /* ---------- Keyboard shortcuts (settings) ---------- */

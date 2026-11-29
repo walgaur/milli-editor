@@ -51,6 +51,18 @@ func (fakeRunner) WriteStdin(id, _ string, eof bool) error {
 	return nil
 }
 
+func TestFontsAPI(t *testing.T) {
+	s, _ := newTestServer(t)
+	rec := do(t, s, req{method: "GET", path: "/api/v1/fonts"})
+	var list api.FontList
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Fonts) != 2 || !list.Fonts[0].Monospace {
+		t.Fatalf("fonts: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(t, s, req{method: "GET", path: "/api/v1/fonts", noCookie: true}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("fonts without cookie: %d", rec.Code)
+	}
+}
+
 func TestRunStreamAPI(t *testing.T) {
 	s, _ := newTestServer(t)
 	rec := do(t, s, req{method: "POST", path: "/api/v1/run/stream", body: `{"fileName":"a.py","language":"","content":"","stdin":"","interactive":true}`})
@@ -93,6 +105,12 @@ func (fakeLanguages) List(context.Context) []api.Language {
 	return []api.Language{{ID: "c", Name: "C", Available: true}}
 }
 
+type fakeFonts struct{}
+
+func (fakeFonts) List(refresh bool) []api.Font {
+	return []api.Font{{Family: "Test Mono", Monospace: true}, {Family: "Test Sans"}}
+}
+
 type staticUI struct{}
 
 func (staticUI) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
@@ -125,6 +143,7 @@ func newTestServer(t *testing.T) (*Server, string) {
 		Settings:  store,
 		Runner:    fakeRunner{},
 		Workspace: ws,
+		Fonts:     fakeFonts{},
 		WebUI:     staticUI{},
 		Log:       log,
 	}), root

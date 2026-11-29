@@ -55,7 +55,7 @@ export interface Settings {
 }
 
 export type ThemeName = 'light' | 'dark';
-export type ColorTheme = 'default' | 'high-contrast';
+export type ColorTheme = 'default' | 'vscode-dark-2026' | 'monokai';
 export type EditorEngineId = 'monaco' | 'codemirror' | 'ace' | 'prism';
 
 export interface EditorSettings {
@@ -68,6 +68,18 @@ export interface EditorSettings {
   /** Animated cursor movement (Monaco, CodeMirror, Ace). */
   smoothCaret: boolean;
   minimap: boolean;
+  /** Installed font family from GET /fonts; "" = system monospace. */
+  fontFamily: string;
+}
+
+/** An installed font family (GET /fonts). */
+export interface Font {
+  family: string;
+  monospace: boolean;
+}
+
+export interface FontList {
+  fonts: Font[];
 }
 
 export interface LanguageSettings {

@@ -4,6 +4,7 @@ import type {
   ErrorBody,
   FileContent,
   FileVersion,
+  FontList,
   FSEvent,
   Info,
   Language,
@@ -117,6 +118,13 @@ export function getInfo(): Promise<Info> {
 
 export function getLanguages(): Promise<Language[]> {
   return request('GET', '/languages');
+}
+
+// Fonts
+
+/** Font families installed on this machine (`refresh` rescans the font folders). */
+export function getFonts(refresh = false): Promise<FontList> {
+  return request('GET', refresh ? '/fonts?refresh=1' : '/fonts');
 }
 
 // Settings

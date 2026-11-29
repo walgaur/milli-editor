@@ -24,6 +24,10 @@ func (h *handlers) languages(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.cfg.Languages.List(r.Context()))
 }
 
+func (h *handlers) fonts(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, api.FontList{Fonts: h.cfg.Fonts.List(r.URL.Query().Get("refresh") == "1")})
+}
+
 func (h *handlers) getSettings(w http.ResponseWriter, _ *http.Request) {
 	st, err := h.cfg.Settings.Settings()
 	if err != nil {

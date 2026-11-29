@@ -11,6 +11,7 @@ import { FONT_SIZE_MAX, FONT_SIZE_MIN, defaultSettings } from './settingsDefault
 export type EditorActionId =
   | 'find'
   | 'replace'
+  | 'gotoLine'
   | 'moveLineUp'
   | 'moveLineDown'
   | 'copyLineUp'
@@ -88,6 +89,7 @@ export const ACTIONS: readonly ActionDef[] = [
   },
   { id: 'find', label: 'Find', group: 'Search', scope: 'editor', defaultKey: 'Mod+F' },
   { id: 'replace', label: 'Find and replace', group: 'Search', scope: 'editor', defaultKey: 'Mod+H' },
+  { id: 'gotoLine', label: 'Go to line', group: 'Search', scope: 'editor', defaultKey: 'Mod+G', unsupported: SINGLE_CURSOR },
 ];
 
 export function actionDef(id: ActionId): ActionDef {
@@ -229,6 +231,11 @@ let editorHandler: EditorActionHandler = () => {};
 
 export function setEditorActionHandler(handler: EditorActionHandler): void {
   editorHandler = handler;
+}
+
+/** Runs an editor action from elsewhere in the UI (e.g. the status bar). */
+export function runEditorAction(id: EditorActionId): void {
+  editorHandler(id);
 }
 
 export interface AppActionHandlers {

@@ -6,10 +6,9 @@ export const FONT_SIZE_MAX = 32;
 export const TAB_SIZES = [2, 4, 8] as const;
 export const MEMORY_LIMIT_MIN_MB = 16;
 export const OUTPUT_LIMIT_MIN_MB = 1;
-export const COLOR_THEMES: { id: ColorTheme; name: string }[] = [
-  { id: 'default', name: 'Default' },
-  { id: 'high-contrast', name: 'High contrast' },
-];
+import { COLOR_THEME_OPTIONS } from '../engines/palettes';
+
+export const COLOR_THEMES = COLOR_THEME_OPTIONS;
 
 /** Editor engines, in the order shown in Settings. Each loads only when selected. */
 export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[] = [
@@ -22,9 +21,12 @@ export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[
 /** Old engine ids, mapped to their replacements. */
 const RENAMED_ENGINES: Record<string, EditorEngineId> = { codejar: 'prism' };
 
+/** Same rule as the server: names are used inside CSS strings. */
+const FONT_FAMILY_PATTERN = /^[\p{L}\p{N} ._\-+&'()!,]{0,100}$/u;
+
 export function defaultSettings(): Settings {
   return {
-    editor: { fontSize: 14, theme: 'dark', colorTheme: 'default', wordWrap: false, tabSize: 4, engine: 'monaco', smoothCaret: false, minimap: false },
+    editor: { fontSize: 14, theme: 'dark', colorTheme: 'default', wordWrap: false, tabSize: 4, engine: 'monaco', smoothCaret: false, minimap: false, fontFamily: '' },
     languages: {},
     limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
     keybindings: {},
@@ -60,9 +62,9 @@ export function normalizeSettings(raw: unknown): Settings {
   }
 
   const theme: ThemeName = editor.theme === 'light' ? 'light' : editor.theme === 'dark' ? 'dark' : d.editor.theme;
-  const colorTheme: ColorTheme = COLOR_THEMES.some((c) => c.id === editor.colorTheme)
-    ? (editor.colorTheme as ColorTheme)
-    : d.editor.colorTheme;
+  // Earlier VS Code themes were replaced by VS Code Dark 2026.
+  const colorThemeId = editor.colorTheme === 'vscode-2026' || editor.colorTheme === 'vscode-modern' ? 'vscode-dark-2026' : editor.colorTheme;
+  const colorTheme: ColorTheme = COLOR_THEMES.some((c) => c.id === colorThemeId) ? (colorThemeId as ColorTheme) : d.editor.colorTheme;
   const tabSize = intOr(editor.tabSize, d.editor.tabSize);
   const engineId = typeof editor.engine === 'string' ? (RENAMED_ENGINES[editor.engine] ?? editor.engine) : '';
   const engine = EDITOR_ENGINES.find((e) => e.id === engineId)?.id ?? d.editor.engine;
@@ -77,6 +79,8 @@ export function normalizeSettings(raw: unknown): Settings {
       engine,
       smoothCaret: typeof editor.smoothCaret === 'boolean' ? editor.smoothCaret : d.editor.smoothCaret,
       minimap: typeof editor.minimap === 'boolean' ? editor.minimap : d.editor.minimap,
+      fontFamily:
+        typeof editor.fontFamily === 'string' && FONT_FAMILY_PATTERN.test(editor.fontFamily) ? editor.fontFamily : d.editor.fontFamily,
     },
     languages,
     limits: {

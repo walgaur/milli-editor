@@ -1,17 +1,15 @@
-// Top bar: logo, save indicator, language dropdown, Run/Stop, theme toggle.
+// Top bar: logo, language dropdown, Run/Stop. (Save state and the theme live in the status bar.)
 import type { Language } from '../api/types';
-import { type AppState, type Tab, activeTab, store } from '../state/appState';
+import { type AppState, activeTab, store } from '../state/appState';
 import { detectLanguage, overrideFor } from '../state/languages';
 import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
-import { updateSettings } from '../state/settings';
 import { clearChildren, h, isMac } from '../util/dom';
 import { icon } from '../util/icons';
 
 const AUTO_VALUE = '__auto__';
 
 export function mountTopbar(parent: HTMLElement): void {
-  const saveIndicator = h('span', { class: 'save-indicator', attrs: { 'aria-live': 'polite' } });
   const languageSelect = h('select', {
     class: 'language-select',
     title: 'Language',
@@ -25,15 +23,6 @@ export function mountTopbar(parent: HTMLElement): void {
   const runLabel = h('span', { text: 'Run' });
   const runIcon = h('span', { class: 'run-icon' });
   const runBtn = h('button', { class: 'btn btn-run', on: { click: toggleRun } }, [runIcon, runLabel]);
-  const themeBtn = h('button', {
-    class: 'icon-btn theme-toggle',
-    on: {
-      click: () =>
-        updateSettings((d) => {
-          d.editor.theme = d.editor.theme === 'dark' ? 'light' : 'dark';
-        }),
-    },
-  });
 
   languageSelect.addEventListener('change', () => {
     const path = store.get().activePath;
@@ -46,10 +35,8 @@ export function mountTopbar(parent: HTMLElement): void {
     h('header', { class: 'topbar' }, [
       h('div', { class: 'logo', text: 'milli' }),
       h('div', { class: 'spacer' }),
-      saveIndicator,
       h('div', { class: 'language-picker' }, [languageSelect, overrideMarker]),
       runBtn,
-      themeBtn,
     ]),
   );
 
@@ -91,34 +78,7 @@ export function mountTopbar(parent: HTMLElement): void {
       clearChildren(runIcon);
       runIcon.append(icon(running ? 'stop' : 'play', 14));
     }
-
-    renderSaveIndicator(tab);
   }
-
-  function renderSaveIndicator(tab: Tab | undefined): void {
-    let text = '';
-    let cls = '';
-    if (tab && tab.status === 'ready') {
-      if (tab.saving) text = 'Saving…';
-      else if (tab.deletedOnDisk) [text, cls] = ['Deleted on disk', 'unsaved'];
-      else if (tab.dirty) [text, cls] = ['Unsaved changes', 'unsaved'];
-      else [text, cls] = ['Saved', 'saved'];
-    }
-    saveIndicator.textContent = text;
-    saveIndicator.className = `save-indicator ${cls}`;
-    saveIndicator.hidden = text === '';
-  }
-
-  store.select(
-    (s) => s.settings.editor.theme,
-    (theme) => {
-      clearChildren(themeBtn);
-      themeBtn.append(icon(theme === 'dark' ? 'sun' : 'moon', 16));
-      const label = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
-      themeBtn.title = label;
-      themeBtn.setAttribute('aria-label', label);
-    },
-  );
 
   store.select(
     (s) => s.run.needsLanguage,

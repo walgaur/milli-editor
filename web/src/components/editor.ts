@@ -1,8 +1,10 @@
 // The editor area body: the selected editor engine (loaded on demand), notice bar, and
 // placeholders. Engine-specific code lives in src/engines/.
 import type { EditorEngineId } from '../api/types';
-import { type EditorEngine, loadEngine } from '../engines/engine';
+import { type EditorEngine, editorFontFamily, loadEngine } from '../engines/engine';
+import { paletteFor } from '../engines/palettes';
 import { type Tab, activeTab, store } from '../state/appState';
+import { publishCursor } from '../state/cursor';
 import { attachEngine, getContent, getSession, onDocumentEdit, setDocumentLanguage } from '../state/documents';
 import { changeFontSize, setEditorActionHandler, setEditorRoot } from '../state/keybindings';
 import { highlightLanguageId } from '../state/languages';
@@ -40,6 +42,16 @@ export function mountEditor(parent: HTMLElement): void {
   });
 
   let engine: EditorEngine | null = null;
+
+  // Cursor position for the status bar, at most once per frame.
+  let cursorFrame = 0;
+  function cursorActivity(): void {
+    if (cursorFrame) return;
+    cursorFrame = requestAnimationFrame(() => {
+      cursorFrame = 0;
+      publishCursor(engine && !engineStatus ? engine.cursorPosition() : null);
+    });
+  }
   let mount: HTMLElement | null = null;
   /** Shown instead of the editor while an engine loads or after it failed to load. */
   let engineStatus: string | null = null;
@@ -54,13 +66,14 @@ export function mountEditor(parent: HTMLElement): void {
       if (seq !== loadSeq) return; // a newer switch won
       const nextMount = h('div', { class: 'engine-mount' });
       host.append(nextMount);
-      const next = factory({ host: nextMount, settings: store.get().settings.editor });
+      const next = factory({ host: nextMount, settings: store.get().settings.editor, onCursorActivity: cursorActivity });
       attachEngine(next); // moves open documents over and disposes the previous engine
       mount?.remove();
       mount = nextMount;
       engine = next;
       engineStatus = null;
       applyMinimap();
+      void document.fonts.ready.then(() => next.refreshFonts());
     } catch (err) {
       if (seq !== loadSeq) return;
       engineStatus = `Couldn't load the ${engineName(id)} editor: ${err instanceof Error ? err.message : String(err)}`;
@@ -79,6 +92,7 @@ export function mountEditor(parent: HTMLElement): void {
       minimap.textChanged(true);
     } else {
       engine?.show(null);
+      publishCursor(null);
       host.hidden = true;
       placeholder.hidden = false;
       renderPlaceholder(placeholder, tab, engineStatus);
@@ -105,7 +119,35 @@ export function mountEditor(parent: HTMLElement): void {
     (s) => s.settings.editor,
     (s) => {
       engine?.updateSettings(s);
+      // Color themes with their own palette: the shared minimap matches the editor.
+      const palette = paletteFor(s);
+      if (palette) {
+        host.style.setProperty('--editor-bg', palette.background);
+        host.style.setProperty('--editor-fg', palette.foreground);
+      } else {
+        host.style.removeProperty('--editor-bg');
+        host.style.removeProperty('--editor-fg');
+      }
       applyMinimap();
+      requestAnimationFrame(() => minimap.themeChanged());
+    },
+  );
+
+  // Editor font: also used by STDIN and the output. Engines measure character widths, so
+  // they re-measure once the browser has actually loaded the chosen font.
+  store.select(
+    (s) => s.settings.editor.fontFamily,
+    (family) => {
+      const stack = editorFontFamily(store.get().settings.editor);
+      document.documentElement.style.setProperty('--font-code', stack);
+      if (!family) {
+        engine?.refreshFonts();
+        return;
+      }
+      const load = (style: string): Promise<unknown> => document.fonts.load(`${style} 14px "${family.replace(/["\\]/g, '')}"`);
+      void Promise.allSettled([load('normal'), load('bold'), load('italic')]).then(() => {
+        if (store.get().settings.editor.fontFamily === family) engine?.refreshFonts();
+      });
     },
   );
   store.select(

@@ -1,6 +1,7 @@
 // The editor-engine abstraction. milli can render documents with Monaco, CodeMirror, Ace or
 // prism-code-editor; each lives in its own module and is only downloaded when selected in Settings.
 import type { EditorEngineId, EditorSettings } from '../api/types';
+import type { CursorPosition } from '../state/cursor';
 import type { EditorActionId } from '../state/keybindings';
 
 /** One open document inside an engine, with its own undo history, cursor and scroll. */
@@ -21,6 +22,10 @@ export interface EditorEngine {
   show(session: EditorSession | null): void;
   focus(): void;
   updateSettings(settings: EditorSettings): void;
+  /** Re-measures character sizes (after a font finished loading). */
+  refreshFonts(): void;
+  /** Cursor of the shown document (1-based), or null when nothing is shown. */
+  cursorPosition(): CursorPosition | null;
   /** Runs an editor action on the shown session; returns false if the engine can't. */
   runAction(id: EditorActionId): boolean;
   /**
@@ -49,13 +54,21 @@ export interface ScrollMetrics {
 export interface EngineContext {
   host: HTMLElement;
   settings: EditorSettings;
+  /** Called when the cursor or selection of the shown document may have moved. Cheap. */
+  onCursorActivity(): void;
 }
 
 export type EngineFactory = (ctx: EngineContext) => EditorEngine;
 
-/** Font stack shared by every engine so switching keeps the same look. */
+/** The system monospace stack: the default, and the fallback after a chosen font. */
 export const EDITOR_FONT_FAMILY =
   "ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace";
+
+/** CSS font-family for the editor: the chosen installed font, then the system stack. */
+export function editorFontFamily(s: EditorSettings): string {
+  const family = s.fontFamily.replace(/["\\]/g, ''); // validated by the server too
+  return family ? `"${family}", ${EDITOR_FONT_FAMILY}` : EDITOR_FONT_FAMILY;
+}
 
 /** Loads an engine module on demand (each one is a separate bundle chunk). */
 export async function loadEngine(id: EditorEngineId): Promise<EngineFactory> {
