@@ -1803,14 +1803,55 @@ body.resizing-y * {
 }
 
 .font-tools {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.font-search {
+.font-combo {
+  position: relative;
   flex: 1;
   min-width: 0;
+}
+
+.font-field {
+  width: 100%;
+  height: 34px;
+  padding-right: 30px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.font-combo.searching .font-field {
+  cursor: text;
+}
+
+.font-toggle {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  border: 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.font-toggle:hover {
+  color: var(--text);
+}
+
+.font-toggle svg {
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.font-combo.open .font-toggle svg {
+  transform: rotate(180deg);
 }
 
 .font-mono-toggle {
@@ -1823,14 +1864,18 @@ body.resizing-y * {
   cursor: pointer;
 }
 
-.font-list {
-  display: flex;
-  flex-direction: column;
-  max-height: 240px;
+.font-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 20;
+  max-height: 232px;
   overflow-y: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  background: var(--bg-input);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
 }
 
 .font-option {
@@ -1839,19 +1884,11 @@ body.resizing-y * {
   justify-content: space-between;
   gap: 16px;
   padding: 7px 12px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
   color: var(--text);
-  text-align: left;
   cursor: pointer;
 }
 
-.font-option:last-child {
-  border-bottom: 0;
-}
-
-.font-option:hover {
+.font-option.active {
   background: var(--bg-hover);
 }
 
@@ -1860,7 +1897,14 @@ body.resizing-y * {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+.font-option mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .font-name {
+  min-width: 0;
   font-size: 14px;
   white-space: nowrap;
   overflow: hidden;
@@ -1869,6 +1913,12 @@ body.resizing-y * {
 
 .font-sample {
   flex: none;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.font-empty {
+  padding: 10px 12px;
   color: var(--text-muted);
   font-size: 12.5px;
 }

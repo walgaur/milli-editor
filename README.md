@@ -31,6 +31,8 @@ A local, browser-based code runner. One Go binary serves a fast web editor on `l
 
 ## Running
 
+Run saves the file first (if it has unsaved changes), then compiles and runs it.
+
 The right panel has two tabs, like OneCompiler. The tab you're on when you press Run decides how the program gets its input:
 
 - **I/O** (default): what you type in **STDIN** is the program's entire input; STDOUT is read-only. Empty STDIN means the program gets end-of-input at once (`input()` raises `EOFError`).

@@ -137,7 +137,7 @@ class SettingsView {
 
   private readonly onKey = (e: KeyboardEvent): void => {
     // Only handle Escape when no dialog is stacked above us (and no shortcut is being recorded).
-    if (isCapturingShortcut()) return;
+    if (isCapturingShortcut() || this.fonts.handlesEscape()) return;
     const stack = document.querySelectorAll('.modal-backdrop');
     if (e.key === 'Escape' && stack[stack.length - 1] === this.backdrop) {
       e.preventDefault();

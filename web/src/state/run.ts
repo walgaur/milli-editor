@@ -7,6 +7,7 @@ import { basename } from '../util/paths';
 import { activeTab, setRun, showToast, store } from './appState';
 import { getContent } from './documents';
 import { effectiveLanguage } from './languages';
+import { isUnsaved, saveFile } from './tabs';
 
 /** A piece of run output for the tab the run belongs to: program output, or typed input (echoed). */
 export type ConsoleChunk =
@@ -41,11 +42,16 @@ function localResult(status: RunResult['status'], message: string): RunResult {
   };
 }
 
-/** Runs the active tab's current editor content (unsaved changes included; never saves). */
+/**
+ * Saves the active tab and runs its current editor content. The save runs alongside the run
+ * (the run sends the editor text, so it never waits for the disk); a failed save is reported
+ * but doesn't stop the run.
+ */
 export async function runActive(): Promise<void> {
   if (store.get().run.running) return;
   const tab = activeTab();
   if (!tab || tab.status !== 'ready') return;
+  if (isUnsaved(tab)) void saveFile(tab.path);
 
   const mode = store.get().layout.ioMode;
   const language = effectiveLanguage(tab.path);
