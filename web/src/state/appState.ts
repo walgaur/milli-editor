@@ -67,7 +67,8 @@ export interface Layout {
   ioMode: IOMode;
 }
 
-export type ModalKind = 'settings' | 'openFolder' | null;
+/** openFolder: switch folders. saveTemporary: pick a folder for the temporary files. */
+export type ModalKind = 'settings' | 'openFolder' | 'saveTemporary' | null;
 
 export interface Toast {
   id: number;

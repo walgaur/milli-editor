@@ -89,6 +89,16 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 		if err := ws.Init(); err != nil {
 			return fmt.Errorf("open workspace: %w", err)
 		}
+		// Temporary files exist only while milli runs.
+		defer func() {
+			n, err := ws.Close()
+			switch {
+			case err != nil:
+				log.Warn("couldn't delete the temporary files", "err", err)
+			case n > 0:
+				fmt.Printf("milli stopped: deleted %d temporary file(s)\n", n)
+			}
+		}()
 
 		ui, err := webui.New(opts.webDir)
 		if err != nil {

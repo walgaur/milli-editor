@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -295,5 +296,35 @@ func TestConfigDefaults(t *testing.T) {
 	cfg, _ = st.Config()
 	if cfg.Port != 8080 {
 		t.Fatalf("port = %d, want 8080", cfg.Port)
+	}
+}
+
+func TestRecentFolders(t *testing.T) {
+	st := newTestStore(t)
+	for _, p := range []string{"/a", "/b", "/a", "", "/c"} {
+		if err := st.SetLastFolder(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.LastFolder != "/c" || strings.Join(got.RecentFolders, ",") != "/c,/a,/b" {
+		t.Fatalf("last %q recent %v", got.LastFolder, got.RecentFolders)
+	}
+	if err := st.SetLastFolder(""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = st.State(); got.LastFolder != "" || len(got.RecentFolders) != 3 {
+		t.Fatalf("temporary choice changed recent: %+v", got)
+	}
+	for i := range MaxRecentFolders + 5 {
+		if err := st.SetLastFolder(fmt.Sprintf("/f%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ = st.State(); len(got.RecentFolders) != MaxRecentFolders || got.RecentFolders[0] != fmt.Sprintf("/f%d", MaxRecentFolders+4) {
+		t.Fatalf("recent not capped: %v", got.RecentFolders)
 	}
 }

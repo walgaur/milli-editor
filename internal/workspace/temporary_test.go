@@ -1,0 +1,250 @@
+package workspace
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"milli/internal/api"
+)
+
+// isolateTemp points the OS temp dir at a test folder so temporary files never touch /tmp.
+func isolateTemp(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+	t.Setenv("TEMP", dir)
+	return dir
+}
+
+func TestInitWithoutFolderUsesTemporaryAndPrompts(t *testing.T) {
+	tmp := isolateTemp(t)
+	store := &memStore{}
+	svc := NewService(store, nil)
+	must(t, svc.Init())
+	info := svc.Info()
+	if !info.Temporary || !info.Prompt || info.Missing != "" || info.Name != "Temporary files" {
+		t.Fatalf("info = %+v", info)
+	}
+	if !filepath.IsAbs(info.Root) || filepath.Dir(filepath.Dir(info.Root)) != tmp {
+		t.Fatalf("root %q not under %q", info.Root, tmp)
+	}
+	if st, err := os.Stat(filepath.Dir(info.Root)); err != nil || st.Mode().Perm() != 0o700 {
+		t.Fatalf("temporary folder not private: %v %v", st, err)
+	}
+	// Writing a file counts as choosing temporary files.
+	_, err := svc.CreateFile("a.py")
+	must(t, err)
+	if svc.Info().Prompt {
+		t.Fatal("prompt still shown after creating a file")
+	}
+
+	// Close deletes everything and reports what was deleted.
+	n, err := svc.Close()
+	must(t, err)
+	if n != 1 {
+		t.Fatalf("deleted %d files, want 1", n)
+	}
+	if _, err := os.Stat(filepath.Dir(info.Root)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("temporary folder still exists: %v", err)
+	}
+}
+
+func TestInitMissingFolderReported(t *testing.T) {
+	isolateTemp(t)
+	gone := filepath.Join(t.TempDir(), "gone")
+	store := &memStore{}
+	store.st.LastFolder = gone
+	svc := NewService(store, nil)
+	must(t, svc.Init())
+	if info := svc.Info(); !info.Temporary || !info.Prompt || info.Missing != gone {
+		t.Fatalf("info = %+v", info)
+	}
+	defer svc.Close()
+}
+
+func TestSwitchBetweenFolderAndTemporaryKeepsFiles(t *testing.T) {
+	isolateTemp(t)
+	store := &memStore{}
+	svc := NewService(store, nil)
+	must(t, svc.Init())
+	defer svc.Close()
+	_, err := svc.CreateFile("keep.c")
+	must(t, err)
+	tempRoot := svc.Root()
+
+	folder := newRoot(t)
+	must(t, svc.Open(folder))
+	if info := svc.Info(); info.Temporary || info.Prompt || info.Root != folder {
+		t.Fatalf("info = %+v", info)
+	}
+	if store.st.LastFolder != folder {
+		t.Fatalf("last folder = %q", store.st.LastFolder)
+	}
+
+	must(t, svc.UseTemporary())
+	if svc.Root() != tempRoot || !svc.Info().Temporary {
+		t.Fatalf("temporary root changed: %q", svc.Root())
+	}
+	if _, err := svc.Read("keep.c"); err != nil {
+		t.Fatalf("temporary file lost: %v", err)
+	}
+	if store.st.LastFolder != "" {
+		t.Fatalf("temporary files remembered as last folder: %q", store.st.LastFolder)
+	}
+	// Opening the temporary folder by path is the same as UseTemporary.
+	must(t, svc.Open(folder))
+	must(t, svc.Open(tempRoot))
+	if !svc.Info().Temporary || store.st.LastFolder != "" {
+		t.Fatal("opening the temporary path didn't switch to temporary files")
+	}
+}
+
+func TestMoveTemporary(t *testing.T) {
+	isolateTemp(t)
+	svc := NewService(&memStore{}, nil)
+	must(t, svc.Init())
+	defer svc.Close()
+	tempRoot := svc.Root()
+	must(t, svc.CreateDir("graphs"))
+	for _, f := range []string{"a.py", "graphs/bfs.cpp", "graphs/dfs.cpp"} {
+		_, err := svc.CreateFile(f)
+		must(t, err)
+	}
+	saved, err := svc.Read("graphs/bfs.cpp")
+	must(t, err)
+	_, err = svc.Save(apiSave("graphs/bfs.cpp", "new bfs", saved.Version))
+	must(t, err)
+
+	dst := newRoot(t)
+	must(t, os.MkdirAll(filepath.Join(dst, "graphs"), 0o755))
+	must(t, os.WriteFile(filepath.Join(dst, "graphs", "bfs.cpp"), []byte("old bfs"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dst, "other.txt"), []byte("untouched"), 0o644))
+
+	// Conflicts are listed; nothing moves.
+	err = svc.MoveTemporary(dst, false)
+	var conflict *MoveConflictError
+	if !errors.As(err, &conflict) || !errors.Is(err, ErrExists) || !slices.Equal(conflict.Paths, []string{"graphs/bfs.cpp"}) {
+		t.Fatalf("err = %v", err)
+	}
+	if !svc.Info().Temporary {
+		t.Fatal("switched folders despite the conflict")
+	}
+	if _, err := os.Stat(filepath.Join(dst, "a.py")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("moved files despite the conflict")
+	}
+
+	// With overwrite: merged, replaced, originals removed, folder opened.
+	must(t, svc.MoveTemporary(dst, true))
+	if info := svc.Info(); info.Temporary || info.Root != dst {
+		t.Fatalf("info after move = %+v", info)
+	}
+	for f, want := range map[string]string{"a.py": "", "graphs/bfs.cpp": "new bfs", "graphs/dfs.cpp": "", "other.txt": "untouched"} {
+		got, err := os.ReadFile(filepath.Join(dst, filepath.FromSlash(f)))
+		if err != nil || string(got) != want {
+			t.Fatalf("%s = %q, %v; want %q", f, got, err, want)
+		}
+	}
+	if st, err := os.Stat(filepath.Join(dst, "a.py")); err != nil || st.Mode().Perm()&0o044 == 0 {
+		t.Fatalf("moved file kept private permissions: %v", st.Mode())
+	}
+	entries, err := os.ReadDir(tempRoot)
+	must(t, err)
+	if len(entries) != 0 {
+		t.Fatalf("temporary files left: %v", entries)
+	}
+	// No longer temporary: moving again is refused.
+	if err := svc.MoveTemporary(dst, false); !errors.Is(err, ErrNotTemporary) {
+		t.Fatalf("second move err = %v", err)
+	}
+}
+
+func TestMoveTemporaryFileFolderClash(t *testing.T) {
+	isolateTemp(t)
+	svc := NewService(&memStore{}, nil)
+	must(t, svc.Init())
+	defer svc.Close()
+	must(t, svc.CreateDir("x"))
+	dst := newRoot(t)
+	must(t, os.WriteFile(filepath.Join(dst, "x"), nil, 0o644))
+	if err := svc.MoveTemporary(dst, true); !errors.Is(err, ErrExists) {
+		t.Fatalf("err = %v", err)
+	}
+	if err := svc.MoveTemporary(svc.Root(), false); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("move into itself err = %v", err)
+	}
+	if err := svc.MoveTemporary("relative", false); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("relative err = %v", err)
+	}
+}
+
+func TestCleanStaleTemporary(t *testing.T) {
+	tmp := isolateTemp(t)
+	mk := func(name, owner string, age time.Duration) string {
+		dir := filepath.Join(tmp, name)
+		must(t, os.MkdirAll(filepath.Join(dir, tempFilesDir), 0o700))
+		if owner != "" {
+			must(t, os.WriteFile(filepath.Join(dir, tempOwnerFile), []byte(owner), 0o600))
+		}
+		old := time.Now().Add(-age)
+		must(t, os.Chtimes(dir, old, old))
+		return dir
+	}
+	dead := mk(tempPrefix+"dead", "999999999", 0)
+	live := mk(tempPrefix+"live", strconv.Itoa(os.Getppid()), 0) // the test runner's parent is alive
+	mine := mk(tempPrefix+"mine", strconv.Itoa(os.Getpid()), 0)
+	fresh := mk(tempPrefix+"fresh", "", 0)
+	orphan := mk(tempPrefix+"orphan", "", time.Hour)
+	other := mk("unrelated", "999999999", 0)
+
+	cleanStaleTemporary()
+	for dir, wantKept := range map[string]bool{dead: false, live: true, mine: true, fresh: true, orphan: false, other: true} {
+		_, err := os.Stat(dir)
+		if kept := err == nil; kept != wantKept {
+			t.Errorf("%s kept=%v, want %v", filepath.Base(dir), kept, wantKept)
+		}
+	}
+}
+
+func TestInfoRecentFolders(t *testing.T) {
+	isolateTemp(t)
+	a, b := newRoot(t), newRoot(t)
+	gone := filepath.Join(t.TempDir(), "gone")
+	store := &memStore{}
+	store.st.RecentFolders = []string{a, gone, b}
+	svc := NewService(store, nil)
+	must(t, svc.Open(a))
+	if got := svc.Info().Recent; !slices.Equal(got, []string{b}) {
+		t.Fatalf("recent = %v (open folder and missing ones are left out)", got)
+	}
+}
+
+func apiSave(path, content, base string) api.SaveFileRequest {
+	return api.SaveFileRequest{Path: path, Content: content, BaseVersion: base}
+}
+
+func TestMakeFolder(t *testing.T) {
+	parent := newRoot(t)
+	got, err := MakeFolder(parent, "dsa")
+	must(t, err)
+	if st, err := os.Stat(got); err != nil || !st.IsDir() || got != filepath.Join(parent, "dsa") {
+		t.Fatalf("made %q: %v", got, err)
+	}
+	if _, err := MakeFolder(parent, "dsa"); !errors.Is(err, ErrExists) {
+		t.Fatalf("duplicate err = %v", err)
+	}
+	for _, bad := range []string{"", ".", "..", "a/b", `a\b`} {
+		if _, err := MakeFolder(parent, bad); !errors.Is(err, ErrInvalidPath) {
+			t.Fatalf("%q err = %v", bad, err)
+		}
+	}
+	if _, err := MakeFolder("relative", "x"); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("relative parent err = %v", err)
+	}
+}

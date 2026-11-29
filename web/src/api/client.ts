@@ -29,6 +29,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Affected files, where the server lists them. */
+    readonly paths: string[] = [],
   ) {
     super(message);
     this.name = 'ApiError';
@@ -95,7 +97,7 @@ async function toApiError(res: Response): Promise<ApiError> {
   try {
     const body = (await res.json()) as Partial<ErrorBody>;
     if (body.error && typeof body.error.code === 'string') {
-      return new ApiError(res.status, body.error.code, body.error.message || res.statusText);
+      return new ApiError(res.status, body.error.code, body.error.message || res.statusText, body.error.paths ?? []);
     }
   } catch {
     // Not a JSON error body; fall through.
@@ -204,6 +206,26 @@ export function getWorkspace(): Promise<Workspace> {
 
 export function openWorkspace(path: string): Promise<Workspace> {
   return request('PUT', '/workspace', { path });
+}
+
+/** Switches to temporary files (deleted when milli stops). */
+export function useTemporaryWorkspace(): Promise<Workspace> {
+  return request('PUT', '/workspace', { temporary: true });
+}
+
+/** Moves the temporary files into a folder and opens it. */
+export function moveTemporaryFiles(path: string, overwrite = false): Promise<Workspace> {
+  return request('POST', '/workspace/move', { path, overwrite });
+}
+
+/** Creates a folder (the folder picker's New Folder); returns its absolute path. */
+export async function makeFolder(parent: string, name: string): Promise<string> {
+  return (await request<{ path: string }>('POST', '/browse/folder', { parent, name })).path;
+}
+
+/** Shows a workspace path ("" = the folder) in the OS file manager. */
+export function reveal(path: string): Promise<void> {
+  return request('POST', '/fs/reveal', { path });
 }
 
 export function browse(path: string): Promise<BrowseResult> {

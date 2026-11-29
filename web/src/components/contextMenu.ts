@@ -5,10 +5,17 @@ export interface MenuItem {
   label: string;
   action: () => void;
   danger?: boolean;
+  /** Tooltip (e.g. the full path of a shortened label). */
+  title?: string;
+}
+
+/** A non-clickable section title. */
+export interface MenuHeading {
+  heading: string;
 }
 
 /** `null` renders a separator. */
-export type MenuEntry = MenuItem | null;
+export type MenuEntry = MenuItem | MenuHeading | null;
 
 let current: HTMLElement | null = null;
 let cleanup: (() => void) | null = null;
@@ -25,9 +32,11 @@ export function showContextMenu(x: number, y: number, entries: MenuEntry[]): voi
 
   const items = entries.map((entry) => {
     if (entry === null) return h('div', { class: 'menu-separator', attrs: { role: 'separator' } });
+    if ('heading' in entry) return h('div', { class: 'menu-heading', attrs: { role: 'presentation' }, text: entry.heading });
     return h('button', {
       class: `menu-item${entry.danger ? ' danger' : ''}`,
       text: entry.label,
+      title: entry.title ?? '',
       attrs: { role: 'menuitem' },
       on: {
         click: () => {

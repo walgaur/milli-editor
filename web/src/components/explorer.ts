@@ -5,13 +5,24 @@ import { showToast, store } from '../state/appState';
 import { detectLanguage, effectiveLanguage } from '../state/languages';
 import { resizeLayout } from '../state/layout';
 import { openFile } from '../state/tabs';
-import { createFile, createFolder, deleteEntry, renameEntry, toggleDir } from '../state/workspace';
+import {
+  absoluteFilePath,
+  copyText,
+  createFile,
+  fileLocation,
+  createFolder,
+  deleteEntry,
+  renameEntry,
+  revealInFileManager,
+  toggleDir,
+} from '../state/workspace';
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, folderIcon, icon } from '../util/icons';
 import { basename, isWithin, validateName } from '../util/paths';
 import { clamp, makeResizable } from '../util/resize';
 import { confirmDialog } from './confirmDialog';
 import { type MenuEntry, showContextMenu } from './contextMenu';
+import { workspaceHeader } from './workspaceHeader';
 
 const MIN_WIDTH = 160;
 const MAX_WIDTH = 640;
@@ -23,14 +34,14 @@ type InlineEdit =
   | { kind: 'rename'; path: string; type: TreeEntry['type'] };
 
 export function mountExplorer(parent: HTMLElement): void {
-  const title = h('span', { class: 'explorer-title' });
+  const { switcher, info } = workspaceHeader();
   const actionBtn = (name: 'newFile' | 'newFolder' | 'openFolder', label: string, onClick: () => void): HTMLButtonElement => {
     const b = h('button', { class: 'icon-btn', title: label, attrs: { 'aria-label': label }, on: { click: onClick } });
     b.append(icon(name, 16));
     return b;
   };
   const header = h('div', { class: 'explorer-header' }, [
-    title,
+    switcher,
     h('div', { class: 'explorer-actions' }, [
       actionBtn('newFile', 'New File', () => startEdit({ kind: 'newFile', dir: targetDir() })),
       actionBtn('newFolder', 'New Folder', () => startEdit({ kind: 'newFolder', dir: targetDir() })),
@@ -38,7 +49,7 @@ export function mountExplorer(parent: HTMLElement): void {
     ]),
   ]);
   const tree = h('div', { class: 'tree', attrs: { role: 'tree', tabindex: '-1' } });
-  const panel = h('aside', { class: 'explorer' }, [header, tree]);
+  const panel = h('aside', { class: 'explorer' }, [header, info, tree]);
   const handle = h('div', { class: 'resize-handle resize-x', attrs: { 'aria-hidden': 'true' } });
   parent.append(panel, handle);
 
@@ -79,9 +90,7 @@ export function mountExplorer(parent: HTMLElement): void {
 
   store.select(
     (s) => s.workspace,
-    (ws) => {
-      title.textContent = ws ? ws.name || ws.root : 'No folder';
-      title.title = ws?.root ?? '';
+    () => {
       selectedDir = '';
       edit = null;
     },
@@ -129,7 +138,7 @@ export function mountExplorer(parent: HTMLElement): void {
       'div',
       {
         class: `tree-row${!isDir && entry.path === activePath ? ' active' : ''}`,
-        title: entry.path,
+        title: fileLocation(entry.path),
         attrs: {
           role: 'treeitem',
           tabindex: '-1',
@@ -204,7 +213,10 @@ export function mountExplorer(parent: HTMLElement): void {
     }
     edit = next;
     input.value = next.kind === 'rename' ? basename(next.path) : '';
-    input.placeholder = next.kind === 'newFolder' ? 'folder name' : next.kind === 'newFile' ? 'name.ext' : '';
+    // Say where it will be created (the folder last clicked, or the top level).
+    const where = next.kind === 'rename' ? '' : next.dir ? ` in ${next.dir}/` : '';
+    input.placeholder = next.kind === 'newFolder' ? `folder name${where}` : next.kind === 'newFile' ? `name.ext${where}` : '';
+    input.title = next.kind === 'rename' ? '' : `Creates it in ${fileLocation(next.dir)}`;
     setInputError(null);
     render();
     input.focus();
@@ -276,14 +288,21 @@ export function mountExplorer(parent: HTMLElement): void {
   // --- Context menu and delete ----------------------------------------------------------------
 
   function entryMenu(entry: TreeEntry): MenuEntry[] {
+    const where: MenuEntry[] = [
+      { label: 'Copy Path', action: () => void copyText(absoluteFilePath(entry.path), 'Path') },
+      { label: 'Copy Relative Path', action: () => void copyText(entry.path, 'Relative path') },
+      { label: 'Open in File Manager', action: () => void revealInFileManager(entry.path) },
+    ];
     const common: MenuEntry[] = [
       { label: 'Rename', action: () => void startEdit({ kind: 'rename', path: entry.path, type: entry.type }) },
       { label: 'Delete', danger: true, action: () => void confirmDelete(entry) },
     ];
-    if (entry.type !== 'dir') return common;
+    if (entry.type !== 'dir') return [...where, null, ...common];
     return [
       { label: 'New File', action: () => void startEdit({ kind: 'newFile', dir: entry.path }) },
       { label: 'New Folder', action: () => void startEdit({ kind: 'newFolder', dir: entry.path }) },
+      null,
+      ...where,
       null,
       ...common,
     ];

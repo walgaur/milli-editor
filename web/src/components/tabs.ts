@@ -4,7 +4,7 @@ import { ErrorCode } from '../api/types';
 import { type Tab, store } from '../state/appState';
 import { effectiveLanguage } from '../state/languages';
 import { activateTab, closeTab, isUnsaved } from '../state/tabs';
-import { createFile } from '../state/workspace';
+import { createFile, fileLocation } from '../state/workspace';
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
 import { basename, dirname, validateName } from '../util/paths';
@@ -32,7 +32,8 @@ export function mountTabs(parent: HTMLElement): void {
     (s) => {
       const tabs = s.tabs.map((t) => `${t.path}|${t.status}|${isUnsaved(t)}`).join('\n');
       const langs = s.languages.length + Object.keys(s.overrides).length;
-      return `${tabs}\u0000${s.activePath ?? ''}\u0000${langs}`;
+      const ws = s.workspace ? `${s.workspace.root}|${s.workspace.temporary}` : '';
+      return `${tabs}\u0000${s.activePath ?? ''}\u0000${langs}\u0000${ws}`;
     },
     () => render(),
   );
@@ -66,7 +67,7 @@ export function mountTabs(parent: HTMLElement): void {
       'div',
       {
         class: `tab${active ? ' active' : ''}${isUnsaved(tab) ? ' unsaved' : ''}`,
-        title: tab.path,
+        title: tabTooltip(tab.path),
         attrs: { role: 'tab', 'aria-selected': String(active), tabindex: active ? '0' : '-1' },
       },
       [
@@ -151,4 +152,10 @@ export function mountTabs(parent: HTMLElement): void {
     // Clicking away cancels the prompt.
     if (!committing) endNewFile();
   });
+}
+
+/** Where the file is saved; temporary files say they are deleted when milli stops. */
+function tabTooltip(path: string): string {
+  if (store.get().workspace?.temporary) return `${path}\nTemporary file: deleted when milli stops. Save to a folder to keep it.`;
+  return fileLocation(path);
 }

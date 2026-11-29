@@ -385,9 +385,31 @@ body.resizing-y * {
   border-bottom: 1px solid var(--border);
 }
 
-.explorer-title {
+/* Folder switcher: the open folder's name (click for the folder menu). */
+.ws-switcher {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ws-switcher:hover,
+.ws-switcher[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.ws-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -395,7 +417,77 @@ body.resizing-y * {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.ws-switcher > svg {
+  flex: none;
+  opacity: 0.7;
+}
+
+.ws-switcher.temporary {
+  color: var(--warning);
+}
+
+.ws-info {
+  flex: none;
+}
+
+.ws-info:has(> :not([hidden])) {
+  border-bottom: 1px solid var(--border);
+}
+
+/* Where the files are saved: "~/code/dsa" (click to copy the full path). */
+.ws-location {
+  padding: 6px 12px;
+}
+
+.ws-path {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
   color: var(--text-muted);
+  font: 12px/1.4 var(--font-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ws-path:hover {
+  color: var(--text);
+}
+
+/* Temporary files: warning + Save to a Folder. */
+.ws-temp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ws-temp-text {
+  display: flex;
+  gap: 6px;
+  color: var(--text);
+}
+
+.ws-temp-text > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.ws-save {
+  align-self: flex-start;
 }
 
 .explorer-actions {
@@ -792,6 +884,172 @@ body.resizing-y * {
 
 .empty-state p {
   margin: 8px 0 20px;
+}
+
+.empty-state .empty-temporary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: -8px;
+  font-size: 12.5px;
+}
+
+.empty-temporary > svg {
+  color: var(--warning);
+}
+
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+/* Startup question: where to save files. */
+.welcome {
+  width: min(520px, 100%);
+  text-align: left;
+}
+
+.welcome .empty-logo {
+  text-align: center;
+}
+
+.welcome-title {
+  margin: 14px 0 18px;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.welcome-missing {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.welcome-missing > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.welcome-missing code {
+  font-family: var(--font-mono);
+}
+
+.welcome-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.welcome-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur), background var(--dur);
+}
+
+.welcome-choice:hover,
+.welcome-choice:focus-visible {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+  outline: none;
+}
+
+.welcome-choice.primary > svg {
+  color: var(--accent);
+}
+
+.welcome-choice > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.welcome-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.welcome-choice-text strong {
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+.welcome-choice-text small {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.welcome-recent {
+  margin-top: 18px;
+}
+
+.welcome-recent-title {
+  margin-bottom: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.welcome-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.welcome-recent-item:hover,
+.welcome-recent-item:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+
+.welcome-recent-name {
+  flex: none;
+}
+
+.welcome-recent-path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font: 12px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .empty-logo {
@@ -1860,6 +2118,18 @@ body.resizing-y * {
   margin-bottom: 8px;
 }
 
+.new-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.new-folder-input {
+  flex: 1;
+  min-width: 0;
+}
+
 .path-input {
   flex: 1;
   min-width: 0;
@@ -2067,4 +2337,11 @@ body.resizing-y * {
     animation-iteration-count: 1 !important;
     transition-duration: 0ms !important;
   }
+}
+
+.menu-heading {
+  padding: 6px 10px 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
 }

@@ -40,3 +40,21 @@ export function validateName(name: string): string | null {
   if (/[\u0000-\u001f<>:"|?*]/.test(name)) return 'Name contains invalid characters.';
   return null;
 }
+
+/**
+ * An absolute path for display: the home folder shown as "~" ("/home/me/code" →
+ * "~/code"). Paths outside home are shown as they are.
+ */
+export function displayPath(abs: string, home: string, sep: string): string {
+  if (!home) return abs;
+  if (abs === home) return '~';
+  const prefix = home.endsWith(sep) ? home : home + sep;
+  return abs.startsWith(prefix) ? `~${sep}${abs.slice(prefix.length)}` : abs;
+}
+
+/** The last segment of an absolute path ("/a/b" → "b"; a root stays as is). */
+export function absBasename(abs: string, sep: string): string {
+  const trimmed = abs.length > 1 && abs.endsWith(sep) ? abs.slice(0, -1) : abs;
+  const i = trimmed.lastIndexOf(sep);
+  return i === -1 || i === trimmed.length - 1 ? trimmed : trimmed.slice(i + 1);
+}

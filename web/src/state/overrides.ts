@@ -1,5 +1,6 @@
 // Per-file language overrides, keyed by absolute path in server state.
 import * as api from '../api/client';
+import type { Workspace } from '../api/types';
 import { replacePrefix } from '../util/paths';
 import { showToast, store } from './appState';
 import { setDocumentLanguage } from './documents';
@@ -51,3 +52,22 @@ export function moveLanguageOverrides(fromRel: string, toRel: string): void {
   persist(patch);
 }
 
+
+/** Carries overrides along when the whole folder moved (temporary files saved to a folder). */
+export function moveRootOverrides(from: Workspace, to: Workspace): void {
+  const prefix = from.root.endsWith(from.sep) ? from.root : from.root + from.sep;
+  const toRoot = to.root.endsWith(to.sep) ? to.root.slice(0, -to.sep.length) : to.root;
+  const overrides = { ...store.get().overrides };
+  const patch: Record<string, string> = {};
+  for (const [key, lang] of Object.entries(store.get().overrides)) {
+    if (!key.startsWith(prefix)) continue;
+    const moved = toRoot + to.sep + key.slice(prefix.length);
+    delete overrides[key];
+    overrides[moved] = lang;
+    patch[key] = '';
+    patch[moved] = lang;
+  }
+  if (Object.keys(patch).length === 0) return;
+  store.set({ overrides });
+  persist(patch);
+}

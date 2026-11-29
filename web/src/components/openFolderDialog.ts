@@ -1,24 +1,34 @@
-// Open Folder dialog: a server-backed, read-only directory browser.
+// Folder picker: a server-backed directory browser. Two uses: Open Folder (switch the
+// workspace) and Save to a Folder (move the temporary files into a folder).
 import * as api from '../api/client';
 import type { BrowseResult } from '../api/types';
 import { store } from '../state/appState';
-import { openFolder } from '../state/workspace';
+import { openFolder, saveTemporaryTo } from '../state/workspace';
+import { validateName } from '../util/paths';
 import { clearChildren, h } from '../util/dom';
 import { folderIcon, icon } from '../util/icons';
+
+type PickerMode = 'open' | 'saveTemporary';
 
 export function mountOpenFolderDialog(): void {
   let view: OpenFolderView | null = null;
   store.select(
-    (s) => s.modal === 'openFolder',
-    (open) => {
-      if (open && !view) view = new OpenFolderView(() => store.set({ modal: null }));
-      if (!open && view) {
-        view.destroy();
-        view = null;
-      }
+    (s) => (s.modal === 'openFolder' ? 'open' : s.modal === 'saveTemporary' ? 'saveTemporary' : null),
+    (mode: PickerMode | null) => {
+      view?.destroy();
+      view = mode ? new OpenFolderView(mode, () => store.set({ modal: null })) : null;
     },
   );
 }
+
+const TEXT: Record<PickerMode, { title: string; button: string; note: string }> = {
+  open: { title: 'Open Folder', button: 'Open', note: 'milli saves your files in this folder. Open tabs will be closed.' },
+  saveTemporary: {
+    title: 'Save to a Folder',
+    button: 'Move Files Here',
+    note: 'Your temporary files move into this folder, and milli keeps saving there.',
+  },
+};
 
 interface Crumb {
   label: string;
@@ -58,13 +68,38 @@ class OpenFolderView {
   private busy = false;
   private requestSeq = 0;
 
-  constructor(private readonly close: () => void) {
+  private readonly newFolderBtn: HTMLButtonElement;
+  private readonly newFolderRow: HTMLElement;
+  private readonly newFolderInput = h('input', {
+    class: 'input new-folder-input',
+    attrs: { type: 'text', spellcheck: 'false', placeholder: 'New folder name', 'aria-label': 'New folder name' },
+  });
+
+  constructor(
+    private readonly mode: PickerMode,
+    private readonly close: () => void,
+  ) {
+    const text = TEXT[mode];
     this.upBtn = h('button', { class: 'btn btn-small', title: 'Parent folder', on: { click: () => this.goUp() } }, [
       icon('up', 14),
       h('span', { text: 'Up' }),
     ]);
     const homeBtn = h('button', { class: 'btn btn-small', text: 'Home', on: { click: () => void this.browse('') } });
-    this.openBtn = h('button', { class: 'btn btn-primary', text: 'Open', on: { click: () => void this.select() } });
+    this.openBtn = h('button', { class: 'btn btn-primary', text: text.button, on: { click: () => void this.select() } });
+    this.newFolderBtn = h('button', { class: 'btn btn-small', title: 'Create a folder here', on: { click: () => this.showNewFolder(true) } }, [
+      icon('newFolder', 14),
+      h('span', { text: 'New Folder' }),
+    ]);
+    const createBtn = h('button', { class: 'btn btn-small btn-primary', text: 'Create', on: { click: () => void this.createFolder() } });
+    const cancelNew = h('button', { class: 'btn btn-small', text: 'Cancel', on: { click: () => this.showNewFolder(false) } });
+    this.newFolderRow = h('div', { class: 'new-folder-row' }, [folderIcon(), this.newFolderInput, createBtn, cancelNew]);
+    this.newFolderRow.hidden = true;
+    this.newFolderInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        void this.createFolder();
+      }
+    });
 
     this.pathInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -73,16 +108,17 @@ class OpenFolderView {
       }
     });
 
-    const modal = h('div', { class: 'modal folder-modal', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Open Folder' } }, [
-      h('div', { class: 'modal-header' }, [h('h2', { text: 'Open Folder' }), this.closeButton()]),
+    const modal = h('div', { class: 'modal folder-modal', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': text.title } }, [
+      h('div', { class: 'modal-header' }, [h('h2', { text: text.title }), this.closeButton()]),
       h('div', { class: 'modal-body' }, [
-        h('div', { class: 'folder-toolbar' }, [this.upBtn, homeBtn, this.pathInput]),
+        h('div', { class: 'folder-toolbar' }, [this.upBtn, homeBtn, this.newFolderBtn, this.pathInput]),
         this.crumbs,
+        this.newFolderRow,
         this.list,
         this.error,
       ]),
       h('div', { class: 'modal-footer' }, [
-        h('span', { class: 'muted small', text: 'Open tabs will be closed.' }),
+        h('span', { class: 'muted small', text: text.note }),
         h('div', { class: 'spacer' }),
         h('button', { class: 'btn', text: 'Cancel', on: { click: close } }),
         this.openBtn,
@@ -96,7 +132,36 @@ class OpenFolderView {
     document.body.append(this.backdrop);
     this.error.hidden = true;
 
-    void this.browse(store.get().workspace?.root ?? '');
+    // Start in the open folder; from temporary files (in the OS temp dir), at home.
+    const ws = store.get().workspace;
+    void this.browse(ws && !ws.temporary ? ws.root : '');
+  }
+
+  private showNewFolder(show: boolean): void {
+    this.newFolderRow.hidden = !show;
+    this.newFolderBtn.disabled = show;
+    if (show) {
+      this.newFolderInput.value = '';
+      this.newFolderInput.focus();
+    }
+  }
+
+  /** Creates a folder in the current one and goes into it. */
+  private async createFolder(): Promise<void> {
+    if (!this.current) return;
+    const name = this.newFolderInput.value.trim();
+    const invalid = validateName(name);
+    if (invalid) {
+      this.showError(invalid);
+      return;
+    }
+    try {
+      const path = await api.makeFolder(this.current.path, name);
+      this.showNewFolder(false);
+      await this.browse(path);
+    } catch (err) {
+      this.showError(`Couldn't create the folder: ${api.errorMessage(err)}`);
+    }
   }
 
   destroy(): void {
@@ -111,7 +176,8 @@ class OpenFolderView {
     if (e.key === 'Escape' && stack[stack.length - 1] === this.backdrop) {
       e.preventDefault();
       e.stopPropagation();
-      this.close();
+      if (!this.newFolderRow.hidden) this.showNewFolder(false);
+      else this.close();
     }
   };
 
@@ -149,6 +215,11 @@ class OpenFolderView {
     if (!result) return;
     this.pathInput.value = result.path;
     this.upBtn.disabled = !result.parent;
+    // Temporary files go into a folder of their own, never straight into home or a drive root.
+    const ws = store.get().workspace;
+    const tooBroad = this.mode === 'saveTemporary' && (!result.parent || result.path === ws?.home);
+    this.openBtn.disabled = tooBroad;
+    this.openBtn.title = tooBroad ? 'Choose a folder inside this one, or create one with New Folder' : '';
 
     clearChildren(this.crumbs);
     const crumbs = breadcrumbs(result.path, this.sep());
@@ -185,18 +256,19 @@ class OpenFolderView {
   }
 
   private async select(): Promise<void> {
-    if (!this.current || this.busy) return;
+    if (!this.current || this.busy || this.openBtn.disabled) return;
     this.busy = true;
     this.openBtn.disabled = true;
     this.showError(null);
     try {
-      const opened = await openFolder(this.current.path);
-      if (opened) this.close();
+      const done = this.mode === 'open' ? await openFolder(this.current.path) : await saveTemporaryTo(this.current.path);
+      if (done) this.close();
     } catch (err) {
-      this.showError(`Couldn't open folder: ${api.errorMessage(err)}`);
+      const what = this.mode === 'open' ? "Couldn't open folder" : "Couldn't move the files";
+      this.showError(`${what}: ${api.errorMessage(err)}`);
     } finally {
       this.busy = false;
-      this.openBtn.disabled = false;
+      this.render();
     }
   }
 

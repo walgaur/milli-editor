@@ -13,6 +13,7 @@ import { clearChildren, h, isMac } from '../util/dom';
 import { icon } from '../util/icons';
 import { basename } from '../util/paths';
 import { MINIMAP_WIDTH, createMinimap } from './minimap';
+import { renderWelcome } from './welcome';
 
 /** Wheel distance (px) per font-size step for Ctrl+wheel / pinch zoom. */
 const WHEEL_ZOOM_STEP = 60;
@@ -112,11 +113,13 @@ export function mountEditor(parent: HTMLElement): void {
     (id) => void switchEngine(id),
   );
 
-  // Show the active tab's document when the tab (or its readiness) changes.
+  // Show the active tab's document when the tab (or its readiness) changes, and refresh
+  // the placeholder (startup question, temporary-files note) when the workspace changes.
   store.select(
     (s) => {
       const tab = activeTab();
-      return `${s.activePath ?? ''}\u0000${tab?.status ?? ''}`;
+      const ws = s.workspace;
+      return `${s.activePath ?? ''}\u0000${tab?.status ?? ''}\u0000${ws ? `${ws.root}|${ws.temporary}|${ws.prompt}` : ''}`;
     },
     () => showActive(),
   );
@@ -244,12 +247,24 @@ function renderNotice(el: HTMLElement, tab: Tab | undefined): void {
 
 function renderPlaceholder(el: HTMLElement, tab: Tab | undefined, engineStatus: string | null): void {
   clearChildren(el);
+  const ws = store.get().workspace;
+  if (!tab && ws?.prompt) {
+    renderWelcome(el, ws);
+    return;
+  }
   if (!tab) {
     const mod = isMac() ? '⌘' : 'Ctrl';
     el.append(
       h('div', { class: 'empty-state' }, [
         h('div', { class: 'empty-logo', text: 'milli' }),
         h('p', { text: 'Open a file from the Explorer, or press + to create one.' }),
+        ws?.temporary
+          ? h('p', { class: 'empty-temporary' }, [
+              icon('warning', 14),
+              h('span', { text: 'Temporary files are deleted when milli stops. ' }),
+              h('button', { class: 'link-btn', text: 'Save to a folder…', on: { click: () => store.set({ modal: 'saveTemporary' }) } }),
+            ])
+          : null,
         h('dl', { class: 'shortcuts' }, [
           h('dt', { text: 'Run' }),
           h('dd', {}, [h('kbd', { text: `${mod}+Enter` })]),

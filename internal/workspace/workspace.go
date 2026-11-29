@@ -4,36 +4,52 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"milli/internal/api"
 )
 
-// DefaultFolderName is the folder opened (and created) in the home dir on first launch.
-const DefaultFolderName = "milli"
-
-// FolderStore persists the last opened folder.
+// FolderStore persists the folder to reopen and the recently opened folders.
 type FolderStore interface {
 	State() (api.State, error)
+	// SetLastFolder records the folder to reopen ("" = temporary files) and, for a
+	// folder, puts it first in the recent folders.
 	SetLastFolder(path string) error
 }
 
-// Service is the open workspace. It is safe for concurrent use.
+// maxRecentShown is how many recent folders Info lists.
+const maxRecentShown = 8
+
+// Service is the open workspace: a folder the user chose, or temporary files that are
+// deleted when milli stops. It is safe for concurrent use.
 type Service struct {
 	store   FolderStore
 	watcher *Watcher
+	home    string
 
 	mu   sync.RWMutex
 	root string
+	// tempBase/tempRoot: the temporary folder, created on first use and kept until Close
+	// (switching to a folder and back finds the same files).
+	tempBase  string
+	tempRoot  string
+	temporary bool
+	prompt    bool
+	missing   string
 }
 
-// NewService creates a workspace service; call Init to open the initial folder.
+// NewService creates a workspace service; call Init to open the initial folder, and
+// Close when milli stops (it deletes the temporary files).
 func NewService(store FolderStore, watcher *Watcher) *Service {
-	return &Service{store: store, watcher: watcher}
+	home, _ := os.UserHomeDir()
+	return &Service{store: store, watcher: watcher, home: home}
 }
 
-// Init reopens the last folder or, on first launch (or if it is gone), ~/milli.
+// Init reopens the last folder. Without one (first launch, temporary files last time, or
+// the folder is gone) it starts with temporary files and asks the user (Info.Prompt).
 func (s *Service) Init() error {
+	cleanStaleTemporary()
 	st, err := s.store.State()
 	if err != nil {
 		return err
@@ -43,15 +59,28 @@ func (s *Service) Init() error {
 			return s.Open(st.LastFolder)
 		}
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("locate home dir: %w", err)
+	if err := s.useTemporary(); err != nil {
+		return err
 	}
-	def := filepath.Join(home, DefaultFolderName)
-	if err := os.MkdirAll(def, 0o755); err != nil {
-		return fmt.Errorf("create default folder: %w", err)
+	s.mu.Lock()
+	s.prompt = true
+	s.missing = st.LastFolder
+	s.mu.Unlock()
+	return nil
+}
+
+// Close deletes the temporary files and returns how many files were deleted. Call it
+// when milli stops.
+func (s *Service) Close() (int, error) {
+	s.mu.Lock()
+	base, root := s.tempBase, s.tempRoot
+	s.tempBase, s.tempRoot = "", ""
+	s.mu.Unlock()
+	if base == "" {
+		return 0, nil
 	}
-	return s.Open(def)
+	n := countFiles(root)
+	return n, os.RemoveAll(base)
 }
 
 // Open switches the workspace to an absolute directory path.
@@ -70,22 +99,145 @@ func (s *Service) Open(path string) error {
 	if !info.IsDir() {
 		return fmt.Errorf("%s: %w", path, ErrNotDir)
 	}
-	s.mu.Lock()
-	s.root = real
-	s.mu.Unlock()
-	if s.watcher != nil {
-		s.watcher.SetRoot(real)
+	if s.isTemporaryPath(real) {
+		return s.UseTemporary()
 	}
 	if err := s.store.SetLastFolder(real); err != nil {
+		return fmt.Errorf("remember folder: %w", err)
+	}
+	s.setRoot(real, false)
+	return nil
+}
+
+// UseTemporary switches to the temporary files (created on first use).
+func (s *Service) UseTemporary() error {
+	if err := s.useTemporary(); err != nil {
+		return err
+	}
+	if err := s.store.SetLastFolder(""); err != nil {
 		return fmt.Errorf("remember folder: %w", err)
 	}
 	return nil
 }
 
-// Info describes the open folder.
+func (s *Service) useTemporary() error {
+	s.mu.Lock()
+	root := s.tempRoot
+	s.mu.Unlock()
+	if root == "" {
+		base, newRoot, err := createTemporary()
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.tempBase, s.tempRoot = base, newRoot
+		s.mu.Unlock()
+		root = newRoot
+	}
+	s.setRoot(root, true)
+	return nil
+}
+
+// setRoot makes root the workspace; any explicit choice ends the startup prompt.
+func (s *Service) setRoot(root string, temporary bool) {
+	s.mu.Lock()
+	s.root = root
+	s.temporary = temporary
+	s.prompt = false
+	s.missing = ""
+	s.mu.Unlock()
+	if s.watcher != nil {
+		s.watcher.SetRoot(root)
+	}
+}
+
+func (s *Service) isTemporaryPath(path string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.tempBase != "" && (path == s.tempRoot || strings.HasPrefix(path, s.tempBase+string(filepath.Separator)) || path == s.tempBase)
+}
+
+// MoveTemporary moves the temporary files into a folder and opens it. Existing files are
+// only replaced with overwrite; otherwise a *MoveConflictError lists them.
+func (s *Service) MoveTemporary(path string, overwrite bool) error {
+	s.mu.RLock()
+	src, temporary := s.root, s.temporary
+	s.mu.RUnlock()
+	if !temporary {
+		return ErrNotTemporary
+	}
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("%w: %q is not absolute", ErrInvalidPath, path)
+	}
+	dst, err := filepath.EvalSymlinks(filepath.Clean(path))
+	if err != nil {
+		return mapFSError(err, path)
+	}
+	if info, err := os.Stat(dst); err != nil {
+		return mapFSError(err, path)
+	} else if !info.IsDir() {
+		return fmt.Errorf("%s: %w", path, ErrNotDir)
+	}
+	if s.isTemporaryPath(dst) {
+		return fmt.Errorf("%w: choose a folder outside the temporary files", ErrInvalidPath)
+	}
+	items, conflicts, err := planMove(src, dst)
+	if err != nil {
+		return err
+	}
+	if len(conflicts) > 0 && !overwrite {
+		return &MoveConflictError{Folder: dst, Paths: conflicts}
+	}
+	if err := moveFiles(src, items); err != nil {
+		return fmt.Errorf("move files: %w", err)
+	}
+	return s.Open(dst)
+}
+
+// Reveal shows a workspace path ("" = the folder itself) in the OS file manager.
+func (s *Service) Reveal(rel string) error {
+	abs, err := Resolve(s.Root(), rel)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return mapFSError(err, rel)
+	}
+	return startReveal(abs, info.IsDir())
+}
+
+// Info describes the open workspace.
 func (s *Service) Info() api.Workspace {
-	root := s.Root()
-	return api.Workspace{Root: root, Name: filepath.Base(root), Sep: string(filepath.Separator)}
+	s.mu.RLock()
+	ws := api.Workspace{
+		Root:      s.root,
+		Name:      filepath.Base(s.root),
+		Sep:       string(filepath.Separator),
+		Temporary: s.temporary,
+		Prompt:    s.prompt,
+		Missing:   s.missing,
+		Home:      s.home,
+		Recent:    []string{},
+	}
+	s.mu.RUnlock()
+	if ws.Temporary {
+		ws.Name = "Temporary files"
+	}
+	if st, err := s.store.State(); err == nil {
+		for _, p := range st.RecentFolders {
+			if len(ws.Recent) == maxRecentShown {
+				break
+			}
+			if p == ws.Root || p == ws.Missing {
+				continue
+			}
+			if info, err := os.Stat(p); err == nil && info.IsDir() {
+				ws.Recent = append(ws.Recent, p)
+			}
+		}
+	}
+	return ws
 }
 
 // Root returns the absolute path of the open folder.
@@ -115,10 +267,24 @@ func (s *Service) Save(req api.SaveFileRequest) (api.FileVersion, error) {
 }
 
 // CreateFile creates an empty file.
-func (s *Service) CreateFile(rel string) (api.FileVersion, error) { return s.files().CreateFile(rel) }
+func (s *Service) CreateFile(rel string) (api.FileVersion, error) {
+	s.startedWriting()
+	return s.files().CreateFile(rel)
+}
 
 // CreateDir creates a folder.
-func (s *Service) CreateDir(rel string) error { return s.files().CreateDir(rel) }
+func (s *Service) CreateDir(rel string) error {
+	s.startedWriting()
+	return s.files().CreateDir(rel)
+}
+
+// startedWriting: creating files without answering the startup prompt means "use the
+// temporary files", so the prompt isn't shown again.
+func (s *Service) startedWriting() {
+	s.mu.Lock()
+	s.prompt = false
+	s.mu.Unlock()
+}
 
 // Rename moves a file or folder.
 func (s *Service) Rename(from, to string) error { return s.files().Rename(from, to) }
@@ -128,6 +294,9 @@ func (s *Service) Delete(rel string) error { return s.files().Delete(rel) }
 
 // Browse lists directories for the Open Folder dialog.
 func (s *Service) Browse(path string) (api.BrowseResult, error) { return Browse(path) }
+
+// MakeFolder creates a folder from the Open Folder dialog.
+func (s *Service) MakeFolder(parent, name string) (string, error) { return MakeFolder(parent, name) }
 
 // Events subscribes to change events of the open folder.
 func (s *Service) Events() (<-chan api.FSEvent, func()) { return s.watcher.Subscribe() }

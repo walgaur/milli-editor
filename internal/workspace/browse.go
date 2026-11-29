@@ -45,3 +45,27 @@ func Browse(path string) (api.BrowseResult, error) {
 	})
 	return out, nil
 }
+
+// MakeFolder creates a folder named name inside the absolute folder parent (for the
+// folder picker's New Folder) and returns its path.
+func MakeFolder(parent, name string) (string, error) {
+	if !filepath.IsAbs(parent) {
+		return "", fmt.Errorf("%w: %q is not absolute", ErrInvalidPath, parent)
+	}
+	if err := validName(name); err != nil {
+		return "", err
+	}
+	path := filepath.Join(filepath.Clean(parent), name)
+	if err := os.Mkdir(path, 0o755); err != nil {
+		return "", mapFSError(err, path)
+	}
+	return path, nil
+}
+
+// validName accepts a single file or folder name.
+func validName(name string) error {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, 0) {
+		return fmt.Errorf("%w: %q is not a valid folder name", ErrInvalidPath, name)
+	}
+	return nil
+}

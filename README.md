@@ -5,7 +5,10 @@
 A local, browser-based code runner. One Go binary serves a fast web editor on `localhost` and runs code with the compilers and interpreters installed on your machine.
 
 - **Runs exactly one file**: the active tab. It is copied alone into a fresh temp directory, so nothing else in your folder is visible to the compiler or the program.
-- **Real files on disk**: open any folder, the way VS Code's "Open Folder" works.
+- **Real files on disk**: open any folder, the way VS Code's "Open Folder" works (a git repository is just a folder).
+- **Where files are saved is always visible**: the explorer shows the folder's name and path (`~/code/dsa`; click the path to copy it), hovering a tab shows the file's full path, and the folder menu (click the folder name) has Open Folder, recent folders, Copy Path and Open in File Manager. Right-click a file for Copy Path / Open in File Manager.
+- **Startup:** milli reopens the last folder. With none (first launch, or it was moved or deleted), it asks where to save: **choose a folder** (or create one), or **continue without a folder**.
+- **Temporary files** (no folder): files live in a private folder in the OS temp directory. They survive page reloads but are **deleted when milli stops**; the explorer says so. **Save to a Folder…** moves them into a folder you pick (asking before replacing files there) and milli keeps saving there.
 - **No AI, no autocomplete, no linting.** Syntax highlighting only.
 - Languages: C, C++, Python. Adding one is a single definition (see below).
 - Choose your editor in Settings → Editor engine: **Monaco** (VS Code's editor, the default), **CodeMirror 6**, **Ace**, or **Lightweight** ([prism-code-editor](https://github.com/FIameCaster/prism-code-editor): typing goes into a native textarea, the fastest feel for typical snippets; it re-highlights the whole file per keystroke, so it slows down past ~1,000 lines). Only the selected engine is downloaded. Switching keeps open files and unsaved edits; undo history restarts. Settings → **Smooth caret** animates the cursor in Monaco, CodeMirror and Ace.
@@ -68,9 +71,9 @@ Everything milli stores is in the OS config dir: `~/.config/milli/` on Linux, `~
 | `config.json` | `{ "port": 7070 }` |
 | `token` | Access token (mode `0600`) |
 | `settings.json` | Editor, per-language flags, limits |
-| `state.json` | Last folder, per-file language overrides, panel sizes |
+| `state.json` | Last folder (empty = temporary files), recent folders, per-file language overrides, panel sizes |
 
-milli never writes into your project folders. Runs use `<os temp>/milli-runs/`, which is cleaned after each run and on startup. On first launch milli opens `~/milli` and creates it if needed.
+milli writes into your folder only what you create or save in it. Runs use `<os temp>/milli-runs/`, which is cleaned after each run and on startup. Temporary files use `<os temp>/milli-temp-*/` (mode `0700`), deleted when milli stops; leftovers from a crash are removed at the next start.
 
 ## Limits
 

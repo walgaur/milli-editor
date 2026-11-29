@@ -61,6 +61,21 @@ function bindGlobalShortcuts(): void {
   });
 }
 
+/** Browser tab title: the active file and where it is saved. */
+function applyTitle(): void {
+  store.select(
+    (s) => {
+      const ws = s.workspace;
+      const where = !ws ? '' : ws.temporary ? 'Temporary files' : ws.name;
+      const file = s.activePath ? s.activePath.slice(s.activePath.lastIndexOf('/') + 1) : '';
+      return [file, where, 'milli'].filter(Boolean).join(' — ');
+    },
+    (title) => {
+      document.title = title;
+    },
+  );
+}
+
 function applyTheme(): void {
   store.select(
     (s) => s.settings.editor.theme,
@@ -108,6 +123,7 @@ function start(): void {
 
   applyLocalSettings();
   applyTheme();
+  applyTitle();
   buildShell(root);
   bindGlobalShortcuts();
 

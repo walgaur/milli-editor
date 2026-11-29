@@ -14,6 +14,8 @@ type ErrorBody struct {
 type ErrorDetail struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Paths lists the affected files where relevant (POST /workspace/move conflicts).
+	Paths []string `json:"paths,omitempty"`
 }
 
 // Error codes used across the API.
@@ -94,7 +96,9 @@ type LimitSettings struct {
 
 // State is UI/session state (GET /state).
 type State struct {
-	LastFolder string `json:"lastFolder"`
+	LastFolder string `json:"lastFolder"` // "" = temporary files
+	// RecentFolders are opened folders, most recent first.
+	RecentFolders []string `json:"recentFolders"`
 	// LanguageOverrides maps an absolute file path to a language id.
 	LanguageOverrides map[string]string `json:"languageOverrides"`
 	ExplorerWidth     int               `json:"explorerWidth"`
@@ -207,11 +211,50 @@ type Workspace struct {
 	Root string `json:"root"` // absolute path of the open folder
 	Name string `json:"name"` // base name of the root, for display
 	Sep  string `json:"sep"`  // OS path separator ("/" or "\\"), for building absolute keys
+	// Temporary: no folder is chosen; files live in a private temporary folder that is
+	// deleted when milli stops.
+	Temporary bool `json:"temporary"`
+	// Prompt: milli started without a folder (none was opened before, or it is gone) and
+	// the user hasn't chosen yet; the UI asks where to save files.
+	Prompt bool `json:"prompt"`
+	// Missing is the last opened folder when it couldn't be found at startup ("" otherwise).
+	Missing string `json:"missing"`
+	// Home is the user's home folder, to show paths as "~/...".
+	Home string `json:"home"`
+	// Recent lists recently opened folders that still exist, most recent first (not the open one).
+	Recent []string `json:"recent"`
 }
 
-// OpenWorkspaceRequest is the body of PUT /workspace.
+// OpenWorkspaceRequest is the body of PUT /workspace: open a folder (Path, absolute) or
+// switch to temporary files (Temporary, with no Path).
 type OpenWorkspaceRequest struct {
+	Path      string `json:"path,omitempty"`
+	Temporary bool   `json:"temporary,omitempty"`
+}
+
+// MoveWorkspaceRequest is the body of POST /workspace/move: move the temporary files into
+// a folder (absolute Path) and open it. Files that exist there are only replaced with
+// Overwrite; otherwise the request fails with already_exists and ErrorDetail.Paths.
+type MoveWorkspaceRequest struct {
+	Path      string `json:"path"`
+	Overwrite bool   `json:"overwrite,omitempty"`
+}
+
+// MakeFolderRequest is the body of POST /browse/folder (the folder picker's New Folder).
+type MakeFolderRequest struct {
+	Parent string `json:"parent"` // absolute
+	Name   string `json:"name"`
+}
+
+// MakeFolderResult is returned by POST /browse/folder.
+type MakeFolderResult struct {
 	Path string `json:"path"` // absolute
+}
+
+// RevealRequest is the body of POST /fs/reveal: show a workspace path ("" = the folder)
+// in the OS file manager.
+type RevealRequest struct {
+	Path string `json:"path"`
 }
 
 // BrowseResult is returned by GET /browse?path= (absolute path; "" = home dir).

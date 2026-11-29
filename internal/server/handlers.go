@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -140,11 +141,46 @@ func (h *handlers) putWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	if err := h.cfg.Workspace.Open(in.Path); err != nil {
+	var err error
+	switch {
+	case in.Temporary && in.Path != "":
+		err = badRequest(errors.New("give either path or temporary"))
+	case in.Temporary:
+		err = h.cfg.Workspace.UseTemporary()
+	default:
+		err = h.cfg.Workspace.Open(in.Path)
+	}
+	if err != nil {
 		writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, h.cfg.Workspace.Info())
+}
+
+func (h *handlers) moveWorkspace(w http.ResponseWriter, r *http.Request) {
+	var in api.MoveWorkspaceRequest
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := h.cfg.Workspace.MoveTemporary(in.Path, in.Overwrite); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.cfg.Workspace.Info())
+}
+
+func (h *handlers) reveal(w http.ResponseWriter, r *http.Request) {
+	var in api.RevealRequest
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := h.cfg.Workspace.Reveal(in.Path); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *handlers) browse(w http.ResponseWriter, r *http.Request) {
@@ -154,6 +190,20 @@ func (h *handlers) browse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *handlers) makeFolder(w http.ResponseWriter, r *http.Request) {
+	var in api.MakeFolderRequest
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	path, err := h.cfg.Workspace.MakeFolder(in.Parent, in.Name)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, api.MakeFolderResult{Path: path})
 }
 
 func (h *handlers) tree(w http.ResponseWriter, r *http.Request) {

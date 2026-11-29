@@ -9,6 +9,8 @@ export interface ErrorBody {
 export interface ErrorDetail {
   code: string;
   message: string;
+  /** Affected files, where relevant (POST /workspace/move conflicts). */
+  paths?: string[];
 }
 
 export const ErrorCode = {
@@ -173,10 +175,26 @@ export interface Workspace {
   root: string;
   name: string;
   sep: string;
+  /** No folder chosen: files live in a temporary folder deleted when milli stops. */
+  temporary: boolean;
+  /** milli started without a folder and the user hasn't chosen where to save yet. */
+  prompt: boolean;
+  /** The last folder, when it couldn't be found at startup ("" otherwise). */
+  missing: string;
+  /** Home folder, to show paths as "~/…". */
+  home: string;
+  /** Recently opened folders that still exist, most recent first (not the open one). */
+  recent: string[];
 }
 
 export interface OpenWorkspaceRequest {
+  path?: string;
+  temporary?: boolean;
+}
+
+export interface MoveWorkspaceRequest {
   path: string;
+  overwrite?: boolean;
 }
 
 export interface BrowseResult {

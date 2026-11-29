@@ -43,7 +43,11 @@ type (
 	WorkspaceService interface {
 		Info() api.Workspace
 		Open(path string) error
+		UseTemporary() error
+		MoveTemporary(path string, overwrite bool) error
+		Reveal(rel string) error
 		Browse(path string) (api.BrowseResult, error)
+		MakeFolder(parent, name string) (string, error)
 		Tree(rel string) (api.TreeResult, error)
 		Read(rel string) (api.FileContent, error)
 		Save(req api.SaveFileRequest) (api.FileVersion, error)
@@ -141,7 +145,9 @@ func (s *Server) routes() http.Handler {
 	apiMux.HandleFunc("POST "+p+"/run/{id}/stdin", h.runStdin)
 	apiMux.HandleFunc("GET "+p+"/workspace", h.getWorkspace)
 	apiMux.HandleFunc("PUT "+p+"/workspace", h.putWorkspace)
+	apiMux.HandleFunc("POST "+p+"/workspace/move", h.moveWorkspace)
 	apiMux.HandleFunc("GET "+p+"/browse", h.browse)
+	apiMux.HandleFunc("POST "+p+"/browse/folder", h.makeFolder)
 	apiMux.HandleFunc("GET "+p+"/fs/tree", h.tree)
 	apiMux.HandleFunc("GET "+p+"/fs/file", h.readFile)
 	apiMux.HandleFunc("PUT "+p+"/fs/file", h.saveFile)
@@ -149,6 +155,7 @@ func (s *Server) routes() http.Handler {
 	apiMux.HandleFunc("POST "+p+"/fs/dir", h.createDir)
 	apiMux.HandleFunc("POST "+p+"/fs/rename", h.rename)
 	apiMux.HandleFunc("DELETE "+p+"/fs/entry", h.deleteEntry)
+	apiMux.HandleFunc("POST "+p+"/fs/reveal", h.reveal)
 	apiMux.HandleFunc("GET "+p+"/fs/events", h.events)
 	apiMux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such endpoint")

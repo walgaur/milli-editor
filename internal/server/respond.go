@@ -36,8 +36,16 @@ func badRequest(err error) error { return fmt.Errorf("%w: %w", errBadRequest, er
 
 // writeErr maps a service error to an HTTP status and API error code.
 func writeErr(w http.ResponseWriter, err error) {
+	if conflict, ok := errors.AsType[*workspace.MoveConflictError](err); ok {
+		writeJSON(w, http.StatusConflict, api.ErrorBody{Error: api.ErrorDetail{
+			Code: api.CodeExists, Message: conflict.Error(), Paths: conflict.Paths,
+		}})
+		return
+	}
 	status, code := http.StatusInternalServerError, api.CodeInternal
 	switch {
+	case errors.Is(err, workspace.ErrNotTemporary):
+		status, code = http.StatusBadRequest, api.CodeBadRequest
 	case errors.Is(err, errBadRequest), errors.Is(err, settings.ErrInvalid):
 		status, code = http.StatusBadRequest, api.CodeBadRequest
 	case errors.Is(err, workspace.ErrInvalidPath):

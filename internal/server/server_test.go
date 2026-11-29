@@ -407,3 +407,46 @@ func TestEventsSSE(t *testing.T) {
 		t.Fatalf("event %q", got)
 	}
 }
+
+func TestTemporaryWorkspaceAPI(t *testing.T) {
+	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Setenv("TMPDIR", tmp)
+	s, root := newTestServer(t)
+
+	if rec := do(t, s, req{method: "PUT", path: "/api/v1/workspace", body: `{"path":"/x","temporary":true}`}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("path + temporary accepted: %d", rec.Code)
+	}
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/workspace/move", body: `{"path":"` + root + `"}`}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("move while not temporary: %d %s", rec.Code, rec.Body)
+	}
+	rec := do(t, s, req{method: "PUT", path: "/api/v1/workspace", body: `{"temporary":true}`})
+	var ws api.Workspace
+	if err := json.Unmarshal(rec.Body.Bytes(), &ws); err != nil || !ws.Temporary || ws.Prompt || !strings.HasPrefix(ws.Root, tmp) {
+		t.Fatalf("temporary workspace: %d %s", rec.Code, rec.Body)
+	}
+	if rec = do(t, s, req{method: "POST", path: "/api/v1/fs/file", body: `{"path":"main.c"}`}); rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+		t.Fatalf("create in temporary: %d %s", rec.Code, rec.Body)
+	}
+
+	// Moving into the old folder, which has main.c already: conflict with the paths.
+	if err := os.WriteFile(filepath.Join(root, "main.c"), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec = do(t, s, req{method: "POST", path: "/api/v1/workspace/move", body: `{"path":"` + root + `"}`})
+	var body api.ErrorBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusConflict ||
+		body.Error.Code != api.CodeExists || strings.Join(body.Error.Paths, ",") != "main.c" {
+		t.Fatalf("move conflict: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(t, s, req{method: "POST", path: "/api/v1/workspace/move", body: `{"path":"` + root + `","overwrite":true}`})
+	if err := json.Unmarshal(rec.Body.Bytes(), &ws); err != nil || rec.Code != http.StatusOK || ws.Temporary || ws.Root != root {
+		t.Fatalf("move: %d %s", rec.Code, rec.Body)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "main.c")); len(data) != 0 {
+		t.Fatalf("main.c not replaced: %q", data)
+	}
+
+	if rec = do(t, s, req{method: "POST", path: "/api/v1/fs/reveal", body: `{"path":"../x"}`}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("reveal outside the folder: %d", rec.Code)
+	}
+}

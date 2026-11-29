@@ -179,6 +179,9 @@ func (s *Store) stateLocked() (api.State, error) {
 	if st.LanguageOverrides == nil {
 		st.LanguageOverrides = map[string]string{}
 	}
+	if st.RecentFolders == nil {
+		st.RecentFolders = []string{}
+	}
 	return st, nil
 }
 
@@ -218,7 +221,11 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	return st, nil
 }
 
-// SetLastFolder records the last opened workspace folder.
+// MaxRecentFolders is how many recently opened folders are remembered.
+const MaxRecentFolders = 10
+
+// SetLastFolder records the folder to reopen at startup ("" = none: temporary files) and
+// moves it to the front of the recent folders.
 func (s *Store) SetLastFolder(path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -227,6 +234,15 @@ func (s *Store) SetLastFolder(path string) error {
 		return err
 	}
 	st.LastFolder = path
+	if path != "" {
+		recent := []string{path}
+		for _, p := range st.RecentFolders {
+			if p != path && len(recent) < MaxRecentFolders {
+				recent = append(recent, p)
+			}
+		}
+		st.RecentFolders = recent
+	}
 	return s.writeJSON(stateFile, st)
 }
 
