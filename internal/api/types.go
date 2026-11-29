@@ -98,6 +98,9 @@ type State struct {
 	IOPanelCollapsed  bool              `json:"ioPanelCollapsed"` // right panel folded to a rail
 	StdinCollapsed    bool              `json:"stdinCollapsed"`
 	OutputCollapsed   bool              `json:"outputCollapsed"`
+	// IOMode is the right panel's tab: "io" (STDIN up front, read-only output) or
+	// "console" (type input while the program runs). "" means the default ("io").
+	IOMode string `json:"ioMode"`
 }
 
 // StatePatch is the body of PATCH /state. Nil fields are left unchanged.
@@ -110,6 +113,7 @@ type StatePatch struct {
 	IOPanelCollapsed  *bool             `json:"ioPanelCollapsed,omitempty"`
 	StdinCollapsed    *bool             `json:"stdinCollapsed,omitempty"`
 	OutputCollapsed   *bool             `json:"outputCollapsed,omitempty"`
+	IOMode            *string           `json:"ioMode,omitempty"`
 }
 
 // RunRequest is the body of POST /run and POST /run/stream.

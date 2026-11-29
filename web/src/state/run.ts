@@ -1,15 +1,17 @@
 // Running the active file with live output. One run at a time; Stop aborts the request (the
-// server kills the process tree). When the STDIN box is empty the run is interactive: the
-// program's input stays open and can be typed while it runs.
+// server kills the process tree). The right panel's tab decides the input: I/O sends the STDIN
+// box up front and closes input; Console keeps input open so it can be typed while it runs.
 import * as api from '../api/client';
-import { ErrorCode, type OutputStream, type RunResult } from '../api/types';
+import { ErrorCode, type IOMode, type OutputStream, type RunResult } from '../api/types';
 import { basename } from '../util/paths';
 import { activeTab, setRun, showToast, store } from './appState';
 import { getContent } from './documents';
 import { effectiveLanguage } from './languages';
 
-/** A piece of console output: program output, or input the user typed (echoed). */
-export type ConsoleChunk = { kind: 'reset' } | { kind: 'output'; stream: OutputStream | 'input'; data: string };
+/** A piece of run output for the tab the run belongs to: program output, or typed input (echoed). */
+export type ConsoleChunk =
+  | { kind: 'reset'; mode: IOMode }
+  | { kind: 'output'; mode: IOMode; stream: OutputStream | 'input'; data: string };
 
 const consoleListeners = new Set<(chunk: ConsoleChunk) => void>();
 
@@ -45,19 +47,21 @@ export async function runActive(): Promise<void> {
   const tab = activeTab();
   if (!tab || tab.status !== 'ready') return;
 
+  const mode = store.get().layout.ioMode;
   const language = effectiveLanguage(tab.path);
   if (!language) {
-    emitConsole({ kind: 'reset' });
-    setRun({ needsLanguage: true, path: tab.path, result: null });
+    emitConsole({ kind: 'reset', mode });
+    setRun({ needsLanguage: true, path: tab.path, result: null, mode });
     return;
   }
 
   const ctrl = new AbortController();
   controller = ctrl;
-  const stdin = store.get().stdin;
-  const interactive = stdin === '';
-  emitConsole({ kind: 'reset' });
+  const interactive = mode === 'console';
+  const stdin = interactive ? '' : store.get().stdin;
+  emitConsole({ kind: 'reset', mode });
   setRun({
+    mode,
     running: true,
     path: tab.path,
     result: null,
@@ -93,7 +97,7 @@ export async function runActive(): Promise<void> {
             break;
           case 'output':
             collected[event.stream] += event.data;
-            emitConsole({ kind: 'output', stream: event.stream, data: event.data });
+            emitConsole({ kind: 'output', mode, stream: event.stream, data: event.data });
             break;
           case 'result':
             result = {
@@ -123,17 +127,17 @@ export async function runActive(): Promise<void> {
 
 /** Sends typed input to the running program (and echoes it in the console). */
 export function sendInput(text: string): void {
-  const { runId, stdinOpen, running } = store.get().run;
+  const { runId, stdinOpen, running, mode } = store.get().run;
   if (!running || !runId || !stdinOpen || text === '') return;
-  emitConsole({ kind: 'output', stream: 'input', data: text });
+  emitConsole({ kind: 'output', mode, stream: 'input', data: text });
   api.sendStdin(runId, { data: text }).catch(reportStdinError);
 }
 
 /** Closes the program's stdin (end of input), sending `pending` text first. */
 export function sendEOF(pending = ''): void {
-  const { runId, stdinOpen, running } = store.get().run;
+  const { runId, stdinOpen, running, mode } = store.get().run;
   if (!running || !runId || !stdinOpen) return;
-  if (pending) emitConsole({ kind: 'output', stream: 'input', data: pending });
+  if (pending) emitConsole({ kind: 'output', mode, stream: 'input', data: pending });
   setRun({ stdinOpen: false });
   api.sendStdin(runId, { data: pending, eof: true }).catch(reportStdinError);
 }

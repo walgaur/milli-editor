@@ -23,6 +23,8 @@ const ICONS = {
   /** "Hide panel to the right" / "show panel from the right". */
   panelHide: '<path d="M4 3.5 8.5 8 4 12.5M8.5 3.5 13 8l-4.5 4.5"/>',
   panelShow: '<path d="M12 3.5 7.5 8l4.5 4.5M7.5 3.5 3 8l4.5 4.5"/>',
+  terminal: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 6.2 6.6 8l-2.1 1.8M8.2 10.2h3.3"/>',
+  inout: '<path d="M2 5.5h9M8.6 3.2 11 5.5 8.6 7.8M14 10.5H5M7.4 8.2 5 10.5l2.4 2.3"/>',
   chevronDown: '<path d="M3.5 6 8 10.5 12.5 6"/>',
   up: '<path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/>',
   folder: '<path d="M1.5 3.5h4.5l1.5 1.5h7v8h-13z"/>',

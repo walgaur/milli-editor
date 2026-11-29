@@ -20,10 +20,14 @@ A local, browser-based code runner. One Go binary serves a fast web editor on `l
 
 ## Running
 
-- **Live output:** stdout and stderr stream into the STDOUT panel while the program runs (stderr in red), the way a terminal shows them.
-- **Input up front or live:** text in the STDIN box is sent at the start and input then closes, so programs that read until end of input work as usual. Leave the box **empty** and the program's input stays open: type into the line under the output and press Enter. **EOF** (or Ctrl+D) closes the input.
-- In live-input runs of C/C++, milli links a small helper that turns off output buffering, so prompts like `printf("n: ")` appear before the program waits. Your file is compiled unchanged; runs with STDIN filled in keep full output speed.
-- API: `POST /api/v1/run/stream` answers with newline-delimited JSON events (`started`, `phase`, `output`, `result`); `POST /api/v1/run/{id}/stdin` with `{"data": "...", "eof": false}` sends input. `POST /api/v1/run` still returns everything at once.
+The right panel has two tabs, like OneCompiler. The tab you're on when you press Run decides how the program gets its input:
+
+- **I/O** (default): what you type in **STDIN** is the program's entire input; STDOUT is read-only. Empty STDIN means the program gets end-of-input at once (`input()` raises `EOFError`).
+- **Console**: a simple terminal. Type into the line under the output while the program runs and press Enter; **EOF** (or Ctrl+D) ends input. Click anywhere in the console to type.
+
+In both tabs output **streams live** (stderr in red), and each tab keeps its own last output. C/C++ stdout is line-buffered in every run so output appears line by line; Console runs are fully unbuffered so prompts without a newline (`printf("n: ")`) appear before the program waits. milli does this by compiling in a tiny helper file, so your source is unchanged. C++ that calls `sync_with_stdio(false)` keeps its fast buffer in I/O runs; print `std::endl` or `std::flush` to see that output immediately.
+
+API: `POST /api/v1/run/stream` answers with newline-delimited JSON events (`started`, `phase`, `output`, `result`); `POST /api/v1/run/{id}/stdin` with `{"data": "...", "eof": false}` sends input to Console runs. `POST /api/v1/run` still returns everything at once.
 
 ## Quick start
 
@@ -159,4 +163,4 @@ These are marked `TODO(spec)` in the code.
 - **Windows job assignment:** the process is assigned to its Job Object just after it starts. A program that spawns children in its very first instructions could escape.
 - **Windows service account:** Windows services run as LocalSystem (kardianos ignores `UserService` there).
 - **Open Folder on Windows:** the dialog does not list drive letters.
-- **C/C++ output on Stop (STDIN filled in):** in batch runs C stdio buffers output, so what a C or C++ program printed just before you press Stop may not appear. Live-input runs (empty STDIN) are unbuffered.
+- **stdout/stderr order:** they are separate pipes, so a stdout line and a stderr line written within about a millisecond of each other may show in either order. Each stream's own order is always kept.

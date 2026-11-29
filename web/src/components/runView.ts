@@ -1,0 +1,228 @@
+// The output area of one right-panel tab (I/O or Console). It shows only runs started from
+// its own tab, so each tab keeps its last output. Streamed output is appended as it arrives
+// (plain text nodes, never re-rendered); run-state changes only touch the chrome.
+import type { IOMode, RunResult, RunStatus } from '../api/types';
+import { type RunState, store } from '../state/appState';
+import { onConsole, sendEOF, sendInput } from '../state/run';
+import { clearChildren, h } from '../util/dom';
+import { basename } from '../util/paths';
+
+export type Tone = 'ok' | 'error' | 'warn' | 'muted' | 'running';
+
+const STATUS_LABELS: Record<RunStatus, { label: string; tone: Tone }> = {
+  success: { label: 'Success', tone: 'ok' },
+  compile_error: { label: 'Compilation error', tone: 'error' },
+  runtime_error: { label: 'Runtime error', tone: 'error' },
+  stopped: { label: 'Stopped', tone: 'muted' },
+  memory_limit_exceeded: { label: 'Memory limit exceeded', tone: 'error' },
+  output_limit_exceeded: { label: 'Output limit exceeded', tone: 'warn' },
+  toolchain_missing: { label: 'Toolchain not installed', tone: 'warn' },
+  invalid_request: { label: 'Cannot run', tone: 'warn' },
+  internal_error: { label: 'Error', tone: 'error' },
+};
+
+/** Status label and tone for a run state ("" when idle). */
+export function runStatus(run: RunState): { text: string; tone: Tone } {
+  if (run.running) return { text: run.phase === 'compiling' ? 'Compiling…' : 'Running…', tone: 'running' };
+  if (run.needsLanguage) return { text: 'Choose a language', tone: 'warn' };
+  if (!run.result) return { text: '', tone: 'muted' };
+  const s = STATUS_LABELS[run.result.status] ?? { label: run.result.status, tone: 'error' as const };
+  return { text: s.label, tone: s.tone };
+}
+
+export interface RunView {
+  /** Scrollable output area. */
+  body: HTMLElement;
+  /** Status label and timing for the tab's header. */
+  status: HTMLElement;
+  meta: HTMLElement;
+}
+
+export function createRunView(mode: IOMode): RunView {
+  const status = h('span', { class: 'run-status' });
+  const meta = h('span', { class: 'run-meta' });
+  const body = h('div', { class: `output-body ${mode === 'console' ? 'console-body' : ''}` });
+
+  const messages = h('div', { class: 'output-messages' });
+  const compilePre = h('pre', { class: 'output-pre warn' });
+  const compileBlock = h('div', { class: 'output-block' }, [h('div', { class: 'output-label', text: 'Compiler output' }), compilePre]);
+  const consolePre = h('pre', { class: 'output-pre console', attrs: { 'aria-live': 'polite' } });
+  const inputField = h('input', {
+    class: 'console-input',
+    attrs: {
+      type: 'text',
+      spellcheck: 'false',
+      autocomplete: 'off',
+      placeholder: 'Type input, Enter to send · Ctrl+D ends input',
+      'aria-label': 'Input for the running program',
+    },
+  });
+  const eofButton = h('button', {
+    class: 'btn btn-small console-eof',
+    text: 'EOF',
+    title: 'End of input (Ctrl+D): close the program’s stdin',
+    attrs: { type: 'button' },
+    on: { click: () => endInput() },
+  });
+  const inputRow = h('div', { class: 'console-input-row' }, [h('span', { class: 'console-prompt', text: '›' }), inputField, eofButton]);
+  const hint = h('div', { class: 'output-hint' });
+  body.append(messages, compileBlock, consolePre, inputRow, hint);
+  compileBlock.hidden = true;
+  consolePre.hidden = true;
+  inputRow.hidden = true;
+  let consoleEmpty = true;
+  setHint(idleHint());
+
+  function idleHint(): string {
+    return mode === 'console'
+      ? 'Run the file to use it here like a terminal: its output appears as it runs, and you type its input.'
+      : 'Run the file to see its output here.';
+  }
+
+  function endInput(): void {
+    sendEOF(inputField.value);
+    inputField.value = '';
+  }
+
+  inputField.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      sendInput(`${inputField.value}\n`);
+      inputField.value = '';
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) {
+      e.preventDefault();
+      endInput();
+    }
+  });
+
+  // Like a terminal: clicking anywhere in the console types into the program (unless the
+  // user is selecting text to copy).
+  body.addEventListener('mouseup', () => {
+    if (!inputRow.hidden && !window.getSelection()?.toString()) inputField.focus({ preventScroll: true });
+  });
+
+  onConsole((chunk) => {
+    if (chunk.mode !== mode) return;
+    if (chunk.kind === 'reset') {
+      compilePre.textContent = '';
+      consolePre.textContent = '';
+      compileBlock.hidden = true;
+      consoleEmpty = true;
+      return;
+    }
+    const stick = isScrolledToBottom(body);
+    if (chunk.stream === 'compile') {
+      compilePre.append(chunk.data);
+      compileBlock.hidden = false;
+    } else if (chunk.stream === 'stdout') {
+      consolePre.append(chunk.data);
+    } else {
+      // stderr in red; typed input echoed like a terminal would.
+      const cls = chunk.stream === 'stderr' ? 'console-stderr' : 'console-echo';
+      const last = consolePre.lastChild;
+      if (last instanceof HTMLElement && last.className === cls) last.append(chunk.data);
+      else consolePre.append(h('span', { class: cls, text: chunk.data }));
+    }
+    if (chunk.stream !== 'compile') {
+      consoleEmpty = false;
+      consolePre.hidden = false;
+    }
+    hint.hidden = true;
+    if (stick) body.scrollTop = body.scrollHeight;
+  });
+
+  let ticker: ReturnType<typeof setInterval> | undefined;
+  let tickingFor = -1;
+  store.select(
+    (s) => s.run,
+    (run) => {
+      if (run.mode === mode) render(run);
+    },
+  );
+
+  function render(run: RunState): void {
+    clearChildren(messages);
+    meta.textContent = '';
+    if (!run.running && ticker !== undefined) {
+      clearInterval(ticker);
+      ticker = undefined;
+      tickingFor = -1;
+    }
+    const s = runStatus(run);
+    status.textContent = s.text;
+    status.className = `run-status ${s.tone}`;
+
+    const acceptsInput = run.running && run.interactive && run.stdinOpen && run.phase === 'running';
+    const wasHidden = inputRow.hidden;
+    inputRow.hidden = !acceptsInput;
+    if (acceptsInput && wasHidden) inputField.focus({ preventScroll: true });
+    consolePre.hidden = consoleEmpty && !acceptsInput;
+
+    if (run.running) {
+      const elapsed = (): string => `${((performance.now() - run.startedAt) / 1000).toFixed(1)} s`;
+      meta.textContent = elapsed();
+      if (tickingFor !== run.startedAt) {
+        clearInterval(ticker);
+        tickingFor = run.startedAt;
+        ticker = setInterval(() => (meta.textContent = elapsed()), 100);
+      }
+      setHint(consoleEmpty && compileBlock.hidden && !acceptsInput ? (run.path ? `Running ${basename(run.path)}…` : 'Running…') : '');
+      return;
+    }
+    if (run.needsLanguage) {
+      messages.append(
+        h('div', {
+          class: 'output-message warn',
+          text: "milli can't tell which language this file is. Pick one in the language dropdown, then run again.",
+        }),
+      );
+      setHint('');
+      return;
+    }
+    if (!run.result) {
+      setHint(idleHint());
+      return;
+    }
+    renderResult(run.result, s.tone);
+  }
+
+  function setHint(text: string): void {
+    hint.textContent = text;
+    hint.hidden = text === '';
+  }
+
+  /** Final timings and notices; the output itself is already in the console. */
+  function renderResult(r: RunResult, tone: Tone): void {
+    const parts: string[] = [];
+    if (r.compileTimeMs !== null) parts.push(`compiled ${formatMs(r.compileTimeMs)}`);
+    if (r.runTimeMs !== null) parts.push(`ran ${formatMs(r.runTimeMs)}`);
+    if (r.exitCode !== null) parts.push(`exit code ${r.exitCode}`);
+    meta.textContent = parts.join(' · ');
+
+    // The truncation notice already explains an output-limit stop.
+    if (r.message && !r.truncated) {
+      messages.append(h('div', { class: `output-message ${tone}`, text: r.message }));
+    }
+    if (r.truncated) {
+      const limit = store.get().settings.limits.outputLimitMB;
+      messages.append(
+        h('div', {
+          class: 'output-message warn',
+          text: `Output truncated: the ${limit} MB output limit was reached and the program was stopped.`,
+        }),
+      );
+    }
+    const noOutput = !r.stdout && !r.stderr && (r.status === 'success' || r.status === 'runtime_error');
+    setHint(noOutput && consoleEmpty ? 'The program produced no output.' : '');
+  }
+
+  return { body, status, meta };
+}
+
+function isScrolledToBottom(el: HTMLElement): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+}
+
+function formatMs(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`;
+}

@@ -13,6 +13,7 @@ const persist = debounce((layout: Layout) => {
       ioPanelCollapsed: layout.ioPanelCollapsed,
       stdinCollapsed: layout.stdinCollapsed,
       outputCollapsed: layout.outputCollapsed,
+      ioMode: layout.ioMode,
     })
     .catch(() => {
       // Layout is cosmetic; a failed save is not worth interrupting the user.
@@ -38,6 +39,7 @@ export function applyServerState(state: State): void {
     ioPanelCollapsed: state.ioPanelCollapsed === true,
     stdinCollapsed: state.stdinCollapsed === true,
     outputCollapsed: state.outputCollapsed === true,
+    ioMode: state.ioMode === 'console' ? 'console' : 'io',
   });
   store.set({ overrides: { ...(state.languageOverrides ?? {}) } });
 }

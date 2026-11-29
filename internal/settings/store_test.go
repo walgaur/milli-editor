@@ -226,14 +226,18 @@ func TestPatchState(t *testing.T) {
 		t.Fatal(err)
 	}
 	yes := true
-	if _, err := st.PatchState(api.StatePatch{IOPanelCollapsed: &yes, OutputCollapsed: &yes}); err != nil {
+	console, bogus := "console", "bogus"
+	if _, err := st.PatchState(api.StatePatch{IOPanelCollapsed: &yes, OutputCollapsed: &yes, IOMode: &console}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.PatchState(api.StatePatch{IOMode: &bogus}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := st.PatchState(api.StatePatch{LanguageOverrides: map[string]string{"/a/x.c": ""}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.IOPanelCollapsed || !got.OutputCollapsed || got.StdinCollapsed {
+	if !got.IOPanelCollapsed || !got.OutputCollapsed || got.StdinCollapsed || got.IOMode != "console" {
 		t.Fatalf("collapse flags wrong: %+v", got)
 	}
 	if got.ExplorerWidth != 300 || got.LastFolder != "/a" {

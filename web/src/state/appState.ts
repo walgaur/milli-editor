@@ -1,5 +1,5 @@
 // The central application state and the single store instance.
-import type { Language, RunPhase, RunResult, Settings, TreeEntry, Workspace } from '../api/types';
+import type { IOMode, Language, RunPhase, RunResult, Settings, TreeEntry, Workspace } from '../api/types';
 import { Store } from './store';
 import { defaultSettings } from './settingsDefaults';
 
@@ -35,10 +35,12 @@ export interface RunState {
   startedAt: number;
   /** Run was requested but the file has no language; the dropdown should be highlighted. */
   needsLanguage: boolean;
+  /** Tab the run was started from: its output shows there. */
+  mode: IOMode;
   /** Server-side run id (for sending input), once the run started. */
   runId: string | null;
   phase: RunPhase | null;
-  /** Input can be typed while it runs (the STDIN box was empty). */
+  /** Input can be typed while it runs (started from the Console tab). */
   interactive: boolean;
   /** The program's stdin is still open (no EOF sent yet). */
   stdinOpen: boolean;
@@ -61,6 +63,8 @@ export interface Layout {
   stdinCollapsed: boolean;
   /** STDOUT section folded to its header. */
   outputCollapsed: boolean;
+  /** Right panel tab; decides how the next run gets its input. */
+  ioMode: IOMode;
 }
 
 export type ModalKind = 'settings' | 'openFolder' | null;
@@ -96,6 +100,7 @@ export const DEFAULT_LAYOUT: Layout = {
   ioPanelCollapsed: false,
   stdinCollapsed: false,
   outputCollapsed: false,
+  ioMode: 'io',
 };
 
 export const store = new Store<AppState>({
@@ -114,6 +119,7 @@ export const store = new Store<AppState>({
     result: null,
     startedAt: 0,
     needsLanguage: false,
+    mode: 'io',
     runId: null,
     phase: null,
     interactive: false,

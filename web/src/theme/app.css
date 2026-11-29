@@ -888,11 +888,11 @@ body.resizing-y * {
 
 /* Vertical collapse: a folded section keeps only its header. */
 .stdin-collapsed .stdin-input,
-.output-collapsed .output-body {
+.output-collapsed .io-view[data-mode='io'] .output-body {
   display: none;
 }
 
-.output-collapsed .output-section {
+.output-collapsed .io-view[data-mode='io'] .output-section {
   flex: none;
 }
 
@@ -900,7 +900,7 @@ body.resizing-y * {
   flex: 1;
 }
 
-.output-collapsed .output-section .io-header {
+.output-collapsed .io-view[data-mode='io'] .output-section .io-header {
   border-bottom: 0;
   border-top: 1px solid var(--border);
 }
@@ -1029,6 +1029,89 @@ body.resizing-y * {
   overflow: auto;
   padding: 10px 12px;
   background: var(--bg-editor);
+}
+
+/* ---------- Right panel tabs (Console / I/O) ---------- */
+
+.io-tabs {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  height: var(--tabbar-h);
+  padding-right: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.io-tabs .io-hide-panel {
+  align-self: center;
+}
+
+.io-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition: color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+
+.io-tab:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.io-tab.active {
+  color: var(--text);
+  background: var(--bg-editor);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.io-tab-icon {
+  display: inline-flex;
+}
+
+.io-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Console tab: the input reads like the next line of a terminal. */
+.console-body .console-input-row {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.console-body .console-input-row:focus-within {
+  box-shadow: none;
+}
+
+.console-body .console-prompt {
+  display: none;
+}
+
+.console-body .console-input {
+  padding: 0;
+  caret-color: var(--accent);
+}
+
+.console-body .console-eof {
+  opacity: 0.55;
+}
+
+.console-body .console-eof:hover,
+.console-body .console-input-row:focus-within .console-eof {
+  opacity: 1;
 }
 
 /* Live console: stdout plain, stderr red, typed input echoed. */

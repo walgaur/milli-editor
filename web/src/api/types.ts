@@ -89,7 +89,11 @@ export interface State {
   ioPanelCollapsed: boolean;
   stdinCollapsed: boolean;
   outputCollapsed: boolean;
+  ioMode: IOMode | '';
 }
+
+/** Right panel tab: STDIN given up front ("io") or typed while the program runs ("console"). */
+export type IOMode = 'io' | 'console';
 
 /** Body of PATCH /state. In languageOverrides an empty string removes the override. */
 export interface StatePatch {
@@ -100,6 +104,7 @@ export interface StatePatch {
   ioPanelCollapsed?: boolean;
   stdinCollapsed?: boolean;
   outputCollapsed?: boolean;
+  ioMode?: IOMode;
 }
 
 export interface RunRequest {
