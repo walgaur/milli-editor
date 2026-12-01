@@ -5,6 +5,7 @@ import { dirname, displayPath, isWithin, joinPath, replacePrefix } from '../util
 import { type TreeState, store } from './appState';
 import { moveLanguageOverrides, moveRootOverrides } from './overrides';
 import { closeAllTabs, discardTabsWithin, isUnsaved, openFile, renameTabs, saveFile } from './tabs';
+import { flushCaseSaves, forgetCases, renameCases, resetCases } from './testcases';
 import { confirmDialog } from '../components/confirmDialog';
 import { showToast } from './appState';
 
@@ -23,6 +24,7 @@ function pruneTree(tree: TreeState, dir: string, includeSelf: boolean): TreeStat
 
 /** Makes `ws` the current workspace and loads its root listing. */
 export async function setWorkspace(ws: Workspace): Promise<void> {
+  if (store.get().workspace?.root !== ws.root) resetCases(); // reloaded from the new root
   store.update((s) => ({
     workspace: ws,
     tree: { children: {}, expanded: { '': true } },
@@ -107,7 +109,9 @@ async function revealDir(dir: string): Promise<void> {
 export async function renameEntry(path: string, newName: string): Promise<string> {
   const to = joinPath(dirname(path), newName);
   if (to === path) return path;
+  await flushCaseSaves(path);
   await api.renameEntry(path, to);
+  renameCases(path, to);
   renameTabs(path, to);
   moveLanguageOverrides(path, to);
   setTree((tree) => {
@@ -123,6 +127,7 @@ export async function renameEntry(path: string, newName: string): Promise<string
 
 /** Deletes a file or folder from disk (caller confirms first) and closes affected tabs. */
 export async function deleteEntry(path: string): Promise<void> {
+  forgetCases(path); // the server deletes the cached cases with the files
   await api.deleteEntry(path);
   discardTabsWithin(path);
   setTree((tree) => pruneTree(tree, path, true));
@@ -135,6 +140,7 @@ export async function deleteEntry(path: string): Promise<void> {
  */
 export async function openFolder(absPath: string): Promise<boolean> {
   if (!(await closeAllTabs())) return false;
+  await flushCaseSaves();
   const ws = await api.openWorkspace(absPath);
   await setWorkspace(ws);
   return true;
@@ -153,6 +159,7 @@ export async function useTemporaryFiles(): Promise<boolean> {
     return true;
   }
   if (!(await closeAllTabs())) return false;
+  await flushCaseSaves();
   await setWorkspace(await api.useTemporaryWorkspace());
   return true;
 }
@@ -168,6 +175,7 @@ export async function saveTemporaryTo(folder: string): Promise<boolean> {
   for (const tab of store.get().tabs) {
     if (tab.status === 'ready' && isUnsaved(tab) && !(await saveFile(tab.path))) return false;
   }
+  await flushCaseSaves(); // the server moves the cached cases along with the files
   let ws;
   try {
     ws = await api.moveTemporaryFiles(folder);

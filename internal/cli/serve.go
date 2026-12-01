@@ -15,6 +15,7 @@ import (
 	"milli/internal/runner"
 	"milli/internal/server"
 	"milli/internal/service"
+	"milli/internal/testcases"
 	"milli/internal/toolchain"
 	"milli/internal/webui"
 	"milli/internal/workspace"
@@ -86,6 +87,11 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 		}
 		defer watcher.Close()
 		ws := workspace.NewService(store, watcher)
+		if dir, err := testcases.DefaultDir(); err == nil {
+			ws.SetTestCases(testcases.NewStore(dir))
+		} else {
+			log.Warn("test cases won't be kept", "err", err)
+		}
 		if err := ws.Init(); err != nil {
 			return fmt.Errorf("open workspace: %w", err)
 		}

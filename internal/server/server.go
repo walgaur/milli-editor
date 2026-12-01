@@ -55,6 +55,8 @@ type (
 		CreateDir(rel string) error
 		Rename(from, to string) error
 		Delete(rel string) error
+		TestCases(rel string) (api.TestCases, error)
+		SaveTestCases(in api.TestCases) error
 		Events() (<-chan api.FSEvent, func())
 	}
 )
@@ -156,6 +158,8 @@ func (s *Server) routes() http.Handler {
 	apiMux.HandleFunc("POST "+p+"/fs/rename", h.rename)
 	apiMux.HandleFunc("DELETE "+p+"/fs/entry", h.deleteEntry)
 	apiMux.HandleFunc("POST "+p+"/fs/reveal", h.reveal)
+	apiMux.HandleFunc("GET "+p+"/cases", h.getCases)
+	apiMux.HandleFunc("PUT "+p+"/cases", h.putCases)
 	apiMux.HandleFunc("GET "+p+"/fs/events", h.events)
 	apiMux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such endpoint")

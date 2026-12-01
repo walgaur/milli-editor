@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"milli/internal/api"
+	"milli/internal/testcases"
 )
 
 // FolderStore persists the folder to reopen and the recently opened folders.
@@ -27,6 +28,7 @@ type Service struct {
 	store   FolderStore
 	watcher *Watcher
 	home    string
+	cases   *testcases.Store // nil: test cases aren't kept
 
 	mu   sync.RWMutex
 	root string
@@ -45,6 +47,10 @@ func NewService(store FolderStore, watcher *Watcher) *Service {
 	home, _ := os.UserHomeDir()
 	return &Service{store: store, watcher: watcher, home: home}
 }
+
+// SetTestCases keeps test cases in store and moves or deletes them along with their files.
+// Call it before Init.
+func (s *Service) SetTestCases(store *testcases.Store) { s.cases = store }
 
 // Init reopens the last folder. Without one (first launch, temporary files last time, or
 // the folder is gone) it starts with temporary files and asks the user (Info.Prompt).
@@ -78,6 +84,9 @@ func (s *Service) Close() (int, error) {
 	s.mu.Unlock()
 	if base == "" {
 		return 0, nil
+	}
+	if s.cases != nil {
+		s.cases.Delete(root) // temporary files' cases go with them
 	}
 	n := countFiles(root)
 	return n, os.RemoveAll(base)
@@ -191,6 +200,9 @@ func (s *Service) MoveTemporary(path string, overwrite bool) error {
 	if err := moveFiles(src, items); err != nil {
 		return fmt.Errorf("move files: %w", err)
 	}
+	if s.cases != nil {
+		s.cases.Move(src, dst)
+	}
 	return s.Open(dst)
 }
 
@@ -286,11 +298,72 @@ func (s *Service) startedWriting() {
 	s.mu.Unlock()
 }
 
-// Rename moves a file or folder.
-func (s *Service) Rename(from, to string) error { return s.files().Rename(from, to) }
+// Rename moves a file or folder (and the test cases of the files in it).
+func (s *Service) Rename(from, to string) error {
+	root := s.Root()
+	if err := (Files{root: root}).Rename(from, to); err != nil {
+		return err
+	}
+	if s.cases != nil {
+		fromAbs, err1 := Resolve(root, from)
+		toAbs, err2 := Resolve(root, to)
+		if err1 == nil && err2 == nil {
+			s.cases.Move(fromAbs, toAbs)
+		}
+	}
+	return nil
+}
 
-// Delete removes a file or folder.
-func (s *Service) Delete(rel string) error { return s.files().Delete(rel) }
+// Delete removes a file or folder (and the test cases of the files in it).
+func (s *Service) Delete(rel string) error {
+	root := s.Root()
+	abs, resolveErr := Resolve(root, rel)
+	if err := (Files{root: root}).Delete(rel); err != nil {
+		return err
+	}
+	if s.cases != nil && resolveErr == nil && abs != root {
+		s.cases.Delete(abs)
+	}
+	return nil
+}
+
+// TestCases returns a file's cached test cases.
+func (s *Service) TestCases(rel string) (api.TestCases, error) {
+	abs, err := s.casePath(rel)
+	if err != nil {
+		return api.TestCases{}, err
+	}
+	out := api.TestCases{Path: rel, Cases: []api.TestCase{}}
+	if s.cases != nil {
+		out.Cases = s.cases.Get(abs)
+	}
+	return out, nil
+}
+
+// SaveTestCases replaces a file's cached test cases.
+func (s *Service) SaveTestCases(in api.TestCases) error {
+	abs, err := s.casePath(in.Path)
+	if err != nil {
+		return err
+	}
+	if s.cases == nil {
+		return testcases.Validate(in.Cases)
+	}
+	return s.cases.Put(abs, in.Cases)
+}
+
+// casePath is the absolute path test cases are keyed by: a file in the open folder.
+func (s *Service) casePath(rel string) (string, error) {
+	root := s.Root()
+	abs, err := Resolve(root, rel)
+	if err != nil {
+		return "", err
+	}
+	if abs == root {
+		return "", fmt.Errorf("%w: test cases belong to a file", ErrInvalidPath)
+	}
+	return abs, nil
+}
 
 // Browse lists directories for the Open Folder dialog.
 func (s *Service) Browse(path string) (api.BrowseResult, error) { return Browse(path) }

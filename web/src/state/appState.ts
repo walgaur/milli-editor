@@ -44,6 +44,8 @@ export interface RunState {
   interactive: boolean;
   /** The program's stdin is still open (no EOF sent yet). */
   stdinOpen: boolean;
+  /** The run is a test case run (output goes to the cases, not the STDOUT box). */
+  cases: boolean;
 }
 
 export interface TreeState {
@@ -65,6 +67,8 @@ export interface Layout {
   outputCollapsed: boolean;
   /** Right panel tab; decides how the next run gets its input. */
   ioMode: IOMode;
+  /** I/O tab shows per-file test cases instead of one STDIN box. */
+  testCases: boolean;
 }
 
 /** openFolder: switch folders. saveTemporary: pick a folder for the temporary files. */
@@ -102,6 +106,7 @@ export const DEFAULT_LAYOUT: Layout = {
   stdinCollapsed: false,
   outputCollapsed: false,
   ioMode: 'io',
+  testCases: false,
 };
 
 export const store = new Store<AppState>({
@@ -125,6 +130,7 @@ export const store = new Store<AppState>({
     phase: null,
     interactive: false,
     stdinOpen: false,
+    cases: false,
   },
   stdin: '',
   modal: null,

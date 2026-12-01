@@ -13,6 +13,7 @@ import {
   replaceContent,
 } from './documents';
 import { highlightLanguageId } from './languages';
+import { flushFileCases } from './testcases';
 
 /** Unsaved = edited in the editor, or the file vanished from disk while open. */
 export function isUnsaved(tab: Tab): boolean {
@@ -127,6 +128,7 @@ export async function closeTab(path: string): Promise<boolean> {
     if (choice === 'cancel') return false;
     if (choice === 'save' && !(await saveFile(path))) return false;
   }
+  flushFileCases(path); // its test cases stay in the cache for when it's reopened
   removeTab(path);
   return true;
 }

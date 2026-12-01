@@ -94,7 +94,7 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 // Aborting the request stops the run.
 func (h *handlers) runStream(w http.ResponseWriter, r *http.Request) {
 	var in api.RunRequest
-	if err := decode(w, r, maxLargeBody, &in); err != nil {
+	if err := decode(w, r, maxRunBody, &in); err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -110,6 +110,7 @@ func (h *handlers) runStream(w http.ResponseWriter, r *http.Request) {
 		Content:     in.Content,
 		Stdin:       in.Stdin,
 		Interactive: in.Interactive,
+		Cases:       in.Cases,
 	}, func(e api.RunEvent) {
 		if enc.Encode(e) == nil {
 			_ = rc.Flush()
@@ -280,6 +281,28 @@ func (h *handlers) rename(w http.ResponseWriter, r *http.Request) {
 
 func (h *handlers) deleteEntry(w http.ResponseWriter, r *http.Request) {
 	if err := h.cfg.Workspace.Delete(r.URL.Query().Get("path")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handlers) getCases(w http.ResponseWriter, r *http.Request) {
+	out, err := h.cfg.Workspace.TestCases(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *handlers) putCases(w http.ResponseWriter, r *http.Request) {
+	var in api.TestCases
+	if err := decode(w, r, maxRunBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := h.cfg.Workspace.SaveTestCases(in); err != nil {
 		writeErr(w, err)
 		return
 	}

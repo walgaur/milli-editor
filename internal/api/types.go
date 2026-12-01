@@ -30,6 +30,7 @@ const (
 	CodeStdinClosed  = "stdin_closed"   // stdin was already closed (EOF sent) (409)
 	CodeBinaryFile   = "binary_file"    // file is not text (422)
 	CodeFileTooLarge = "file_too_large" // file exceeds 5 MB (422)
+	CodeCaseTooLarge = "case_too_large" // a test case exceeds MaxTestCaseBytes (413)
 	CodeInvalidPath  = "invalid_path"   // absolute, "..", or escapes the root (400)
 	CodeInternal     = "internal_error"
 )
@@ -110,6 +111,8 @@ type State struct {
 	// IOMode is the right panel's tab: "io" (STDIN up front, read-only output) or
 	// "console" (type input while the program runs). "" means the default ("io").
 	IOMode string `json:"ioMode"`
+	// TestCases switches the I/O tab from one STDIN box to per-file test cases.
+	TestCases bool `json:"testCases"`
 }
 
 // StatePatch is the body of PATCH /state. Nil fields are left unchanged.
@@ -123,6 +126,7 @@ type StatePatch struct {
 	StdinCollapsed    *bool             `json:"stdinCollapsed,omitempty"`
 	OutputCollapsed   *bool             `json:"outputCollapsed,omitempty"`
 	IOMode            *string           `json:"ioMode,omitempty"`
+	TestCases         *bool             `json:"testCases,omitempty"`
 }
 
 // Font is an installed font family (GET /fonts).
@@ -145,6 +149,30 @@ type RunRequest struct {
 	// Interactive keeps the program's stdin open after Stdin, so more input can be sent
 	// with POST /run/{id}/stdin while it runs (stream endpoint only).
 	Interactive bool `json:"interactive"`
+	// Cases runs the program once per input (compiled once), instead of once with Stdin.
+	// Stream endpoint only; not with Interactive. At most MaxTestCases, each input at most
+	// MaxTestCaseBytes.
+	Cases []string `json:"cases,omitempty"`
+}
+
+// Test case limits (per source file).
+const (
+	MaxTestCases     = 50
+	MaxTestCaseBytes = 500 * 1024 // input + expected output of one case
+)
+
+// TestCase is one input and its (optional) expected output.
+type TestCase struct {
+	ID       string `json:"id"` // chosen by the client, stable across edits
+	Input    string `json:"input"`
+	Expected string `json:"expected"`
+}
+
+// TestCases is the body of PUT /cases and the response of GET /cases?path=…
+// (Path is workspace-relative).
+type TestCases struct {
+	Path  string     `json:"path"`
+	Cases []TestCase `json:"cases"`
 }
 
 // Run stream event types (POST /run/stream answers with one JSON event per line).
@@ -153,6 +181,11 @@ const (
 	RunEventPhase   = "phase"   // "compiling" or "running"
 	RunEventOutput  = "output"  // a chunk of compile output, stdout or stderr
 	RunEventResult  = "result"  // last event; output fields are empty (already streamed)
+	// Test case runs: each case starts with "caseStart", its output events carry Case, and
+	// it ends with "caseResult" (Result without output fields). The final "result" carries
+	// the compile step and the overall status.
+	RunEventCaseStart  = "caseStart"
+	RunEventCaseResult = "caseResult"
 )
 
 // Run phases and output streams in run events.
@@ -172,6 +205,7 @@ type RunEvent struct {
 	Stream string     `json:"stream,omitempty"`
 	Data   string     `json:"data,omitempty"`
 	Result *RunResult `json:"result,omitempty"`
+	Case   *int       `json:"case,omitempty"` // test case index (test case runs)
 }
 
 // StdinRequest is the body of POST /run/{id}/stdin.

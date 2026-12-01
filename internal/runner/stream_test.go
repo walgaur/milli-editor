@@ -287,3 +287,114 @@ func TestRunStreamBatchModeStillCloses(t *testing.T) {
 		t.Fatalf("stdout = %q", got)
 	}
 }
+
+// Test case runs compile once, run the program per input, tag output with its case, and keep
+// going after a failing case.
+func TestRunStreamCases(t *testing.T) {
+	tests := []struct{ name, lang, file, content string }{
+		{"python", "python", "cases.py", "import sys\nn = int(input())\nif n < 0:\n    print('neg', file=sys.stderr)\n    sys.exit(3)\nprint(n * 2)\n"},
+		{"c++", "cpp", "cases.cpp", "#include <iostream>\nint main(){int n;std::cin>>n;if(n<0){std::cerr<<\"neg\\n\";return 3;}std::cout<<n*2<<\"\\n\";}\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireToolchain(t, tt.lang)
+			r := newTestRunner(t, nil)
+			rec, done := startStream(t, r, context.Background(), Request{FileName: tt.file, Content: tt.content, Cases: []string{"2\n", "-1\n", "21\n"}})
+			<-done
+
+			compiles := 0
+			stdout := map[int]string{}
+			stderr := map[int]string{}
+			results := map[int]*api.RunResult{}
+			started := []int{}
+			for _, e := range rec.events {
+				switch {
+				case e.Type == api.RunEventPhase && e.Phase == api.PhaseCompiling:
+					compiles++
+				case e.Type == api.RunEventCaseStart:
+					started = append(started, *e.Case)
+				case e.Type == api.RunEventOutput && e.Case != nil && e.Stream == api.StreamStdout:
+					stdout[*e.Case] += e.Data
+				case e.Type == api.RunEventOutput && e.Case != nil && e.Stream == api.StreamStderr:
+					stderr[*e.Case] += e.Data
+				case e.Type == api.RunEventOutput && e.Stream != api.StreamCompile:
+					t.Fatalf("program output without a case: %+v", e)
+				case e.Type == api.RunEventCaseResult:
+					if _, seen := results[*e.Case]; seen || e.Result == nil {
+						t.Fatalf("bad case result %+v", e)
+					}
+					results[*e.Case] = e.Result
+				}
+			}
+			if tt.lang == "cpp" && compiles != 1 {
+				t.Fatalf("compiled %d times, want once", compiles)
+			}
+			if len(started) != 3 || started[0] != 0 || started[2] != 2 {
+				t.Fatalf("cases started = %v", started)
+			}
+			if stdout[0] != "4\n" || stdout[1] != "" || stdout[2] != "42\n" || stderr[1] != "neg\n" {
+				t.Fatalf("stdout = %v, stderr = %v", stdout, stderr)
+			}
+			if results[0].Status != api.StatusSuccess || results[1].Status != api.StatusRuntimeError || *results[1].ExitCode != 3 ||
+				results[2].Status != api.StatusSuccess || results[0].RunTimeMs == nil {
+				t.Fatalf("results = %+v %+v %+v", results[0], results[1], results[2])
+			}
+			if res := rec.result(); res == nil || res.Status != api.StatusSuccess {
+				t.Fatalf("overall result = %+v", res)
+			}
+		})
+	}
+}
+
+func TestRunStreamCasesCompileErrorAndStop(t *testing.T) {
+	requireToolchain(t, "cpp")
+	r := newTestRunner(t, nil)
+	rec, done := startStream(t, r, context.Background(), Request{FileName: "bad.cpp", Content: "int main( {", Cases: []string{"1", "2"}})
+	<-done
+	for _, e := range rec.events {
+		if e.Type == api.RunEventCaseStart {
+			t.Fatal("a case ran despite the compile error")
+		}
+	}
+	if res := rec.result(); res == nil || res.Status != api.StatusCompileError {
+		t.Fatalf("result = %+v", res)
+	}
+
+	requireToolchain(t, "python")
+	ctx, cancel := context.WithCancel(context.Background())
+	rec, done = startStream(t, r, ctx, Request{FileName: "slow.py", Content: "import time\ntime.sleep(30)\n", Cases: []string{"", "", ""}})
+	rec.waitFor(t, "first case", 30*time.Second, func() bool {
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		for _, e := range rec.events {
+			if e.Type == api.RunEventCaseStart {
+				return true
+			}
+		}
+		return false
+	})
+	cancel()
+	<-done
+	starts := 0
+	for _, e := range rec.events {
+		if e.Type == api.RunEventCaseStart {
+			starts++
+		}
+	}
+	if res := rec.result(); res == nil || res.Status != api.StatusStopped || starts != 1 {
+		t.Fatalf("result = %+v after %d cases", res, starts)
+	}
+}
+
+func TestRunCasesValidation(t *testing.T) {
+	r := newTestRunner(t, nil)
+	for name, req := range map[string]Request{
+		"interactive": {FileName: "a.py", Cases: []string{"1"}, Interactive: true},
+		"too many":    {FileName: "a.py", Cases: make([]string, api.MaxTestCases+1)},
+		"too large":   {FileName: "a.py", Cases: []string{strings.Repeat("x", api.MaxTestCaseBytes+1)}},
+	} {
+		if res := r.RunBuffered(context.Background(), req); res.Status != api.StatusInvalidRequest {
+			t.Errorf("%s: status = %s", name, res.Status)
+		}
+	}
+}

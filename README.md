@@ -38,9 +38,20 @@ The right panel has two tabs, like OneCompiler. The tab you're on when you press
 - **I/O** (default): what you type in **STDIN** is the program's entire input; STDOUT is read-only. Empty STDIN means the program gets end-of-input at once (`input()` raises `EOFError`).
 - **Console**: a simple terminal. Type into the line under the output while the program runs and press Enter; **EOF** (or Ctrl+D) ends input. Click anywhere in the console to type.
 
+### Test cases
+
+Turn on **Test cases** (the switch at the top of the I/O tab, or Settings → Running) to give a file several inputs, like LeetCode. Each case has an input and an optional **expected output**, side by side (stacked when the panel is narrow):
+
+- **Run** (Ctrl+Enter) compiles once and runs every case in order; ▶ in the INPUT header runs only the shown case. A failing case doesn't stop the others; Stop does.
+- Case tabs show the result: passed (green), wrong answer or error (red), ran without an expected output (green ring). The summary reads e.g. `2/3 passed · max 41 ms`.
+- **Comparison** works like a judge: line by line, ignoring `\r`, spaces/tabs at the end of a line and empty lines at the very end. A wrong answer says where (`Line 3 differs: expected “5”, got “4”.`), marks the differing lines in both the output (red) and the expected output (green), and underlines the differing part of the first one. Editing the expected output re-checks without running again.
+- Cases belong to the file and are kept in milli's cache folder (`~/.cache/milli/cases/` on Linux, `~/Library/Caches/milli/cases/` on macOS, `%LocalAppData%\milli\cases\` on Windows), never in your project. They survive closing the file, reloads and restarts, follow renames and moves, and are deleted with the file (temporary files' cases when milli stops). Losing the cache only loses the cases.
+- Limits: 50 cases per file, 500 KB per case (input and expected output together). Switching test cases off keeps them; the first time a file shows test cases, Case 1 starts with the STDIN text.
+- Right-click a case tab (or ⋯) to run, duplicate or delete it.
+
 In both tabs output **streams live** (stderr in red), and each tab keeps its own last output. C/C++ stdout is line-buffered in every run so output appears line by line; Console runs are fully unbuffered so prompts without a newline (`printf("n: ")`) appear before the program waits. milli does this by compiling in a tiny helper file, so your source is unchanged. C++ that calls `sync_with_stdio(false)` keeps its fast buffer in I/O runs; print `std::endl` or `std::flush` to see that output immediately.
 
-API: `POST /api/v1/run/stream` answers with newline-delimited JSON events (`started`, `phase`, `output`, `result`); `POST /api/v1/run/{id}/stdin` with `{"data": "...", "eof": false}` sends input to Console runs. `POST /api/v1/run` still returns everything at once.
+API: `POST /api/v1/run/stream` answers with newline-delimited JSON events (`started`, `phase`, `output`, `result`; with `"cases": [...]` also `caseStart` and `caseResult`, and output events carry `case`); `POST /api/v1/run/{id}/stdin` with `{"data": "...", "eof": false}` sends input to Console runs. `POST /api/v1/run` still returns everything at once.
 
 ## Quick start
 
@@ -73,7 +84,7 @@ Everything milli stores is in the OS config dir: `~/.config/milli/` on Linux, `~
 | `config.json` | `{ "port": 7070 }` |
 | `token` | Access token (mode `0600`) |
 | `settings.json` | Editor, per-language flags, limits |
-| `state.json` | Last folder (empty = temporary files), recent folders, per-file language overrides, panel sizes |
+| `state.json` | Last folder (empty = temporary files), recent folders, per-file language overrides, panel sizes, test case mode |
 
 milli writes into your folder only what you create or save in it. Runs use `<os temp>/milli-runs/`, which is cleaned after each run and on startup. Temporary files use `<os temp>/milli-temp-*/` (mode `0700`), deleted when milli stops; leftovers from a crash are removed at the next start.
 

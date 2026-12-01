@@ -9,12 +9,15 @@ import (
 	"milli/internal/api"
 	"milli/internal/runner"
 	"milli/internal/settings"
+	"milli/internal/testcases"
 	"milli/internal/workspace"
 )
 
 const (
 	maxSmallBody = 1 << 20  // settings, state, paths
 	maxLargeBody = 16 << 20 // file content, run requests
+	// maxRunBody fits a file plus the largest set of test cases.
+	maxRunBody = maxLargeBody + api.MaxTestCases*api.MaxTestCaseBytes
 )
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -66,6 +69,10 @@ func writeErr(w http.ResponseWriter, err error) {
 		status, code = http.StatusNotFound, api.CodeRunNotFound
 	case errors.Is(err, runner.ErrStdinClosed):
 		status, code = http.StatusConflict, api.CodeStdinClosed
+	case errors.Is(err, testcases.ErrTooLarge):
+		status, code = http.StatusRequestEntityTooLarge, api.CodeCaseTooLarge
+	case errors.Is(err, testcases.ErrTooMany), errors.Is(err, testcases.ErrBadID):
+		status, code = http.StatusBadRequest, api.CodeBadRequest
 	case errors.Is(err, runner.ErrStdinFull):
 		status, code = http.StatusRequestEntityTooLarge, api.CodeBadRequest
 	}

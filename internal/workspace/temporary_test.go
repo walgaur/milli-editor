@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"milli/internal/api"
+	"milli/internal/testcases"
 )
 
 // isolateTemp points the OS temp dir at a test folder so temporary files never touch /tmp.
@@ -246,5 +247,73 @@ func TestMakeFolder(t *testing.T) {
 	}
 	if _, err := MakeFolder("relative", "x"); !errors.Is(err, ErrInvalidPath) {
 		t.Fatalf("relative parent err = %v", err)
+	}
+}
+
+func TestTestCasesFollowFiles(t *testing.T) {
+	isolateTemp(t)
+	cases := testcases.NewStore(filepath.Join(t.TempDir(), "cache"))
+	svc := NewService(&memStore{}, nil)
+	svc.SetTestCases(cases)
+	must(t, svc.Init())
+	defer svc.Close()
+	tempRoot := svc.Root()
+	must(t, svc.CreateDir("g"))
+	for _, f := range []string{"a.py", "g/b.py"} {
+		_, err := svc.CreateFile(f)
+		must(t, err)
+		must(t, svc.SaveTestCases(api.TestCases{Path: f, Cases: []api.TestCase{{ID: "1", Input: f}}}))
+	}
+	get := func(rel string) string {
+		t.Helper()
+		got, err := svc.TestCases(rel)
+		must(t, err)
+		if len(got.Cases) == 0 {
+			return ""
+		}
+		return got.Cases[0].Input
+	}
+	if get("a.py") != "a.py" {
+		t.Fatal("cases not saved")
+	}
+	if _, err := svc.TestCases(""); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("root err = %v", err)
+	}
+	if _, err := svc.TestCases("../x"); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("escape err = %v", err)
+	}
+
+	must(t, svc.Rename("g", "h"))
+	if get("g/b.py") != "" || get("h/b.py") != "g/b.py" {
+		t.Fatal("folder rename didn't move the cases")
+	}
+	must(t, svc.Rename("a.py", "c.py"))
+	if get("c.py") != "a.py" {
+		t.Fatal("file rename didn't move the cases")
+	}
+	must(t, svc.Delete("h"))
+	if get("h/b.py") != "" {
+		t.Fatal("deleted folder's cases kept")
+	}
+
+	// Saving the temporary files to a folder takes the cases along.
+	dst := newRoot(t)
+	must(t, svc.MoveTemporary(dst, false))
+	if get("c.py") != "a.py" || len(cases.Get(filepath.Join(tempRoot, "c.py"))) != 0 {
+		t.Fatal("cases didn't follow Save to a Folder")
+	}
+
+	// Temporary files' cases are deleted when milli stops.
+	must(t, svc.UseTemporary())
+	_, err := svc.CreateFile("t.py")
+	must(t, err)
+	must(t, svc.SaveTestCases(api.TestCases{Path: "t.py", Cases: []api.TestCase{{ID: "1"}}}))
+	_, err = svc.Close()
+	must(t, err)
+	if len(cases.Get(filepath.Join(tempRoot, "t.py"))) != 0 {
+		t.Fatal("temporary file's cases survived Close")
+	}
+	if len(cases.Get(filepath.Join(dst, "c.py"))) != 1 {
+		t.Fatal("folder file's cases deleted by Close")
 	}
 }

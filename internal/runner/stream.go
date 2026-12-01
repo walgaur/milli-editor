@@ -156,11 +156,14 @@ func (q *inputQueue) finish() {
 
 var streamNames = [...]string{StreamCompile: api.StreamCompile, StreamStdout: api.StreamStdout, StreamStderr: api.StreamStderr}
 
-// pendingChunk is output (or a phase change) waiting for the next flush.
+// pendingChunk is output (or another event) waiting for the next flush.
 type pendingChunk struct {
-	phase  string // set for phase events
+	event  string // "" = output; otherwise RunEventPhase, RunEventCaseStart or RunEventCaseResult
+	phase  string
 	stream Stream
 	data   []byte
+	kase   int // test case index, -1 = none
+	result *api.RunResult
 }
 
 // streamSink turns output into run events. Chunks are batched per flush interval (adjacent
@@ -172,13 +175,14 @@ type streamSink struct {
 	mu      sync.Mutex
 	pending []pendingChunk
 	partial [len(streamNames)][]byte
+	kase    int // current test case, -1 = none
 	closed  bool
 	wake    chan struct{}
 	stopped chan struct{}
 }
 
 func newStreamSink(emit func([]api.RunEvent)) *streamSink {
-	s := &streamSink{emit: emit, wake: make(chan struct{}, 1), stopped: make(chan struct{})}
+	s := &streamSink{emit: emit, kase: -1, wake: make(chan struct{}, 1), stopped: make(chan struct{})}
 	go s.loop()
 	return s
 }
@@ -190,7 +194,7 @@ func (s *streamSink) Write(stream Stream, p []byte) {
 	data := append(s.partial[stream], p...)
 	complete, rest := splitIncompleteUTF8(data)
 	s.partial[stream] = append([]byte(nil), rest...)
-	s.appendLocked(pendingChunk{stream: stream, data: complete})
+	s.appendLocked(pendingChunk{stream: stream, data: complete, kase: s.kase})
 	s.mu.Unlock()
 	s.signal()
 }
@@ -198,7 +202,26 @@ func (s *streamSink) Write(stream Stream, p []byte) {
 // Phase implements PhaseListener.
 func (s *streamSink) Phase(phase string) {
 	s.mu.Lock()
-	s.pending = append(s.pending, pendingChunk{phase: phase})
+	s.pending = append(s.pending, pendingChunk{event: api.RunEventPhase, phase: phase, kase: -1})
+	s.mu.Unlock()
+	s.signal()
+}
+
+// CaseStart implements CaseListener: output from now on belongs to case i.
+func (s *streamSink) CaseStart(i int) {
+	s.mu.Lock()
+	s.kase = i
+	s.pending = append(s.pending, pendingChunk{event: api.RunEventCaseStart, kase: i})
+	s.mu.Unlock()
+	s.signal()
+}
+
+// CaseResult implements CaseListener: case i is done (its held-back bytes go out first).
+func (s *streamSink) CaseResult(i int, res api.RunResult) {
+	s.mu.Lock()
+	s.flushPartialLocked()
+	s.pending = append(s.pending, pendingChunk{event: api.RunEventCaseResult, kase: i, result: &res})
+	s.kase = -1
 	s.mu.Unlock()
 	s.signal()
 }
@@ -207,11 +230,22 @@ func (s *streamSink) appendLocked(c pendingChunk) {
 	if len(c.data) == 0 {
 		return
 	}
-	if n := len(s.pending); n > 0 && s.pending[n-1].phase == "" && s.pending[n-1].stream == c.stream {
-		s.pending[n-1].data = append(s.pending[n-1].data, c.data...)
-		return
+	if n := len(s.pending); n > 0 {
+		last := &s.pending[n-1]
+		if last.event == "" && last.stream == c.stream && last.kase == c.kase {
+			last.data = append(last.data, c.data...)
+			return
+		}
 	}
-	s.pending = append(s.pending, pendingChunk{stream: c.stream, data: append([]byte(nil), c.data...)})
+	s.pending = append(s.pending, pendingChunk{stream: c.stream, data: append([]byte(nil), c.data...), kase: c.kase})
+}
+
+// flushPartialLocked queues held-back partial characters (invalid bytes become U+FFFD).
+func (s *streamSink) flushPartialLocked() {
+	for stream, rest := range s.partial {
+		s.appendLocked(pendingChunk{stream: Stream(stream), data: rest, kase: s.kase})
+		s.partial[stream] = nil
+	}
 }
 
 func (s *streamSink) signal() {
@@ -241,11 +275,19 @@ func (s *streamSink) flush() bool {
 	if len(batch) > 0 {
 		events := make([]api.RunEvent, 0, len(batch))
 		for _, c := range batch {
-			if c.phase != "" {
-				events = append(events, api.RunEvent{Type: api.RunEventPhase, Phase: c.phase})
-			} else {
-				events = append(events, api.RunEvent{Type: api.RunEventOutput, Stream: streamNames[c.stream], Data: string(c.data)})
+			var e api.RunEvent
+			switch c.event {
+			case "":
+				e = api.RunEvent{Type: api.RunEventOutput, Stream: streamNames[c.stream], Data: string(c.data)}
+			case api.RunEventPhase:
+				e = api.RunEvent{Type: api.RunEventPhase, Phase: c.phase}
+			default:
+				e = api.RunEvent{Type: c.event, Result: c.result}
 			}
+			if c.kase >= 0 {
+				e.Case = ptr(c.kase)
+			}
+			events = append(events, e)
 		}
 		s.emit(events)
 	}
@@ -255,10 +297,7 @@ func (s *streamSink) flush() bool {
 // close emits everything still pending (including held-back partial characters) and stops.
 func (s *streamSink) close() {
 	s.mu.Lock()
-	for stream, rest := range s.partial {
-		s.appendLocked(pendingChunk{stream: Stream(stream), data: rest}) // invalid bytes become U+FFFD
-		s.partial[stream] = nil
-	}
+	s.flushPartialLocked()
 	s.closed = true
 	s.mu.Unlock()
 	s.signal()

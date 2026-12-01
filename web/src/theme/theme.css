@@ -20,6 +20,7 @@
   --accent-text: #ffffff;
   --accent-soft: rgba(79, 140, 255, 0.16);
   --success: #3fb950;
+  --success-soft: rgba(63, 185, 80, 0.14);
   --danger: #f2615f;
   --danger-soft: rgba(242, 97, 95, 0.12);
   --warning: #e3b341;
@@ -48,6 +49,7 @@
   --accent-text: #ffffff;
   --accent-soft: rgba(37, 99, 235, 0.12);
   --success: #1a7f37;
+  --success-soft: rgba(26, 127, 55, 0.1);
   --danger: #cf222e;
   --danger-soft: rgba(207, 34, 46, 0.08);
   --warning: #9a6700;

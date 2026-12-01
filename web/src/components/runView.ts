@@ -21,6 +21,11 @@ const STATUS_LABELS: Record<RunStatus, { label: string; tone: Tone }> = {
   internal_error: { label: 'Error', tone: 'error' },
 };
 
+/** Label and tone of a run status. */
+export function statusLabel(status: RunStatus): { label: string; tone: Tone } {
+  return STATUS_LABELS[status] ?? { label: status, tone: 'error' };
+}
+
 /** Status label and tone for a run state ("" when idle). */
 export function runStatus(run: RunState): { text: string; tone: Tone } {
   if (run.running) return { text: run.phase === 'compiling' ? 'Compiling…' : 'Running…', tone: 'running' };
@@ -136,7 +141,7 @@ export function createRunView(mode: IOMode): RunView {
   store.select(
     (s) => s.run,
     (run) => {
-      if (run.mode === mode) render(run);
+      if (run.mode === mode && !run.cases) render(run);
     },
   );
 

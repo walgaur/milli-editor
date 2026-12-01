@@ -16,6 +16,7 @@ import type {
   State,
   StatePatch,
   StdinRequest,
+  TestCases,
   TreeResult,
   Workspace,
 } from './types';
@@ -120,6 +121,16 @@ export function getInfo(): Promise<Info> {
 
 export function getLanguages(): Promise<Language[]> {
   return request('GET', '/languages');
+}
+
+// Test cases
+
+export function getTestCases(path: string): Promise<TestCases> {
+  return request('GET', `/cases?path=${encodeURIComponent(path)}`);
+}
+
+export function saveTestCases(body: TestCases): Promise<void> {
+  return request('PUT', '/cases', body);
 }
 
 // Fonts

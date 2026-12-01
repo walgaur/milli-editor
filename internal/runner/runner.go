@@ -36,11 +36,21 @@ type Request struct {
 	// and the language's interactive helper (unbuffered output) is compiled in.
 	Interactive bool
 	StdinStream io.Reader
+	// Cases runs the compiled program once per input instead of once with Stdin; the sink
+	// learns about each case through CaseListener.
+	Cases []string
 }
 
 // PhaseListener is implemented by sinks that want to know when compiling or running starts.
 type PhaseListener interface {
 	Phase(phase string)
+}
+
+// CaseListener is implemented by sinks of test case runs: output written between
+// CaseStart(i) and CaseResult(i, …) belongs to case i.
+type CaseListener interface {
+	CaseStart(i int)
+	CaseResult(i int, res api.RunResult)
 }
 
 // SettingsProvider returns the current (disk-backed) settings at run time.
@@ -114,6 +124,9 @@ func (r *Runner) RunBuffered(ctx context.Context, req Request) api.RunResult {
 // process tree and yields status "stopped".
 func (r *Runner) Run(ctx context.Context, req Request, sink OutputSink) api.RunResult {
 	if err := validateFileName(req.FileName); err != nil {
+		return failure(api.StatusInvalidRequest, err.Error())
+	}
+	if err := validateCases(req); err != nil {
 		return failure(api.StatusInvalidRequest, err.Error())
 	}
 	def, err := r.resolveLanguage(req)
@@ -196,24 +209,62 @@ func (r *Runner) execute(ctx context.Context, x execution) api.RunResult {
 	if err != nil {
 		return failure(api.StatusInternalError, fmt.Sprintf("run command: %v", err))
 	}
-	runCtx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	out := newBudget(int64(x.lim.OutputLimitMB)*mb, func() { cancel(errOutputLimit) })
+	if phase != nil {
+		phase.Phase(api.PhaseRunning)
+	}
+	if len(x.req.Cases) > 0 {
+		return r.runCases(ctx, x, args, env, res)
+	}
+
 	var stdin io.Reader = strings.NewReader(x.req.Stdin)
 	if x.req.Interactive && x.req.StdinStream != nil {
 		stdin = io.MultiReader(stdin, x.req.StdinStream)
 	}
-	if phase != nil {
-		phase.Phase(api.PhaseRunning)
-	}
+	run := r.runProgram(ctx, x, args, env, stdin, x.sink)
+	run.CompileTimeMs = res.CompileTimeMs
+	return run
+}
 
+// runCases runs the compiled program once per test case, in order. A failing case doesn't
+// stop the others; stopping the run does. The returned result carries the compile time and
+// the overall status: success once every case ran, stopped if the run was stopped.
+func (r *Runner) runCases(ctx context.Context, x execution, args, env []string, res api.RunResult) api.RunResult {
+	cases, _ := x.sink.(CaseListener)
+	res.Status = api.StatusSuccess
+	for i, input := range x.req.Cases {
+		if ctx.Err() != nil {
+			res.Status = api.StatusStopped
+			return res
+		}
+		if cases != nil {
+			cases.CaseStart(i)
+		}
+		cr := r.runProgram(ctx, x, args, env, strings.NewReader(input), x.sink)
+		if cases != nil {
+			cases.CaseResult(i, cr)
+		}
+		if cr.Status == api.StatusStopped {
+			res.Status = api.StatusStopped
+			return res
+		}
+	}
+	return res
+}
+
+// runProgram runs the program once under the limits (output limit per run).
+func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string, stdin io.Reader, sink OutputSink) api.RunResult {
+	runCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	out := newBudget(int64(x.lim.OutputLimitMB)*mb, func() { cancel(errOutputLimit) })
+
+	var res api.RunResult
 	pr, err := r.proc.Run(runCtx, process.Spec{
 		Args:             args,
 		Dir:              x.dir,
 		Env:              env,
 		Stdin:            stdin,
-		Stdout:           out.writer(x.sink, StreamStdout),
-		Stderr:           out.writer(x.sink, StreamStderr),
+		Stdout:           out.writer(sink, StreamStdout),
+		Stderr:           out.writer(sink, StreamStderr),
 		MemoryLimitBytes: int64(x.lim.MemoryLimitMB) * mb,
 	})
 	if err != nil {
@@ -298,6 +349,24 @@ func writeHelper(dir string, h *language.HelperFile, interactive bool) (string, 
 	return path, nil
 }
 
+func validateCases(req Request) error {
+	if len(req.Cases) == 0 {
+		return nil
+	}
+	if req.Interactive {
+		return errors.New("test cases can't be combined with interactive input")
+	}
+	if len(req.Cases) > api.MaxTestCases {
+		return fmt.Errorf("at most %d test cases per run", api.MaxTestCases)
+	}
+	for i, c := range req.Cases {
+		if len(c) > api.MaxTestCaseBytes {
+			return fmt.Errorf("test case %d: input is larger than %d KB", i+1, api.MaxTestCaseBytes/1024)
+		}
+	}
+	return nil
+}
+
 func validateFileName(name string) error {
 	switch {
 	case name == "", name == ".", name == "..":
@@ -360,6 +429,21 @@ func (s *strippingSink) Write(stream Stream, p []byte) {
 func (s *strippingSink) Phase(phase string) {
 	if l, ok := s.next.(PhaseListener); ok {
 		l.Phase(phase)
+	}
+}
+
+// CaseStart forwards test case boundaries to the wrapped sink.
+func (s *strippingSink) CaseStart(i int) {
+	if l, ok := s.next.(CaseListener); ok {
+		l.CaseStart(i)
+	}
+}
+
+// CaseResult forwards a test case's result to the wrapped sink.
+func (s *strippingSink) CaseResult(i int, res api.RunResult) {
+	if l, ok := s.next.(CaseListener); ok {
+		res.Message = s.strip(res.Message)
+		l.CaseResult(i, res)
 	}
 }
 

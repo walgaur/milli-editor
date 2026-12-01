@@ -215,6 +215,7 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	if p.IOMode != nil && (*p.IOMode == "io" || *p.IOMode == "console") {
 		st.IOMode = *p.IOMode
 	}
+	setIf(&st.TestCases, p.TestCases)
 	if err := s.writeJSON(stateFile, st); err != nil {
 		return api.State{}, err
 	}

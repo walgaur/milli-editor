@@ -16,6 +16,7 @@ import { confirmDialog } from './confirmDialog';
 import { isCapturingShortcut } from '../state/keybindings';
 import { shortcutsEditor } from './shortcutsEditor';
 import { fontPicker } from './fontPicker';
+import { resizeLayout } from '../state/layout';
 import { colorThemeOptions, setColorTheme } from './colorThemes';
 import { colorThemeId } from '../engines/themes';
 
@@ -82,6 +83,13 @@ class SettingsView {
               (s) => String(s.editor.tabSize),
               (d, v) => (d.editor.tabSize = Number(v)),
             ),
+          ),
+        ]),
+        this.section('Running', [
+          this.row(
+            'Test cases',
+            this.testCasesToggle(),
+            'I/O tab: several inputs per file, each with its own output and an optional expected output to check it against. Same as the switch above the panel.',
           ),
         ]),
         this.section('Keyboard shortcuts', [this.shortcuts.element]),
@@ -224,6 +232,18 @@ class SettingsView {
     sw.addEventListener('click', () => updateSettings((d) => set(d, !get(d))));
     this.syncers.push(() => {
       const on = get(store.get().settings);
+      sw.classList.toggle('on', on);
+      sw.setAttribute('aria-checked', String(on));
+    });
+    return sw;
+  }
+
+  /** Test case mode is panel state (not a setting), shared with the switch in the I/O tab. */
+  private testCasesToggle(): HTMLElement {
+    const sw = h('button', { class: 'switch', attrs: { role: 'switch', 'aria-label': 'Test cases' } }, [h('span', { class: 'switch-knob' })]);
+    sw.addEventListener('click', () => resizeLayout({ testCases: !store.get().layout.testCases }));
+    this.syncers.push(() => {
+      const on = store.get().layout.testCases;
       sw.classList.toggle('on', on);
       sw.setAttribute('aria-checked', String(on));
     });

@@ -22,6 +22,7 @@ export const ErrorCode = {
   Exists: 'already_exists',
   BinaryFile: 'binary_file',
   FileTooLarge: 'file_too_large',
+  CaseTooLarge: 'case_too_large',
   InvalidPath: 'invalid_path',
   RunNotFound: 'run_not_found',
   StdinClosed: 'stdin_closed',
@@ -107,6 +108,8 @@ export interface State {
   stdinCollapsed: boolean;
   outputCollapsed: boolean;
   ioMode: IOMode | '';
+  /** The I/O tab shows per-file test cases instead of one STDIN box. */
+  testCases: boolean;
 }
 
 /** Right panel tab: STDIN given up front ("io") or typed while the program runs ("console"). */
@@ -122,6 +125,7 @@ export interface StatePatch {
   stdinCollapsed?: boolean;
   outputCollapsed?: boolean;
   ioMode?: IOMode;
+  testCases?: boolean;
 }
 
 export interface RunRequest {
@@ -131,6 +135,25 @@ export interface RunRequest {
   stdin: string;
   /** Keep stdin open after `stdin` so input can be typed while the program runs. */
   interactive?: boolean;
+  /** Run once per input (compiled once) instead of once with `stdin`. */
+  cases?: string[];
+}
+
+/** Test case limits (per source file). */
+export const MAX_TEST_CASES = 50;
+export const MAX_TEST_CASE_BYTES = 500 * 1024; // input + expected output of one case
+
+export interface TestCase {
+  /** Chosen by the client; stable across edits. */
+  id: string;
+  input: string;
+  expected: string;
+}
+
+/** GET /cases?path=… and the body of PUT /cases (path is workspace-relative). */
+export interface TestCases {
+  path: string;
+  cases: TestCase[];
 }
 
 export type RunPhase = 'compiling' | 'running';
@@ -140,7 +163,9 @@ export type OutputStream = 'compile' | 'stdout' | 'stderr';
 export type RunEvent =
   | { type: 'started'; id: string }
   | { type: 'phase'; phase: RunPhase }
-  | { type: 'output'; stream: OutputStream; data: string }
+  | { type: 'output'; stream: OutputStream; data: string; case?: number }
+  | { type: 'caseStart'; case: number }
+  | { type: 'caseResult'; case: number; result: RunResult }
   | { type: 'result'; result: RunResult };
 
 export interface StdinRequest {

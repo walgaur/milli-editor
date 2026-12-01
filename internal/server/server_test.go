@@ -16,6 +16,7 @@ import (
 	"milli/internal/api"
 	"milli/internal/runner"
 	"milli/internal/settings"
+	"milli/internal/testcases"
 	"milli/internal/workspace"
 )
 
@@ -131,6 +132,7 @@ func newTestServer(t *testing.T) (*Server, string) {
 	}
 	t.Cleanup(func() { w.Close() })
 	ws := workspace.NewService(store, w)
+	ws.SetTestCases(testcases.NewStore(filepath.Join(t.TempDir(), "cases")))
 	if err := ws.Open(root); err != nil {
 		t.Fatal(err)
 	}
@@ -448,5 +450,36 @@ func TestTemporaryWorkspaceAPI(t *testing.T) {
 
 	if rec = do(t, s, req{method: "POST", path: "/api/v1/fs/reveal", body: `{"path":"../x"}`}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("reveal outside the folder: %d", rec.Code)
+	}
+}
+
+func TestTestCasesAPI(t *testing.T) {
+	s, root := newTestServer(t)
+	if err := os.WriteFile(filepath.Join(root, "a.py"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := do(t, s, req{method: "GET", path: "/api/v1/cases?path=a.py"})
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"path":"a.py","cases":[]}` {
+		t.Fatalf("empty: %d %s", rec.Code, rec.Body)
+	}
+	body := `{"path":"a.py","cases":[{"id":"x1","input":"5\n","expected":"10\n"}]}`
+	if rec = do(t, s, req{method: "PUT", path: "/api/v1/cases", body: body}); rec.Code != http.StatusNoContent {
+		t.Fatalf("put: %d %s", rec.Code, rec.Body)
+	}
+	if rec = do(t, s, req{method: "GET", path: "/api/v1/cases?path=a.py"}); strings.TrimSpace(rec.Body.String()) != body {
+		t.Fatalf("get: %s", rec.Body)
+	}
+	big := strings.Repeat("x", api.MaxTestCaseBytes+1)
+	rec = do(t, s, req{method: "PUT", path: "/api/v1/cases", body: `{"path":"a.py","cases":[{"id":"1","input":"` + big + `","expected":""}]}`})
+	if rec.Code != http.StatusRequestEntityTooLarge || errCode(t, rec) != api.CodeCaseTooLarge {
+		t.Fatalf("too large: %d %s", rec.Code, errCode(t, rec))
+	}
+	if rec = do(t, s, req{method: "GET", path: "/api/v1/cases?path=../etc/passwd"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("escape: %d", rec.Code)
+	}
+	// State remembers the test case mode.
+	rec = do(t, s, req{method: "PATCH", path: "/api/v1/state", body: `{"testCases":true}`})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"testCases":true`) {
+		t.Fatalf("state: %d %s", rec.Code, rec.Body)
 	}
 }

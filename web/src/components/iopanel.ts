@@ -10,6 +10,7 @@ import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { clamp, makeResizable } from '../util/resize';
 import { createRunView, runStatus } from './runView';
+import { createCasesView } from './testCasesView';
 
 const MIN_PANEL_WIDTH = 260;
 const MIN_EDITOR_WIDTH = 320;
@@ -50,7 +51,23 @@ export function mountIOPanel(parent: HTMLElement): void {
     on: { click: () => resizeLayout({ ioPanelCollapsed: true }) },
   });
   hidePanel.append(icon('panelHide', 14));
-  const tabBar = h('div', { class: 'io-tabs', attrs: { role: 'tablist' } }, [...tabButtons, h('div', { class: 'spacer' }), hidePanel]);
+  // Test case mode switch (I/O tab only).
+  const casesSwitch = h(
+    'button',
+    {
+      class: 'io-switch',
+      title: 'Test cases: several inputs per file, each with its own output and an optional expected output',
+      attrs: { type: 'button', role: 'switch', 'aria-checked': 'false' },
+      on: { click: () => resizeLayout({ testCases: !store.get().layout.testCases }) },
+    },
+    [h('span', { class: 'io-switch-label', text: 'Test cases' }), h('span', { class: 'io-switch-track', attrs: { 'aria-hidden': 'true' } })],
+  );
+  const tabBar = h('div', { class: 'io-tabs', attrs: { role: 'tablist' } }, [
+    ...tabButtons,
+    h('div', { class: 'spacer' }),
+    casesSwitch,
+    hidePanel,
+  ]);
 
   // --- I/O tab: STDIN over STDOUT ---
   const stdin = h('textarea', {
@@ -58,15 +75,26 @@ export function mountIOPanel(parent: HTMLElement): void {
     attrs: { placeholder: 'Input for the program (optional)', spellcheck: 'false', 'aria-label': 'Standard input' },
   });
   const stdinToggle = sectionToggle('STDIN', 'stdinCollapsed');
-  const stdinSection = h('section', { class: 'io-section stdin-section' }, [h('div', { class: 'io-header' }, [stdinToggle]), stdin]);
+  const cases = createCasesView();
+  const stdinSection = h('section', { class: 'io-section stdin-section' }, [
+    h('div', { class: 'io-header' }, [stdinToggle, h('div', { class: 'spacer' }), cases.inputActions]),
+    stdin,
+    cases.input,
+  ]);
   const splitHandle = h('div', { class: 'resize-handle resize-y', attrs: { 'aria-hidden': 'true' } });
   const ioRun = createRunView('io');
   const outputToggle = sectionToggle('STDOUT', 'outputCollapsed');
   const outputSection = h('section', { class: 'io-section output-section' }, [
-    h('div', { class: 'io-header' }, [outputToggle, ioRun.status, ioRun.meta]),
+    h('div', { class: 'io-header' }, [outputToggle, ioRun.status, ioRun.meta, cases.status, cases.meta]),
     ioRun.body,
+    cases.body,
   ]);
-  const ioView = h('div', { class: 'io-view', attrs: { role: 'tabpanel', 'data-mode': 'io' } }, [stdinSection, splitHandle, outputSection]);
+  const ioView = h('div', { class: 'io-view', attrs: { role: 'tabpanel', 'data-mode': 'io' } }, [
+    cases.bar,
+    stdinSection,
+    splitHandle,
+    outputSection,
+  ]);
 
   // --- Console tab ---
   const consoleRun = createRunView('console');
@@ -95,6 +123,7 @@ export function mountIOPanel(parent: HTMLElement): void {
 
   stdin.addEventListener('input', () => store.set({ stdin: stdin.value }));
 
+  let casesShown: boolean | null = null; // before the first applyLayout (select runs it at once)
   // --- Layout: tab, sizes and collapse states ---
   store.select(
     (s) => s.layout,
@@ -103,6 +132,20 @@ export function mountIOPanel(parent: HTMLElement): void {
 
   function applyLayout(l: Layout): void {
     panel.dataset.mode = l.ioMode;
+    // Test case mode swaps STDIN/STDOUT for the selected case's input and output.
+    const on = l.testCases;
+    casesSwitch.hidden = l.ioMode !== 'io';
+    casesSwitch.setAttribute('aria-checked', String(on));
+    casesSwitch.classList.toggle('on', on);
+    panel.classList.toggle('test-cases', on);
+    for (const el of [cases.bar, cases.inputActions, cases.input, cases.status, cases.meta, cases.body]) el.hidden = !on;
+    for (const el of [stdin, ioRun.status, ioRun.meta, ioRun.body]) el.hidden = on;
+    setTitle(stdinToggle, on ? 'TEST CASE' : 'STDIN');
+    setTitle(outputToggle, on ? 'OUTPUT' : 'STDOUT');
+    if (on !== casesShown) {
+      casesShown = on;
+      if (on) cases.refresh();
+    }
     for (const b of tabButtons) {
       const active = b.dataset.mode === l.ioMode;
       b.classList.toggle('active', active);
@@ -110,7 +153,7 @@ export function mountIOPanel(parent: HTMLElement): void {
     }
     ioView.hidden = l.ioMode !== 'io';
     consoleView.hidden = l.ioMode !== 'console';
-    railLabel.textContent = l.ioMode === 'console' ? 'CONSOLE' : 'STDIN · STDOUT';
+    railLabel.textContent = l.ioMode === 'console' ? 'CONSOLE' : on ? 'TEST CASES' : 'STDIN · STDOUT';
 
     panel.classList.toggle('collapsed', l.ioPanelCollapsed);
     panel.style.width = l.ioPanelCollapsed ? '' : `${l.ioPanelWidth}px`;
@@ -150,7 +193,8 @@ export function mountIOPanel(parent: HTMLElement): void {
     const s = runStatus(store.get().run);
     railDot.className = `io-rail-dot ${s.tone}`;
     railDot.hidden = s.text === '';
-    const what = store.get().layout.ioMode === 'console' ? 'Console' : 'STDIN / STDOUT';
+    const l = store.get().layout;
+    const what = l.ioMode === 'console' ? 'Console' : l.testCases ? 'Test cases' : 'STDIN / STDOUT';
     rail.title = s.text ? `Show ${what} (${s.text})` : `Show ${what}`;
   }
 
@@ -183,6 +227,12 @@ export function mountIOPanel(parent: HTMLElement): void {
       resizeLayout({ stdinHeight: clamp(startHeight + delta, MIN_STDIN_HEIGHT, max) });
     },
   });
+}
+
+function setTitle(toggle: HTMLButtonElement, title: string): void {
+  const el = toggle.querySelector('.io-title');
+  if (el && el.textContent !== title) el.textContent = title;
+  toggle.title = `Collapse or expand ${title}`;
 }
 
 /** A section header button (chevron + title) that folds the section to its header. */
