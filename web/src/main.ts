@@ -13,14 +13,13 @@ import { mountTabs } from './components/tabs';
 import { mountToast } from './components/toast';
 import { mountStatusbar } from './components/statusbar';
 import { mountTopbar } from './components/topbar';
-import { showToast, store } from './state/appState';
-import { startWatching } from './state/events';
+import { activeRun, showToast, store } from './state/appState';
 import { installKeybindings } from './state/keybindings';
 import { applyServerState } from './state/layout';
 import { runActive } from './state/run';
 import { applyLocalSettings, flushSettings, syncSettingsFromDisk } from './state/settings';
 import { hasUnsavedTabs, saveActive } from './state/tabs';
-import { initSystemUsage } from './state/system';
+import { startPageEvents } from './state/pageEvents';
 import { setWorkspace } from './state/workspace';
 import { h } from './util/dom';
 
@@ -49,8 +48,14 @@ function bindGlobalShortcuts(): void {
   installKeybindings({
     save: saveActive,
     run: () => {
-      if (!store.get().run.running) void runActive();
+      if (!activeRun().running) void runActive();
     },
+  });
+
+  // Closing or reloading the page stops its programs (pagehide: the page is really going;
+  // beforeunload can still be cancelled).
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted) api.closePage();
   });
 
   window.addEventListener('beforeunload', (e) => {
@@ -130,8 +135,7 @@ function start(): void {
 
   void loadInitialData().then(() => {
     if (store.get().unauthorized) return;
-    startWatching();
-    initSystemUsage(); // after settings loaded: it may be turned off
+    startPageEvents(); // after settings loaded: system usage may be turned off
   });
 }
 

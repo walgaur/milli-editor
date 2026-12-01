@@ -1,7 +1,6 @@
-// Live system usage for the status bar: subscribed only while it's shown (setting on) and
-// the page is visible, so the server samples nothing otherwise. Keeps a short CPU history
-// for the sparkline.
-import * as api from '../api/client';
+// Live system usage for the status bar. Samples come on the page's event stream, requested
+// only while shown (setting on) and the page is visible, so the server samples nothing
+// otherwise. Keeps a short CPU history for the sparkline.
 import type { SystemStats } from '../api/types';
 import { store } from './appState';
 
@@ -17,7 +16,6 @@ export interface SystemState {
 
 const state: SystemState = { latest: null, cpuHistory: [], unavailable: false };
 const listeners = new Set<(s: SystemState) => void>();
-let close: (() => void) | null = null;
 let errors = 0;
 
 export function onSystem(listener: (s: SystemState) => void): () => void {
@@ -30,41 +28,30 @@ function emit(): void {
   for (const l of listeners) l(state);
 }
 
-function wanted(): boolean {
+/** System samples are wanted: the setting is on and the page is visible. */
+export function systemWanted(): boolean {
   return store.get().settings.editor.showSystemUsage && document.visibilityState === 'visible';
 }
 
-function update(): void {
-  if (wanted() && !close) {
-    close = api.subscribeSystem(
-      (stats) => {
-        errors = 0;
-        state.latest = stats;
-        state.unavailable = false;
-        state.cpuHistory = [...state.cpuHistory, stats.cpu.percent].slice(-HISTORY);
-        emit();
-      },
-      () => {
-        // EventSource retries on its own; after a few failures in a row, say so.
-        if (++errors >= 3 && !state.unavailable) {
-          state.unavailable = true;
-          emit();
-        }
-      },
-    );
-  } else if (!wanted() && close) {
-    close();
-    close = null;
-    state.cpuHistory = []; // a gap would make the sparkline lie
+/** A sample from the page's event stream. */
+export function applySystemSample(stats: SystemStats): void {
+  errors = 0;
+  state.latest = stats;
+  state.unavailable = false;
+  state.cpuHistory = [...state.cpuHistory, stats.cpu.percent].slice(-HISTORY);
+  emit();
+}
+
+/** The event stream failed; after a few failures in a row, say so. */
+export function systemStreamError(): void {
+  if (++errors >= 3 && !state.unavailable) {
+    state.unavailable = true;
     emit();
   }
 }
 
-/** Starts following the setting and page visibility. */
-export function initSystemUsage(): void {
-  store.select(
-    (s) => s.settings.editor.showSystemUsage,
-    () => update(),
-  );
-  document.addEventListener('visibilitychange', update);
+/** Samples stopped (setting off or page hidden): a gap would make the sparkline lie. */
+export function systemPaused(): void {
+  state.cpuHistory = [];
+  emit();
 }

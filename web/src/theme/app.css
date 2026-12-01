@@ -744,6 +744,17 @@ body.resizing-y * {
 }
 
 /* Unsaved: show the dot instead of the close button until hovered. */
+/* A running file: a small spinner before its name. */
+.tab-running {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+
 .tab.unsaved .tab-dot {
   display: inline-block;
 }
@@ -2978,13 +2989,11 @@ body.resizing-y * {
   color: var(--text);
 }
 
-.sys-seg[data-level='warn'] .sys-value,
-.status-run-usage[data-level='warn'] .sys-value {
+.sys-seg[data-level='warn'] .sys-value {
   color: var(--warning);
 }
 
-.sys-seg[data-level='high'] .sys-value,
-.status-run-usage[data-level='high'] .sys-value {
+.sys-seg[data-level='high'] .sys-value {
   color: var(--danger);
 }
 
@@ -3044,22 +3053,6 @@ body.resizing-y * {
   background: var(--danger);
 }
 
-/* The running program: its memory against the limit. */
-.status-run-usage {
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-  animation: fade-in var(--dur) var(--ease-out);
-}
-
-.status-run-usage .sys-value {
-  color: var(--text);
-}
-
-.sys-run-icon {
-  display: inline-flex;
-  color: var(--accent);
-}
-
 /* Narrower windows: drop the charts, then the disk, then everything but the numbers. */
 @media (max-width: 1200px) {
   .status-system .sys-spark-wrap,
@@ -3075,8 +3068,7 @@ body.resizing-y * {
 }
 
 @media (max-width: 820px) {
-  .status-system .sys-mem,
-  .status-run-usage .sys-meter-wrap {
+  .status-system .sys-mem {
     display: none;
   }
 }
@@ -3181,4 +3173,135 @@ body.resizing-y * {
   padding-top: 8px;
   border-top: 1px solid var(--border);
   font-size: 12px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Running programs (status bar) ---------- */
+
+.status-runs {
+  border-right: 1px solid var(--border);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  animation: fade-in var(--dur) var(--ease-out);
+}
+
+.runs-icon {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.runs-time {
+  color: var(--text-muted);
+}
+
+.runs-panel {
+  width: min(480px, calc(100vw - 16px));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+}
+
+.runs-row {
+  padding: 8px 0;
+}
+
+.runs-row + .runs-row {
+  border-top: 1px solid var(--border);
+}
+
+.runs-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.runs-spinner {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+
+.runs-file {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.runs-file {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.runs-file:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.runs-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.runs-badge.own {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.runs-elapsed {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.runs-stop {
+  flex: none;
+}
+
+.runs-row-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 3px;
+  padding-left: 18px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.runs-where {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runs-row[data-level='warn'] .runs-usage {
+  color: var(--warning);
+}
+
+.runs-row[data-level='high'] .runs-usage {
+  color: var(--danger);
+}
+
+.runs-row-detail .sys-meter {
+  width: 60px;
 }

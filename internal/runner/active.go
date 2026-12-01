@@ -9,6 +9,7 @@ import (
 
 // ActiveProcess is a compiler or program running now, with a probe for its resource use.
 type ActiveProcess struct {
+	RunID            string // the streamed run it belongs to ("" for buffered runs)
 	File             string // source file name
 	Phase            string // api.PhaseCompiling or api.PhaseRunning
 	Started          time.Time
@@ -42,8 +43,8 @@ func (r *Runner) Active() []*ActiveProcess {
 
 // track returns a process.Spec Watch hook that lists the process as active once it has
 // started, and a func to call when it's done.
-func (r *Runner) track(file, phase string, memLimit int64) (watch func(func() (process.Usage, error)), done func()) {
-	a := &ActiveProcess{File: file, Phase: phase, MemoryLimitBytes: memLimit}
+func (r *Runner) track(runID, file, phase string, memLimit int64) (watch func(func() (process.Usage, error)), done func()) {
+	a := &ActiveProcess{RunID: runID, File: file, Phase: phase, MemoryLimitBytes: memLimit}
 	watch = func(probe func() (process.Usage, error)) {
 		a.probe, a.Started = probe, time.Now()
 		r.active.mu.Lock()

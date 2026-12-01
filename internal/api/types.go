@@ -31,6 +31,7 @@ const (
 	CodeBinaryFile   = "binary_file"    // file is not text (422)
 	CodeFileTooLarge = "file_too_large" // file exceeds 5 MB (422)
 	CodeCaseTooLarge = "case_too_large" // a test case exceeds MaxTestCaseBytes (413)
+	CodeTooManyRuns  = "too_many_runs"  // too many programs running (in the tab or in total) (429)
 	CodeInvalidPath  = "invalid_path"   // absolute, "..", or escapes the root (400)
 	CodeInternal     = "internal_error"
 )
@@ -152,6 +153,10 @@ type RunRequest struct {
 	// Interactive keeps the program's stdin open after Stdin, so more input can be sent
 	// with POST /run/{id}/stdin while it runs (stream endpoint only).
 	Interactive bool `json:"interactive"`
+	// Path is the file's workspace-relative path and Client the browser tab's id; both are
+	// shown in the list of running programs. A tab can run MaxRunsPerClient programs at once.
+	Path   string `json:"path,omitempty"`
+	Client string `json:"client,omitempty"`
 	// Cases runs the program once per input (compiled once), instead of once with Stdin.
 	// Stream endpoint only; not with Interactive. At most MaxTestCases, each input at most
 	// MaxTestCaseBytes.
@@ -218,7 +223,6 @@ type SystemStats struct {
 	CPU    CPUStats     `json:"cpu"`
 	Memory MemoryStats  `json:"memory"`
 	Folder *FolderStats `json:"folder"` // nil until first measured
-	Runs   []RunUsage   `json:"runs"`   // programs (and compilers) running now
 }
 
 // CPUStats is the machine's CPU use since the previous sample.
@@ -245,15 +249,40 @@ type FolderStats struct {
 	Partial bool `json:"partial"`
 }
 
-// RunUsage is a running program's (or compiler's) resource use.
-type RunUsage struct {
-	File  string `json:"file"`  // source file name
-	Phase string `json:"phase"` // "compiling" or "running"
-	// CPUPercent is like top: 100 = one core fully busy (a multithreaded program can exceed it).
+// RunList is the response of GET /runs and each event of GET /runs/events: every streamed
+// run in progress on this server, from every browser tab.
+type RunList struct {
+	Now  int64     `json:"now"` // server time, Unix ms (for elapsed times)
+	Runs []RunInfo `json:"runs"`
+}
+
+// RunInfo describes a run in progress.
+type RunInfo struct {
+	ID          string `json:"id"`
+	File        string `json:"file"`      // source file name
+	Path        string `json:"path"`      // workspace-relative path ("" if unknown)
+	Folder      string `json:"folder"`    // the open folder when it started
+	Client      string `json:"client"`    // the browser tab that started it
+	StartedAt   int64  `json:"startedAt"` // Unix ms
+	Phase       string `json:"phase"`     // "compiling", "running" or "" (starting / between steps)
+	Interactive bool   `json:"interactive"`
+	Cases       int    `json:"cases"` // test cases (test case runs)
+	// Resource use of its compiler or program now. CPUPercent is like top: 100 = one core.
 	CPUPercent       float64 `json:"cpuPercent"`
 	MemoryBytes      int64   `json:"memoryBytes"`
-	MemoryLimitBytes int64   `json:"memoryLimitBytes"` // 0 = no limit (compilers)
-	ElapsedMs        int64   `json:"elapsedMs"`
+	MemoryLimitBytes int64   `json:"memoryLimitBytes"` // 0 while compiling (no limit)
+}
+
+// RunStarted is the response of POST /run/start. The run's events then arrive on the
+// page's event stream (GET /events) as "run" events.
+type RunStarted struct {
+	ID string `json:"id"`
+}
+
+// PageRunEvent is a "run" event on a page's event stream: a run event plus its run id.
+type PageRunEvent struct {
+	Run string `json:"run"`
+	RunEvent
 }
 
 // StdinRequest is the body of POST /run/{id}/stdin.

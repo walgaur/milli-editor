@@ -1,9 +1,10 @@
-// The output area of one right-panel tab (I/O or Console). It shows only runs started from
-// its own tab, so each tab keeps its last output. Streamed output is appended as it arrives
-// (plain text nodes, never re-rendered); run-state changes only touch the chrome.
+// The output area of one right-panel tab (I/O or Console) for the active file. Every file
+// keeps its own output per tab; switching files redraws it from that file's buffer.
+// Streamed output is appended as it arrives (plain text nodes); run-state changes only touch
+// the chrome.
 import type { IOMode, RunResult, RunStatus } from '../api/types';
-import { type RunState, store } from '../state/appState';
-import { onConsole, sendEOF, sendInput } from '../state/run';
+import { type AppState, type RunState, idleRun, runOf, store } from '../state/appState';
+import { type OutputChunk, onConsole, outputOf, sendEOF, sendInput } from '../state/run';
 import { clearChildren, h } from '../util/dom';
 import { basename } from '../util/paths';
 
@@ -85,14 +86,16 @@ export function createRunView(mode: IOMode): RunView {
   }
 
   function endInput(): void {
-    sendEOF(inputField.value);
+    const path = store.get().activePath;
+    if (path !== null) sendEOF(path, inputField.value);
     inputField.value = '';
   }
 
   inputField.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      sendInput(`${inputField.value}\n`);
+      const path = store.get().activePath;
+      if (path !== null) sendInput(path, `${inputField.value}\n`);
       inputField.value = '';
     } else if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) {
       e.preventDefault();
@@ -106,16 +109,14 @@ export function createRunView(mode: IOMode): RunView {
     if (!inputRow.hidden && !window.getSelection()?.toString()) inputField.focus({ preventScroll: true });
   });
 
-  onConsole((chunk) => {
-    if (chunk.mode !== mode) return;
-    if (chunk.kind === 'reset') {
-      compilePre.textContent = '';
-      consolePre.textContent = '';
-      compileBlock.hidden = true;
-      consoleEmpty = true;
-      return;
-    }
-    const stick = isScrolledToBottom(body);
+  function clearOutput(): void {
+    compilePre.textContent = '';
+    consolePre.textContent = '';
+    compileBlock.hidden = true;
+    consoleEmpty = true;
+  }
+
+  function append(chunk: OutputChunk): void {
     if (chunk.stream === 'compile') {
       compilePre.append(chunk.data);
       compileBlock.hidden = false;
@@ -132,17 +133,46 @@ export function createRunView(mode: IOMode): RunView {
       consoleEmpty = false;
       consolePre.hidden = false;
     }
+  }
+
+  onConsole((chunk) => {
+    if (chunk.mode !== mode || chunk.path !== store.get().activePath) return; // buffered for later
+    if (chunk.kind === 'reset') {
+      clearOutput();
+      return;
+    }
+    const stick = isScrolledToBottom(body);
+    append(chunk);
     hint.hidden = true;
     if (stick) body.scrollTop = body.scrollHeight;
   });
 
+  /** What this tab shows for the active file: its live run if in this mode, else its last run here. */
+  function shown(s: AppState): RunState {
+    const run = runOf(s.activePath, s);
+    if (s.activePath === null) return run;
+    if (run.mode === mode && !run.cases && (run.running || run.needsLanguage)) return run;
+    return outputOf(s.activePath, mode).last ?? (run.mode === mode && !run.cases ? run : idleRun(s.activePath));
+  }
+
+  // Elapsed-time ticker while the shown run is going (declared before the first render below).
   let ticker: ReturnType<typeof setInterval> | undefined;
   let tickingFor = -1;
+
+  // Another file became active: redraw its output.
   store.select(
-    (s) => s.run,
-    (run) => {
-      if (run.mode === mode && !run.cases) render(run);
+    (s) => s.activePath,
+    (path) => {
+      clearOutput();
+      if (path !== null) for (const c of outputOf(path, mode).chunks) append(c);
+      render(shown(store.get()));
+      body.scrollTop = body.scrollHeight;
     },
+  );
+
+  store.select(
+    (s) => s.runs[s.activePath ?? ''],
+    () => render(shown(store.get())),
   );
 
   function render(run: RunState): void {

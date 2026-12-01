@@ -27,9 +27,10 @@ export interface Tab {
   notice: TabNotice;
 }
 
+/** A file's current (or last) run. Each open file has its own; several can run at once. */
 export interface RunState {
   running: boolean;
-  /** Path of the file being (or last) run. */
+  /** The file (workspace-relative path). */
   path: string | null;
   result: RunResult | null;
   startedAt: number;
@@ -91,8 +92,10 @@ export interface AppState {
   tree: TreeState;
   tabs: Tab[];
   activePath: string | null;
-  run: RunState;
-  stdin: string;
+  /** Per file (workspace-relative path): its current or last run. */
+  runs: Record<string, RunState>;
+  /** Per file: the I/O tab's STDIN text (kept while the page is open). */
+  stdin: Record<string, string>;
   modal: ModalKind;
   toast: Toast | null;
 }
@@ -119,20 +122,8 @@ export const store = new Store<AppState>({
   tree: { children: {}, expanded: {} },
   tabs: [],
   activePath: null,
-  run: {
-    running: false,
-    path: null,
-    result: null,
-    startedAt: 0,
-    needsLanguage: false,
-    mode: 'io',
-    runId: null,
-    phase: null,
-    interactive: false,
-    stdinOpen: false,
-    cases: false,
-  },
-  stdin: '',
+  runs: {},
+  stdin: {},
   modal: null,
   toast: null,
 });
@@ -154,8 +145,47 @@ export function updateTab(path: string, patch: Partial<Tab>): void {
   }));
 }
 
-export function setRun(patch: Partial<RunState>): void {
-  store.update((s) => ({ run: { ...s.run, ...patch } }));
+/** A file that hasn't run yet. */
+export function idleRun(path: string | null): RunState {
+  return {
+    running: false,
+    path,
+    result: null,
+    startedAt: 0,
+    needsLanguage: false,
+    mode: 'io',
+    runId: null,
+    phase: null,
+    interactive: false,
+    stdinOpen: false,
+    cases: false,
+  };
+}
+
+const IDLE = idleRun(null);
+
+/** A file's current or last run (an idle state when it hasn't run). */
+export function runOf(path: string | null, state: AppState = store.get()): RunState {
+  return (path !== null && state.runs[path]) || (path === null ? IDLE : idleRun(path));
+}
+
+/** The active file's run. */
+export function activeRun(state: AppState = store.get()): RunState {
+  return runOf(state.activePath, state);
+}
+
+export function setRun(path: string, patch: Partial<RunState>): void {
+  store.update((s) => ({ runs: { ...s.runs, [path]: { ...(s.runs[path] ?? idleRun(path)), ...patch, path } } }));
+}
+
+/** Programs running from this page. */
+export function runningCount(): number {
+  return Object.values(store.get().runs).filter((r) => r.running).length;
+}
+
+/** The active file's STDIN text. */
+export function stdinOf(path: string | null): string {
+  return (path !== null && store.get().stdin[path]) || '';
 }
 
 export function setLayout(patch: Partial<Layout>): void {

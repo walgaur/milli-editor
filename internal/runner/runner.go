@@ -39,6 +39,14 @@ type Request struct {
 	// Cases runs the compiled program once per input instead of once with Stdin; the sink
 	// learns about each case through CaseListener.
 	Cases []string
+	// Shown in the list of running programs (streamed runs).
+	Path   string // workspace-relative path of the file
+	Folder string // the open folder
+	Client string // the browser tab that started the run
+	// ID is the run id for RunStream ("" = a new one); see NewRunID.
+	ID string
+
+	runID string // set by RunStream; tags the run's processes
 }
 
 // PhaseListener is implemented by sinks that want to know when compiling or running starts.
@@ -83,6 +91,7 @@ type Runner struct {
 	tempRoot string
 	live     liveRuns  // interactive runs accepting stdin, by run id
 	active   activeSet // compilers and programs running now
+	reg      registry  // streamed runs in progress
 }
 
 // New creates a Runner and removes leftovers from previous runs in its temp root.
@@ -260,7 +269,7 @@ func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string
 
 	var res api.RunResult
 	limit := int64(x.lim.MemoryLimitMB) * mb
-	watch, done := r.track(x.req.FileName, api.PhaseRunning, limit)
+	watch, done := r.track(x.req.runID, x.req.FileName, api.PhaseRunning, limit)
 	defer done()
 	pr, err := r.proc.Run(runCtx, process.Spec{
 		Args:             args,
@@ -307,7 +316,7 @@ func (r *Runner) compile(ctx context.Context, x execution, vars language.Vars, e
 		return false, failure(api.StatusInternalError, fmt.Sprintf("compile command: %v", err))
 	}
 	cw := newBudget(compileOutputMax, nil).writer(x.sink, StreamCompile)
-	watch, done := r.track(x.req.FileName, api.PhaseCompiling, 0)
+	watch, done := r.track(x.req.runID, x.req.FileName, api.PhaseCompiling, 0)
 	defer done()
 	pr, err := r.proc.Run(ctx, process.Spec{
 		Args:   args,

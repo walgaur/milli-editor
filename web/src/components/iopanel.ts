@@ -4,7 +4,7 @@
 // The tab you are on when you press Run decides the mode. The panel folds into a thin rail
 // (horizontal), and in I/O each section folds to its header (vertical). Layout persists.
 import type { IOMode } from '../api/types';
-import { type Layout, store } from '../state/appState';
+import { type Layout, activeRun, stdinOf, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
@@ -121,7 +121,18 @@ export function mountIOPanel(parent: HTMLElement): void {
   const panel = h('aside', { class: 'iopanel' }, [rail, tabBar, ioView, consoleView]);
   parent.append(handle, panel);
 
-  stdin.addEventListener('input', () => store.set({ stdin: stdin.value }));
+  // STDIN belongs to the active file (kept while the page is open).
+  stdin.addEventListener('input', () => {
+    const path = store.get().activePath;
+    if (path !== null) store.update((s) => ({ stdin: { ...s.stdin, [path]: stdin.value } }));
+  });
+  store.select(
+    (s) => s.activePath,
+    (path) => {
+      stdin.value = stdinOf(path);
+      stdin.disabled = path === null;
+    },
+  );
 
   let casesShown: boolean | null = null; // before the first applyLayout (select runs it at once)
   // --- Layout: tab, sizes and collapse states ---
@@ -174,8 +185,9 @@ export function mountIOPanel(parent: HTMLElement): void {
   // --- Run status on the rail; unfold the output when a run starts ---
   let revealedFor = -1;
   store.select(
-    (s) => s.run,
-    (run) => {
+    (s) => s.runs[s.activePath ?? ''],
+    () => {
+      const run = activeRun();
       updateRail();
       if (run.running && revealedFor !== run.startedAt) {
         revealedFor = run.startedAt;
@@ -190,7 +202,7 @@ export function mountIOPanel(parent: HTMLElement): void {
   );
 
   function updateRail(): void {
-    const s = runStatus(store.get().run);
+    const s = runStatus(activeRun());
     railDot.className = `io-rail-dot ${s.tone}`;
     railDot.hidden = s.text === '';
     const l = store.get().layout;

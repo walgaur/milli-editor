@@ -1,5 +1,4 @@
-// Reacts to workspace change events pushed by the server (SSE).
-import * as api from '../api/client';
+// Reacts to workspace change events pushed by the server (on the page's event stream).
 import type { FSEvent } from '../api/types';
 import { dirname } from '../util/paths';
 import { getTab } from './appState';
@@ -22,7 +21,8 @@ function scheduleTreeRefresh(dir: string): void {
   }, TREE_REFRESH_DELAY_MS);
 }
 
-function handle(event: FSEvent): void {
+/** A file change from the page's event stream. */
+export function handleFSEvent(event: FSEvent): void {
   switch (event.type) {
     case 'created':
       scheduleTreeRefresh(dirname(event.path));
@@ -44,9 +44,4 @@ function handle(event: FSEvent): void {
       if (getTab(event.path)) void checkDiskChange(event.path);
       break;
   }
-}
-
-/** Opens the event stream. Returns a function that closes it. */
-export function startWatching(): () => void {
-  return api.subscribeEvents(handle);
 }

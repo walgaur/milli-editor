@@ -13,6 +13,7 @@ import { saveActive } from '../state/tabs';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { type MenuItem, togglePopupMenu } from './popupMenu';
+import { runsStatus } from './runsStatus';
 import { systemStatus } from './systemStatus';
 
 type IconName = Parameters<typeof icon>[0];
@@ -103,6 +104,7 @@ export function mountStatusbar(parent: HTMLElement): void {
     h('footer', { class: 'statusbar' }, [
       h('div', { class: 'status-group' }, [save, cursor, tabSize]),
       h('div', { class: 'status-group' }, [
+        runsStatus(),
         systemStatus(),
         engine,
         colorTheme,

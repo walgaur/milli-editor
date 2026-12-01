@@ -73,6 +73,8 @@ func writeErr(w http.ResponseWriter, err error) {
 		status, code = http.StatusRequestEntityTooLarge, api.CodeCaseTooLarge
 	case errors.Is(err, testcases.ErrTooMany), errors.Is(err, testcases.ErrBadID):
 		status, code = http.StatusBadRequest, api.CodeBadRequest
+	case errors.Is(err, runner.ErrTooManyClientRuns), errors.Is(err, runner.ErrTooManyRuns):
+		status, code = http.StatusTooManyRequests, api.CodeTooManyRuns
 	case errors.Is(err, runner.ErrStdinFull):
 		status, code = http.StatusRequestEntityTooLarge, api.CodeBadRequest
 	}

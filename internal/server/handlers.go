@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -15,7 +16,9 @@ const sseHeartbeat = 20 * time.Second
 
 // handlers stay thin: decode → call a service → encode.
 type handlers struct {
-	cfg Config
+	cfg    Config
+	pages  *pageHub
+	runCtx context.Context // runs started with POST /run/start
 }
 
 func (h *handlers) info(w http.ResponseWriter, _ *http.Request) {
@@ -99,6 +102,12 @@ func (h *handlers) runStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	release, err := h.cfg.Runner.Admit(in.Client)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	defer release()
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Cache-Control", "no-store")
@@ -112,6 +121,9 @@ func (h *handlers) runStream(w http.ResponseWriter, r *http.Request) {
 		Stdin:       in.Stdin,
 		Interactive: in.Interactive,
 		Cases:       in.Cases,
+		Path:        in.Path,
+		Folder:      h.cfg.Workspace.Root(),
+		Client:      in.Client,
 	}, func(e api.RunEvent) {
 		if enc.Encode(e) == nil {
 			_ = rc.Flush()
@@ -131,6 +143,137 @@ func (h *handlers) runStdin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// runStart starts a run for a page (browser tab) and answers with its id at once. The run's
+// events go to the page's event stream (GET /events?client=…), so a page needs one
+// connection however many programs it runs. The run is stopped if the page goes away.
+func (h *handlers) runStart(w http.ResponseWriter, r *http.Request) {
+	var in api.RunRequest
+	if err := decode(w, r, maxRunBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if in.Client == "" {
+		writeError(w, http.StatusBadRequest, api.CodeBadRequest, "client is required")
+		return
+	}
+	release, err := h.cfg.Runner.Admit(in.Client)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	id := runner.NewRunID()
+	req := runner.Request{
+		FileName:    in.FileName,
+		Language:    in.Language,
+		Content:     in.Content,
+		Stdin:       in.Stdin,
+		Interactive: in.Interactive,
+		Cases:       in.Cases,
+		Path:        in.Path,
+		Folder:      h.cfg.Workspace.Root(),
+		Client:      in.Client,
+		ID:          id,
+	}
+	go func() {
+		defer release()
+		h.cfg.Runner.RunStream(h.runCtx, req, func(e api.RunEvent) {
+			h.pages.publish(in.Client, "run", api.PageRunEvent{Run: id, RunEvent: e})
+		})
+	}()
+	writeJSON(w, http.StatusAccepted, api.RunStarted{ID: id})
+}
+
+// pageEvents is a page's one event stream: file changes ("fs"), the runs in progress
+// ("runs"), system usage ("system", with ?system=1) and its own runs' events ("run", with
+// ?client=…). Browsers allow only 6 connections per http:// server for all tabs together,
+// so each page keeps just this one open.
+func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	fsEvents, unsubFS := h.cfg.Workspace.Events()
+	defer unsubFS()
+	var runLists <-chan api.RunList
+	if h.cfg.Runs != nil {
+		ch, unsub := h.cfg.Runs.Subscribe()
+		defer unsub()
+		runLists = ch
+	}
+	var samples <-chan api.SystemStats
+	if q.Get("system") == "1" && h.cfg.System != nil {
+		ch, unsub := h.cfg.System.Subscribe()
+		defer unsub()
+		samples = ch
+	}
+	var mine *page
+	var notify chan struct{}
+	if client := q.Get("client"); client != "" {
+		p, release := h.pages.attach(client)
+		defer release()
+		mine, notify = p, p.notify
+	}
+	streamSSE(w, r, func(send func(string, any) bool) bool {
+		select {
+		case <-r.Context().Done():
+			return false
+		case ev := <-fsEvents:
+			return send("fs", ev)
+		case l := <-runLists:
+			return send("runs", l)
+		case st := <-samples:
+			return send("system", st)
+		case <-notify:
+			for _, e := range h.pages.drain(mine) {
+				if !send(e.name, e.data) {
+					return false
+				}
+			}
+			return true
+		}
+	})
+}
+
+// pageClose: a page (browser tab) is being closed or reloaded; its runs stop right away
+// (without waiting for its event stream's grace period).
+func (h *handlers) pageClose(w http.ResponseWriter, r *http.Request) {
+	h.cfg.Runner.StopClient(r.PathValue("client"))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// runStop stops a run started from any browser tab.
+func (h *handlers) runStop(w http.ResponseWriter, r *http.Request) {
+	if err := h.cfg.Runner.StopRun(r.PathValue("id")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handlers) runs(w http.ResponseWriter, _ *http.Request) {
+	if h.cfg.Runs == nil {
+		writeError(w, http.StatusNotFound, api.CodeNotFound, "the run list is not available")
+		return
+	}
+	writeJSON(w, http.StatusOK, h.cfg.Runs.Snapshot())
+}
+
+// runsEvents streams the list of runs in progress (from every browser tab) whenever it
+// changes, and every couple of seconds while something runs.
+func (h *handlers) runsEvents(w http.ResponseWriter, r *http.Request) {
+	if h.cfg.Runs == nil {
+		writeError(w, http.StatusNotFound, api.CodeNotFound, "the run list is not available")
+		return
+	}
+	lists, unsubscribe := h.cfg.Runs.Subscribe()
+	defer unsubscribe()
+	streamSSE(w, r, func(send func(string, any) bool) bool {
+		select {
+		case <-r.Context().Done():
+			return false
+		case l := <-lists:
+			return send("", l)
+		}
+	})
 }
 
 func (h *handlers) getWorkspace(w http.ResponseWriter, _ *http.Request) {
@@ -327,12 +470,12 @@ func (h *handlers) systemEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	samples, unsubscribe := h.cfg.System.Subscribe()
 	defer unsubscribe()
-	streamSSE(w, r, func(send func(any) bool) bool {
+	streamSSE(w, r, func(send func(string, any) bool) bool {
 		select {
 		case <-r.Context().Done():
 			return false
 		case st := <-samples:
-			return send(st)
+			return send("", st)
 		}
 	})
 }
@@ -341,12 +484,12 @@ func (h *handlers) systemEvents(w http.ResponseWriter, r *http.Request) {
 func (h *handlers) events(w http.ResponseWriter, r *http.Request) {
 	events, unsubscribe := h.cfg.Workspace.Events()
 	defer unsubscribe()
-	streamSSE(w, r, func(send func(any) bool) bool {
+	streamSSE(w, r, func(send func(string, any) bool) bool {
 		select {
 		case <-r.Context().Done():
 			return false
 		case ev := <-events:
-			return send(ev)
+			return send("", ev)
 		}
 	})
 }
@@ -354,7 +497,7 @@ func (h *handlers) events(w http.ResponseWriter, r *http.Request) {
 // streamSSE answers with a Server-Sent Events stream: next is called repeatedly to wait
 // for the next event and send it (as JSON in a "data:" line) until it returns false.
 // Comments keep idle connections alive.
-func streamSSE(w http.ResponseWriter, r *http.Request, next func(send func(any) bool) bool) {
+func streamSSE(w http.ResponseWriter, r *http.Request, next func(send func(event string, v any) bool) bool) {
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
@@ -394,12 +537,17 @@ func streamSSE(w http.ResponseWriter, r *http.Request, next func(send func(any) 
 			}
 		}
 	}()
-	send := func(v any) bool {
-		data, err := json.Marshal(v)
+	send := func(event string, v any) bool {
+		data, err := json.Marshal(v) // json.RawMessage passes through as is
 		if err != nil {
 			return true // skip it
 		}
-		return write(append(append([]byte("data: "), data...), '\n', '\n'))
+		var b []byte
+		if event != "" {
+			b = append(append(append(b, "event: "...), event...), '\n')
+		}
+		b = append(append(append(b, "data: "...), data...), '\n', '\n')
+		return write(b)
 	}
 	for next(send) {
 	}

@@ -4,7 +4,7 @@
 // (section sizes, folding) is the same as plain STDIN/STDOUT; iopanel swaps the contents.
 import type { RunResult, TestCase } from '../api/types';
 import { MAX_TEST_CASE_BYTES, MAX_TEST_CASES } from '../api/types';
-import { activeTab, store } from '../state/appState';
+import { activeTab, runOf, store } from '../state/appState';
 import { runOneCase } from '../state/run';
 import {
   type CaseOutcome,
@@ -162,7 +162,7 @@ export function createCasesView(): CasesView {
     const e = entry();
     const p = path;
     if (!e || !p) return [];
-    const running = store.get().run.running;
+    const running = runOf(path).running;
     const items: MenuEntry[] = [];
     if (!running) items.push({ label: 'Run This Case', action: () => void runOneCase(id) });
     items.push({ label: 'Duplicate', action: () => addCase(p, id) });
@@ -249,8 +249,8 @@ export function createCasesView(): CasesView {
   }
 
   function summaryText(e: FileCases): string {
-    const run = store.get().run;
-    if (run.running && run.cases && run.path === path) {
+    const run = runOf(path);
+    if (run.running && run.cases) {
       const all = e.cases.filter((c) => e.outcomes.has(c.id));
       const at = all.findIndex((c) => e.outcomes.get(c.id)?.state === 'running');
       if (run.phase === 'compiling' || at < 0) return run.phase === 'compiling' ? 'Compiling…' : 'Running…';
@@ -284,7 +284,7 @@ export function createCasesView(): CasesView {
   function syncInput(): void {
     const c = selected();
     inputBox.disabled = !c;
-    runBtn.disabled = !c || store.get().run.running;
+    runBtn.disabled = !c || runOf(path).running;
     moreBtn.disabled = !c;
     inputBox.placeholder = c ? 'Input for this case' : path ? 'Loading test cases…' : 'Open a file to add test cases';
     if (!c) {
@@ -306,7 +306,7 @@ export function createCasesView(): CasesView {
     const e = entry();
     const c = selected();
     const o = c ? e?.outcomes.get(c.id) : undefined;
-    const run = store.get().run;
+    const run = runOf(path);
     const key = [
       path,
       c?.id,
@@ -314,7 +314,7 @@ export function createCasesView(): CasesView {
       o?.result?.status,
       c?.expected,
       e?.compile ? `${!!e.compile.failure}` : '-',
-      run.needsLanguage && run.cases && run.path === path,
+      run.needsLanguage && run.cases,
       run.phase,
       editingExpected,
     ].join('|');
@@ -339,7 +339,7 @@ export function createCasesView(): CasesView {
       renderExpected(undefined, null);
       return;
     }
-    if (run.needsLanguage && run.cases && run.path === path) {
+    if (run.needsLanguage && run.cases) {
       messages.append(
         h('div', {
           class: 'output-message warn',
@@ -498,7 +498,7 @@ export function createCasesView(): CasesView {
     },
   );
   store.select(
-    (s) => s.run,
+    (s) => s.runs[s.activePath ?? ''],
     () => {
       if (!store.get().layout.testCases) return;
       renderBar();

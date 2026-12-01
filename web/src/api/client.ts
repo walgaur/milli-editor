@@ -8,8 +8,10 @@ import type {
   FSEvent,
   Info,
   Language,
-  RunEvent,
+  PageRunEvent,
+  RunList,
   RunRequest,
+  RunStarted,
   RunResult,
   SaveFileRequest,
   Settings,
@@ -61,6 +63,10 @@ export function onUnauthorized(handler: () => void): void {
 }
 
 type Method = 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE';
+
+/** This page's id: runs carry it, so the shared run list can tell "this tab" from others. */
+export const CLIENT_ID: string =
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 async function request<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const init: RequestInit = {
@@ -167,43 +173,6 @@ export function run(req: RunRequest, signal: AbortSignal): Promise<RunResult> {
   return request('POST', '/run', req, signal);
 }
 
-/**
- * Runs with live events (newline-delimited JSON). Resolves when the stream ends; aborting
- * `signal` stops the run on the server.
- */
-export async function runStream(req: RunRequest, signal: AbortSignal, onEvent: (event: RunEvent) => void): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(`${BASE}/run/stream`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/x-ndjson', 'Content-Type': 'application/json' },
-      body: JSON.stringify(req),
-      signal,
-    });
-  } catch (err) {
-    if (isAbortError(err)) throw err;
-    throw new ApiError(0, 'network_error', 'Cannot reach the milli server. Is it still running?');
-  }
-  if (res.status === 401) unauthorizedHandler();
-  if (!res.ok || !res.body) throw await toApiError(res);
-
-  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffered = '';
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffered += value;
-    let newline = buffered.indexOf('\n');
-    while (newline !== -1) {
-      const line = buffered.slice(0, newline);
-      buffered = buffered.slice(newline + 1);
-      if (line) onEvent(JSON.parse(line) as RunEvent);
-      newline = buffered.indexOf('\n');
-    }
-  }
-  if (buffered.trim()) onEvent(JSON.parse(buffered) as RunEvent);
-}
 
 /** Sends input to an interactive run (`eof` closes the program's stdin afterwards). */
 export function sendStdin(runId: string, body: StdinRequest): Promise<void> {
@@ -273,35 +242,70 @@ export function deleteEntry(path: string): Promise<void> {
 }
 
 /**
- * Subscribes to system usage samples (SSE, one every ~2 s; the server samples only while
- * someone listens). Returns a function that closes the stream.
+ * Starts a run; its events arrive on this page's event stream (openPageEvents) as "run"
+ * events. One stream per page instead of one connection per run: browsers allow only 6
+ * connections per http:// server, shared by all tabs.
  */
-export function subscribeSystem(onSample: (stats: SystemStats) => void, onError?: () => void): () => void {
-  const source = new EventSource(BASE + '/system/events', { withCredentials: true });
-  source.onmessage = (msg: MessageEvent<string>) => {
-    try {
-      onSample(JSON.parse(msg.data) as SystemStats);
-    } catch {
-      // Ignore malformed events.
-    }
+export function startRun(req: RunRequest): Promise<RunStarted> {
+  return request('POST', '/run/start', { ...req, client: CLIENT_ID });
+}
+
+export interface PageEventHandlers {
+  fs: (event: FSEvent) => void;
+  runs: (list: RunList) => void;
+  system: (stats: SystemStats) => void;
+  run: (event: PageRunEvent) => void;
+  open?: () => void;
+  error?: () => void;
+}
+
+/**
+ * Opens this page's one event stream (SSE): file changes, the runs in progress, system usage
+ * (only with `system`) and this page's runs' events. EventSource reconnects on its own;
+ * returns a function that closes it.
+ */
+export function openPageEvents(system: boolean, on: PageEventHandlers): () => void {
+  const source = new EventSource(`${BASE}/events?client=${encodeURIComponent(CLIENT_ID)}&system=${system ? 1 : 0}`, {
+    withCredentials: true,
+  });
+  const listen = <T>(name: string, fn: (v: T) => void): void => {
+    source.addEventListener(name, (msg) => {
+      try {
+        fn(JSON.parse((msg as MessageEvent<string>).data) as T);
+      } catch {
+        // Ignore malformed events.
+      }
+    });
   };
-  if (onError) source.onerror = onError;
+  listen('fs', on.fs);
+  listen('runs', on.runs);
+  listen('system', on.system);
+  listen('run', on.run);
+  if (on.open) source.onopen = on.open;
+  if (on.error) source.onerror = on.error;
   return () => source.close();
 }
 
 /**
- * Subscribes to workspace change events (SSE). EventSource reconnects on its own.
- * Returns a function that closes the stream.
+ * This page is going away (closed or reloaded): its runs stop now. sendBeacon still
+ * delivers while the page unloads.
  */
-export function subscribeEvents(onEvent: (event: FSEvent) => void, onOpen?: () => void): () => void {
-  const source = new EventSource(BASE + '/fs/events', { withCredentials: true });
-  source.onmessage = (msg: MessageEvent<string>) => {
-    try {
-      onEvent(JSON.parse(msg.data) as FSEvent);
-    } catch {
-      // Ignore malformed events.
-    }
-  };
-  if (onOpen) source.onopen = onOpen;
-  return () => source.close();
+export function closePage(): void {
+  const url = `${BASE}/pages/${encodeURIComponent(CLIENT_ID)}/close`;
+  if (!navigator.sendBeacon?.(url)) {
+    void fetch(url, { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
+  }
 }
+
+/** Lists the runs in progress from every browser tab. */
+export function getRuns(): Promise<RunList> {
+  return request('GET', '/runs');
+}
+
+/** Stops a run started from any browser tab. */
+export function stopRunById(id: string): Promise<void> {
+  return request('POST', `/run/${encodeURIComponent(id)}/stop`);
+}
+
+
+

@@ -23,6 +23,7 @@ export const ErrorCode = {
   BinaryFile: 'binary_file',
   FileTooLarge: 'file_too_large',
   CaseTooLarge: 'case_too_large',
+  TooManyRuns: 'too_many_runs',
   InvalidPath: 'invalid_path',
   RunNotFound: 'run_not_found',
   StdinClosed: 'stdin_closed',
@@ -139,6 +140,47 @@ export interface RunRequest {
   interactive?: boolean;
   /** Run once per input (compiled once) instead of once with `stdin`. */
   cases?: string[];
+  /** The file's workspace-relative path and this page's id (for the list of running programs). */
+  path?: string;
+  client?: string;
+}
+
+/** POST /run/start answers with the run's id; its events come on the page's event stream. */
+export interface RunStarted {
+  id: string;
+}
+
+/** A "run" event on the page's event stream: a run event plus its run id. */
+export type PageRunEvent = RunEvent & { run: string };
+
+/** Programs one page (browser tab) can run at once; the server also caps all tabs together. */
+export const MAX_RUNS_PER_TAB = 7;
+
+/** GET /runs and each event of GET /runs/events: runs in progress from every browser tab. */
+export interface RunList {
+  /** Server time, Unix ms. */
+  now: number;
+  runs: RunInfo[];
+}
+
+export interface RunInfo {
+  id: string;
+  file: string;
+  /** Workspace-relative path ("" if unknown). */
+  path: string;
+  /** The open folder when it started. */
+  folder: string;
+  /** The page (browser tab) that started it. */
+  client: string;
+  startedAt: number;
+  phase: RunPhase | '';
+  interactive: boolean;
+  cases: number;
+  /** Like top: 100 = one core. */
+  cpuPercent: number;
+  memoryBytes: number;
+  /** 0 while compiling (no limit). */
+  memoryLimitBytes: number;
 }
 
 /** Test case limits (per source file). */
@@ -178,20 +220,8 @@ export interface SystemStats {
   memory: { total: number; used: number; available: number; percent: number };
   /** Size of the open folder (its files added up); null until first measured. */
   folder: { path: string; bytes: number; files: number; partial: boolean } | null;
-  /** Compilers and programs running now. */
-  runs: RunUsage[];
 }
 
-export interface RunUsage {
-  file: string;
-  phase: RunPhase;
-  /** Like top: 100 = one core fully busy. */
-  cpuPercent: number;
-  memoryBytes: number;
-  /** 0 = no limit (compilers). */
-  memoryLimitBytes: number;
-  elapsedMs: number;
-}
 
 export interface StdinRequest {
   data: string;

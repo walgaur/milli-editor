@@ -32,7 +32,24 @@ var (
 // them, and finally the "result" event (whose output fields are empty: it was all streamed).
 // emit is never called concurrently. Cancelling ctx stops the run, as with Run.
 func (r *Runner) RunStream(ctx context.Context, req Request, emit func(api.RunEvent)) {
-	id := newRunID()
+	id := req.ID
+	if id == "" {
+		id = NewRunID()
+	}
+	req.runID = id
+	ctx, cancel := context.WithCancel(ctx) // StopRun cancels it
+	defer cancel()
+	r.reg.add(RunInfo{
+		ID:          id,
+		File:        req.FileName,
+		Path:        req.Path,
+		Folder:      req.Folder,
+		Client:      req.Client,
+		Started:     time.Now(),
+		Interactive: req.Interactive,
+		Cases:       len(req.Cases),
+	}, cancel)
+	defer r.reg.remove(id)
 	if req.Interactive {
 		input := newInputQueue()
 		req.StdinStream = input
@@ -61,7 +78,8 @@ func (r *Runner) WriteStdin(id, data string, eof bool) error {
 	return input.write(data, eof)
 }
 
-func newRunID() string {
+// NewRunID returns a random run id.
+func NewRunID() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)

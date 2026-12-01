@@ -1,11 +1,10 @@
-// Package sysinfo samples the machine milli runs on (CPU, memory), the size of the open
-// folder and the programs it is running, for the status bar. Sampling only happens
+// Package sysinfo samples the machine milli runs on (CPU, memory) and the size of the open
+// folder, and reports the programs it is running (RunsFeed), for the status bar. Sampling only happens
 // while someone is subscribed, and one sample is shared by every subscriber.
 package sysinfo
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
@@ -14,8 +13,6 @@ import (
 	"github.com/shirou/gopsutil/v4/mem"
 
 	"milli/internal/api"
-	"milli/internal/process"
-	"milli/internal/runner"
 )
 
 const (
@@ -25,15 +22,9 @@ const (
 	snapshotWindow = 250 * time.Millisecond
 )
 
-// ActiveLister lists the compilers and programs running now.
-type ActiveLister interface {
-	Active() []*runner.ActiveProcess
-}
-
 // Sampler produces SystemStats.
 type Sampler struct {
-	root   func() string // folder whose size is measured
-	active ActiveLister
+	root func() string // folder whose size is measured
 
 	mu        sync.Mutex
 	subs      map[chan api.SystemStats]struct{}
@@ -43,17 +34,11 @@ type Sampler struct {
 	folder    *api.FolderStats
 	folderAt  time.Time
 	measuring bool
-	prevRun   map[*runner.ActiveProcess]runSample
 }
 
-type runSample struct {
-	cpu time.Duration
-	at  time.Time
-}
-
-// NewSampler measures the size of root() and the processes of active.
-func NewSampler(root func() string, active ActiveLister) *Sampler {
-	return &Sampler{root: root, active: active, subs: map[chan api.SystemStats]struct{}{}, prevRun: map[*runner.ActiveProcess]runSample{}}
+// NewSampler measures the machine and the size of root().
+func NewSampler(root func() string) *Sampler {
+	return &Sampler{root: root, subs: map[chan api.SystemStats]struct{}{}}
 }
 
 // Subscribe receives a sample every Interval (the first right away) until cancel is
@@ -107,7 +92,6 @@ func (s *Sampler) loop(ctx context.Context) {
 		case <-ctx.Done():
 			s.mu.Lock()
 			s.prevCPU = nil // stale by the next subscription
-			s.prevRun = map[*runner.ActiveProcess]runSample{}
 			s.mu.Unlock()
 			return
 		case <-ticker.C:
@@ -149,7 +133,7 @@ func (s *Sampler) Snapshot() api.SystemStats {
 }
 
 func (s *Sampler) sample() api.SystemStats {
-	st := api.SystemStats{Time: time.Now().UnixMilli(), Runs: []api.RunUsage{}}
+	st := api.SystemStats{Time: time.Now().UnixMilli()}
 	st.CPU.Percent = s.cpuPercent()
 	if n, err := cpu.Counts(true); err == nil {
 		st.CPU.Cores = n
@@ -165,7 +149,6 @@ func (s *Sampler) sample() api.SystemStats {
 		}
 	}
 	st.Folder = s.folderStats()
-	st.Runs = s.runs()
 	return st
 }
 
@@ -219,42 +202,6 @@ func (s *Sampler) folderStats() *api.FolderStats {
 	}
 	f := *s.folder
 	return &f
-}
-
-// runs measures each running compiler/program; CPU % is over the time since its previous
-// sample (or since it started).
-func (s *Sampler) runs() []api.RunUsage {
-	out := []api.RunUsage{}
-	if s.active == nil {
-		return out
-	}
-	now := time.Now()
-	seen := map[*runner.ActiveProcess]runSample{}
-	for _, a := range s.active.Active() {
-		u, err := a.Usage()
-		if errors.Is(err, process.ErrFinished) {
-			continue
-		}
-		r := api.RunUsage{File: a.File, Phase: a.Phase, MemoryLimitBytes: a.MemoryLimitBytes, ElapsedMs: now.Sub(a.Started).Milliseconds()}
-		if err == nil {
-			r.MemoryBytes = u.MemoryBytes
-			s.mu.Lock()
-			prev, ok := s.prevRun[a]
-			s.mu.Unlock()
-			if !ok {
-				prev = runSample{at: a.Started}
-			}
-			if wall := now.Sub(prev.at); wall > 0 {
-				r.CPUPercent = round1(max(0, float64(u.CPUTime-prev.cpu)/float64(wall)*100))
-			}
-			seen[a] = runSample{cpu: u.CPUTime, at: now}
-		}
-		out = append(out, r)
-	}
-	s.mu.Lock()
-	s.prevRun = seen // forget finished processes
-	s.mu.Unlock()
-	return out
 }
 
 func round1(v float64) float64 { return float64(int64(v*10+0.5)) / 10 }

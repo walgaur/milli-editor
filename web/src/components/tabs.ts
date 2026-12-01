@@ -1,7 +1,7 @@
 // Tab bar: one tab per open file (unsaved dot, close button) and "+" to create a file in the root.
 import * as api from '../api/client';
 import { ErrorCode } from '../api/types';
-import { type Tab, store } from '../state/appState';
+import { type Tab, runOf, store } from '../state/appState';
 import { effectiveLanguage } from '../state/languages';
 import { activateTab, closeTab, isUnsaved } from '../state/tabs';
 import { createFile, fileLocation } from '../state/workspace';
@@ -30,7 +30,7 @@ export function mountTabs(parent: HTMLElement): void {
   // Re-render when anything visible on a tab changes.
   store.select(
     (s) => {
-      const tabs = s.tabs.map((t) => `${t.path}|${t.status}|${isUnsaved(t)}`).join('\n');
+      const tabs = s.tabs.map((t) => `${t.path}|${t.status}|${isUnsaved(t)}|${s.runs[t.path]?.running ?? false}`).join('\n');
       const langs = s.languages.length + Object.keys(s.overrides).length;
       const ws = s.workspace ? `${s.workspace.root}|${s.workspace.temporary}` : '';
       return `${tabs}\u0000${s.activePath ?? ''}\u0000${langs}\u0000${ws}`;
@@ -63,15 +63,17 @@ export function mountTabs(parent: HTMLElement): void {
     });
     closeBtn.append(icon('close', 12));
     const dir = dirname(tab.path);
+    const running = runOf(tab.path).running;
     const el = h(
       'div',
       {
-        class: `tab${active ? ' active' : ''}${isUnsaved(tab) ? ' unsaved' : ''}`,
-        title: tabTooltip(tab.path),
+        class: `tab${active ? ' active' : ''}${isUnsaved(tab) ? ' unsaved' : ''}${running ? ' running' : ''}`,
+        title: running ? `${tabTooltip(tab.path)}\nRunning` : tabTooltip(tab.path),
         attrs: { role: 'tab', 'aria-selected': String(active), tabindex: active ? '0' : '-1' },
       },
       [
         fileIcon(effectiveLanguage(tab.path)?.id),
+        running ? h('span', { class: 'tab-running', attrs: { 'aria-label': 'Running' } }) : null,
         h('span', { class: 'tab-name', text: basename(tab.path) }),
         showDir && dir ? h('span', { class: 'tab-dir', text: dir }) : null,
         h('span', { class: 'tab-dot', attrs: { 'aria-hidden': 'true' } }),

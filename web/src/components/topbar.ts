@@ -1,11 +1,12 @@
 // Top bar: logo, language dropdown, Run/Stop. (Save state and the theme live in the status bar.)
 import type { Language } from '../api/types';
-import { type AppState, activeTab, store } from '../state/appState';
+import { type AppState, activeRun, activeTab, store } from '../state/appState';
 import { detectLanguage, overrideFor } from '../state/languages';
 import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
 import { clearChildren, h, isMac } from '../util/dom';
 import { icon } from '../util/icons';
+import { basename } from '../util/paths';
 
 const AUTO_VALUE = '__auto__';
 
@@ -66,13 +67,15 @@ export function mountTopbar(parent: HTMLElement): void {
       languageSelect.disabled = !ready;
       overrideMarker.hidden = !override;
     }
-    languageSelect.classList.toggle('attention', s.run.needsLanguage && s.run.path === tab?.path);
+    // Run/Stop is about the active file; other files may be running too.
+    const run = activeRun(s);
+    languageSelect.classList.toggle('attention', run.needsLanguage);
 
-    const running = s.run.running;
+    const running = run.running;
     runBtn.disabled = !running && !ready;
     runBtn.classList.toggle('running', running);
     runLabel.textContent = running ? 'Stop' : 'Run';
-    runBtn.title = running ? 'Stop the program' : `Run the active file (${runShortcut})`;
+    runBtn.title = running ? `Stop ${tab ? basename(tab.path) : 'the program'}` : `Run the active file (${runShortcut})`;
     if (runIcon.dataset.icon !== String(running)) {
       runIcon.dataset.icon = String(running);
       clearChildren(runIcon);
@@ -81,7 +84,7 @@ export function mountTopbar(parent: HTMLElement): void {
   }
 
   store.select(
-    (s) => s.run.needsLanguage,
+    (s) => activeRun(s).needsLanguage,
     (needs) => {
       if (needs) languageSelect.focus();
     },

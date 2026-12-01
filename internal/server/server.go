@@ -34,6 +34,16 @@ type (
 		RunBuffered(ctx context.Context, req runner.Request) api.RunResult
 		RunStream(ctx context.Context, req runner.Request, emit func(api.RunEvent))
 		WriteStdin(id, data string, eof bool) error
+		// Admit reserves a run slot for a browser tab (7 per tab, 20 in total).
+		Admit(client string) (release func(), err error)
+		StopRun(id string) error
+		// StopClient stops every run of a browser tab that has gone.
+		StopClient(client string)
+	}
+	// RunsService lists the runs in progress from every browser tab.
+	RunsService interface {
+		Snapshot() api.RunList
+		Subscribe() (<-chan api.RunList, func())
 	}
 	// SystemService samples this machine's CPU, memory and disk use.
 	SystemService interface {
@@ -47,6 +57,7 @@ type (
 	// WorkspaceService manages the open folder and its files.
 	WorkspaceService interface {
 		Info() api.Workspace
+		Root() string
 		Open(path string) error
 		UseTemporary() error
 		MoveTemporary(path string, overwrite bool) error
@@ -79,6 +90,7 @@ type Config struct {
 	Workspace WorkspaceService
 	Fonts     FontService
 	System    SystemService // nil: /system answers 404
+	Runs      RunsService   // nil: /runs answers 404
 	WebUI     http.Handler
 	Log       *slog.Logger
 }
@@ -87,11 +99,16 @@ type Config struct {
 type Server struct {
 	cfg     Config
 	handler http.Handler
+	// runCtx is the context of runs started with POST /run/start (they outlive their
+	// request); cancelled when the server stops, which kills them.
+	runCtx  context.Context
+	stopAll context.CancelFunc
 }
 
 // New builds the server and its routes.
 func New(cfg Config) *Server {
 	s := &Server{cfg: cfg}
+	s.runCtx, s.stopAll = context.WithCancel(context.Background())
 	s.handler = s.routes()
 	return s
 }
@@ -129,6 +146,7 @@ func (s *Server) ListenAndServe(ctx context.Context, ready func()) error {
 		return fmt.Errorf("serve: %w", err)
 	case <-ctx.Done():
 	}
+	s.stopAll() // runs started with POST /run/start
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
@@ -139,7 +157,12 @@ func (s *Server) ListenAndServe(ctx context.Context, ready func()) error {
 
 func (s *Server) routes() http.Handler {
 	apiMux := http.NewServeMux()
-	h := &handlers{cfg: s.cfg}
+	h := &handlers{cfg: s.cfg, runCtx: s.runCtx}
+	h.pages = newPageHub(pageGrace, func(client string) {
+		if s.cfg.Runner != nil {
+			s.cfg.Runner.StopClient(client) // its page was closed or reloaded
+		}
+	})
 	const p = "/api/v1"
 	apiMux.HandleFunc("GET "+p+"/info", h.info)
 	apiMux.HandleFunc("GET "+p+"/languages", h.languages)
@@ -151,6 +174,12 @@ func (s *Server) routes() http.Handler {
 	apiMux.HandleFunc("POST "+p+"/run", h.run)
 	apiMux.HandleFunc("POST "+p+"/run/stream", h.runStream)
 	apiMux.HandleFunc("POST "+p+"/run/{id}/stdin", h.runStdin)
+	apiMux.HandleFunc("POST "+p+"/run/start", h.runStart)
+	apiMux.HandleFunc("POST "+p+"/run/{id}/stop", h.runStop)
+	apiMux.HandleFunc("GET "+p+"/events", h.pageEvents)
+	apiMux.HandleFunc("POST "+p+"/pages/{client}/close", h.pageClose)
+	apiMux.HandleFunc("GET "+p+"/runs", h.runs)
+	apiMux.HandleFunc("GET "+p+"/runs/events", h.runsEvents)
 	apiMux.HandleFunc("GET "+p+"/workspace", h.getWorkspace)
 	apiMux.HandleFunc("PUT "+p+"/workspace", h.putWorkspace)
 	apiMux.HandleFunc("POST "+p+"/workspace/move", h.moveWorkspace)

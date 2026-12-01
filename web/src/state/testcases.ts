@@ -4,7 +4,7 @@
 import * as api from '../api/client';
 import { ErrorCode, MAX_TEST_CASE_BYTES, MAX_TEST_CASES, type OutputStream, type RunResult, type TestCase } from '../api/types';
 import { isWithin, replacePrefix } from '../util/paths';
-import { showToast, store } from './appState';
+import { showToast, stdinOf } from './appState';
 
 export type OutputSegment = { stream: Exclude<OutputStream, 'compile'>; data: string };
 
@@ -95,7 +95,7 @@ export async function ensureCases(path: string): Promise<FileCases> {
   }
   if (files.get(path) !== entry) return files.get(path) ?? entry; // dropped meanwhile
   if (cases.length === 0) {
-    cases = [emptyCase(store.get().stdin)];
+    cases = [emptyCase(stdinOf(path))];
     if (cases[0].input) scheduleSave(path);
   }
   entry.cases = cases;

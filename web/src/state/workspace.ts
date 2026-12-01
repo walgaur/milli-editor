@@ -25,12 +25,7 @@ function pruneTree(tree: TreeState, dir: string, includeSelf: boolean): TreeStat
 /** Makes `ws` the current workspace and loads its root listing. */
 export async function setWorkspace(ws: Workspace): Promise<void> {
   if (store.get().workspace?.root !== ws.root) resetCases(); // reloaded from the new root
-  store.update((s) => ({
-    workspace: ws,
-    tree: { children: {}, expanded: { '': true } },
-    // Output from the previous folder's files is no longer relevant.
-    run: s.run.running ? s.run : { ...s.run, result: null, path: null, needsLanguage: false },
-  }));
+  store.set({ workspace: ws, tree: { children: {}, expanded: { '': true } } });
   await loadDir('');
 }
 

@@ -1,29 +1,18 @@
 package sysinfo
 
 import (
-	"context"
 	"os"
-	"os/exec"
-	"strconv"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"milli/internal/api"
-	"milli/internal/language"
-	"milli/internal/process"
-	"milli/internal/runner"
-	"milli/internal/settings"
-	"milli/internal/toolchain"
 )
-
-type staticSettings struct{ st api.Settings }
-
-func (s staticSettings) Settings() (api.Settings, error) { return s.st, nil }
 
 func TestSnapshot(t *testing.T) {
 	dir := t.TempDir()
-	s := NewSampler(func() string { return dir }, nil)
+	s := NewSampler(func() string { return dir })
 	st := s.Snapshot()
 	if st.CPU.Cores <= 0 || st.CPU.Percent < 0 || st.CPU.Percent > 100 {
 		t.Fatalf("cpu = %+v", st.CPU)
@@ -34,13 +23,10 @@ func TestSnapshot(t *testing.T) {
 	if st.Folder == nil || st.Folder.Path != dir || st.Folder.Bytes != 0 || st.Folder.Files != 0 {
 		t.Fatalf("folder = %+v", st.Folder)
 	}
-	if st.Runs == nil || len(st.Runs) != 0 {
-		t.Fatalf("runs = %v", st.Runs)
-	}
 }
 
 func TestSubscribeSamplesOnlyWhileSubscribed(t *testing.T) {
-	s := NewSampler(func() string { return t.TempDir() }, nil)
+	s := NewSampler(func() string { return t.TempDir() })
 	ch1, cancel1 := s.Subscribe()
 	ch2, cancel2 := s.Subscribe()
 	for _, ch := range []<-chan api.SystemStats{ch1, ch2} {
@@ -67,51 +53,6 @@ func TestSubscribeSamplesOnlyWhileSubscribed(t *testing.T) {
 	s.mu.Unlock()
 	if running {
 		t.Fatal("still sampling without subscribers")
-	}
-}
-
-func TestRunningProgramUsage(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 not installed")
-	}
-	langs := language.MustDefault()
-	st := settings.Defaults(langs.DefaultFlags())
-	st.Limits.MemoryLimitMB = 512
-	r, err := runner.New(runner.Config{
-		Languages: langs,
-		Detector:  toolchain.NewDetector(time.Minute),
-		Settings:  staticSettings{st},
-		Process:   process.NewRunner(),
-		TempRoot:  filepath.Join(t.TempDir(), "runs"),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		r.RunBuffered(context.Background(), runner.Request{
-			FileName: "spin.py",
-			Content:  "import time\nt = time.time()\nwhile time.time() - t < 2: pass\n",
-		})
-	}()
-	s := NewSampler(func() string { return "" }, r)
-	deadline := time.Now().Add(10 * time.Second)
-	var got []api.RunUsage
-	for time.Now().Before(deadline) {
-		time.Sleep(400 * time.Millisecond)
-		got = s.Snapshot().Runs
-		if len(got) == 1 && got[0].ElapsedMs > 500 {
-			break
-		}
-	}
-	if len(got) != 1 || got[0].File != "spin.py" || got[0].Phase != api.PhaseRunning ||
-		got[0].MemoryBytes <= 0 || got[0].MemoryLimitBytes != 512<<20 || got[0].CPUPercent < 30 {
-		t.Fatalf("runs = %+v", got)
-	}
-	<-done
-	if runs := s.Snapshot().Runs; len(runs) != 0 {
-		t.Fatalf("finished run still listed: %+v", runs)
 	}
 }
 
@@ -155,7 +96,7 @@ func TestFolderMeasuredInBackground(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "a"), make([]byte, 123), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := NewSampler(func() string { return dir }, nil)
+	s := NewSampler(func() string { return dir })
 	if f := s.folderStats(); f != nil {
 		t.Fatalf("first call must not block on the walk: %+v", f)
 	}

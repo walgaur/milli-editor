@@ -1,19 +1,17 @@
-// Status bar: live CPU and memory use of the machine milli runs on, the size of the open
-// folder, plus the running program's CPU and memory (against the memory limit) while a run
-// is going. Click for a
+// Status bar: live CPU and memory use of the machine milli runs on and the size of the open
+// folder. (Running programs have their own item: runsStatus.) Click for a
 // panel with details. Settings → General → System usage turns it off.
-import type { RunUsage, SystemStats } from '../api/types';
+import type { SystemStats } from '../api/types';
 import { store } from '../state/appState';
 import { updateSettings } from '../state/settings';
 import { type SystemState, onSystem } from '../state/system';
 import { h } from '../util/dom';
-import { icon } from '../util/icons';
 import { displayPath } from '../util/paths';
 import { openSettings } from './settingsModal';
 
-type Level = 'ok' | 'warn' | 'high';
+export type Level = 'ok' | 'warn' | 'high';
 
-function level(percent: number): Level {
+export function level(percent: number): Level {
   return percent >= 95 ? 'high' : percent >= 80 ? 'warn' : 'ok';
 }
 
@@ -42,7 +40,7 @@ function sparkline(values: number[], width: number, height: number, slots: numbe
   return el;
 }
 
-function meter(percent: number, cls = ''): HTMLElement {
+export function meter(percent: number, cls = ''): HTMLElement {
   const fill = h('span', { class: 'sys-meter-fill' });
   fill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
   return h('span', { class: `sys-meter ${cls}`, dataset: { level: level(percent) }, attrs: { 'aria-hidden': 'true' } }, [fill]);
@@ -79,15 +77,6 @@ function folderPlace(path: string): string {
   return ws ? displayPath(path, ws.home, ws.sep) : path;
 }
 
-function runPercent(r: RunUsage): number {
-  return r.memoryLimitBytes > 0 ? (r.memoryBytes / r.memoryLimitBytes) * 100 : 0;
-}
-
-function formatElapsed(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
-}
-
 export function systemStatus(): HTMLElement {
   const cpuValue = h('span', { class: 'sys-value' });
   const cpuSpark = h('span', { class: 'sys-spark-wrap' });
@@ -107,21 +96,7 @@ export function systemStatus(): HTMLElement {
     [cpu, mem, disk],
   );
 
-  // While a program runs: its memory against the limit (and CPU in the title).
-  const runValue = h('span', { class: 'sys-value' });
-  const runMeter = h('span', { class: 'sys-meter-wrap' });
-  const run = h(
-    'button',
-    {
-      class: 'status-item status-run-usage',
-      attrs: { type: 'button', 'aria-haspopup': 'dialog' },
-      on: { click: () => togglePanel() },
-    },
-    [h('span', { class: 'sys-run-icon' }, [icon('play', 9)]), runValue, runMeter],
-  );
-  run.hidden = true;
-
-  const el = h('div', { class: 'status-system-group' }, [run, button]);
+  const el = h('div', { class: 'status-system-group' }, [button]);
 
   // --- Details panel ---
   let panel: HTMLElement | null = null;
@@ -164,7 +139,7 @@ export function systemStatus(): HTMLElement {
 
   function placePanel(): void {
     if (!panel) return;
-    const r = (run.hidden ? button : run).getBoundingClientRect();
+    const r = button.getBoundingClientRect();
     const right = Math.max(8, window.innerWidth - button.getBoundingClientRect().right);
     panel.style.right = `${right}px`;
     panel.style.bottom = `${window.innerHeight - r.top + 6}px`;
@@ -249,22 +224,6 @@ export function systemStatus(): HTMLElement {
         ),
       );
     }
-    rows.push(h('div', { class: 'sys-panel-section', text: 'Running now' }));
-    if (st.runs.length === 0) {
-      rows.push(h('div', { class: 'sys-panel-empty', text: 'Nothing is running. Run a file to see its CPU and memory here.' }));
-    }
-    for (const r of st.runs) {
-      const limit = r.memoryLimitBytes > 0 ? ` / ${formatBytes(r.memoryLimitBytes)} limit` : '';
-      rows.push(
-        row(
-          r.file,
-          `CPU ${Math.round(r.cpuPercent)}% · ${formatBytes(r.memoryBytes)}${limit}`,
-          r.memoryLimitBytes > 0 ? meter(runPercent(r)) : h('span'),
-          `${r.phase === 'compiling' ? 'Compiling' : 'Running'} for ${formatElapsed(r.elapsedMs)}`,
-          level(runPercent(r)),
-        ),
-      );
-    }
     return rows;
   }
 
@@ -277,7 +236,6 @@ export function systemStatus(): HTMLElement {
       cpuValue.textContent = s.unavailable ? '—' : '…';
       memValue.textContent = '…';
       diskValue.textContent = '…';
-      run.hidden = true;
       button.title = s.unavailable ? 'System usage is unavailable' : 'Measuring system usage…';
     } else {
       cpuValue.textContent = `${Math.round(st.cpu.percent)}%`;
@@ -291,18 +249,6 @@ export function systemStatus(): HTMLElement {
         `CPU ${Math.round(st.cpu.percent)}% · memory ${formatBytes(st.memory.used)} of ${formatBytes(st.memory.total)}` +
         (st.folder ? ` · ${folderPlace(st.folder.path)} takes ${folderSize(st.folder)}` : '') +
         '\nClick for details';
-
-      // The running program (not the compiler) is what's interesting while a run goes.
-      const r = st.runs.find((x) => x.phase === 'running') ?? st.runs[0];
-      run.hidden = !r;
-      if (r) {
-        runValue.textContent = r.phase === 'compiling' ? `Compiling ${r.file}` : `${r.file} ${formatBytes(r.memoryBytes)}`;
-        run.dataset.level = level(runPercent(r));
-        runMeter.replaceChildren(r.memoryLimitBytes > 0 && r.phase === 'running' ? meter(runPercent(r)) : h('span'));
-        run.title =
-          `${r.file}: CPU ${Math.round(r.cpuPercent)}%, memory ${formatBytes(r.memoryBytes)}` +
-          (r.memoryLimitBytes > 0 ? ` of the ${formatBytes(r.memoryLimitBytes)} limit` : '');
-      }
     }
     renderPanel();
   });
