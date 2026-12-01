@@ -15,6 +15,7 @@ import (
 	"milli/internal/runner"
 	"milli/internal/server"
 	"milli/internal/service"
+	"milli/internal/sysinfo"
 	"milli/internal/testcases"
 	"milli/internal/toolchain"
 	"milli/internal/webui"
@@ -119,6 +120,7 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 			Languages: toolchain.NewCatalog(a.langs, detector),
 			Settings:  store,
 			Runner:    run,
+			System:    sysinfo.NewSampler(ws.Root, run),
 			Workspace: ws,
 			Fonts:     fonts.NewCatalog(),
 			WebUI:     ui,

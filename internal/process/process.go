@@ -31,7 +31,22 @@ type Spec struct {
 	Stderr io.Writer
 	// MemoryLimitBytes limits the total memory of the process tree; 0 disables the limit.
 	MemoryLimitBytes int64
+	// Watch, if set, is called once the tree has started with a probe for its current
+	// resource use. The probe must not be called after Run returns.
+	Watch func(probe func() (Usage, error))
 }
+
+// Usage is a running process tree's resource use.
+type Usage struct {
+	MemoryBytes int64         // resident memory of the processes alive now
+	CPUTime     time.Duration // user + system CPU time used so far by those processes
+}
+
+// ErrFinished is returned by a usage probe once its process tree has finished.
+var ErrFinished = errors.New("process finished")
+
+// errUnsupported: this OS has no way (implemented) to measure a process tree.
+var errUnsupported = errors.New("memory measurement not supported on this OS")
 
 // Result describes how a process ended.
 type Result struct {
@@ -57,6 +72,8 @@ type ProcessGroup interface {
 	Limiter() MemoryLimiter
 	// Close releases OS resources (and kills anything left in the tree).
 	Close()
+	// Usage measures the tree's current resource use.
+	Usage() (Usage, error)
 }
 
 // MemoryLimiter watches a process tree's memory use.
@@ -102,6 +119,25 @@ func (osRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 	defer group.Close()
 
 	drained := p.pump(spec)
+	if spec.Watch != nil {
+		// The probe is serialized with the end of Run: after Run returns (and before the
+		// group is closed) it only reports that the program finished.
+		var mu sync.Mutex
+		finished := false
+		defer func() {
+			mu.Lock()
+			finished = true
+			mu.Unlock()
+		}()
+		spec.Watch(func() (Usage, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if finished {
+				return Usage{}, ErrFinished
+			}
+			return group.Usage()
+		})
+	}
 
 	waitDone := make(chan error, 1)
 	go func() { waitDone <- cmd.Wait() }()

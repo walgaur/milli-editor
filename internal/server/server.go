@@ -35,6 +35,11 @@ type (
 		RunStream(ctx context.Context, req runner.Request, emit func(api.RunEvent))
 		WriteStdin(id, data string, eof bool) error
 	}
+	// SystemService samples this machine's CPU, memory and disk use.
+	SystemService interface {
+		Snapshot() api.SystemStats
+		Subscribe() (<-chan api.SystemStats, func())
+	}
 	// FontService lists the fonts installed on this machine.
 	FontService interface {
 		List(refresh bool) []api.Font
@@ -73,6 +78,7 @@ type Config struct {
 	Runner    RunService
 	Workspace WorkspaceService
 	Fonts     FontService
+	System    SystemService // nil: /system answers 404
 	WebUI     http.Handler
 	Log       *slog.Logger
 }
@@ -158,6 +164,8 @@ func (s *Server) routes() http.Handler {
 	apiMux.HandleFunc("POST "+p+"/fs/rename", h.rename)
 	apiMux.HandleFunc("DELETE "+p+"/fs/entry", h.deleteEntry)
 	apiMux.HandleFunc("POST "+p+"/fs/reveal", h.reveal)
+	apiMux.HandleFunc("GET "+p+"/system", h.system)
+	apiMux.HandleFunc("GET "+p+"/system/events", h.systemEvents)
 	apiMux.HandleFunc("GET "+p+"/cases", h.getCases)
 	apiMux.HandleFunc("PUT "+p+"/cases", h.putCases)
 	apiMux.HandleFunc("GET "+p+"/fs/events", h.events)

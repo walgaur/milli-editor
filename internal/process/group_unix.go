@@ -43,6 +43,8 @@ func (g *unixGroup) Kill() {
 
 func (g *unixGroup) Limiter() MemoryLimiter { return g.limiter }
 
+func (g *unixGroup) Usage() (Usage, error) { return groupUsage(g.pgid) }
+
 func (g *unixGroup) Close() {
 	g.stop()
 	g.Kill()
@@ -76,8 +78,8 @@ func (l *pollingLimiter) poll(pgid int, limit int64) {
 	ticker := time.NewTicker(memoryPollInterval)
 	defer ticker.Stop()
 	for {
-		rss, err := groupRSS(pgid)
-		if err == nil && rss > limit {
+		u, err := groupUsage(pgid)
+		if err == nil && u.MemoryBytes > limit {
 			close(l.exceeded)
 			return
 		}
@@ -95,5 +97,3 @@ func (l *pollingLimiter) poll(pgid int, limit int64) {
 func (l *pollingLimiter) Exceeded() <-chan struct{} { return l.exceeded }
 
 func (l *pollingLimiter) stopPolling() { l.stopOnce.Do(func() { close(l.done) }) }
-
-var errUnsupported = errors.New("memory measurement not supported on this OS")

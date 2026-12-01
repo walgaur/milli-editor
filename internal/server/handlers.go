@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sync"
 	"time"
 
 	"milli/internal/api"
@@ -309,8 +310,51 @@ func (h *handlers) putCases(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *handlers) system(w http.ResponseWriter, _ *http.Request) {
+	if h.cfg.System == nil {
+		writeError(w, http.StatusNotFound, api.CodeNotFound, "system usage is not available")
+		return
+	}
+	writeJSON(w, http.StatusOK, h.cfg.System.Snapshot())
+}
+
+// systemEvents streams a SystemStats sample every couple of seconds as Server-Sent Events.
+// Sampling runs only while at least one stream is open.
+func (h *handlers) systemEvents(w http.ResponseWriter, r *http.Request) {
+	if h.cfg.System == nil {
+		writeError(w, http.StatusNotFound, api.CodeNotFound, "system usage is not available")
+		return
+	}
+	samples, unsubscribe := h.cfg.System.Subscribe()
+	defer unsubscribe()
+	streamSSE(w, r, func(send func(any) bool) bool {
+		select {
+		case <-r.Context().Done():
+			return false
+		case st := <-samples:
+			return send(st)
+		}
+	})
+}
+
 // events streams workspace changes as Server-Sent Events.
 func (h *handlers) events(w http.ResponseWriter, r *http.Request) {
+	events, unsubscribe := h.cfg.Workspace.Events()
+	defer unsubscribe()
+	streamSSE(w, r, func(send func(any) bool) bool {
+		select {
+		case <-r.Context().Done():
+			return false
+		case ev := <-events:
+			return send(ev)
+		}
+	})
+}
+
+// streamSSE answers with a Server-Sent Events stream: next is called repeatedly to wait
+// for the next event and send it (as JSON in a "data:" line) until it returns false.
+// Comments keep idle connections alive.
+func streamSSE(w http.ResponseWriter, r *http.Request, next func(send func(any) bool) bool) {
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
@@ -319,30 +363,44 @@ func (h *handlers) events(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write([]byte(": connected\n\n")); err != nil || rc.Flush() != nil {
 		return
 	}
-
-	events, unsubscribe := h.cfg.Workspace.Events()
-	defer unsubscribe()
-	heartbeat := time.NewTicker(sseHeartbeat)
-	defer heartbeat.Stop()
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case <-heartbeat.C:
-			if _, err := w.Write([]byte(": ping\n\n")); err != nil {
+	var mu sync.Mutex // send and the heartbeat both write
+	write := func(b []byte) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if _, err := w.Write(b); err != nil {
+			return false
+		}
+		return rc.Flush() == nil
+	}
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	defer func() {
+		close(done)
+		wg.Wait() // the heartbeat must not write after the handler returned
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		heartbeat := time.NewTicker(sseHeartbeat)
+		defer heartbeat.Stop()
+		for {
+			select {
+			case <-done:
 				return
-			}
-		case ev := <-events:
-			data, err := json.Marshal(ev)
-			if err != nil {
-				continue
-			}
-			if _, err := w.Write(append(append([]byte("data: "), data...), '\n', '\n')); err != nil {
+			case <-r.Context().Done():
 				return
+			case <-heartbeat.C:
+				write([]byte(": ping\n\n"))
 			}
 		}
-		if err := rc.Flush(); err != nil {
-			return
+	}()
+	send := func(v any) bool {
+		data, err := json.Marshal(v)
+		if err != nil {
+			return true // skip it
 		}
+		return write(append(append([]byte("data: "), data...), '\n', '\n'))
+	}
+	for next(send) {
 	}
 }

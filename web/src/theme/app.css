@@ -1595,25 +1595,192 @@ body.resizing-y * {
 
 /* Settings */
 
+/* Settings: fixed size (no jumping between tabs); header and tabs stay, the body scrolls. */
 .settings-modal {
-  width: min(560px, 100%);
+  width: min(760px, 100%);
+  height: min(640px, 100%);
 }
 
-.settings-section {
-  padding: 12px 0;
+.settings-header {
+  flex: none;
+  padding: 14px 16px 0 20px;
+  border-bottom: 1px solid var(--border);
 }
 
-.settings-section + .settings-section {
-  border-top: 1px solid var(--border);
+.settings-header-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.settings-section h3 {
-  margin: 0 0 8px;
+.settings-header-top h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 260px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text-faint);
+  cursor: text;
+}
+
+.settings-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.settings-search .icon {
+  flex: none;
+}
+
+.settings-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+}
+
+.settings-search-input:focus {
+  border: 0;
+}
+
+/* Horizontal tabs; on narrow windows the row scrolls sideways with faded edges. */
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 10px -16px 0 -8px;
+  padding: 0 16px 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-tabs.fade-right {
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+
+.settings-tabs.fade-left {
+  mask-image: linear-gradient(to right, transparent, #000 40px);
+}
+
+.settings-tabs.fade-left.fade-right {
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+
+.settings-tab {
+  flex: none;
+  padding: 8px 12px 10px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition: color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+
+.settings-tab:hover {
+  color: var(--text);
+}
+
+.settings-tab.active {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.settings-tab:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: -4px;
+  border-radius: var(--radius-sm);
+}
+
+.settings-results {
+  padding: 12px 0 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.settings-body {
+  padding-top: 8px;
+}
+
+.settings-pane {
+  padding-bottom: 8px;
+}
+
+/* The tab name heads its results while searching (the tab row says it otherwise). */
+.settings-pane-title {
+  display: none;
+  margin: 12px 0 4px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
+}
+
+.settings-modal.searching .settings-pane-title {
+  display: block;
+}
+
+.settings-modal.searching .settings-pane + .settings-pane {
+  border-top: 1px solid var(--border);
+}
+
+.settings-no-results {
+  padding: 32px 0;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.settings-pane .settings-row + .settings-row,
+.settings-pane .settings-row + .settings-block,
+.settings-pane .settings-block + .settings-row {
+  border-top: 1px solid var(--border);
+}
+
+.settings-pane .settings-row,
+.settings-pane .settings-block {
+  padding: 10px 0;
+}
+
+.btn-danger-outline {
+  border-color: var(--danger);
+  background: transparent;
+  color: var(--danger);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+@media (max-width: 640px) {
+  .settings-header-top {
+    flex-wrap: wrap;
+  }
+
+  .settings-search {
+    order: 3;
+    width: 100%;
+  }
 }
 
 .settings-row {
@@ -2771,4 +2938,247 @@ body.resizing-y * {
 .case-expected-view:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
+}
+
+/* ---------- System usage (status bar) ---------- */
+
+.status-system-group {
+  display: flex;
+  align-items: stretch;
+  border-right: 1px solid var(--border);
+}
+
+.status-system {
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-system.unavailable {
+  opacity: 0.6;
+}
+
+.sys-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sys-label {
+  color: var(--text-faint);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.sys-value {
+  color: var(--text-muted);
+}
+
+.status-system:hover .sys-value {
+  color: var(--text);
+}
+
+.sys-seg[data-level='warn'] .sys-value,
+.status-run-usage[data-level='warn'] .sys-value {
+  color: var(--warning);
+}
+
+.sys-seg[data-level='high'] .sys-value,
+.status-run-usage[data-level='high'] .sys-value {
+  color: var(--danger);
+}
+
+.sys-spark-wrap,
+.sys-meter-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.sys-spark {
+  display: block;
+  overflow: visible;
+}
+
+.sys-spark-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.sys-spark-area {
+  fill: var(--accent-soft);
+}
+
+.sys-cpu[data-level='warn'] .sys-spark-line {
+  stroke: var(--warning);
+}
+
+.sys-cpu[data-level='high'] .sys-spark-line {
+  stroke: var(--danger);
+}
+
+.sys-meter {
+  display: inline-block;
+  position: relative;
+  width: 28px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+
+.sys-meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--text-muted);
+  transition: width 400ms var(--ease-out);
+}
+
+.sys-meter[data-level='warn'] .sys-meter-fill {
+  background: var(--warning);
+}
+
+.sys-meter[data-level='high'] .sys-meter-fill {
+  background: var(--danger);
+}
+
+/* The running program: its memory against the limit. */
+.status-run-usage {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  animation: fade-in var(--dur) var(--ease-out);
+}
+
+.status-run-usage .sys-value {
+  color: var(--text);
+}
+
+.sys-run-icon {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+/* Narrower windows: drop the charts, then the disk, then everything but the numbers. */
+@media (max-width: 1200px) {
+  .status-system .sys-spark-wrap,
+  .status-system .sys-meter-wrap {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .status-system .sys-disk {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .status-system .sys-mem,
+  .status-run-usage .sys-meter-wrap {
+    display: none;
+  }
+}
+
+/* Details panel, above the status bar. */
+.sys-panel {
+  position: fixed;
+  z-index: 60;
+  width: min(420px, calc(100vw - 16px));
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  animation: pop-in var(--dur) var(--ease-out);
+}
+
+.sys-panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sys-panel-sub {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.sys-row {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 6px 0;
+}
+
+.sys-row + .sys-row {
+  border-top: 1px solid var(--border);
+}
+
+.sys-row-label {
+  grid-row: span 2;
+  align-self: start;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sys-row-main {
+  min-width: 0;
+}
+
+.sys-row[data-level='warn'] .sys-row-main {
+  color: var(--warning);
+}
+
+.sys-row[data-level='high'] .sys-row-main {
+  color: var(--danger);
+}
+
+.sys-row-visual {
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+.sys-row-visual .sys-meter {
+  width: 120px;
+  height: 6px;
+}
+
+.sys-row-detail {
+  grid-column: 2 / span 2;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.sys-panel-section {
+  margin-top: 10px;
+  padding-bottom: 2px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sys-panel-empty {
+  padding: 6px 0;
+  color: var(--text-faint);
+}
+
+.sys-panel-foot {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
 }

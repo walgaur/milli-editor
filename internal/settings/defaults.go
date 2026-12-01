@@ -62,6 +62,8 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			WordWrap:    false,
 			TabSize:     4,
 			Engine:      "monaco",
+			// Shown unless turned off; settings files without the field keep this default.
+			ShowSystemUsage: true,
 		},
 		Languages: langs,
 		Limits: api.LimitSettings{

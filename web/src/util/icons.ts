@@ -19,6 +19,7 @@ const ICONS = {
   moon: '<path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   more: '<circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/>',
+  search: '<circle cx="7" cy="7" r="4.3"/><path d="m10.2 10.2 3.4 3.4"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
   chevronRight: '<path d="M6 3.5 10.5 8 6 12.5"/>',
   /** "Hide panel to the right" / "show panel from the right". */

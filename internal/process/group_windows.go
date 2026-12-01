@@ -7,8 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"time"
 	"unsafe"
 
+	gopsproc "github.com/shirou/gopsutil/v4/process"
 	"golang.org/x/sys/windows"
 )
 
@@ -103,6 +105,51 @@ func (g *jobGroup) watchMemory() {
 }
 
 func (g *jobGroup) Kill() { _ = windows.TerminateJobObject(g.job, 1) }
+
+// jobAccounting mirrors JOBOBJECT_BASIC_ACCOUNTING_INFORMATION.
+type jobAccounting struct {
+	TotalUserTime             int64 // 100 ns units
+	TotalKernelTime           int64
+	ThisPeriodTotalUserTime   int64
+	ThisPeriodTotalKernelTime int64
+	TotalPageFaultCount       uint32
+	TotalProcesses            uint32
+	ActiveProcesses           uint32
+	TotalTerminatedProcesses  uint32
+}
+
+// maxJobPIDs bounds the process id list read for memory (a run is a handful of processes).
+const maxJobPIDs = 256
+
+// jobPIDList mirrors JOBOBJECT_BASIC_PROCESS_ID_LIST with room for maxJobPIDs ids.
+type jobPIDList struct {
+	NumberOfAssignedProcesses uint32
+	NumberOfProcessIdsInList  uint32
+	ProcessIDList             [maxJobPIDs]uintptr
+}
+
+// Usage reads the job's CPU time and sums the working sets of its processes.
+func (g *jobGroup) Usage() (Usage, error) {
+	var acc jobAccounting
+	if err := windows.QueryInformationJobObject(g.job, windows.JobObjectBasicAccountingInformation,
+		uintptr(unsafe.Pointer(&acc)), uint32(unsafe.Sizeof(acc)), nil); err != nil {
+		return Usage{}, fmt.Errorf("query job accounting: %w", err)
+	}
+	u := Usage{CPUTime: time.Duration(acc.TotalUserTime+acc.TotalKernelTime) * 100}
+	var list jobPIDList
+	if err := windows.QueryInformationJobObject(g.job, windows.JobObjectBasicProcessIdList,
+		uintptr(unsafe.Pointer(&list)), uint32(unsafe.Sizeof(list)), nil); err != nil {
+		return u, nil // CPU time is still useful
+	}
+	for _, pid := range list.ProcessIDList[:min(int(list.NumberOfProcessIdsInList), maxJobPIDs)] {
+		if p, err := gopsproc.NewProcess(int32(pid)); err == nil {
+			if mi, err := p.MemoryInfo(); err == nil {
+				u.MemoryBytes += int64(mi.RSS)
+			}
+		}
+	}
+	return u, nil
+}
 
 func (g *jobGroup) Limiter() MemoryLimiter { return g }
 

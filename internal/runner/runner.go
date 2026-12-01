@@ -81,7 +81,8 @@ type Runner struct {
 	proc     process.ProcessRunner
 	mode     RunMode
 	tempRoot string
-	live     liveRuns // interactive runs accepting stdin, by run id
+	live     liveRuns  // interactive runs accepting stdin, by run id
+	active   activeSet // compilers and programs running now
 }
 
 // New creates a Runner and removes leftovers from previous runs in its temp root.
@@ -258,6 +259,9 @@ func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string
 	out := newBudget(int64(x.lim.OutputLimitMB)*mb, func() { cancel(errOutputLimit) })
 
 	var res api.RunResult
+	limit := int64(x.lim.MemoryLimitMB) * mb
+	watch, done := r.track(x.req.FileName, api.PhaseRunning, limit)
+	defer done()
 	pr, err := r.proc.Run(runCtx, process.Spec{
 		Args:             args,
 		Dir:              x.dir,
@@ -265,7 +269,8 @@ func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string
 		Stdin:            stdin,
 		Stdout:           out.writer(sink, StreamStdout),
 		Stderr:           out.writer(sink, StreamStderr),
-		MemoryLimitBytes: int64(x.lim.MemoryLimitMB) * mb,
+		MemoryLimitBytes: limit,
+		Watch:            watch,
 	})
 	if err != nil {
 		res.Status, res.Message = api.StatusInternalError, fmt.Sprintf("start program: %v", err)
@@ -302,12 +307,15 @@ func (r *Runner) compile(ctx context.Context, x execution, vars language.Vars, e
 		return false, failure(api.StatusInternalError, fmt.Sprintf("compile command: %v", err))
 	}
 	cw := newBudget(compileOutputMax, nil).writer(x.sink, StreamCompile)
+	watch, done := r.track(x.req.FileName, api.PhaseCompiling, 0)
+	defer done()
 	pr, err := r.proc.Run(ctx, process.Spec{
 		Args:   args,
 		Dir:    x.dir,
 		Env:    env,
 		Stdout: cw,
 		Stderr: cw,
+		Watch:  watch,
 	})
 	if err != nil {
 		return false, failure(api.StatusInternalError, fmt.Sprintf("start compiler: %v", err))

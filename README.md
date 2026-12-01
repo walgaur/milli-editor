@@ -11,23 +11,25 @@ A local, browser-based code runner. One Go binary serves a fast web editor on `l
 - **Temporary files** (no folder): files live in a private folder in the OS temp directory. They survive page reloads but are **deleted when milli stops**; the explorer says so. **Save to a Folder…** moves them into a folder you pick (asking before replacing files there) and milli keeps saving there.
 - **No AI, no autocomplete, no linting.** Syntax highlighting only.
 - Languages: C, C++, Python. Adding one is a single definition (see below).
-- Choose your editor in Settings → Editor engine: **Monaco** (VS Code's editor, the default), **CodeMirror 6**, **Ace**, or **Lightweight** ([prism-code-editor](https://github.com/FIameCaster/prism-code-editor): typing goes into a native textarea, the fastest feel for typical snippets; it re-highlights the whole file per keystroke, so it slows down past ~1,000 lines). Only the selected engine is downloaded. Switching keeps open files and unsaved edits; undo history restarts. Settings → **Smooth caret** animates the cursor in Monaco, CodeMirror and Ace.
+- Choose your editor in Settings → Editor → Editor engine: **Monaco** (VS Code's editor, the default), **CodeMirror 6**, **Ace**, or **Lightweight** ([prism-code-editor](https://github.com/FIameCaster/prism-code-editor): typing goes into a native textarea, the fastest feel for typical snippets; it re-highlights the whole file per keystroke, so it slows down past ~1,000 lines). Only the selected engine is downloaded. Switching keeps open files and unsaved edits; undo history restarts. Settings → Editor → **Smooth caret** animates the cursor in Monaco, CodeMirror and Ace.
 
 ## Editing
 
 - **Font size:** Ctrl+scroll (or pinch) over the editor, or Ctrl+= / Ctrl+- / Ctrl+0.
 - **Lines:** Alt+↑/↓ moves a line, Alt+Shift+↑/↓ copies it, Ctrl+Shift+K deletes it, Ctrl+/ toggles a comment.
 - **Multiple cursors:** Ctrl+click, Ctrl+Alt+↑/↓ adds a cursor above or below, Ctrl+D adds the next occurrence, Ctrl+Shift+L selects all occurrences. Not available in the Lightweight engine (a native textarea has one cursor).
-- **Shortcuts are configurable** in Settings → Keyboard shortcuts and work the same in every engine (on macOS, Ctrl is ⌘).
+- **Shortcuts are configurable** in Settings → Keyboard and work the same in every engine (on macOS, Ctrl is ⌘).
 - **Status bar** (bottom): save state, cursor position (click: go to line) and tab size on the left; editor engine, color theme, light/dark and font size on the right. Everything there is also in Settings.
-- **Font:** Settings → Font lists the fonts installed on your computer (milli's server reads the OS font folders), monospaced ones by default; search to narrow the list. The font is used for the editor, STDIN and the output.
-- **Color themes are per engine** (status bar or Settings → Color theme lists only the current engine's themes; each engine remembers its own choice). **Default** follows the Light/Dark switch.
+- **Settings** has tabs across the top (Appearance, Editor, Running, Languages, Keyboard, General) and a search box at the top right that finds settings, including shortcuts, across all tabs. It reopens on the last tab; **Reset this tab** resets only that tab, and General → Reset All resets everything.
+- **System usage** (status bar, on by default): live CPU (with a one-minute sparkline) and memory use of the machine milli runs on, and **DISK**: the size of the open folder (its files added up, symlinks not followed; measured in the background every 5 s, shown as “≥” when a huge folder can't be measured within 3 s). While a program runs, its memory against the memory limit appears next to them. Click for details, including the running program's CPU %. Turn it off in Settings → General → System usage (or from the details panel). CPU and memory are sampled every 2 s, only while a milli tab is open and visible. API: `GET /api/v1/system` (one sample), `GET /api/v1/system/events` (SSE).
+- **Font:** Settings → Appearance → Font lists the fonts installed on your computer (milli's server reads the OS font folders), monospaced ones by default; search to narrow the list. The font is used for the editor, STDIN and the output.
+- **Color themes are per engine** (status bar or Settings → Appearance → Color theme lists only the current engine's themes; each engine remembers its own choice). **Default** follows the Light/Dark switch.
   - **Monaco** colors code exactly like VS Code: it runs VS Code's own TextMate grammars (C, C++, Python) with `vscode-textmate` + the oniguruma regex engine, and uses VS Code's built-in themes (Dark/Light 2026, Modern, +, Visual Studio, High Contrast), copied from VS Code 1.143 (see [`web/src/engines/vscode/NOTICE.md`](web/src/engines/vscode/NOTICE.md)). Bracket pairs are colored, as in VS Code. Default = Dark 2026 / Light 2026. Coloring from language-server extensions (semantic highlighting) isn't reproduced.
   - **Ace:** all 48 of its bundled themes (Default = One Dark / Chrome).
   - **CodeMirror:** One Dark plus the [@uiw theme pack](https://github.com/uiwjs/react-codemirror/tree/master/themes) (Default = milli's look).
   - **Lightweight:** prism-code-editor's 14 bundled themes (Default = VS Code Dark / Light).
   - Themes load on demand, so unused ones cost nothing.
-- **Minimap:** Settings → Minimap. Monaco uses its built-in one; the other engines get milli's own (click or drag to scroll).
+- **Minimap:** Settings → Editor → Minimap. Monaco uses its built-in one; the other engines get milli's own (click or drag to scroll).
 
 ## Running
 
@@ -97,7 +99,7 @@ milli writes into your folder only what you create or save in it. Runs use `<os 
   - Windows: Job Object memory limit.
 - **Output cap** (default 2 MB, stdout and stderr combined). Hitting it stops the program; the output so far is returned and marked truncated.
 
-Both limits are set in Settings → Limits.
+Both limits are set in Settings → Running.
 
 ## Security model
 

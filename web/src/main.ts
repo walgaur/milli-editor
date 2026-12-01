@@ -20,6 +20,7 @@ import { applyServerState } from './state/layout';
 import { runActive } from './state/run';
 import { applyLocalSettings, flushSettings, syncSettingsFromDisk } from './state/settings';
 import { hasUnsavedTabs, saveActive } from './state/tabs';
+import { initSystemUsage } from './state/system';
 import { setWorkspace } from './state/workspace';
 import { h } from './util/dom';
 
@@ -128,7 +129,9 @@ function start(): void {
   bindGlobalShortcuts();
 
   void loadInitialData().then(() => {
-    if (!store.get().unauthorized) startWatching();
+    if (store.get().unauthorized) return;
+    startWatching();
+    initSystemUsage(); // after settings loaded: it may be turned off
   });
 }
 

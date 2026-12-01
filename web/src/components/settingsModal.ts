@@ -1,4 +1,5 @@
-// Settings modal: Editor, Languages and Limits sections. Changes apply instantly.
+// Settings window: horizontal tabs (Appearance, Editor, Running, Languages, Keyboard,
+// General) and a search box that finds settings across all tabs. Changes apply instantly.
 import type { EditorEngineId, Language, Settings } from '../api/types';
 import { store } from '../state/appState';
 import { resetSettings, updateSettings } from '../state/settings';
@@ -9,6 +10,7 @@ import {
   MEMORY_LIMIT_MIN_MB,
   OUTPUT_LIMIT_MIN_MB,
   TAB_SIZES,
+  defaultSettings,
 } from '../state/settingsDefaults';
 import { clearChildren, h } from '../util/dom';
 import { icon } from '../util/icons';
@@ -20,13 +22,59 @@ import { resizeLayout } from '../state/layout';
 import { colorThemeOptions, setColorTheme } from './colorThemes';
 import { colorThemeId } from '../engines/themes';
 
+export type SettingsTab = 'appearance' | 'editor' | 'running' | 'languages' | 'keyboard' | 'general';
+
+const TABS: { id: SettingsTab; label: string }[] = [
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'editor', label: 'Editor' },
+  { id: 'running', label: 'Running' },
+  { id: 'languages', label: 'Languages' },
+  { id: 'keyboard', label: 'Keyboard' },
+  { id: 'general', label: 'General' },
+];
+
+const TAB_KEY = 'milli.settingsTab';
+
+/** Searchable pieces of a tab: a setting row, a language, a shortcut. */
+const ITEM_SELECTOR = '.settings-row, .settings-block, .language-row, .shortcut-row';
+
+let requestedTab: SettingsTab | null = null;
+
+/** Opens Settings, optionally at a given tab. */
+export function openSettings(tab?: SettingsTab): void {
+  requestedTab = tab ?? null;
+  if (store.get().modal === 'settings') store.set({ modal: null });
+  store.set({ modal: 'settings' });
+}
+
+function rememberedTab(): SettingsTab {
+  try {
+    const t = localStorage.getItem(TAB_KEY);
+    if (TABS.some((x) => x.id === t)) return t as SettingsTab;
+  } catch {
+    // Per-browser convenience only.
+  }
+  return 'appearance';
+}
+
+function rememberTab(tab: SettingsTab): void {
+  try {
+    localStorage.setItem(TAB_KEY, tab);
+  } catch {
+    // Per-browser convenience only.
+  }
+}
+
 export function mountSettingsModal(): void {
   let view: SettingsView | null = null;
 
   store.select(
     (s) => s.modal === 'settings',
     (open) => {
-      if (open && !view) view = new SettingsView(() => store.set({ modal: null }));
+      if (open && !view) {
+        view = new SettingsView(() => store.set({ modal: null }), requestedTab ?? rememberedTab());
+        requestedTab = null;
+      }
       if (!open && view) {
         view.destroy();
         view = null;
@@ -39,93 +87,154 @@ export function mountSettingsModal(): void {
 /** Builds the modal once and keeps its controls in sync without clobbering focused inputs. */
 class SettingsView {
   private readonly backdrop: HTMLElement;
+  private readonly modal: HTMLElement;
   private readonly syncers: (() => void)[] = [];
   private readonly languageList = h('div', { class: 'settings-languages' });
   private readonly shortcuts = shortcutsEditor();
   private readonly fonts = fontPicker();
   private languagesKey = '';
 
-  constructor(private readonly close: () => void) {
-    const modal = h('div', { class: 'modal settings-modal', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Settings' } }, [
-      h('div', { class: 'modal-header' }, [
-        h('h2', { text: 'Settings' }),
-        this.iconButton('close', 'Close', close),
-      ]),
-      h('div', { class: 'modal-body' }, [
-        this.section('Editor', [
-          this.row('Editor engine', this.engineSelect(), 'Open files carry over; undo history restarts.'),
-          this.row('Font size', this.fontSizeStepper()),
-          h('div', { class: 'settings-block' }, [
-            h('div', { class: 'settings-label' }, [
-              h('span', { text: 'Font' }),
-              h('small', { text: 'Fonts installed on this computer. Also used for STDIN and the output.' }),
-            ]),
-            this.fonts.element,
-          ]),
-          this.row('Theme', this.segmented(['light', 'dark'], ['Light', 'Dark'], (s) => s.editor.theme, (d, v) => (d.editor.theme = v))),
-          this.row('Color theme', this.colorThemeSelect(), 'Each editor engine has its own themes and remembers its choice.'),
-          this.row('Word wrap', this.toggle((s) => s.editor.wordWrap, (d, v) => (d.editor.wordWrap = v))),
-          this.row(
-            'Minimap',
-            this.toggle((s) => s.editor.minimap, (d, v) => (d.editor.minimap = v)),
-            'Code overview on the right edge. Click or drag it to scroll.',
-          ),
-          this.row(
-            'Smooth caret',
-            this.toggle((s) => s.editor.smoothCaret, (d, v) => (d.editor.smoothCaret = v)),
-            'Animated cursor movement (Monaco, CodeMirror, Ace).',
-          ),
-          this.row(
-            'Tab size',
-            this.segmented(
-              TAB_SIZES.map(String),
-              TAB_SIZES.map(String),
-              (s) => String(s.editor.tabSize),
-              (d, v) => (d.editor.tabSize = Number(v)),
-            ),
-          ),
+  private readonly search: HTMLInputElement;
+  private readonly tabBar: HTMLElement;
+  private readonly tabButtons = new Map<SettingsTab, HTMLButtonElement>();
+  private readonly panes = new Map<SettingsTab, HTMLElement>();
+  private readonly body: HTMLElement;
+  private readonly results = h('div', { class: 'settings-results', attrs: { role: 'status' } });
+  private readonly noResults = h('div', { class: 'settings-no-results' });
+  private readonly resetTabBtn: HTMLButtonElement;
+  private readonly resizeObserver: ResizeObserver;
+  private tab: SettingsTab;
+
+  constructor(
+    private readonly close: () => void,
+    initialTab: SettingsTab,
+  ) {
+    this.tab = initialTab;
+
+    // --- Header: title, search, close; then the tab row ---
+    this.search = h('input', {
+      class: 'input settings-search-input',
+      attrs: { type: 'search', placeholder: 'Search settings…', 'aria-label': 'Search settings', spellcheck: 'false', autocomplete: 'off' },
+    });
+    const searchBox = h('label', { class: 'settings-search' }, [icon('search', 14), this.search]);
+    for (const t of TABS) {
+      const b = h('button', {
+        class: 'settings-tab',
+        text: t.label,
+        attrs: { type: 'button', role: 'tab', id: `settings-tab-${t.id}`, 'aria-controls': `settings-pane-${t.id}` },
+        on: { click: () => this.showTab(t.id) },
+      });
+      this.tabButtons.set(t.id, b);
+    }
+    this.tabBar = h('div', { class: 'settings-tabs', attrs: { role: 'tablist', 'aria-label': 'Settings sections' } }, [...this.tabButtons.values()]);
+    this.tabBar.addEventListener('keydown', (e) => this.onTabKey(e));
+    this.tabBar.addEventListener('scroll', () => this.updateTabFade(), { passive: true });
+    this.resizeObserver = new ResizeObserver(() => this.updateTabFade());
+    this.resizeObserver.observe(this.tabBar);
+
+    // --- Panes ---
+    this.addPane('appearance', [
+      this.row(
+        'Theme',
+        this.segmented(['light', 'dark'], ['Light', 'Dark'], (s) => s.editor.theme, (d, v) => (d.editor.theme = v)),
+        undefined,
+        'dark light mode',
+      ),
+      this.row('Color theme', this.colorThemeSelect(), 'Each editor engine has its own themes and remembers its choice.', 'colour scheme syntax highlighting'),
+      this.row('Font size', this.fontSizeStepper(), undefined, 'zoom text bigger smaller'),
+      h('div', { class: 'settings-block', dataset: { keywords: 'typeface family monospace' } }, [
+        h('div', { class: 'settings-label' }, [
+          h('span', { text: 'Font' }),
+          h('small', { text: 'Fonts installed on this computer. Also used for STDIN and the output.' }),
         ]),
-        this.section('Running', [
-          this.row(
-            'Test cases',
-            this.testCasesToggle(),
-            'I/O tab: several inputs per file, each with its own output and an optional expected output to check it against. Same as the switch above the panel.',
-          ),
-        ]),
-        this.section('Keyboard shortcuts', [this.shortcuts.element]),
-        this.section('Languages', [this.languageList]),
-        this.section('Limits', [
-          this.row(
-            'Memory limit (MB)',
-            this.numberInput(MEMORY_LIMIT_MIN_MB, (s) => s.limits.memoryLimitMB, (d, v) => (d.limits.memoryLimitMB = v)),
-            'Applies to the running program, not the compiler.',
-          ),
-          this.row(
-            'Output limit (MB)',
-            this.numberInput(OUTPUT_LIMIT_MIN_MB, (s) => s.limits.outputLimitMB, (d, v) => (d.limits.outputLimitMB = v)),
-            'stdout and stderr combined.',
-          ),
-        ]),
-      ]),
-      h('div', { class: 'modal-footer' }, [
-        h('button', { class: 'btn', text: 'Reset to defaults', on: { click: () => void this.confirmReset() } }),
-        h('div', { class: 'spacer' }),
-        h('button', { class: 'btn btn-primary', text: 'Done', on: { click: close } }),
+        this.fonts.element,
       ]),
     ]);
+    this.addPane('editor', [
+      this.row('Editor engine', this.engineSelect(), 'Open files carry over; undo history restarts.', 'monaco codemirror ace prism lightweight'),
+      this.row(
+        'Tab size',
+        this.segmented(
+          TAB_SIZES.map(String),
+          TAB_SIZES.map(String),
+          (s) => String(s.editor.tabSize),
+          (d, v) => (d.editor.tabSize = Number(v)),
+        ),
+        undefined,
+        'indent indentation spaces',
+      ),
+      this.row('Word wrap', this.toggle((s) => s.editor.wordWrap, (d, v) => (d.editor.wordWrap = v)), 'Long lines wrap instead of scrolling sideways.', 'line wrapping'),
+      this.row('Minimap', this.toggle((s) => s.editor.minimap, (d, v) => (d.editor.minimap = v)), 'Code overview on the right edge. Click or drag it to scroll.', 'overview'),
+      this.row('Smooth caret', this.toggle((s) => s.editor.smoothCaret, (d, v) => (d.editor.smoothCaret = v)), 'Animated cursor movement (Monaco, CodeMirror, Ace).', 'cursor animation'),
+    ]);
+    this.addPane('running', [
+      this.row(
+        'Test cases',
+        this.testCasesToggle(),
+        'I/O tab: several inputs per file, each with its own output and an optional expected output to check it against. Same as the switch above the panel.',
+        'leetcode expected output input stdin',
+      ),
+      this.row(
+        'Memory limit (MB)',
+        this.numberInput(MEMORY_LIMIT_MIN_MB, (s) => s.limits.memoryLimitMB, (d, v) => (d.limits.memoryLimitMB = v)),
+        'Applies to the running program, not the compiler.',
+        'ram limits',
+      ),
+      this.row(
+        'Output limit (MB)',
+        this.numberInput(OUTPUT_LIMIT_MIN_MB, (s) => s.limits.outputLimitMB, (d, v) => (d.limits.outputLimitMB = v)),
+        'stdout and stderr combined.',
+        'limits stdout stderr',
+      ),
+    ]);
+    this.addPane('languages', [
+      h('p', { class: 'settings-hint', text: 'Flags passed to each compiler or interpreter. Install a missing language with the command shown.' }),
+      this.languageList,
+    ]);
+    this.addPane('keyboard', [this.shortcuts.element]);
+    this.addPane('general', [
+      this.row(
+        'System usage',
+        this.toggle((s) => s.editor.showSystemUsage, (d, v) => (d.editor.showSystemUsage = v)),
+        'Live CPU and memory use and the open folder’s size in the status bar, and the running program’s CPU and memory.',
+        'status bar cpu memory disk folder size',
+      ),
+      this.row(
+        'Reset all settings',
+        h('button', { class: 'btn btn-danger-outline', text: 'Reset All…', attrs: { type: 'button' }, on: { click: () => void this.confirmResetAll() } }),
+        'Every tab back to its defaults: appearance, editor, limits, language flags and shortcuts.',
+        'defaults restore',
+      ),
+    ]);
 
-    this.backdrop = h('div', { class: 'modal-backdrop' }, [modal]);
+    this.body = h('div', { class: 'modal-body settings-body' }, [...this.panes.values(), this.noResults]);
+    this.resetTabBtn = h('button', { class: 'btn', text: 'Reset this tab', attrs: { type: 'button' }, on: { click: () => void this.confirmResetTab() } });
+
+    this.modal = h('div', { class: 'modal settings-modal', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Settings' } }, [
+      h('div', { class: 'settings-header' }, [
+        h('div', { class: 'settings-header-top' }, [h('h2', { text: 'Settings' }), searchBox, this.iconButton('close', 'Close', close)]),
+        this.tabBar,
+        this.results,
+      ]),
+      this.body,
+      h('div', { class: 'modal-footer' }, [this.resetTabBtn, h('div', { class: 'spacer' }), h('button', { class: 'btn btn-primary', text: 'Done', on: { click: close } })]),
+    ]);
+
+    this.search.addEventListener('input', () => this.applySearch());
+    this.backdrop = h('div', { class: 'modal-backdrop' }, [this.modal]);
     this.backdrop.addEventListener('mousedown', (e) => {
       if (e.target === this.backdrop) close();
     });
     document.addEventListener('keydown', this.onKey, true);
     document.body.append(this.backdrop);
     this.sync();
-    modal.querySelector<HTMLElement>('button, input, select')?.focus();
+    this.showTab(this.tab);
+    this.search.focus();
   }
 
   destroy(): void {
     document.removeEventListener('keydown', this.onKey, true);
+    this.resizeObserver.disconnect();
     const el = this.backdrop;
     el.classList.add('closing');
     setTimeout(() => el.remove(), 120);
@@ -137,6 +246,7 @@ class SettingsView {
     if (key !== this.languagesKey) {
       this.languagesKey = key;
       this.renderLanguages(languages);
+      if (this.search.value.trim()) this.applySearch();
     }
     for (const fn of this.syncers) fn();
     this.shortcuts.sync();
@@ -145,21 +255,193 @@ class SettingsView {
 
   private readonly onKey = (e: KeyboardEvent): void => {
     // Only handle Escape when no dialog is stacked above us (and no shortcut is being recorded).
-    if (isCapturingShortcut() || this.fonts.handlesEscape()) return;
+    if (e.key !== 'Escape' || isCapturingShortcut() || this.fonts.handlesEscape()) return;
     const stack = document.querySelectorAll('.modal-backdrop');
-    if (e.key === 'Escape' && stack[stack.length - 1] === this.backdrop) {
-      e.preventDefault();
-      e.stopPropagation();
-      this.close();
+    if (stack[stack.length - 1] !== this.backdrop) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (this.search.value) {
+      // First Escape clears the search (back to the tab); the next one closes.
+      this.search.value = '';
+      this.applySearch();
+      this.search.focus();
+      return;
     }
+    this.close();
   };
 
-  private async confirmReset(): Promise<void> {
+  // --- Tabs and search ---------------------------------------------------------------------------
+
+  private addPane(tab: SettingsTab, children: HTMLElement[]): void {
+    const label = TABS.find((t) => t.id === tab)?.label ?? tab;
+    this.panes.set(
+      tab,
+      h('section', { class: 'settings-pane', dataset: { tab }, attrs: { role: 'tabpanel', id: `settings-pane-${tab}`, 'aria-labelledby': `settings-tab-${tab}` } }, [
+        h('h3', { class: 'settings-pane-title', text: label }),
+        ...children,
+      ]),
+    );
+  }
+
+  private showTab(tab: SettingsTab): void {
+    this.tab = tab;
+    rememberTab(tab);
+    for (const [id, b] of this.tabButtons) {
+      const on = id === tab;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+    if (this.search.value.trim()) {
+      this.search.value = '';
+      this.applySearch();
+    }
+    for (const [id, pane] of this.panes) pane.hidden = id !== tab;
+    this.body.scrollTop = 0;
+    const active = this.tabButtons.get(tab);
+    if (active) this.scrollTabIntoView(active);
+    this.updateTabFade();
+  }
+
+  private onTabKey(e: KeyboardEvent): void {
+    const order = TABS.map((t) => t.id);
+    let i = order.indexOf(this.tab);
+    if (e.key === 'ArrowRight') i = (i + 1) % order.length;
+    else if (e.key === 'ArrowLeft') i = (i - 1 + order.length) % order.length;
+    else if (e.key === 'Home') i = 0;
+    else if (e.key === 'End') i = order.length - 1;
+    else return;
+    e.preventDefault();
+    this.showTab(order[i]);
+    this.tabButtons.get(order[i])?.focus();
+  }
+
+  /** Scrolls only the tab row (on narrow windows) so the tab is visible. */
+  private scrollTabIntoView(b: HTMLElement): void {
+    const bar = this.tabBar;
+    const left = b.offsetLeft - bar.offsetLeft;
+    if (left < bar.scrollLeft) bar.scrollLeft = left - 8;
+    else if (left + b.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = left + b.offsetWidth - bar.clientWidth + 24;
+  }
+
+  /** Fades the tab row's edges when it scrolls sideways (narrow windows). */
+  private updateTabFade(): void {
+    const bar = this.tabBar;
+    bar.classList.toggle('fade-right', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 2);
+    bar.classList.toggle('fade-left', bar.scrollLeft > 2);
+  }
+
+  /** Search: every tab's matching settings, grouped under the tab's name. */
+  private applySearch(): void {
+    const q = this.search.value.trim().toLowerCase();
+    const searching = q !== '';
+    this.modal.classList.toggle('searching', searching);
+    this.tabBar.hidden = searching;
+    this.results.hidden = !searching;
+    this.resetTabBtn.hidden = searching;
+    if (!searching) {
+      for (const pane of this.panes.values()) {
+        for (const el of pane.querySelectorAll<HTMLElement>(`${ITEM_SELECTOR}, .shortcut-group, .settings-hint, .shortcuts-footer`)) el.hidden = false;
+      }
+      for (const [id, pane] of this.panes) pane.hidden = id !== this.tab;
+      this.noResults.hidden = true;
+      this.updateTabFade();
+      return;
+    }
+    const words = q.split(/\s+/);
+    let total = 0;
+    for (const [id, pane] of this.panes) {
+      const tabLabel = TABS.find((t) => t.id === id)?.label ?? '';
+      let shown = 0;
+      for (const el of pane.querySelectorAll<HTMLElement>(ITEM_SELECTOR)) {
+        if (el.parentElement?.closest(ITEM_SELECTOR)) continue; // nested: follows its parent
+        const text = `${el.textContent ?? ''} ${el.dataset.keywords ?? ''} ${tabLabel}`.toLowerCase();
+        const match = words.every((w) => text.includes(w));
+        el.hidden = !match;
+        if (match) shown++;
+      }
+      // Headings and hints in between results would only get in the way.
+      for (const el of pane.querySelectorAll<HTMLElement>('.shortcut-group, .settings-hint, .shortcuts-footer')) el.hidden = true;
+      pane.hidden = shown === 0;
+      total += shown;
+    }
+    this.results.textContent = `${total} result${total === 1 ? '' : 's'}`;
+    this.noResults.hidden = total > 0;
+    this.noResults.textContent = total > 0 ? '' : `No settings match “${this.search.value.trim()}”.`;
+    this.body.scrollTop = 0;
+  }
+
+  // --- Reset ----------------------------------------------------------------------------------------
+
+  private async confirmResetTab(): Promise<void> {
+    const label = TABS.find((t) => t.id === this.tab)?.label ?? '';
+    const what: Record<SettingsTab, string> = {
+      appearance: 'Theme, color theme, font and font size',
+      editor: 'Editor engine, tab size, word wrap, minimap and smooth caret',
+      running: 'Test cases (off) and the memory and output limits',
+      languages: 'Every language’s compiler flags',
+      keyboard: 'Every keyboard shortcut',
+      general: 'System usage in the status bar',
+    };
     const choice = await confirmDialog({
-      title: 'Reset all settings to their defaults?',
-      message: 'Editor preferences, language flags and limits will be reset.',
+      title: `Reset ${label} to its defaults?`,
+      message: `${what[this.tab]} will be reset.`,
       buttons: [
         { label: 'Reset', value: 'reset', kind: 'danger' },
+        { label: 'Cancel', value: 'cancel' },
+      ],
+      cancelValue: 'cancel',
+    });
+    if (choice !== 'reset') return;
+    const d = defaultSettings();
+    switch (this.tab) {
+      case 'appearance':
+        updateSettings((s) => {
+          s.editor.theme = d.editor.theme;
+          s.editor.colorThemes = {};
+          s.editor.fontFamily = d.editor.fontFamily;
+          s.editor.fontSize = d.editor.fontSize;
+        });
+        break;
+      case 'editor':
+        updateSettings((s) => {
+          s.editor.engine = d.editor.engine;
+          s.editor.tabSize = d.editor.tabSize;
+          s.editor.wordWrap = d.editor.wordWrap;
+          s.editor.minimap = d.editor.minimap;
+          s.editor.smoothCaret = d.editor.smoothCaret;
+        });
+        break;
+      case 'running':
+        updateSettings((s) => {
+          s.limits = { ...d.limits };
+        });
+        resizeLayout({ testCases: false });
+        break;
+      case 'languages':
+        updateSettings((s) => {
+          s.languages = {};
+        });
+        break;
+      case 'keyboard':
+        updateSettings((s) => {
+          s.keybindings = {};
+        });
+        break;
+      case 'general':
+        updateSettings((s) => {
+          s.editor.showSystemUsage = d.editor.showSystemUsage;
+        });
+        break;
+    }
+  }
+
+  private async confirmResetAll(): Promise<void> {
+    const choice = await confirmDialog({
+      title: 'Reset all settings to their defaults?',
+      message: 'Appearance, editor preferences, limits, language flags and keyboard shortcuts will be reset.',
+      buttons: [
+        { label: 'Reset All', value: 'reset', kind: 'danger' },
         { label: 'Cancel', value: 'cancel' },
       ],
       cancelValue: 'cancel',
@@ -169,12 +451,9 @@ class SettingsView {
 
   // --- Building blocks --------------------------------------------------------------------------
 
-  private section(title: string, children: HTMLElement[]): HTMLElement {
-    return h('section', { class: 'settings-section' }, [h('h3', { text: title }), ...children]);
-  }
-
-  private row(label: string, control: HTMLElement, hint?: string): HTMLElement {
-    return h('div', { class: 'settings-row' }, [
+  /** A setting: label (and hint) on the left, its control on the right. `keywords` help search. */
+  private row(label: string, control: HTMLElement, hint?: string, keywords = ''): HTMLElement {
+    return h('div', { class: 'settings-row', dataset: { keywords } }, [
       h('div', { class: 'settings-label' }, [h('span', { text: label }), hint ? h('small', { text: hint }) : null]),
       control,
     ]);

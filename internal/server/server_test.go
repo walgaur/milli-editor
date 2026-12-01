@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -481,5 +482,53 @@ func TestTestCasesAPI(t *testing.T) {
 	rec = do(t, s, req{method: "PATCH", path: "/api/v1/state", body: `{"testCases":true}`})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"testCases":true`) {
 		t.Fatalf("state: %d %s", rec.Code, rec.Body)
+	}
+}
+
+type fakeSystem struct{}
+
+func (fakeSystem) Snapshot() api.SystemStats { return api.SystemStats{Time: 1, Runs: []api.RunUsage{}} }
+
+func (fakeSystem) Subscribe() (<-chan api.SystemStats, func()) {
+	ch := make(chan api.SystemStats, 1)
+	ch <- api.SystemStats{Time: 2, Runs: []api.RunUsage{}}
+	return ch, func() {}
+}
+
+func TestSystemAPI(t *testing.T) {
+	s, _ := newTestServer(t)
+	if rec := do(t, s, req{method: "GET", path: "/api/v1/system"}); rec.Code != http.StatusNotFound {
+		t.Fatalf("without a sampler: %d", rec.Code)
+	}
+	s.cfg.System = fakeSystem{}
+	s.handler = s.routes()
+	rec := do(t, s, req{method: "GET", path: "/api/v1/system"})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"time":1`) {
+		t.Fatalf("snapshot: %d %s", rec.Code, rec.Body)
+	}
+
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/v1/system/events", nil)
+	r.Host = "localhost:" + strconv.Itoa(testPort)
+	r.AddCookie(&http.Cookie{Name: "milli_token", Value: testToken})
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	buf := make([]byte, 4096)
+	var got string
+	for !strings.Contains(got, `"time":2`) {
+		n, err := res.Body.Read(buf)
+		if err != nil {
+			t.Fatalf("stream: %v (got %q)", err, got)
+		}
+		got += string(buf[:n])
+	}
+	if res.Header.Get("Content-Type") != "text/event-stream" || !strings.Contains(got, "data: {") {
+		t.Fatalf("stream = %q", got)
 	}
 }

@@ -76,6 +76,8 @@ export interface EditorSettings {
   minimap: boolean;
   /** Installed font family from GET /fonts; "" = system monospace. */
   fontFamily: string;
+  /** CPU and memory use, the open folder's size and the running program's usage in the status bar. */
+  showSystemUsage: boolean;
 }
 
 /** An installed font family (GET /fonts). */
@@ -167,6 +169,29 @@ export type RunEvent =
   | { type: 'caseStart'; case: number }
   | { type: 'caseResult'; case: number; result: RunResult }
   | { type: 'result'; result: RunResult };
+
+/** One sample of the machine milli runs on (GET /system, GET /system/events). */
+export interface SystemStats {
+  /** Unix milliseconds. */
+  time: number;
+  cpu: { percent: number; cores: number; load1: number | null };
+  memory: { total: number; used: number; available: number; percent: number };
+  /** Size of the open folder (its files added up); null until first measured. */
+  folder: { path: string; bytes: number; files: number; partial: boolean } | null;
+  /** Compilers and programs running now. */
+  runs: RunUsage[];
+}
+
+export interface RunUsage {
+  file: string;
+  phase: RunPhase;
+  /** Like top: 100 = one core fully busy. */
+  cpuPercent: number;
+  memoryBytes: number;
+  /** 0 = no limit (compilers). */
+  memoryLimitBytes: number;
+  elapsedMs: number;
+}
 
 export interface StdinRequest {
   data: string;

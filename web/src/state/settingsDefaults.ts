@@ -26,7 +26,7 @@ const FONT_FAMILY_PATTERN = /^[\p{L}\p{N} ._\-+&'()!,]{0,100}$/u;
 
 export function defaultSettings(): Settings {
   return {
-    editor: { fontSize: 14, theme: 'dark', colorThemes: {}, wordWrap: false, tabSize: 4, engine: 'monaco', smoothCaret: false, minimap: false, fontFamily: '' },
+    editor: { fontSize: 14, theme: 'dark', colorThemes: {}, wordWrap: false, tabSize: 4, engine: 'monaco', smoothCaret: false, minimap: false, fontFamily: '', showSystemUsage: true },
     languages: {},
     limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
     keybindings: {},
@@ -84,6 +84,7 @@ export function normalizeSettings(raw: unknown): Settings {
       engine,
       smoothCaret: typeof editor.smoothCaret === 'boolean' ? editor.smoothCaret : d.editor.smoothCaret,
       minimap: typeof editor.minimap === 'boolean' ? editor.minimap : d.editor.minimap,
+      showSystemUsage: typeof editor.showSystemUsage === 'boolean' ? editor.showSystemUsage : d.editor.showSystemUsage,
       fontFamily:
         typeof editor.fontFamily === 'string' && FONT_FAMILY_PATTERN.test(editor.fontFamily) ? editor.fontFamily : d.editor.fontFamily,
     },

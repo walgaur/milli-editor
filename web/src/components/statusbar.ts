@@ -1,5 +1,6 @@
 // Status bar at the bottom. Left: about the file (save state, cursor, tab size).
-// Right: how the editor looks (engine, color theme, light/dark, font size). Every control
+// Right: the machine's CPU / memory / disk use (and the running program's), then how the
+// editor looks (engine, color theme, light/dark, font size). Every control
 // here is also in Settings; both change the same settings.
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
@@ -12,6 +13,7 @@ import { saveActive } from '../state/tabs';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { type MenuItem, togglePopupMenu } from './popupMenu';
+import { systemStatus } from './systemStatus';
 
 type IconName = Parameters<typeof icon>[0];
 
@@ -101,6 +103,7 @@ export function mountStatusbar(parent: HTMLElement): void {
     h('footer', { class: 'statusbar' }, [
       h('div', { class: 'status-group' }, [save, cursor, tabSize]),
       h('div', { class: 'status-group' }, [
+        systemStatus(),
         engine,
         colorTheme,
         themeToggle,

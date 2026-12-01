@@ -16,6 +16,7 @@ import type {
   State,
   StatePatch,
   StdinRequest,
+  SystemStats,
   TestCases,
   TreeResult,
   Workspace,
@@ -269,6 +270,23 @@ export function renameEntry(from: string, to: string): Promise<void> {
 
 export function deleteEntry(path: string): Promise<void> {
   return request('DELETE', '/fs/entry' + query({ path }));
+}
+
+/**
+ * Subscribes to system usage samples (SSE, one every ~2 s; the server samples only while
+ * someone listens). Returns a function that closes the stream.
+ */
+export function subscribeSystem(onSample: (stats: SystemStats) => void, onError?: () => void): () => void {
+  const source = new EventSource(BASE + '/system/events', { withCredentials: true });
+  source.onmessage = (msg: MessageEvent<string>) => {
+    try {
+      onSample(JSON.parse(msg.data) as SystemStats);
+    } catch {
+      // Ignore malformed events.
+    }
+  };
+  if (onError) source.onerror = onError;
+  return () => source.close();
 }
 
 /**

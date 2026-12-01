@@ -82,6 +82,9 @@ type EditorSettings struct {
 	Minimap     bool `json:"minimap"`
 	// FontFamily is an installed font family (from GET /fonts); "" = the system monospace font.
 	FontFamily string `json:"fontFamily"`
+	// ShowSystemUsage shows the machine's CPU and memory use, the open folder's size and
+	// the running program's usage in the status bar.
+	ShowSystemUsage bool `json:"showSystemUsage"`
 }
 
 // LanguageSettings hold per-language user settings.
@@ -206,6 +209,51 @@ type RunEvent struct {
 	Data   string     `json:"data,omitempty"`
 	Result *RunResult `json:"result,omitempty"`
 	Case   *int       `json:"case,omitempty"` // test case index (test case runs)
+}
+
+// SystemStats is one sample of the machine milli runs on (GET /system and the events of
+// GET /system/events).
+type SystemStats struct {
+	Time   int64        `json:"time"` // Unix milliseconds
+	CPU    CPUStats     `json:"cpu"`
+	Memory MemoryStats  `json:"memory"`
+	Folder *FolderStats `json:"folder"` // nil until first measured
+	Runs   []RunUsage   `json:"runs"`   // programs (and compilers) running now
+}
+
+// CPUStats is the machine's CPU use since the previous sample.
+type CPUStats struct {
+	Percent float64  `json:"percent"` // 0–100, all cores together
+	Cores   int      `json:"cores"`   // logical cores
+	Load1   *float64 `json:"load1"`   // 1-minute load average (not on Windows)
+}
+
+// MemoryStats is the machine's memory (bytes). Used = Total - Available.
+type MemoryStats struct {
+	Total     uint64  `json:"total"`
+	Used      uint64  `json:"used"`
+	Available uint64  `json:"available"`
+	Percent   float64 `json:"percent"`
+}
+
+// FolderStats is the size of the open folder: its files added up.
+type FolderStats struct {
+	Path  string `json:"path"`
+	Bytes uint64 `json:"bytes"`
+	Files int    `json:"files"`
+	// Partial: the folder was too big to measure in time; Bytes and Files are a lower bound.
+	Partial bool `json:"partial"`
+}
+
+// RunUsage is a running program's (or compiler's) resource use.
+type RunUsage struct {
+	File  string `json:"file"`  // source file name
+	Phase string `json:"phase"` // "compiling" or "running"
+	// CPUPercent is like top: 100 = one core fully busy (a multithreaded program can exceed it).
+	CPUPercent       float64 `json:"cpuPercent"`
+	MemoryBytes      int64   `json:"memoryBytes"`
+	MemoryLimitBytes int64   `json:"memoryLimitBytes"` // 0 = no limit (compilers)
+	ElapsedMs        int64   `json:"elapsedMs"`
 }
 
 // StdinRequest is the body of POST /run/{id}/stdin.
