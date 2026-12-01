@@ -1,9 +1,10 @@
 // Workspace actions: open folder, lazy file tree, and file/folder operations.
 import * as api from '../api/client';
 import { ErrorCode, type TreeEntry, type Workspace } from '../api/types';
-import { dirname, displayPath, isWithin, joinPath, replacePrefix } from '../util/paths';
+import { basename, dirname, displayPath, isWithin, joinPath, replacePrefix } from '../util/paths';
 import { type TreeState, store } from './appState';
-import { moveLanguageOverrides, moveRootOverrides } from './overrides';
+import { getContent } from './documents';
+import { copyLanguageOverrides, moveLanguageOverrides, moveRootOverrides } from './overrides';
 import { closeAllTabs, discardTabsWithin, isUnsaved, openFile, renameTabs, saveFile } from './tabs';
 import { flushCaseSaves, forgetCases, renameCases, resetCases } from './testcases';
 import { confirmDialog } from '../components/confirmDialog';
@@ -118,6 +119,27 @@ export async function renameEntry(path: string, newName: string): Promise<string
   });
   await refreshDir(dirname(path));
   return to;
+}
+
+/**
+ * Duplicates a file or folder next to itself ("bfs.cpp" → "bfs_copy.cpp"; files inside a
+ * folder keep their names) with its test cases and language choices. Open files with
+ * unsaved edits are copied as shown in the editor. Returns the copy's path.
+ */
+export async function duplicateEntry(path: string): Promise<string> {
+  await flushCaseSaves(path); // the server copies the cached test cases
+  const copy = await api.duplicateEntry(path);
+  copyLanguageOverrides(path, copy);
+  const unsaved = store.get().tabs.filter((t) => isWithin(t.path, path) && t.status === 'ready' && isUnsaved(t));
+  for (const tab of unsaved) {
+    try {
+      await api.saveFile({ path: replacePrefix(tab.path, path, copy), content: getContent(tab.path) ?? '', baseVersion: '' });
+    } catch (err) {
+      showToast(`Copied ${basename(tab.path)} as last saved (unsaved edits not copied): ${api.errorMessage(err)}`);
+    }
+  }
+  await refreshDir(dirname(path));
+  return copy;
 }
 
 /** Deletes a file or folder from disk (caller confirms first) and closes affected tabs. */

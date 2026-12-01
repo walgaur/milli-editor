@@ -112,6 +112,17 @@ func (s *Store) Move(from, to string) {
 	})
 }
 
+// Copy gives a duplicated file (or every file under a duplicated folder) the cases of its
+// original. Best effort.
+func (s *Store) Copy(from, to string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.each(from, func(_ string, f file) {
+		f.Path = to + strings.TrimPrefix(f.Path, from)
+		_ = s.write(f)
+	})
+}
+
 // Delete removes the cases of a file, or of every file under a folder.
 func (s *Store) Delete(abs string) {
 	s.mu.Lock()

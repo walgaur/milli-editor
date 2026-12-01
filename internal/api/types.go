@@ -419,6 +419,11 @@ type PathRequest struct {
 	Path string `json:"path"`
 }
 
+// DuplicateRequest is the body of POST /fs/duplicate; the response carries the copy's path.
+type DuplicateRequest struct {
+	Path string `json:"path"`
+}
+
 // RenameRequest is the body of POST /fs/rename.
 type RenameRequest struct {
 	From string `json:"from"`

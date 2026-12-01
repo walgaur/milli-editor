@@ -314,6 +314,25 @@ func (s *Service) Rename(from, to string) error {
 	return nil
 }
 
+// Duplicate copies a file or folder next to itself ("_copy" name) with the test cases of its
+// files, and returns the copy's path.
+func (s *Service) Duplicate(rel string) (string, error) {
+	s.startedWriting()
+	root := s.Root()
+	dst, err := (Files{root: root}).Duplicate(rel)
+	if err != nil {
+		return "", err
+	}
+	if s.cases != nil {
+		srcAbs, err1 := Resolve(root, rel)
+		dstAbs, err2 := Resolve(root, dst)
+		if err1 == nil && err2 == nil {
+			s.cases.Copy(srcAbs, dstAbs)
+		}
+	}
+	return dst, nil
+}
+
 // Delete removes a file or folder (and the test cases of the files in it).
 func (s *Service) Delete(rel string) error {
 	root := s.Root()

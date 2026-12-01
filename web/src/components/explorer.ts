@@ -12,6 +12,7 @@ import {
   fileLocation,
   createFolder,
   deleteEntry,
+  duplicateEntry,
   renameEntry,
   revealInFileManager,
   toggleDir,
@@ -294,6 +295,7 @@ export function mountExplorer(parent: HTMLElement): void {
       { label: 'Open in File Manager', action: () => void revealInFileManager(entry.path) },
     ];
     const common: MenuEntry[] = [
+      { label: 'Duplicate', action: () => void duplicate(entry) },
       { label: 'Rename', action: () => void startEdit({ kind: 'rename', path: entry.path, type: entry.type }) },
       { label: 'Delete', danger: true, action: () => void confirmDelete(entry) },
     ];
@@ -306,6 +308,19 @@ export function mountExplorer(parent: HTMLElement): void {
       null,
       ...common,
     ];
+  }
+
+  /** Copies it next to itself ("_copy"), opens a copied file, and offers to rename the copy. */
+  async function duplicate(entry: TreeEntry): Promise<void> {
+    let copy: string;
+    try {
+      copy = await duplicateEntry(entry.path);
+    } catch (err) {
+      showToast(`Couldn't duplicate ${entry.name}: ${api.errorMessage(err)}`);
+      return;
+    }
+    if (entry.type === 'file') await openFile(copy);
+    await startEdit({ kind: 'rename', path: copy, type: entry.type });
   }
 
   tree.addEventListener('contextmenu', (e) => {

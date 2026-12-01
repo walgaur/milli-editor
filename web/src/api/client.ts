@@ -233,6 +233,11 @@ export function createDir(path: string): Promise<void> {
   return request('POST', '/fs/dir', { path });
 }
 
+/** Copies a file or folder next to itself ("_copy" name); returns the copy's path. */
+export async function duplicateEntry(path: string): Promise<string> {
+  return (await request<{ path: string }>('POST', '/fs/duplicate', { path })).path;
+}
+
 export function renameEntry(from: string, to: string): Promise<void> {
   return request('POST', '/fs/rename', { from, to });
 }

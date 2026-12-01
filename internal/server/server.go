@@ -70,6 +70,7 @@ type (
 		CreateFile(rel string) (api.FileVersion, error)
 		CreateDir(rel string) error
 		Rename(from, to string) error
+		Duplicate(rel string) (string, error)
 		Delete(rel string) error
 		TestCases(rel string) (api.TestCases, error)
 		SaveTestCases(in api.TestCases) error
@@ -191,6 +192,7 @@ func (s *Server) routes() http.Handler {
 	apiMux.HandleFunc("POST "+p+"/fs/file", h.createFile)
 	apiMux.HandleFunc("POST "+p+"/fs/dir", h.createDir)
 	apiMux.HandleFunc("POST "+p+"/fs/rename", h.rename)
+	apiMux.HandleFunc("POST "+p+"/fs/duplicate", h.duplicate)
 	apiMux.HandleFunc("DELETE "+p+"/fs/entry", h.deleteEntry)
 	apiMux.HandleFunc("POST "+p+"/fs/reveal", h.reveal)
 	apiMux.HandleFunc("GET "+p+"/system", h.system)

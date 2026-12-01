@@ -423,6 +423,21 @@ func (h *handlers) rename(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, in)
 }
 
+// duplicate copies a file or folder next to itself; answers with the copy's path.
+func (h *handlers) duplicate(w http.ResponseWriter, r *http.Request) {
+	var in api.DuplicateRequest
+	if err := decode(w, r, maxSmallBody, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	dst, err := h.cfg.Workspace.Duplicate(in.Path)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, api.DuplicateRequest{Path: dst})
+}
+
 func (h *handlers) deleteEntry(w http.ResponseWriter, r *http.Request) {
 	if err := h.cfg.Workspace.Delete(r.URL.Query().Get("path")); err != nil {
 		writeErr(w, err)

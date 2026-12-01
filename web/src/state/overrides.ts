@@ -53,6 +53,25 @@ export function moveLanguageOverrides(fromRel: string, toRel: string): void {
 }
 
 
+/** Gives a duplicated file (or the files of a duplicated folder) the overrides of the original. */
+export function copyLanguageOverrides(fromRel: string, toRel: string): void {
+  const from = absolutePath(fromRel);
+  const to = absolutePath(toRel);
+  const ws = store.get().workspace;
+  if (!from || !to || !ws) return;
+  const overrides = { ...store.get().overrides };
+  const patch: Record<string, string> = {};
+  for (const [key, lang] of Object.entries(store.get().overrides)) {
+    if (key !== from && !key.startsWith(from + ws.sep)) continue;
+    const copied = replacePrefix(key, from, to);
+    overrides[copied] = lang;
+    patch[copied] = lang;
+  }
+  if (Object.keys(patch).length === 0) return;
+  store.set({ overrides });
+  persist(patch);
+}
+
 /** Carries overrides along when the whole folder moved (temporary files saved to a folder). */
 export function moveRootOverrides(from: Workspace, to: Workspace): void {
   const prefix = from.root.endsWith(from.sep) ? from.root : from.root + from.sep;
