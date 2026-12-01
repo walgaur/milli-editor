@@ -5,6 +5,7 @@ import type { Workspace } from '../api/types';
 import { showToast, store } from '../state/appState';
 import { openFolder, shortPath, useTemporaryFiles } from '../state/workspace';
 import { h } from '../util/dom';
+import { logo } from '../util/logo';
 import { folderIcon, icon } from '../util/icons';
 import { absBasename } from '../util/paths';
 
@@ -53,8 +54,8 @@ export function renderWelcome(el: HTMLElement, ws: Workspace): void {
 
   el.append(
     h('div', { class: 'welcome' }, [
-      h('div', { class: 'empty-logo', text: 'milli' }),
-      h('h2', { class: 'welcome-title', text: 'Where should milli save your files?' }),
+      logo('hero'),
+      h('h2', { class: 'welcome-title', text: 'Where should Milli editor save your files?' }),
       missing,
       choices,
       recent,

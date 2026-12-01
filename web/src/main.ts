@@ -22,6 +22,7 @@ import { hasUnsavedTabs, saveActive } from './state/tabs';
 import { startPageEvents } from './state/pageEvents';
 import { setWorkspace } from './state/workspace';
 import { h } from './util/dom';
+import { APP_NAME, logo } from './util/logo';
 
 function buildShell(root: HTMLElement): void {
   mountTopbar(root);
@@ -74,7 +75,7 @@ function applyTitle(): void {
       const ws = s.workspace;
       const where = !ws ? '' : ws.temporary ? 'Temporary files' : ws.name;
       const file = s.activePath ? s.activePath.slice(s.activePath.lastIndexOf('/') + 1) : '';
-      return [file, where, 'milli'].filter(Boolean).join(' — ');
+      return [file, where, APP_NAME].filter(Boolean).join(' — ');
     },
     (title) => {
       document.title = title;
@@ -94,9 +95,9 @@ function applyTheme(): void {
 function showUnauthorized(): void {
   const page = h('div', { class: 'unauthorized' }, [
     h('div', { class: 'unauthorized-card' }, [
-      h('div', { class: 'empty-logo', text: 'milli' }),
+      logo('hero'),
       h('p', {}, [
-        'Open milli using the link printed in your terminal (',
+        'Open Milli editor using the link printed in your terminal (',
         h('code', { text: 'milli url' }),
         ').',
       ]),

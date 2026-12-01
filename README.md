@@ -1,8 +1,8 @@
-# milli
+# Milli editor
 
 > nano → micro → **milli**
 
-A local, browser-based code runner. One Go binary serves a fast web editor on `localhost` and runs code with the compilers and interpreters installed on your machine.
+A local, browser-based code runner. The command is `milli`. One Go binary serves a fast web editor on `localhost` and runs code with the compilers and interpreters installed on your machine.
 
 - **Runs exactly one file**: the active tab. It is copied alone into a fresh temp directory, so nothing else in your folder is visible to the compiler or the program.
 - **Real files on disk**: open any folder, the way VS Code's "Open Folder" works (a git repository is just a folder).

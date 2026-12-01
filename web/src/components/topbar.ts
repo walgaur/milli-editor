@@ -6,6 +6,7 @@ import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
 import { clearChildren, h, isMac } from '../util/dom';
 import { icon } from '../util/icons';
+import { logo } from '../util/logo';
 import { basename } from '../util/paths';
 
 const AUTO_VALUE = '__auto__';
@@ -34,7 +35,7 @@ export function mountTopbar(parent: HTMLElement): void {
 
   parent.append(
     h('header', { class: 'topbar' }, [
-      h('div', { class: 'logo', text: 'milli' }),
+      logo('bar'),
       h('div', { class: 'spacer' }),
       h('div', { class: 'language-picker' }, [languageSelect, overrideMarker]),
       runBtn,

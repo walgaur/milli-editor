@@ -248,13 +248,61 @@ body.resizing-y * {
   border-bottom: 1px solid var(--border);
 }
 
+/* Logo: the mark plus "milli editor". */
 .logo {
-  padding: 0 4px 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   flex: none;
-  font: 700 17px/1 var(--font-mono);
-  letter-spacing: -0.5px;
-  color: var(--accent);
   user-select: none;
+}
+
+.logo svg {
+  flex: none;
+  display: block;
+}
+
+.logo-word {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.28em;
+  font-family: var(--font-ui);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.logo-milli {
+  color: var(--text);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.logo-editor {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.logo-bar {
+  padding: 0 6px 0 12px;
+  font-size: 15px;
+}
+
+/* Empty screens: larger and quieter, so it doesn't compete with the content. */
+.logo-hero {
+  gap: 14px;
+  font-size: 30px;
+}
+
+.logo-hero svg {
+  opacity: 0.85;
+}
+
+.logo-hero .logo-milli {
+  color: var(--text-muted);
+}
+
+.logo-hero .logo-editor {
+  color: var(--text-faint);
 }
 
 .save-indicator {
@@ -929,8 +977,9 @@ body.resizing-y * {
   text-align: left;
 }
 
-.welcome .empty-logo {
-  text-align: center;
+.welcome .logo-hero {
+  display: flex;
+  justify-content: center;
 }
 
 .welcome-title {
@@ -1061,13 +1110,6 @@ body.resizing-y * {
   font: 12px var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.empty-logo {
-  font: 700 40px/1 var(--font-mono);
-  letter-spacing: -2px;
-  color: var(--border-strong);
-  user-select: none;
 }
 
 .shortcuts {

@@ -10,6 +10,7 @@ import { highlightLanguageId } from '../state/languages';
 import { EDITOR_ENGINES } from '../state/settingsDefaults';
 import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/tabs';
 import { clearChildren, h, isMac } from '../util/dom';
+import { logo } from '../util/logo';
 import { icon } from '../util/icons';
 import { basename } from '../util/paths';
 import { MINIMAP_WIDTH, createMinimap } from './minimap';
@@ -256,7 +257,7 @@ function renderPlaceholder(el: HTMLElement, tab: Tab | undefined, engineStatus: 
     const mod = isMac() ? '⌘' : 'Ctrl';
     el.append(
       h('div', { class: 'empty-state' }, [
-        h('div', { class: 'empty-logo', text: 'milli' }),
+        logo('hero'),
         h('p', { text: 'Open a file from the Explorer, or press + to create one.' }),
         ws?.temporary
           ? h('p', { class: 'empty-temporary' }, [
