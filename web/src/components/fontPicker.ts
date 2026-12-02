@@ -4,7 +4,7 @@
 import * as api from '../api/client';
 import type { Font } from '../api/types';
 import { store } from '../state/appState';
-import { updateSettings } from '../state/settings';
+import { cancelPreview, previewSettings, updateSettings } from '../state/settings';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 
@@ -166,6 +166,9 @@ export function fontPicker(): FontPicker {
     updateHint();
   }
 
+  /** The font being shown live (moving through the list), or null. */
+  let previewed: string | null = null;
+
   function setActive(i: number, scroll: boolean): void {
     active = i;
     const rows = menu.querySelectorAll<HTMLElement>('.font-option');
@@ -173,6 +176,12 @@ export function fontPicker(): FontPicker {
     if (i >= 0 && rows[i]) {
       field.setAttribute('aria-activedescendant', rows[i].id);
       if (scroll) rows[i].scrollIntoView({ block: 'nearest' });
+      // Show the highlighted font in the editor (only when it changes: previews redraw this list).
+      const family = shown[i]?.family;
+      if (family !== undefined && !menu.hidden && family !== previewed) {
+        previewed = family;
+        previewSettings((d) => (d.editor.fontFamily = family));
+      }
     } else {
       field.removeAttribute('aria-activedescendant');
     }
@@ -188,7 +197,12 @@ export function fontPicker(): FontPicker {
   }
 
   function close(): void {
-    menu.hidden = true;
+    menu.hidden = true; // first: the revert below redraws, and an open list would preview again
+    // Closed without picking: the saved font comes back (picking saved it already).
+    if (previewed !== null) {
+      previewed = null;
+      cancelPreview();
+    }
     combo.classList.remove('open');
     field.setAttribute('aria-expanded', 'false');
     field.removeAttribute('aria-activedescendant');
@@ -225,6 +239,7 @@ export function fontPicker(): FontPicker {
   }
 
   function pick(family: string): void {
+    previewed = null; // saving ends the preview
     updateSettings((d) => (d.editor.fontFamily = family));
     close();
     showCurrent();

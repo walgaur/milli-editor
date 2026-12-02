@@ -1,13 +1,15 @@
 // Quick settings (Ctrl+Shift+P): a small search box at the top, like VS Code's command
 // palette, for changing a setting without opening Settings. Type to filter; Enter toggles a
 // switch, or opens the setting's values (theme, engine, tab size, …) to pick one; a number
-// (font size, limits) is typed in. Escape goes back a step, then closes.
+// (font size, limits) is typed in. Escape goes back a step, then closes. Moving through the
+// values of light/dark, color theme or font shows each one live; leaving without choosing
+// puts the saved one back.
 import * as api from '../api/client';
 import type { EditorEngineId } from '../api/types';
 import { colorThemeName } from '../engines/themes';
 import { showToast, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
-import { updateSettings } from '../state/settings';
+import { cancelPreview, previewSettings, updateSettings } from '../state/settings';
 import {
   EDITOR_ENGINES,
   FONT_SIZE_MAX,
@@ -30,6 +32,8 @@ interface Option {
   group?: string;
   checked: boolean;
   apply: () => void;
+  /** Shows it live without saving (while it is the highlighted value). */
+  preview?: () => void;
 }
 
 interface Base {
@@ -63,6 +67,7 @@ const ITEMS: Item[] = [
         label: t === 'dark' ? 'Dark' : 'Light',
         checked: s().editor.theme === t,
         apply: () => updateSettings((d) => (d.editor.theme = t)),
+        preview: () => previewSettings((d) => (d.editor.theme = t)),
       })),
   },
   {
@@ -72,7 +77,14 @@ const ITEMS: Item[] = [
     keywords: 'colour scheme syntax highlighting',
     value: () => colorThemeName(s().editor),
     options: () =>
-      colorThemeMenu(s().editor.engine).map((m) => ({ label: m.label, hint: m.hint, group: m.group, checked: !!m.checked, apply: m.onSelect })),
+      colorThemeMenu(s().editor.engine).map((m) => ({
+        label: m.label,
+        hint: m.hint,
+        group: m.group,
+        checked: !!m.checked,
+        apply: m.onSelect,
+        preview: m.preview,
+      })),
   },
   {
     kind: 'number',
@@ -95,9 +107,10 @@ const ITEMS: Item[] = [
       const current = s().editor.fontFamily;
       const fonts = (await api.getFonts()).fonts.filter((f) => f.monospace);
       const pick = (family: string) => () => updateSettings((d) => (d.editor.fontFamily = family));
+      const show = (family: string) => () => previewSettings((d) => (d.editor.fontFamily = family));
       return [
-        { label: 'System monospace (default)', checked: current === '', apply: pick('') },
-        ...fonts.map((f) => ({ label: f.family, checked: f.family === current, apply: pick(f.family) })),
+        { label: 'System monospace (default)', checked: current === '', apply: pick(''), preview: show('') },
+        ...fonts.map((f) => ({ label: f.family, checked: f.family === current, apply: pick(f.family), preview: show(f.family) })),
       ];
     },
   },
@@ -225,6 +238,7 @@ function highlighted(text: string, ranges: [number, number][]): (string | HTMLEl
 interface Row {
   el: HTMLElement;
   run: () => void;
+  preview?: () => void;
 }
 
 let open: (() => void) | null = null; // closes the open palette
@@ -263,6 +277,7 @@ function showPalette(): void {
   let loading = 0;
 
   function close(): void {
+    cancelPreview(); // left without choosing: the saved value comes back
     layer.remove();
     document.removeEventListener('pointerdown', onOutside, true);
     open = null;
@@ -287,6 +302,7 @@ function showPalette(): void {
     const el = rows[active].el;
     el.scrollIntoView({ block: 'nearest' });
     input.setAttribute('aria-activedescendant', el.id);
+    rows[active].preview?.();
   }
 
   function row(id: string, content: (string | Element | null)[], run: () => void): Row {
@@ -356,6 +372,7 @@ function showPalette(): void {
   }
 
   function back(): void {
+    cancelPreview();
     step = { kind: 'root' };
     input.value = '';
     render();
@@ -366,6 +383,8 @@ function showPalette(): void {
     rows = [];
     list.replaceChildren();
     crumb.hidden = step.kind === 'root';
+    // While previewing, keep the box short so most of the editor stays visible below it.
+    box.classList.toggle('previewing', step.kind === 'choice' && step.options.some((o) => o.preview));
     if (step.kind === 'root') {
       input.placeholder = 'Search settings (word wrap, theme, font size…)';
       const scored = ITEMS.map((item) => ({ item, m: match(item.label, `${item.keywords ?? ''} ${item.tab}`, q) }))
@@ -412,6 +431,7 @@ function showPalette(): void {
               done(`${item.label}: ${o.label}`);
             },
           );
+          r.preview = o.preview;
           rows.push(r);
           list.append(r.el); // right after its group heading
         });

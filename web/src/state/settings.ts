@@ -47,9 +47,46 @@ export async function syncSettingsFromDisk(): Promise<void> {
   store.set({ settings: disk });
 }
 
+// ---------------------------------------------------------------- previews
+//
+// Moving through choices (color theme, light/dark, font) shows each one live without saving
+// it. The saved settings are kept aside; Escape / closing puts them back (cancelPreview),
+// choosing one saves it (any updateSettings ends the preview, applied on the saved settings).
+
+/** Pause before a preview is shown, so holding an arrow key only renders where it stops. */
+const PREVIEW_DELAY_MS = 60;
+let previewBase: Settings | null = null;
+let previewTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Shows a change live without saving it. */
+export function previewSettings(mutate: (draft: Settings) => void): void {
+  if (!previewBase) previewBase = store.get().settings;
+  const base = previewBase;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => {
+    if (previewBase !== base) return; // ended meanwhile
+    const draft = structuredClone(base);
+    mutate(draft);
+    store.set({ settings: normalizeSettings(draft) });
+  }, PREVIEW_DELAY_MS);
+}
+
+/** Ends a preview without choosing: the saved settings come back. */
+export function cancelPreview(): void {
+  clearTimeout(previewTimer);
+  if (!previewBase) return;
+  const base = previewBase;
+  previewBase = null;
+  store.set({ settings: base });
+}
+
 /** Applies a change immediately and persists it (browser now, disk debounced). */
 export function updateSettings(mutate: (draft: Settings) => void): void {
-  const draft = structuredClone(store.get().settings);
+  // A preview in progress ends here: the change applies to the saved settings.
+  clearTimeout(previewTimer);
+  const base = previewBase ?? store.get().settings;
+  previewBase = null;
+  const draft = structuredClone(base);
   mutate(draft);
   const next = normalizeSettings(draft);
   store.set({ settings: next });

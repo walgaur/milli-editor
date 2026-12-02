@@ -1,7 +1,10 @@
 // A small menu that opens above an anchor (status bar items). Arrow keys move, Enter picks,
-// Escape or any outside click closes it. One menu is open at a time.
+// Escape or any outside click closes it. One menu is open at a time. Items with a preview
+// (color themes) are shown live while moving through them; closing without picking puts the
+// saved choice back.
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
+import { cancelPreview } from '../state/settings';
 
 export interface MenuItem {
   label: string;
@@ -10,6 +13,8 @@ export interface MenuItem {
   /** Items with a group get a heading where the group changes (e.g. "Dark", "Light"). */
   group?: string;
   onSelect(): void;
+  /** Shows the item live without saving it (while it is focused or hovered). */
+  preview?(): void;
 }
 
 let openMenu: { close(): void } | null = null;
@@ -34,9 +39,11 @@ export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuI
         attrs: { type: 'button', role: 'menuitemradio', 'aria-checked': String(!!item.checked) },
         on: {
           click: () => {
+            item.onSelect(); // before close: choosing ends the preview without reverting
             close();
-            item.onSelect();
           },
+          focus: () => item.preview?.(),
+          mouseenter: (e) => (e.currentTarget as HTMLElement).focus({ preventScroll: true }),
         },
       },
       [
@@ -99,6 +106,7 @@ export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuI
     window.removeEventListener('resize', close);
     anchor.setAttribute('aria-expanded', 'false');
     menu.remove();
+    cancelPreview(); // closed without picking: back to the saved choice
     if (openMenu === handle) openMenu = null;
   }
   const handle = { close };

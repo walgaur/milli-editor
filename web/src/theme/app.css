@@ -3374,6 +3374,10 @@ button.runs-file:hover {
   animation: pop-in var(--dur) var(--ease-out);
 }
 
+.qs.previewing {
+  max-height: min(330px, calc(100vh - 80px));
+}
+
 .qs-field {
   display: flex;
   align-items: center;

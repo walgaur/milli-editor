@@ -1,19 +1,29 @@
 // Color theme choices for the active editor engine (status bar menu and Settings select).
 // Each engine has its own themes; the choice is remembered per engine.
-import type { EditorEngineId } from '../api/types';
+import type { EditorEngineId, Settings } from '../api/types';
 import { DEFAULT_COLOR_THEME, colorThemeId, colorThemesFor, defaultThemeLabel } from '../engines/themes';
 import { store } from '../state/appState';
-import { updateSettings } from '../state/settings';
+import { previewSettings, updateSettings } from '../state/settings';
 import { h } from '../util/dom';
 import type { MenuItem } from './popupMenu';
 
-export function setColorTheme(engine: EditorEngineId, id: string): void {
-  updateSettings((d) => {
+/** The settings change that picks color theme `id` for `engine`. */
+function colorThemeChange(engine: EditorEngineId, id: string): (d: Settings) => void {
+  return (d) => {
     const next = { ...d.editor.colorThemes };
     if (id === DEFAULT_COLOR_THEME) delete next[engine];
     else next[engine] = id;
     d.editor.colorThemes = next;
-  });
+  };
+}
+
+export function setColorTheme(engine: EditorEngineId, id: string): void {
+  updateSettings(colorThemeChange(engine, id));
+}
+
+/** Shows color theme `id` live without saving it (moving through a list of themes). */
+export function previewColorTheme(engine: EditorEngineId, id: string): void {
+  previewSettings(colorThemeChange(engine, id));
 }
 
 export function colorThemeMenu(engine: EditorEngineId): MenuItem[] {
@@ -24,6 +34,7 @@ export function colorThemeMenu(engine: EditorEngineId): MenuItem[] {
       hint: 'Follows Light/Dark',
       checked: current === DEFAULT_COLOR_THEME,
       onSelect: () => setColorTheme(engine, DEFAULT_COLOR_THEME),
+      preview: () => previewColorTheme(engine, DEFAULT_COLOR_THEME),
     },
     ...colorThemesFor(engine).map(
       (t): MenuItem => ({
@@ -31,6 +42,7 @@ export function colorThemeMenu(engine: EditorEngineId): MenuItem[] {
         group: t.dark ? 'Dark' : 'Light',
         checked: current === t.id,
         onSelect: () => setColorTheme(engine, t.id),
+        preview: () => previewColorTheme(engine, t.id),
       }),
     ),
   ];
