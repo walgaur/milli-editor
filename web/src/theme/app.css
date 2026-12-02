@@ -3524,3 +3524,19 @@ button.runs-file:hover {
 .qs-foot.invalid {
   color: var(--danger);
 }
+
+/* Quick open (Ctrl+P): file rows. */
+.qo-row .file-icon {
+  flex: none;
+  width: 16px;
+  text-align: center;
+}
+
+.qo-open {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  color: var(--text-faint);
+  font-size: 11px;
+}

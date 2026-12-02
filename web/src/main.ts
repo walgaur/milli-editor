@@ -10,6 +10,7 @@ import { mountIOPanel } from './components/iopanel';
 import { mountOpenFolderDialog } from './components/openFolderDialog';
 import { mountSettingsModal, openSettings } from './components/settingsModal';
 import { toggleQuickSettings } from './components/quickSettings';
+import { initQuickOpen, toggleQuickOpen } from './components/quickOpen';
 import { mountTabs } from './components/tabs';
 import { mountToast } from './components/toast';
 import { mountStatusbar } from './components/statusbar';
@@ -49,6 +50,7 @@ function bindGlobalShortcuts(): void {
   // One dispatcher for every configurable shortcut (Settings → Keyboard shortcuts).
   installKeybindings({
     save: saveActive,
+    quickOpen: toggleQuickOpen,
     quickSettings: toggleQuickSettings,
     openSettings: () => openSettings(),
     run: () => {
@@ -136,6 +138,7 @@ function start(): void {
   applyTitle();
   buildShell(root);
   bindGlobalShortcuts();
+  initQuickOpen();
 
   void loadInitialData().then(() => {
     if (store.get().unauthorized) return;

@@ -3,6 +3,7 @@ import type {
   BrowseResult,
   ErrorBody,
   FileContent,
+  FileList,
   FileVersion,
   FontList,
   FSEvent,
@@ -236,6 +237,11 @@ export function createDir(path: string): Promise<void> {
 /** Copies a file or folder next to itself ("_copy" name); returns the copy's path. */
 export async function duplicateEntry(path: string): Promise<string> {
   return (await request<{ path: string }>('POST', '/fs/duplicate', { path })).path;
+}
+
+/** Every file in the open folder (relative paths), for quick open. */
+export function listFiles(): Promise<FileList> {
+  return request('GET', '/fs/files');
 }
 
 export function renameEntry(from: string, to: string): Promise<void> {

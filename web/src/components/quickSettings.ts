@@ -22,6 +22,7 @@ import type { Settings } from '../api/types';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { colorThemeMenu } from './colorThemes';
+import { claimPalette, releasePalette } from './paletteSlot';
 import { type SettingsTab, openSettings } from './settingsModal';
 
 // ---------------------------------------------------------------- the settings offered
@@ -277,13 +278,16 @@ function showPalette(): void {
   let loading = 0;
 
   function close(): void {
+    if (!layer.isConnected) return;
     cancelPreview(); // left without choosing: the saved value comes back
+    releasePalette(close);
     layer.remove();
     document.removeEventListener('pointerdown', onOutside, true);
     open = null;
     if (previousFocus?.isConnected) previousFocus.focus();
   }
   open = close;
+  claimPalette(close);
 
   function onOutside(e: PointerEvent): void {
     if (!box.contains(e.target as Node)) close();

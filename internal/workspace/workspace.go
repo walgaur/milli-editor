@@ -261,6 +261,9 @@ func (s *Service) Root() string {
 
 func (s *Service) files() Files { return Files{root: s.Root()} }
 
+// ListFiles lists every file in the open folder (quick open).
+func (s *Service) ListFiles() (api.FileList, error) { return s.files().ListFiles() }
+
 // Tree lists one directory level and starts watching that directory.
 func (s *Service) Tree(rel string) (api.TreeResult, error) {
 	res, abs, err := s.files().Tree(rel)

@@ -27,6 +27,7 @@ export type EditorActionId =
 export type AppActionId =
   | 'run'
   | 'save'
+  | 'quickOpen'
   | 'quickSettings'
   | 'openSettings'
   | 'fontIncrease'
@@ -53,6 +54,7 @@ const SINGLE_CURSOR: EditorEngineId[] = ['prism'];
 export const ACTIONS: readonly ActionDef[] = [
   { id: 'run', label: 'Run file', group: 'General', scope: 'app', defaultKey: 'Mod+Enter' },
   { id: 'save', label: 'Save file', group: 'General', scope: 'app', defaultKey: 'Mod+S' },
+  { id: 'quickOpen', label: 'Go to file (search files by name)', group: 'General', scope: 'app', defaultKey: 'Mod+P' },
   { id: 'quickSettings', label: 'Quick settings (search and change a setting)', group: 'General', scope: 'app', defaultKey: 'Mod+Shift+P' },
   { id: 'openSettings', label: 'Open settings', group: 'General', scope: 'app', defaultKey: 'Mod+,' },
   { id: 'fontIncrease', label: 'Increase font size', group: 'General', scope: 'app', defaultKey: 'Mod+=' },
@@ -251,6 +253,7 @@ export function runEditorAction(id: EditorActionId): void {
 export interface AppActionHandlers {
   run(): void;
   save(): void;
+  quickOpen(): void;
   quickSettings(): void;
   openSettings(): void;
 }
@@ -279,6 +282,7 @@ export function installKeybindings(app: AppActionHandlers): void {
   const runApp: Record<AppActionId, () => void> = {
     run: app.run,
     save: app.save,
+    quickOpen: app.quickOpen,
     quickSettings: app.quickSettings,
     openSettings: app.openSettings,
     fontIncrease: () => changeFontSize(1),

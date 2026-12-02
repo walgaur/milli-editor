@@ -288,6 +288,13 @@ export interface BrowseEntry {
   path: string;
 }
 
+/** GET /fs/files: every file in the open folder (relative, "/"-separated, sorted). */
+export interface FileList {
+  files: string[];
+  /** The folder is too big to list fully. */
+  truncated: boolean;
+}
+
 export interface TreeResult {
   path: string;
   entries: TreeEntry[];

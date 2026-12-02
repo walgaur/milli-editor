@@ -351,6 +351,16 @@ func (h *handlers) makeFolder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, api.MakeFolderResult{Path: path})
 }
 
+// listFiles lists every file in the open folder, for quick open.
+func (h *handlers) listFiles(w http.ResponseWriter, _ *http.Request) {
+	out, err := h.cfg.Workspace.ListFiles()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (h *handlers) tree(w http.ResponseWriter, r *http.Request) {
 	res, err := h.cfg.Workspace.Tree(r.URL.Query().Get("path"))
 	if err != nil {

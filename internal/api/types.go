@@ -381,6 +381,12 @@ type BrowseEntry struct {
 	Path string `json:"path"` // absolute
 }
 
+// FileList is the response of GET /fs/files: every file in the open folder, for quick open.
+type FileList struct {
+	Files     []string `json:"files"`     // workspace-relative, "/"-separated, sorted
+	Truncated bool     `json:"truncated"` // the folder is too big to list fully
+}
+
 // TreeResult is returned by GET /fs/tree?path= (relative; "" = root). One level only.
 type TreeResult struct {
 	Path    string      `json:"path"`
