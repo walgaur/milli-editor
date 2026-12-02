@@ -24,7 +24,15 @@ export type EditorActionId =
   | 'selectAllOccurrences';
 
 /** Actions milli handles itself (they work anywhere in the UI). */
-export type AppActionId = 'run' | 'save' | 'fontIncrease' | 'fontDecrease' | 'fontReset' | 'toggleMinimap';
+export type AppActionId =
+  | 'run'
+  | 'save'
+  | 'quickSettings'
+  | 'openSettings'
+  | 'fontIncrease'
+  | 'fontDecrease'
+  | 'fontReset'
+  | 'toggleMinimap';
 
 export type ActionId = AppActionId | EditorActionId;
 
@@ -45,6 +53,8 @@ const SINGLE_CURSOR: EditorEngineId[] = ['prism'];
 export const ACTIONS: readonly ActionDef[] = [
   { id: 'run', label: 'Run file', group: 'General', scope: 'app', defaultKey: 'Mod+Enter' },
   { id: 'save', label: 'Save file', group: 'General', scope: 'app', defaultKey: 'Mod+S' },
+  { id: 'quickSettings', label: 'Quick settings (search and change a setting)', group: 'General', scope: 'app', defaultKey: 'Mod+Shift+P' },
+  { id: 'openSettings', label: 'Open settings', group: 'General', scope: 'app', defaultKey: 'Mod+,' },
   { id: 'fontIncrease', label: 'Increase font size', group: 'General', scope: 'app', defaultKey: 'Mod+=' },
   { id: 'fontDecrease', label: 'Decrease font size', group: 'General', scope: 'app', defaultKey: 'Mod+-' },
   { id: 'fontReset', label: 'Reset font size', group: 'General', scope: 'app', defaultKey: 'Mod+0' },
@@ -241,6 +251,8 @@ export function runEditorAction(id: EditorActionId): void {
 export interface AppActionHandlers {
   run(): void;
   save(): void;
+  quickSettings(): void;
+  openSettings(): void;
 }
 
 /** Changes the font size by `delta` (0 = reset), clamped and persisted. */
@@ -267,6 +279,8 @@ export function installKeybindings(app: AppActionHandlers): void {
   const runApp: Record<AppActionId, () => void> = {
     run: app.run,
     save: app.save,
+    quickSettings: app.quickSettings,
+    openSettings: app.openSettings,
     fontIncrease: () => changeFontSize(1),
     fontDecrease: () => changeFontSize(-1),
     fontReset: () => changeFontSize(0),

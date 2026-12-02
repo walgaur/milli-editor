@@ -3347,3 +3347,176 @@ button.runs-file:hover {
 .runs-row-detail .sys-meter {
   width: 60px;
 }
+
+/* ---------- Quick settings (Ctrl+Shift+P) ---------- */
+
+.qs-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  justify-content: center;
+  padding: 56px 16px 16px;
+  pointer-events: none;
+}
+
+.qs {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(460px, calc(100vh - 80px));
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  animation: pop-in var(--dur) var(--ease-out);
+}
+
+.qs-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin: 8px;
+  padding: 0 10px;
+  height: 34px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  color: var(--text-faint);
+}
+
+.qs-crumb {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qs-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.qs-input::placeholder {
+  color: var(--text-faint);
+}
+
+.qs-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 4px 4px;
+}
+
+.qs-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.qs-row.active {
+  background: var(--accent-soft);
+}
+
+.qs-row .icon {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.qs-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qs-label mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.qs-tab {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qs-value {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qs-switch {
+  padding: 1px 8px;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.qs-switch.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.qs-check {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  color: var(--accent);
+}
+
+.qs-check .icon {
+  color: var(--accent);
+}
+
+.qs-group {
+  padding: 8px 10px 4px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.qs-foot {
+  flex: none;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+
+.qs-foot.invalid {
+  color: var(--danger);
+}

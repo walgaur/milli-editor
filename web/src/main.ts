@@ -8,7 +8,8 @@ import { mountEditor } from './components/editor';
 import { mountExplorer } from './components/explorer';
 import { mountIOPanel } from './components/iopanel';
 import { mountOpenFolderDialog } from './components/openFolderDialog';
-import { mountSettingsModal } from './components/settingsModal';
+import { mountSettingsModal, openSettings } from './components/settingsModal';
+import { toggleQuickSettings } from './components/quickSettings';
 import { mountTabs } from './components/tabs';
 import { mountToast } from './components/toast';
 import { mountStatusbar } from './components/statusbar';
@@ -48,6 +49,8 @@ function bindGlobalShortcuts(): void {
   // One dispatcher for every configurable shortcut (Settings → Keyboard shortcuts).
   installKeybindings({
     save: saveActive,
+    quickSettings: toggleQuickSettings,
+    openSettings: () => openSettings(),
     run: () => {
       if (!activeRun().running) void runActive();
     },
