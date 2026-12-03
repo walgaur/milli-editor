@@ -1,4 +1,4 @@
-// Per-file test cases (I/O tab, test case mode). Cases live in the server's cache folder and
+// Per-file test cases (I/O tab, test case mode). Cases live in the server's data folder and
 // are loaded when a file is shown, saved ~0.5 s after an edit. Run results (outputs) are
 // kept here in memory only. Keys are workspace-relative paths, like tabs.
 import * as api from '../api/client';
@@ -91,7 +91,7 @@ export async function ensureCases(path: string): Promise<FileCases> {
   try {
     cases = (await api.getTestCases(path)).cases;
   } catch {
-    // A cache: unreadable means "no cases yet".
+    // Unreadable means "no cases yet".
   }
   if (files.get(path) !== entry) return files.get(path) ?? entry; // dropped meanwhile
   if (cases.length === 0) {
@@ -224,7 +224,7 @@ export function forgetCases(path: string): void {
   }
 }
 
-/** Re-keys loaded cases after a rename (the server moved the cached ones). */
+/** Re-keys loaded cases after a rename (the server moved the saved ones). */
 export function renameCases(from: string, to: string): void {
   for (const [p, entry] of [...files.entries()]) {
     if (!isWithin(p, from)) continue;

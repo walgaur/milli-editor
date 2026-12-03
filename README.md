@@ -56,7 +56,7 @@ Turn on **Test cases** (the switch at the top of the I/O tab, or Settings → Ru
 - **Run** (Ctrl+Enter) compiles once and runs every case in order; ▶ in the INPUT header runs only the shown case. A failing case doesn't stop the others; Stop does.
 - Case tabs show the result: passed (green), wrong answer or error (red), ran without an expected output (green ring). The summary reads e.g. `2/3 passed · max 41 ms`.
 - **Comparison** works like a judge: line by line, ignoring `\r`, spaces/tabs at the end of a line and empty lines at the very end. A wrong answer says where (`Line 3 differs: expected “5”, got “4”.`), marks the differing lines in both the output (red) and the expected output (green), and underlines the differing part of the first one. Editing the expected output re-checks without running again.
-- Cases belong to the file and are kept in milli's cache folder (`~/.cache/milli/cases/`), never in your project. They survive closing the file, reloads and restarts, follow renames and moves, and are deleted with the file (temporary files' cases when milli stops). Losing the cache only loses the cases.
+- Cases belong to the file and are kept in milli's data folder (`~/.local/share/milli/cases/`), never in your project. They survive closing the file, reloads and restarts, follow renames and moves, and are deleted with the file (temporary files' cases when milli stops).
 - Limits: 50 cases per file, 500 KB per case (input and expected output together). Switching test cases off keeps them; the first time a file shows test cases, Case 1 starts with the STDIN text.
 - Right-click a case tab (or ⋯) to run, duplicate or delete it.
 
@@ -90,7 +90,17 @@ Open the printed link. It sets a cookie and redirects to `http://localhost:7070/
 
 ## Where things live
 
-Everything milli stores is in `~/.config/milli/` (`$XDG_CONFIG_HOME/milli`).
+milli keeps its files in three places (it uses no cache folder). Each follows a standard environment variable, so you can move it:
+
+| What | Where | Moved by |
+|---|---|---|
+| Settings, token, state | `~/.config/milli/` | `XDG_CONFIG_HOME` |
+| Test cases | `~/.local/share/milli/cases/` | `XDG_DATA_HOME` |
+| Runs and temporary files | `/tmp/milli-runs/`, `/tmp/milli-temp-*/` | `TMPDIR` |
+
+For example, `mkdir -p ~/milli-tmp && TMPDIR=~/milli-tmp milli` puts runs and temporary files in `~/milli-tmp` (the folder must exist; useful if `/tmp` is small: on Fedora it lives in RAM). The XDG variables affect every program that uses them, so set them only for milli, the same way. For the background service, add the variable to `~/.config/systemd/user/milli.service` under `[Service]` (for example `Environment=TMPDIR=/home/you/milli-tmp`), then run `systemctl --user daemon-reload` and `milli service restart`. Running `milli service install` again rewrites that file, so add the line again afterwards.
+
+In `~/.config/milli/`:
 
 | File | Contents |
 |---|---|

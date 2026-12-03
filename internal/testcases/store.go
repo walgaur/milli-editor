@@ -1,7 +1,8 @@
-// Package testcases keeps each source file's test cases in milli's cache folder
-// (<user cache dir>/milli/cases), one JSON file per source file, named by a hash of the
-// file's absolute path. It's a cache: losing it only loses the cases, so read errors mean
-// "no cases" and nothing is ever written into the user's folders.
+// Package testcases keeps each source file's test cases in milli's data folder
+// (~/.local/share/milli/cases, or $XDG_DATA_HOME/milli/cases), one JSON file per source
+// file, named by a hash of the file's absolute path. Cases are the user's own work, so
+// they live with user data, not in the cache. An unreadable entry means "no cases", and
+// nothing is ever written into the user's folders.
 package testcases
 
 import (
@@ -33,19 +34,83 @@ type file struct {
 	Updated time.Time      `json:"updated"`
 }
 
-// Store reads and writes cached test cases. It is safe for concurrent use.
+// Store reads and writes test cases. It is safe for concurrent use.
 type Store struct {
 	dir string
 	mu  sync.Mutex
 }
 
-// DefaultDir is <user cache dir>/milli/cases.
+// DefaultDir is $XDG_DATA_HOME/milli/cases, by default ~/.local/share/milli/cases.
 func DefaultDir() (string, error) {
-	base, err := os.UserCacheDir()
-	if err != nil {
-		return "", fmt.Errorf("find cache folder: %w", err)
+	base := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(base) { // unset or relative: the XDG default
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("find the data folder: %w", err)
+		}
+		base = filepath.Join(home, ".local", "share")
 	}
 	return filepath.Join(base, "milli", "cases"), nil
+}
+
+// OldDir is where milli kept cases before they moved to DefaultDir: the cache folder,
+// which cleaners may empty at any time.
+func OldDir() (string, error) {
+	base, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "milli", "cases"), nil
+}
+
+// MoveOld moves the cases in old into dir (each file whose name isn't in dir yet; a file
+// already in dir wins), then removes old and, when empty, its parent milli folder. It
+// returns how many files were moved. Nothing to move is not an error.
+func MoveOld(old, dir string) (int, error) {
+	entries, err := os.ReadDir(old)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return 0, fmt.Errorf("create %s: %w", dir, err)
+	}
+	moved := 0
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		from, to := filepath.Join(old, e.Name()), filepath.Join(dir, e.Name())
+		if _, err := os.Lstat(to); err == nil {
+			continue // already there: keep the newer location's copy
+		}
+		if err := moveFile(from, to); err != nil {
+			return moved, fmt.Errorf("move %s: %w", e.Name(), err)
+		}
+		moved++
+	}
+	if err := os.RemoveAll(old); err != nil {
+		return moved, err
+	}
+	_ = os.Remove(filepath.Dir(old)) // ~/.cache/milli, only if nothing else is in it
+	return moved, nil
+}
+
+// moveFile renames, or copies and deletes when the folders are on different filesystems.
+func moveFile(from, to string) error {
+	if err := os.Rename(from, to); err == nil {
+		return nil
+	}
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(to, data); err != nil {
+		return err
+	}
+	return os.Remove(from)
 }
 
 // NewStore keeps cases under dir (created on first write).
@@ -74,7 +139,7 @@ func (s *Store) name(abs string) string {
 	return filepath.Join(s.dir, hex.EncodeToString(sum[:16])+".json")
 }
 
-// Get returns the cases of a source file (none when there are none or the cache entry is
+// Get returns the cases of a source file (none when there are none or its entry is
 // unreadable).
 func (s *Store) Get(abs string) []api.TestCase {
 	s.mu.Lock()
@@ -167,25 +232,34 @@ func (s *Store) read(name string) (file, bool) {
 // write stores an entry atomically (temp file + rename).
 func (s *Store) write(f file) error {
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
-		return fmt.Errorf("create cache folder: %w", err)
+		return fmt.Errorf("create the test cases folder: %w", err)
 	}
 	data, err := json.Marshal(f)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(s.dir, ".tmp-*")
-	if err != nil {
+	if err := writeFileAtomic(s.name(f.Path), data); err != nil {
 		return fmt.Errorf("save test cases: %w", err)
+	}
+	return nil
+}
+
+// writeFileAtomic writes through a temp file in the same folder and renames it into place,
+// so a crash never leaves a half-written file.
+func writeFileAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
 	}
 	_, werr := tmp.Write(data)
 	cerr := tmp.Close()
 	if werr != nil || cerr != nil {
 		_ = os.Remove(tmp.Name())
-		return fmt.Errorf("save test cases: %w", errors.Join(werr, cerr))
+		return errors.Join(werr, cerr)
 	}
-	if err := os.Rename(tmp.Name(), s.name(f.Path)); err != nil {
+	if err := os.Rename(tmp.Name(), path); err != nil {
 		_ = os.Remove(tmp.Name())
-		return fmt.Errorf("save test cases: %w", err)
+		return err
 	}
 	return nil
 }

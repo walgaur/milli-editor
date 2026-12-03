@@ -349,7 +349,7 @@ func (s *Service) Delete(rel string) error {
 	return nil
 }
 
-// TestCases returns a file's cached test cases.
+// TestCases returns a file's saved test cases.
 func (s *Service) TestCases(rel string) (api.TestCases, error) {
 	abs, err := s.casePath(rel)
 	if err != nil {
@@ -362,7 +362,7 @@ func (s *Service) TestCases(rel string) (api.TestCases, error) {
 	return out, nil
 }
 
-// SaveTestCases replaces a file's cached test cases.
+// SaveTestCases replaces a file's saved test cases.
 func (s *Service) SaveTestCases(in api.TestCases) error {
 	abs, err := s.casePath(in.Path)
 	if err != nil {

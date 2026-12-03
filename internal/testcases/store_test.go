@@ -101,3 +101,80 @@ func TestCorruptEntryIsEmpty(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestDefaultDirFollowsXDG(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	t.Setenv("XDG_DATA_HOME", "")
+	if got, _ := DefaultDir(); got != filepath.Join(home, ".local", "share", "milli", "cases") {
+		t.Errorf("unset XDG_DATA_HOME: %s", got)
+	}
+	t.Setenv("XDG_DATA_HOME", "relative/ignored")
+	if got, _ := DefaultDir(); got != filepath.Join(home, ".local", "share", "milli", "cases") {
+		t.Errorf("relative XDG_DATA_HOME: %s", got)
+	}
+	t.Setenv("XDG_DATA_HOME", "/data")
+	if got, _ := DefaultDir(); got != "/data/milli/cases" {
+		t.Errorf("XDG_DATA_HOME=/data: %s", got)
+	}
+}
+
+func TestMoveOld(t *testing.T) {
+	root := t.TempDir()
+	cacheMilli := filepath.Join(root, "cache", "milli")
+	old := filepath.Join(cacheMilli, "cases")
+	dir := filepath.Join(root, "data", "milli", "cases")
+
+	// Cases saved by an older milli, read back through the new store after the move.
+	oldStore := NewStore(old)
+	if err := oldStore.Put("/p/a.cpp", []api.TestCase{tc("1", "in-a", "out-a")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := oldStore.Put("/p/b.py", []api.TestCase{tc("1", "old-b", "")}); err != nil {
+		t.Fatal(err)
+	}
+	// b.py already has cases in the new place: those win.
+	newStore := NewStore(dir)
+	if err := newStore.Put("/p/b.py", []api.TestCase{tc("1", "new-b", "")}); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := MoveOld(old, dir)
+	if err != nil || n != 1 {
+		t.Fatalf("MoveOld = %d, %v; want 1, nil", n, err)
+	}
+	if got := newStore.Get("/p/a.cpp"); len(got) != 1 || got[0].Input != "in-a" {
+		t.Errorf("a.cpp after the move: %v", got)
+	}
+	if got := newStore.Get("/p/b.py"); len(got) != 1 || got[0].Input != "new-b" {
+		t.Errorf("b.py should keep the new copy: %v", got)
+	}
+	if _, err := os.Stat(cacheMilli); !os.IsNotExist(err) {
+		t.Errorf("the empty old milli cache folder should be gone: %v", err)
+	}
+
+	// Nothing left to move: a no-op.
+	if n, err := MoveOld(old, dir); n != 0 || err != nil {
+		t.Errorf("second MoveOld = %d, %v; want 0, nil", n, err)
+	}
+}
+
+func TestMoveOldKeepsOtherCacheFiles(t *testing.T) {
+	root := t.TempDir()
+	cacheMilli := filepath.Join(root, "cache", "milli")
+	old := filepath.Join(cacheMilli, "cases")
+	if err := NewStore(old).Put("/p/a.cpp", []api.TestCase{tc("1", "x", "")}); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(cacheMilli, "something-else")
+	if err := os.WriteFile(other, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MoveOld(old, filepath.Join(root, "data")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("an unrelated file in the old milli folder was removed: %v", err)
+	}
+}

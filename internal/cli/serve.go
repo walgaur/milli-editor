@@ -116,6 +116,14 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 		defer watcher.Close()
 		ws := workspace.NewService(store, watcher)
 		if dir, err := testcases.DefaultDir(); err == nil {
+			// Cases used to live in the cache folder; bring them over once.
+			if old, err := testcases.OldDir(); err == nil {
+				if n, err := testcases.MoveOld(old, dir); err != nil {
+					log.Warn("couldn't move test cases from the old folder", "from", old, "err", err)
+				} else if n > 0 {
+					log.Info("moved test cases to the data folder", "count", n, "to", dir)
+				}
+			}
 			ws.SetTestCases(testcases.NewStore(dir))
 		} else {
 			log.Warn("test cases won't be kept", "err", err)

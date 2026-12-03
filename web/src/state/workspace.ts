@@ -127,7 +127,7 @@ export async function renameEntry(path: string, newName: string): Promise<string
  * unsaved edits are copied as shown in the editor. Returns the copy's path.
  */
 export async function duplicateEntry(path: string): Promise<string> {
-  await flushCaseSaves(path); // the server copies the cached test cases
+  await flushCaseSaves(path); // the server copies the test cases
   const copy = await api.duplicateEntry(path);
   copyLanguageOverrides(path, copy);
   const unsaved = store.get().tabs.filter((t) => isWithin(t.path, path) && t.status === 'ready' && isUnsaved(t));
@@ -144,7 +144,7 @@ export async function duplicateEntry(path: string): Promise<string> {
 
 /** Deletes a file or folder from disk (caller confirms first) and closes affected tabs. */
 export async function deleteEntry(path: string): Promise<void> {
-  forgetCases(path); // the server deletes the cached cases with the files
+  forgetCases(path); // the server deletes the test cases with the files
   await api.deleteEntry(path);
   discardTabsWithin(path);
   setTree((tree) => pruneTree(tree, path, true));
@@ -192,7 +192,7 @@ export async function saveTemporaryTo(folder: string): Promise<boolean> {
   for (const tab of store.get().tabs) {
     if (tab.status === 'ready' && isUnsaved(tab) && !(await saveFile(tab.path))) return false;
   }
-  await flushCaseSaves(); // the server moves the cached cases along with the files
+  await flushCaseSaves(); // the server moves the test cases along with the files
   let ws;
   try {
     ws = await api.moveTemporaryFiles(folder);
