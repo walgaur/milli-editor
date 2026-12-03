@@ -33,7 +33,7 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 | <kbd>Ctrl</kbd>+click, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> | Add a cursor |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Add the next occurrence / select all occurrences |
 
-Multiple cursors aren't available in the Lightweight engine (a native textarea has one cursor). Shortcuts can be changed in Settings → Keyboard and work the same in every engine (in a browser on a Mac, Ctrl is ⌘).
+Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a test case's input and expected output), with the same shortcuts. Multiple cursors aren't available in the Lightweight engine (a native textarea has one cursor). Shortcuts can be changed in Settings → Keyboard and work the same in every engine (in a browser on a Mac, Ctrl is ⌘).
 
 **Go to file** (<kbd>Ctrl</kbd>+<kbd>P</kbd>): type part of a name (`bfs`; letters in order also match, so `bfsit` finds `bfs_iterative.cpp`). Put a folder first to search only inside it: `hello/test` looks for `test` under `hello/`. With nothing typed, recently opened files come first. `.git`, `node_modules`, `__pycache__`, virtual environments and the like are skipped; huge folders list the first 20,000 files.
 

@@ -3,6 +3,7 @@
 // engine sees the key, so configured shortcuts behave the same in every engine.
 import type { EditorEngineId } from '../api/types';
 import { isMac } from '../util/dom';
+import { isLineAction, textareaLineAction } from '../util/textareaLines';
 import { store } from './appState';
 import { updateSettings } from './settings';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, defaultSettings } from './settingsDefaults';
@@ -305,7 +306,15 @@ export function installKeybindings(app: AppActionHandlers): void {
         runApp[action.id as AppActionId]();
         return;
       }
-      // Editor actions only apply while focus is in the editor (STDIN etc. keep their keys).
+      // Line actions also work in the I/O tab's text boxes (STDIN, test case input and
+      // expected output), with the same shortcuts as in the editor.
+      if (action && isLineAction(action.id) && e.target instanceof HTMLTextAreaElement && e.target.matches(LINE_BOXES)) {
+        e.preventDefault();
+        e.stopPropagation();
+        textareaLineAction(e.target, action.id);
+        return;
+      }
+      // Other editor actions only apply while focus is in the editor.
       if (!isInEditor(e.target)) return;
       if (action) {
         // Consumed even if the engine can't do it (e.g. Ctrl+D must not bookmark the page).
@@ -327,6 +336,9 @@ export function installKeybindings(app: AppActionHandlers): void {
     { capture: true },
   );
 }
+
+/** Text boxes where the line actions work outside the editor. */
+const LINE_BOXES = 'textarea.stdin-input';
 
 let editorRoot: HTMLElement | null = null;
 
