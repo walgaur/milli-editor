@@ -2,15 +2,19 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"milli/internal/fonts"
+	"milli/internal/instance"
 	"milli/internal/process"
 	"milli/internal/runner"
 	"milli/internal/server"
@@ -71,6 +75,29 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 			return err
 		}
 
+		// One milli per user: check before touching the workspace or the port.
+		lock, err := instance.Acquire(store.Dir())
+		var running *instance.RunningError
+		if errors.As(err, &running) {
+			return alreadyRunning(running, token)
+		}
+		if err != nil {
+			return err
+		}
+		defer lock.Release()
+
+		ln, err := server.Listen(port)
+		if errors.Is(err, server.ErrPortInUse) {
+			return portInUse(port, store.Dir())
+		}
+		if err != nil {
+			return err
+		}
+		defer ln.Close()
+		if err := lock.Record(port); err != nil {
+			log.Warn("couldn't record the port in the lock file", "err", err)
+		}
+
 		detector := toolchain.NewDetector(toolchainCacheTTL)
 		run, err := runner.New(runner.Config{
 			Languages: a.langs,
@@ -127,10 +154,32 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 			WebUI:     ui,
 			Log:       log,
 		})
-		return srv.ListenAndServe(ctx, func() {
+		return srv.Serve(ctx, ln, func() {
 			fmt.Printf("milli running at %s\n", server.URL(port, token))
 		})
 	})
+}
+
+// alreadyRunning explains that this user's milli is running and how to reach or stop it.
+func alreadyRunning(r *instance.RunningError, token string) error {
+	where := "Run `milli url` for its link."
+	if r.Info.Port != 0 {
+		where = "Its link: " + server.URL(r.Info.Port, token)
+	}
+	return fmt.Errorf("%w\n%s\nTo start a new one, stop it first: Ctrl+C in its terminal, or `milli service stop`.",
+		r, where)
+}
+
+// portInUse explains that another program has the port and how to choose another one.
+func portInUse(port int, configDir string) error {
+	other := "<port>"
+	if p := server.FreePort(port); p != 0 {
+		other = strconv.Itoa(p)
+	}
+	return fmt.Errorf("port %d is already in use by another program.\n"+
+		"Start milli on another port:  milli serve --port %s\n"+
+		"To always use that port, set \"port\": %s in %s",
+		port, other, other, filepath.Join(configDir, "config.json"))
 }
 
 func (a *app) urlCmd() *cobra.Command {
@@ -148,7 +197,12 @@ func (a *app) urlCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if port == 0 {
+			info, running := instance.Running(store.Dir())
+			switch {
+			case port != 0:
+			case running && info.Port != 0:
+				port = info.Port // the port it really runs on (maybe from --port)
+			default:
 				port = cfg.Port
 			}
 			token, err := store.Token()
@@ -156,10 +210,13 @@ func (a *app) urlCmd() *cobra.Command {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), server.URL(port, token))
+			if !running {
+				fmt.Fprintln(cmd.ErrOrStderr(), "(milli isn't running: start it with `milli serve` or `milli service start`)")
+			}
 			return nil
 		},
 	}
-	cmd.Flags().IntVar(&port, "port", 0, "port to put in the link (default from config.json)")
+	cmd.Flags().IntVar(&port, "port", 0, "port to put in the link (default: the running milli's, else config.json's)")
 	return cmd
 }
 

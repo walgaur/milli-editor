@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -636,4 +638,26 @@ func TestGonePageStopsItsRuns(t *testing.T) {
 	if got := stopped(); len(got) != 2 || got[1] != "p2" {
 		t.Fatalf("never-connected page kept: %v", got)
 	}
+}
+
+func TestListenPortInUse(t *testing.T) {
+	ln, err := Listen(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+
+	if _, err := Listen(port); !errors.Is(err, ErrPortInUse) {
+		t.Fatalf("Listen on a busy port: err = %v, want ErrPortInUse", err)
+	}
+	free := FreePort(port)
+	if free <= port {
+		t.Fatalf("FreePort(%d) = %d", port, free)
+	}
+	other, err := Listen(free)
+	if err != nil {
+		t.Fatalf("FreePort's port isn't free: %v", err)
+	}
+	other.Close()
 }

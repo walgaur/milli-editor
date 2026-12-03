@@ -74,12 +74,14 @@ make build          # needs Go 1.25+ and Node 20+
 
 Open the printed link. It sets a cookie and redirects to `http://localhost:7070/`, which you can bookmark.
 
+**One milli per user.** Starting a second one (from any milli binary) prints the running one's link and stops; close the first one before starting another. milli never changes port by itself: if another program has the port, it says so and suggests a free one. Then start it with `milli serve --port N`, or set `"port"` in `config.json` to always use it.
+
 ## CLI
 
 | Command | What it does |
 |---|---|
 | `milli` / `milli serve [--port N] [--web-dir DIR]` | Start the server and print the link |
-| `milli url` | Print the link with the token |
+| `milli url` | Print the link with the token (the running milli's port, even if it was started with `--port`) |
 | `milli token regenerate` | Create a new token. Old links stop working, even on a running server |
 | `milli lang list` | Show each language with installed/missing status and version |
 | `milli lang install <id> [-y]` | Install a toolchain with `dnf`/`apt`/`pacman`/`zypper` (via `sudo`). Prints the command and asks first |
@@ -94,6 +96,7 @@ Everything milli stores is in `~/.config/milli/` (`$XDG_CONFIG_HOME/milli`).
 |---|---|
 | `config.json` | `{ "port": 7070 }` |
 | `token` | Access token (mode `0600`) |
+| `milli.lock` | Held while milli runs; records its PID and port |
 | `settings.json` | Editor, per-language flags, limits |
 | `state.json` | Last folder (empty = temporary files), recent folders, per-file language overrides, panel sizes, test case mode |
 

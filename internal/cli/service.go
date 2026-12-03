@@ -5,7 +5,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"milli/internal/instance"
 	"milli/internal/service"
+	"milli/internal/settings"
 )
 
 func (a *app) serviceCmd() *cobra.Command {
@@ -19,6 +21,11 @@ func (a *app) serviceCmd() *cobra.Command {
 			Short: fmt.Sprintf("%s the milli background service", capitalize(action)),
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
+				if action == "start" || action == "restart" {
+					if err := checkNotRunningElsewhere(); err != nil {
+						return err
+					}
+				}
 				if err := service.Control(action); err != nil {
 					return err
 				}
@@ -44,6 +51,24 @@ func (a *app) serviceCmd() *cobra.Command {
 		},
 	})
 	return cmd
+}
+
+// checkNotRunningElsewhere fails when milli runs outside the service (in a terminal):
+// the service would start and exit at once, since only one milli runs per user.
+func checkNotRunningElsewhere() error {
+	dir, err := settings.DefaultDir()
+	if err != nil {
+		return err
+	}
+	info, running := instance.Running(dir)
+	if !running {
+		return nil
+	}
+	if st, _ := service.Status(); st == "running" {
+		return nil // that's the service itself
+	}
+	return fmt.Errorf("%w outside the service.\nStop it first (Ctrl+C in its terminal), then run this again.",
+		&instance.RunningError{Info: info})
 }
 
 func capitalize(s string) string {

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"syscall"
 	"time"
 
 	"milli/internal/api"
@@ -118,20 +119,41 @@ func New(cfg Config) *Server {
 // Handler returns the root HTTP handler (useful for tests).
 func (s *Server) Handler() http.Handler { return s.handler }
 
-// Addr is the listen address: always loopback only.
-func (s *Server) Addr() string { return net.JoinHostPort("127.0.0.1", strconv.Itoa(s.cfg.Port)) }
-
 // URL is the link users open, including the token.
 func URL(port int, token string) string {
 	return fmt.Sprintf("http://localhost:%d/?token=%s", port, token)
 }
 
-// ListenAndServe serves until ctx is cancelled, then shuts down gracefully.
-func (s *Server) ListenAndServe(ctx context.Context, ready func()) error {
-	ln, err := net.Listen("tcp", s.Addr())
-	if err != nil {
-		return fmt.Errorf("listen on %s: %w", s.Addr(), err)
+// ErrPortInUse is returned by Listen when another program already listens on the port.
+var ErrPortInUse = errors.New("port already in use")
+
+// Listen opens the server's port on loopback.
+func Listen(port int) (net.Listener, error) {
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	ln, err := net.Listen("tcp", addr)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return nil, fmt.Errorf("listen on %s: %w", addr, ErrPortInUse)
 	}
+	if err != nil {
+		return nil, fmt.Errorf("listen on %s: %w", addr, err)
+	}
+	return ln, nil
+}
+
+// FreePort returns the first port after port that nothing listens on, or 0 if none of the
+// next few are free.
+func FreePort(port int) int {
+	for p := port + 1; p <= min(port+50, 65535); p++ {
+		if ln, err := Listen(p); err == nil {
+			ln.Close()
+			return p
+		}
+	}
+	return 0
+}
+
+// Serve serves on ln (from Listen) until ctx is cancelled, then shuts down gracefully.
+func (s *Server) Serve(ctx context.Context, ln net.Listener, ready func()) error {
 	srv := &http.Server{
 		Handler:           s.handler,
 		ReadHeaderTimeout: 10 * time.Second,
