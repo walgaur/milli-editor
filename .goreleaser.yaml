@@ -1,0 +1,86 @@
+# GoReleaser: builds the Linux binaries, the portable .tar.gz files and the .rpm packages,
+# and creates a *draft* GitHub release with them (you add highlights, then click Publish).
+# Run by .github/workflows/release.yml when a v* tag is pushed.
+# Try it locally without publishing anything: make snapshot (output in dist/).
+version: 2
+
+project_name: milli
+
+before:
+  hooks:
+    - make web # the frontend, embedded into the binary
+
+builds:
+  - id: milli
+    main: ./cmd/milli
+    binary: milli
+    env:
+      - CGO_ENABLED=0 # static: runs on any Linux distribution
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+# The portable download: unpack and run ./milli.
+archives:
+  - id: portable
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+
+# Packages installed with the system package manager (sudo dnf install ./milli-….rpm).
+nfpms:
+  - id: packages
+    package_name: milli
+    file_name_template: "{{ .ConventionalFileName }}" # milli-0.1.0-1.x86_64.rpm
+    formats: [rpm] # add deb here for Debian/Ubuntu
+    vendor: Gaurav Aggarwal
+    maintainer: Gaurav Aggarwal
+    homepage: https://github.com/walgaur/milli-editor
+    description: |-
+      A local, browser-based code editor and runner. One binary serves a fast web
+      editor on localhost and runs code with the compilers and interpreters
+      installed on your machine.
+    license: MIT
+    rpm:
+      summary: Local, browser-based code editor and runner
+    bindir: /usr/bin
+    contents:
+      - src: README.md
+        dst: /usr/share/doc/milli/README.md
+        type: doc
+      - src: LICENSE
+        dst: /usr/share/licenses/milli/LICENSE
+        type: license
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-dev"
+
+# Release notes: the commits since the previous tag, grouped by their first word.
+changelog:
+  use: git
+  sort: asc
+  filters:
+    exclude:
+      - "^Merge "
+  groups:
+    - title: Features
+      regexp: '(?i)^add\b'
+      order: 0
+    - title: Bug fixes
+      regexp: '(?i)^fix\b'
+      order: 1
+    - title: Other changes
+      order: 999
+
+release:
+  draft: true
+  prerelease: auto # tags like v0.2.0-rc1 are marked as pre-releases
+  name_template: "Milli {{ .Tag }}"

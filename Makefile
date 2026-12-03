@@ -3,10 +3,12 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 BIN     := bin/milli
 PORT    ?= 7070
 TARGETS := linux/amd64 linux/arm64
+# goreleaser from PATH, else where `go install` puts it
+GORELEASER ?= $(or $(shell command -v goreleaser),$(shell go env GOPATH)/bin/goreleaser)
 
 export CGO_ENABLED := 0
 
-.PHONY: all build web go dev test test-short lint fmt release clean
+.PHONY: all build web go dev test test-short lint fmt release snapshot clean
 
 all: build
 
@@ -54,5 +56,11 @@ release:
 		GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/milli || exit 1; \
 	done
 
+## snapshot: a full local dry run of the GitHub release (binaries, .tar.gz, .rpm) into dist/,
+## publishing nothing. Needs goreleaser: https://goreleaser.com/install/
+snapshot:
+	@test -x "$(GORELEASER)" || { echo "goreleaser not found: go install github.com/goreleaser/goreleaser/v2@latest"; exit 1; }
+	$(GORELEASER) release --snapshot --clean
+
 clean:
-	rm -rf bin web/dist/assets web/dist/index.html
+	rm -rf bin dist web/dist/assets web/dist/index.html

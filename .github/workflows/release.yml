@@ -1,0 +1,42 @@
+# Release: runs when a version tag is pushed (git tag v0.1.0 && git push origin v0.1.0).
+# Tests, then GoReleaser builds the binaries, .tar.gz files and .rpm packages and creates a
+# draft release on GitHub with them. Review the draft, add highlights, then click Publish.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # create the release and upload the files
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the release notes need the history and the previous tag
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Test
+        run: |
+          (cd web && npm ci)
+          make test
+
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
