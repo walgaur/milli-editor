@@ -2,9 +2,48 @@
 
 > nano → micro → **milli**
 
-A local, browser-based code runner. The command is `milli`. One Go binary serves a fast web editor on `localhost` and runs code with the compilers and interpreters installed on your machine.
+**A scratchpad for people who still write code.** Write a few lines, run them. Your file runs as itself, everything stays on your machine, and nothing writes the code for you.
 
-**Linux only** (x86-64 and ARM64). On Windows, run it inside WSL2: the browser on Windows reaches it at `localhost`. macOS isn't supported.
+![Milli running a C++ file](site/images/editor-dark.webp)
+
+## Why
+
+**Built with AI, to keep you irreplaceable by AI.** AI writes more of the world's code every day. Here, you write yours.
+
+- **Every file is a program.** Name it anything, keep as many as you want. Hit Run and the file in front of you runs. No project, no setup, no main file.
+- **Remember the joy.** Haven't written a loop by hand in months? Write one here. The syntax comes back, and so does the fun.
+- **Nothing extra.** No AI, no autocomplete, no linting, no formatting. Just you, your code and a Run button.
+
+A scratchpad, not an IDE. Local, not cloud. You write every line.
+
+## Install
+
+Linux (x86-64, ARM64). Download from [Releases](https://github.com/walgaur/milli-editor/releases/latest), then:
+
+```sh
+sudo dnf install ./milli-*.rpm     # Fedora, RHEL
+sudo apt install ./milli_*.deb     # Ubuntu, Debian
+tar -xzf milli_*.tar.gz            # any Linux: then run ./milli
+```
+
+Languages: C, C++, Python. More are planned. On Windows, use WSL2.
+
+## Run it
+
+**In a terminal:** run `milli` and open the link it prints. Ctrl+C stops it.
+
+**In the background:** run Milli as a service. It starts by itself every time you log in.
+
+```sh
+milli service install   # once: start at every login
+milli service start     # start it now
+milli url               # print the link to open
+milli service stop      # stop it
+```
+
+`milli service status` shows whether it's running; `milli service uninstall` removes the service.
+
+## Features
 
 - **Runs exactly one file**: the active tab. It is copied alone into a fresh temp directory, so nothing else in your folder is visible to the compiler or the program.
 - **Real files on disk**: open any folder, the way VS Code's "Open Folder" works (a git repository is just a folder).
@@ -64,19 +103,18 @@ In both tabs output **streams live** (stderr in red), and each tab keeps its own
 
 API: `POST /api/v1/run/start` (with the page's `client` id) starts a run and returns its `id`; the run's events arrive on the page's one event stream, `GET /api/v1/events?client=…&system=0|1`, as `run` events (next to `fs`, `runs` and `system` events). One connection per page matters: browsers allow only 6 connections to an `http://` server, shared by all tabs. `POST /api/v1/run/{id}/stop` stops a run from any tab; `POST /api/v1/pages/{client}/close` stops a page's runs as it unloads (a page whose stream stays disconnected for 5 s is treated the same); `GET /api/v1/runs` lists the runs in progress. `POST /api/v1/run/stream` (one request per run) answers with newline-delimited JSON events (`started`, `phase`, `output`, `result`; with `"cases": [...]` also `caseStart` and `caseResult`, and output events carry `case`); `POST /api/v1/run/{id}/stdin` with `{"data": "...", "eof": false}` sends input to Console runs. `POST /api/v1/run` still returns everything at once.
 
-## Quick start
+## Build from source
 
 ```sh
 make build          # needs Go 1.25+ and Node 20+
 ./bin/milli         # same as `milli serve`
-# milli running at http://localhost:7070/?token=…
 ```
 
-Open the printed link. It sets a cookie and redirects to `http://localhost:7070/`, which you can bookmark.
+## CLI
+
+`milli` prints a link with an access token. Opening it sets a cookie and redirects to `http://localhost:7070/`, which you can bookmark.
 
 **One milli per user.** Starting a second one (from any milli binary) prints the running one's link and stops; close the first one before starting another. milli never changes port by itself: if another program has the port, it says so and suggests a free one. Then start it with `milli serve --port N`, or set `"port"` in `config.json` to always use it.
-
-## CLI
 
 | Command | What it does |
 |---|---|
