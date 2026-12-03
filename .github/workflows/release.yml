@@ -1,5 +1,5 @@
 # Release: runs when a version tag is pushed (git tag v0.1.0 && git push origin v0.1.0).
-# Tests, then GoReleaser builds the binaries, .tar.gz files and .rpm packages and creates a
+# Tests, then GoReleaser builds the binaries, .tar.gz files and .rpm/.deb packages and creates a
 # draft release on GitHub with them. Review the draft, add highlights, then click Publish.
 name: release
 

@@ -56,7 +56,7 @@ release:
 		GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/milli || exit 1; \
 	done
 
-## snapshot: a full local dry run of the GitHub release (binaries, .tar.gz, .rpm) into dist/,
+## snapshot: a full local dry run of the GitHub release (binaries, .tar.gz, .rpm, .deb) into dist/,
 ## publishing nothing. Needs goreleaser: https://goreleaser.com/install/
 snapshot:
 	@test -x "$(GORELEASER)" || { echo "goreleaser not found: go install github.com/goreleaser/goreleaser/v2@latest"; exit 1; }

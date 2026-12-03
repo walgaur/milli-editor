@@ -137,7 +137,7 @@ kbd {
 .shot { border-radius: 12px; overflow: hidden; border: 1px solid var(--border); box-shadow: var(--shadow); }
 
 /* Install */
-.install { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.install { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
 .card { padding: 24px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-raised); min-width: 0; }
 .card h3 { margin: 0 0 4px; font-size: 18px; }
 .card > p { margin: 0 0 16px; color: var(--muted); font-size: 15px; }
@@ -288,7 +288,7 @@ footer a { color: var(--muted); }
   <section id="install" class="wrap">
     <div class="section-head">
       <h2>Install</h2>
-      <p>Download from the <a href="https://github.com/walgaur/milli-editor/releases/latest">latest release</a>. On ARM machines, use the <code>aarch64</code> / <code>arm64</code> files.</p>
+      <p>Download from the <a href="https://github.com/walgaur/milli-editor/releases/latest">latest release</a>. Pick the file for your machine: <code>x86_64</code> / <code>amd64</code> for most PCs, <code>aarch64</code> / <code>arm64</code> for ARM.</p>
     </div>
     <div class="install">
       <div class="card">
@@ -296,7 +296,16 @@ footer a { color: var(--muted); }
         <p>The <code>.rpm</code> package installs <code>milli</code> for every user.</p>
         <div class="code">
           <div class="code-bar"><span>Terminal</span><button class="copy" type="button">Copy</button></div>
-          <pre><code>sudo dnf install ./milli-*.x86_64.rpm
+          <pre><code>sudo dnf install ./milli-*.rpm
+milli</code></pre>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Ubuntu, Debian, Mint</h3>
+        <p>The <code>.deb</code> package installs <code>milli</code> for every user.</p>
+        <div class="code">
+          <div class="code-bar"><span>Terminal</span><button class="copy" type="button">Copy</button></div>
+          <pre><code>sudo apt install ./milli_*.deb
 milli</code></pre>
         </div>
       </div>
@@ -305,7 +314,7 @@ milli</code></pre>
         <p>One static binary. Nothing to install: unpack it and run it.</p>
         <div class="code">
           <div class="code-bar"><span>Terminal</span><button class="copy" type="button">Copy</button></div>
-          <pre><code>tar -xzf milli_*_linux_amd64.tar.gz
+          <pre><code>tar -xzf milli_*.tar.gz
 ./milli</code></pre>
         </div>
       </div>
