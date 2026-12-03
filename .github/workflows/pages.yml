@@ -1,0 +1,39 @@
+# Project page: publishes site/ to GitHub Pages (https://walgaur.github.io/milli-editor/)
+# whenever it changes on mainline. Can also be run by hand from the Actions tab.
+# One-time setup: Settings → Pages → Source: "GitHub Actions" (needs a public repo, or a
+# paid plan for a private one).
+name: pages
+
+on:
+  push:
+    branches: [mainline]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write # publish to Pages
+  id-token: write # prove the deployment comes from this workflow
+
+# One deployment at a time; a newer one waits instead of cancelling a half-done one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
