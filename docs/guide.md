@@ -1,0 +1,131 @@
+# Milli user guide
+
+Everything Milli does, in detail. For a quick start, see the [README](../README.md).
+
+- [Files and folders](#files-and-folders)
+- [Editing](#editing)
+- [Running](#running)
+- [Test cases](#test-cases)
+- [Appearance](#appearance)
+- [Status bar](#status-bar)
+- [Commands](#commands)
+- [Where files live](#where-files-live)
+- [Limits](#limits)
+
+## Files and folders
+
+- **Real files on disk.** Open any folder, the way VS Code's "Open Folder" works (a git repository is just a folder).
+- **Startup.** Milli reopens the last folder. With none (first launch, or it was moved or deleted), it asks where to save: **choose a folder** (or create one), or **continue without a folder**.
+- **Temporary files** (no folder): files live in a private folder in the system's temp directory. They survive page reloads but are **deleted when Milli stops**; the explorer says so. **Save to a Folder…** moves them into a folder you pick (asking before replacing files there), and Milli keeps saving there.
+- **Where a file is saved is always visible.** The explorer shows the folder's name and path (click the path to copy it), hovering a tab shows the file's full path, and the folder menu (click the folder name) has Open Folder, recent folders, Copy Path and Open in File Manager. Right-click a file for Copy Path / Open in File Manager.
+- **Duplicate** (right-click a file or folder) makes `bfs_copy.cpp` (then `bfs_copy2.cpp`, …) or `graphs_copy/` next to the original. The copy opens with its name ready to edit (Escape keeps `_copy`). Test cases and language choices are copied too, and a file with unsaved edits is copied as shown in the editor. Nothing existing is ever overwritten.
+
+## Editing
+
+| Keys | Action |
+|---|---|
+| <kbd>Ctrl</kbd>+scroll, <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>-</kbd> / <kbd>0</kbd> | Font size bigger / smaller / reset |
+| <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> | Move a line |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> | Copy a line |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> | Delete a line |
+| <kbd>Ctrl</kbd>+<kbd>/</kbd> | Toggle a comment |
+| <kbd>Ctrl</kbd>+click, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> | Add a cursor |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Add the next occurrence / select all occurrences |
+
+Multiple cursors aren't available in the Lightweight engine (a native textarea has one cursor). Shortcuts can be changed in Settings → Keyboard and work the same in every engine (in a browser on a Mac, Ctrl is ⌘).
+
+**Go to file** (<kbd>Ctrl</kbd>+<kbd>P</kbd>): type part of a name (`bfs`; letters in order also match, so `bfsit` finds `bfs_iterative.cpp`). Put a folder first to search only inside it: `hello/test` looks for `test` under `hello/`. With nothing typed, recently opened files come first. `.git`, `node_modules`, `__pycache__`, virtual environments and the like are skipped; huge folders list the first 20,000 files.
+
+**Quick settings** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>): a search box like VS Code's command palette. Type to find a setting (loose matching: "wwr" finds Word wrap). Enter toggles a switch, opens a choice (theme, colour theme, font, editor engine, tab size) or takes a number. Escape goes back a step, then closes. <kbd>Ctrl</kbd>+<kbd>,</kbd> opens the full Settings with its search box ready.
+
+**Settings** has tabs (Appearance, Editor, Running, Languages, Keyboard, General) and a search box that finds any setting, including shortcuts. **Reset this tab** resets only that tab; General → Reset All resets everything.
+
+## Running
+
+Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles and runs it.
+
+- **Every file runs on its own.** Each open file has its own input, output and console. Several files can run at once: up to 7 per browser tab, 20 in total. A running file's tab shows a spinner. Closing a file's tab stops its program; closing or reloading the browser tab stops all of its programs.
+- **I/O tab** (default): what you type in STDIN is the program's entire input. Empty STDIN means end-of-input right away (`input()` raises `EOFError`).
+- **Console tab:** a simple terminal. Type under the output while the program runs and press Enter; **EOF** (or <kbd>Ctrl</kbd>+<kbd>D</kbd>) ends input.
+- **Output streams live,** with stderr in red. C/C++ output appears line by line; in the console, prompts without a newline (`printf("n: ")`) appear before the program waits. C++ that calls `sync_with_stdio(false)` keeps its fast buffer in I/O runs: print `std::endl` or `std::flush` to see output immediately.
+- **Running programs** show in the status bar (`▶ solve.py 0:12`). Click for every program running on this Milli, from every browser tab, with CPU, memory and a Stop button.
+
+## Test cases
+
+Turn on **Test cases** (the switch at the top of the I/O tab, or Settings → Running) to give a file several inputs, like LeetCode. Each case has an input and an optional **expected output**.
+
+- **Run** compiles once and runs every case in order; ▶ in the INPUT header runs only the shown case. A failing case doesn't stop the others.
+- Case tabs show the result: passed (green), wrong answer or error (red), no expected output (green ring). The summary reads e.g. `2/3 passed · max 41 ms`.
+- **Checked like a judge:** line by line, ignoring `\r`, trailing spaces and empty lines at the end. A wrong answer says where (`Line 3 differs: expected "5", got "4".`) and marks the differing lines. Editing the expected output re-checks without running again.
+- Cases belong to the file, not your project. They survive restarts, follow renames and moves, and are deleted with the file.
+- Up to 50 cases per file, 500 KB each. Right-click a case tab (or ⋯) to run, duplicate or delete it.
+
+## Appearance
+
+- **Editor engine** (Settings → Editor): **Monaco** (VS Code's editor, the default), **CodeMirror 6**, **Ace**, or **Lightweight** ([prism-code-editor](https://github.com/FIameCaster/prism-code-editor): the fastest feel for short snippets; it slows down past about 1,000 lines). Only the chosen engine is downloaded. Switching keeps open files and unsaved edits.
+- **Colour themes are per engine,** and each engine remembers its own. **Default** follows Light/Dark.
+  - Monaco colours code exactly like VS Code, using VS Code's own grammars and built-in themes (see [NOTICE](../web/src/engines/vscode/NOTICE.md)).
+  - Ace: its 48 bundled themes. CodeMirror: One Dark plus the [@uiw theme pack](https://github.com/uiwjs/react-codemirror/tree/master/themes). Lightweight: 14 themes.
+- **Font** (Settings → Appearance): any font installed on your computer, monospaced ones first. Used for the editor, input and output.
+- **Live preview:** arrowing through themes, Light/Dark or fonts shows each one right away. Enter keeps it; Escape puts the saved one back.
+- **Minimap** and **Smooth caret** are in Settings → Editor.
+
+## Status bar
+
+Left: save state, cursor position (click to go to a line) and tab size. Right: editor engine, colour theme, light/dark and font size.
+
+**System usage** (on by default): the machine's CPU (with a one-minute sparkline) and memory, plus **DISK**, the size of the open folder. Click for details; turn it off in Settings → General.
+
+## Commands
+
+`milli` prints a link with an access token. Opening it sets a cookie and takes you to `http://localhost:7070/`, which you can bookmark.
+
+| Command | What it does |
+|---|---|
+| `milli` or `milli serve [--port N]` | Start and print the link |
+| `milli url` | Print the link again |
+| `milli token regenerate` | New token; old links stop working |
+| `milli lang list` | Languages, installed or missing, with versions |
+| `milli lang install <id> [-y]` | Install a compiler with dnf/apt/pacman/zypper (asks first) |
+| `milli service install` / `uninstall` | Set up / remove the background service (systemd, starts at login) |
+| `milli service start` / `stop` / `restart` / `status` | Control the background service |
+| `milli version` | Print the version |
+
+**One Milli per user.** Starting a second one prints the running one's link and stops. Milli never changes port by itself: if another program has the port, it says so and suggests a free one. Use `milli serve --port N`, or set `"port"` in `~/.config/milli/config.json`.
+
+The service is a normal systemd user unit, so `systemctl --user status milli` and `journalctl --user -u milli -f` (logs) work too.
+
+## Where files live
+
+| What | Where | Moved by |
+|---|---|---|
+| Settings, token, state | `~/.config/milli/` | `XDG_CONFIG_HOME` |
+| Test cases | `~/.local/share/milli/cases/` | `XDG_DATA_HOME` |
+| Runs and temporary files | `/tmp/milli-runs/`, `/tmp/milli-temp-*/` | `TMPDIR` |
+
+To move runs and temporary files (useful if `/tmp` is small; on Fedora it lives in RAM):
+
+```sh
+mkdir -p ~/milli-tmp && TMPDIR=~/milli-tmp milli
+```
+
+For the background service, add `Environment=TMPDIR=/home/you/milli-tmp` under `[Service]` in `~/.config/systemd/user/milli.service`, then run `systemctl --user daemon-reload` and `milli service restart`. Running `milli service install` again rewrites that file.
+
+In `~/.config/milli/`:
+
+| File | Contents |
+|---|---|
+| `config.json` | `{ "port": 7070 }` |
+| `token` | Access token (mode `0600`) |
+| `milli.lock` | Held while Milli runs; records its PID and port |
+| `settings.json` | Editor, per-language flags, limits |
+| `state.json` | Last folder, recent folders, language overrides, panel sizes |
+
+## Limits
+
+Set in Settings → Running.
+
+- **No timeout.** A program runs until it ends or you press **Stop**, which kills the whole process tree, even during compilation.
+- **Memory limit** (default 1024 MB) applies to the program, not the compiler.
+- **Output limit** (default 2 MB, stdout and stderr together). Hitting it stops the program and keeps the output so far.
+- stdout and stderr are separate streams, so two lines written within about a millisecond of each other may show in either order.
