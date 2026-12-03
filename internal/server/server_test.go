@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -641,23 +642,151 @@ func TestGonePageStopsItsRuns(t *testing.T) {
 }
 
 func TestListenPortInUse(t *testing.T) {
-	ln, err := Listen(0)
+	ln, err := Listen("", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer ln.Close()
 	port := ln.Addr().(*net.TCPAddr).Port
 
-	if _, err := Listen(port); !errors.Is(err, ErrPortInUse) {
+	if _, err := Listen("", port); !errors.Is(err, ErrPortInUse) {
 		t.Fatalf("Listen on a busy port: err = %v, want ErrPortInUse", err)
 	}
-	free := FreePort(port)
+	free := FreePort("", port)
 	if free <= port {
 		t.Fatalf("FreePort(%d) = %d", port, free)
 	}
-	other, err := Listen(free)
+	other, err := Listen("", free)
 	if err != nil {
 		t.Fatalf("FreePort's port isn't free: %v", err)
 	}
 	other.Close()
+}
+
+func TestListenNotLocalAddress(t *testing.T) {
+	// 192.0.2.0/24 is reserved for documentation: never an address of this machine.
+	if _, err := Listen("192.0.2.7", 0); !errors.Is(err, ErrNotLocalAddress) {
+		t.Fatalf("err = %v, want ErrNotLocalAddress", err)
+	}
+}
+
+// newServerWith is newTestServer with a different listen host and public URL.
+func newServerWith(t *testing.T, host, public string) *Server {
+	t.Helper()
+	s, _ := newTestServer(t)
+	cfg := s.cfg
+	cfg.Host = host
+	u, err := ParsePublicURL(public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.PublicURL = u
+	return New(cfg)
+}
+
+func TestRemoteAccess(t *testing.T) {
+	exposed := newServerWith(t, "0.0.0.0", "")
+	proxied := newServerWith(t, "", "https://milli.example.com")
+	tests := []struct {
+		name   string
+		s      *Server
+		r      req
+		status int
+	}{
+		// Listening on every interface: any address reaches it, the token still guards it.
+		{"exposed: public IP", exposed, req{method: "GET", path: "/api/v1/info", host: "203.0.113.5:7070"}, 200},
+		{"exposed: domain", exposed, req{method: "GET", path: "/api/v1/info", host: "milli.example.com:7070"}, 200},
+		{"exposed: same-origin POST", exposed, req{method: "POST", path: "/api/v1/run", host: "203.0.113.5:7070",
+			origin: "http://203.0.113.5:7070", body: `{}`}, 200},
+		{"exposed: cross-origin POST", exposed, req{method: "POST", path: "/api/v1/run", host: "203.0.113.5:7070",
+			origin: "http://evil.example", body: `{}`}, 403},
+		{"exposed: no cookie", exposed, req{method: "GET", path: "/api/v1/info", host: "203.0.113.5:7070", noCookie: true}, 401},
+
+		// Behind a reverse proxy on this machine: its domain is accepted, others aren't.
+		{"proxy passes the Host", proxied, req{method: "GET", path: "/api/v1/info", host: "milli.example.com",
+			origin: "https://milli.example.com"}, 200},
+		{"proxy rewrites the Host", proxied, req{method: "GET", path: "/api/v1/info", host: "127.0.0.1:7070",
+			origin: "https://milli.example.com"}, 200},
+		{"proxy: other domain", proxied, req{method: "GET", path: "/api/v1/info", host: "evil.example"}, 403},
+		{"proxy: cross origin", proxied, req{method: "GET", path: "/api/v1/info", host: "milli.example.com",
+			origin: "https://evil.example"}, 403},
+		{"proxy: still works locally", proxied, req{method: "GET", path: "/api/v1/info"}, 200},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if rec := do(t, tt.s, tt.r); rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d; body %s", rec.Code, tt.status, rec.Body)
+			}
+		})
+	}
+}
+
+func TestSecureCookieOverHTTPS(t *testing.T) {
+	s := newServerWith(t, "", "https://milli.example.com")
+	hr := httptest.NewRequest("GET", "/?token="+testToken, nil)
+	hr.Host = "milli.example.com"
+	hr.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, hr)
+	if c := rec.Result().Cookies(); len(c) != 1 || !c[0].Secure {
+		t.Fatalf("cookie over HTTPS should be Secure: %+v", c)
+	}
+	rec = do(t, s, req{method: "GET", path: "/?token=" + testToken, noCookie: true})
+	if c := rec.Result().Cookies(); len(c) != 1 || c[0].Secure {
+		t.Fatalf("cookie over plain HTTP must not be Secure (it would never be sent): %+v", c)
+	}
+}
+
+func TestParsePublicURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                           "",
+		"https://milli.example.com":  "https://milli.example.com",
+		"https://Milli.Example.com/": "https://milli.example.com",
+		"http://10.0.0.5:8080":       "http://10.0.0.5:8080",
+	} {
+		u, err := ParsePublicURL(in)
+		if err != nil {
+			t.Errorf("%q: %v", in, err)
+			continue
+		}
+		if got := ""; u != nil {
+			got = u.String()
+			if got != want {
+				t.Errorf("%q = %q, want %q", in, got, want)
+			}
+		} else if want != "" {
+			t.Errorf("%q = nil, want %q", in, want)
+		}
+	}
+	for _, bad := range []string{"milli.example.com", "ftp://x", "https://", "https://x/milli", "https://u:p@x", "https://x/?a=1"} {
+		if _, err := ParsePublicURL(bad); err == nil {
+			t.Errorf("%q: want an error", bad)
+		}
+	}
+}
+
+func TestLinks(t *testing.T) {
+	pub, _ := ParsePublicURL("https://milli.example.com")
+	cases := []struct {
+		host   string
+		public *url.URL
+		want   string
+	}{
+		{"", nil, "http://localhost:7070/?token=t"},
+		{"127.0.0.1", nil, "http://localhost:7070/?token=t"},
+		{"", pub, "https://milli.example.com/?token=t"},
+		{"0.0.0.0", pub, "https://milli.example.com/?token=t"},
+		{"10.1.2.3", nil, "http://10.1.2.3:7070/?token=t"},
+		{"::5", nil, "http://[::5]:7070/?token=t"},
+	}
+	for _, c := range cases {
+		if got := Links(c.host, 7070, c.public, "t"); got[0] != c.want {
+			t.Errorf("Links(%q, %v) = %v, want first %q", c.host, c.public, got, c.want)
+		}
+	}
+	// Every interface: the machine's addresses, then localhost last.
+	all := Links("0.0.0.0", 7070, nil, "t")
+	if all[len(all)-1] != "http://localhost:7070/?token=t" {
+		t.Errorf("Links(0.0.0.0) = %v, want localhost last", all)
+	}
 }

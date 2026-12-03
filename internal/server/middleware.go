@@ -5,23 +5,33 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"milli/internal/api"
 )
 
 const cookieName = "milli_token"
 
-// allowedHosts are the Host values accepted (DNS rebinding protection).
+// allowedHosts are the Host values accepted (DNS rebinding protection), or nil to accept
+// any: when milli listens beyond this machine, users reach it by whatever address or
+// domain points at it. The token still guards everything.
 func (s *Server) allowedHosts() map[string]bool {
+	if !IsLocal(s.cfg.Host) {
+		return nil
+	}
 	port := strconv.Itoa(s.cfg.Port)
-	return map[string]bool{"localhost:" + port: true, "127.0.0.1:" + port: true}
+	allowed := map[string]bool{"localhost:" + port: true, "127.0.0.1:" + port: true, "[::1]:" + port: true}
+	if u := s.cfg.PublicURL; u != nil {
+		allowed[u.Host] = true // a reverse proxy that passes the browser's Host through
+	}
+	return allowed
 }
 
-// checkHost rejects requests whose Host header is not localhost/127.0.0.1 on our port.
+// checkHost rejects requests whose Host header milli doesn't answer to.
 func (s *Server) checkHost(next http.Handler) http.Handler {
 	allowed := s.allowedHosts()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !allowed[r.Host] {
+		if allowed != nil && !allowed[r.Host] {
 			writeError(w, http.StatusForbidden, api.CodeForbidden, "invalid Host header")
 			return
 		}
@@ -29,13 +39,18 @@ func (s *Server) checkHost(next http.Handler) http.Handler {
 	})
 }
 
-// checkOrigin rejects cross-origin requests: a present Origin must be our own origin.
+// checkOrigin rejects cross-origin requests: a present Origin must be the page's own
+// address, i.e. the request's Host, or the public URL (a proxy may rewrite the Host).
 func (s *Server) checkOrigin(next http.Handler) http.Handler {
-	allowed := s.allowedHosts()
+	public := ""
+	if u := s.cfg.PublicURL; u != nil {
+		public = u.Host
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if origin := r.Header.Get("Origin"); origin != "" {
 			u, err := url.Parse(origin)
-			if err != nil || u.Scheme != "http" || !allowed[u.Host] {
+			sameHost := err == nil && (u.Host == r.Host || (public != "" && u.Host == public))
+			if !sameHost || (u.Scheme != "http" && u.Scheme != "https") {
 				writeError(w, http.StatusForbidden, api.CodeForbidden, "cross-origin request rejected")
 				return
 			}
@@ -73,6 +88,7 @@ func (s *Server) tokenLogin(next http.Handler) http.Handler {
 				Path:     "/",
 				HttpOnly: true,
 				SameSite: http.SameSiteStrictMode,
+				Secure:   overHTTPS(r),
 				MaxAge:   400 * 24 * 60 * 60, // browsers cap cookie lifetime at ~400 days
 			})
 		}
@@ -87,4 +103,10 @@ func (s *Server) tokenLogin(next http.Handler) http.Handler {
 func (s *Server) validToken(tok string) bool {
 	want := s.cfg.Token()
 	return tok != "" && want != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(want)) == 1
+}
+
+// overHTTPS reports whether the browser reached milli over HTTPS, directly or through a
+// reverse proxy that says so. The cookie is then marked Secure: never sent over plain HTTP.
+func overHTTPS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }

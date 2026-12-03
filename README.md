@@ -35,11 +35,13 @@ milli                   # start, then open the link it prints (Ctrl+C stops it)
 Or keep it running in the background, starting at every login:
 
 ```sh
-milli service install  # once
+milli service install   # once
 milli service start     # start it now
 milli url               # print the link
 milli service stop      # stop it
 ```
+
+On a server? `milli serve --host 0.0.0.0` makes it reachable from other machines (or `milli config set host 0.0.0.0` for the background service). For a domain with HTTPS, see [Remote access](docs/guide.md#remote-access).
 
 ## Languages
 

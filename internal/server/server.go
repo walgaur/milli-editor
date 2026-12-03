@@ -9,7 +9,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -83,6 +85,12 @@ type (
 // Config configures the server.
 type Config struct {
 	Port int
+	// Host is where milli listens ("" = DefaultHost). Anything but a loopback address
+	// makes milli reachable from other machines, which relaxes the Host header check.
+	Host string
+	// PublicURL is the address users open when milli sits behind a domain or a reverse
+	// proxy (e.g. https://milli.example.com); nil when there is none.
+	PublicURL *url.URL
 	// Token returns the current access token (re-read so regeneration applies live).
 	Token     func() string
 	Version   string
@@ -127,24 +135,29 @@ func URL(port int, token string) string {
 // ErrPortInUse is returned by Listen when another program already listens on the port.
 var ErrPortInUse = errors.New("port already in use")
 
-// Listen opens the server's port on loopback.
-func Listen(port int) (net.Listener, error) {
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-	ln, err := net.Listen("tcp", addr)
-	if errors.Is(err, syscall.EADDRINUSE) {
-		return nil, fmt.Errorf("listen on %s: %w", addr, ErrPortInUse)
+// Listen opens host:port ("" host = DefaultHost, this machine only).
+func Listen(host string, port int) (net.Listener, error) {
+	if host == "" {
+		host = DefaultHost
 	}
-	if err != nil {
+	addr := net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port))
+	ln, err := net.Listen("tcp", addr)
+	switch {
+	case errors.Is(err, syscall.EADDRINUSE):
+		return nil, fmt.Errorf("listen on %s: %w", addr, ErrPortInUse)
+	case errors.Is(err, syscall.EADDRNOTAVAIL):
+		return nil, fmt.Errorf("listen on %s: %w", addr, ErrNotLocalAddress)
+	case err != nil:
 		return nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
 	return ln, nil
 }
 
-// FreePort returns the first port after port that nothing listens on, or 0 if none of the
-// next few are free.
-func FreePort(port int) int {
+// FreePort returns the first port after port that is free on host, or 0 if none of the
+// next few are.
+func FreePort(host string, port int) int {
 	for p := port + 1; p <= min(port+50, 65535); p++ {
-		if ln, err := Listen(p); err == nil {
+		if ln, err := Listen(host, p); err == nil {
 			ln.Close()
 			return p
 		}

@@ -17,8 +17,10 @@ const fileName = "milli.lock"
 
 // Info describes the running server. Zero values mean it hasn't recorded them yet.
 type Info struct {
-	PID  int `json:"pid"`
-	Port int `json:"port"`
+	PID       int    `json:"pid"`
+	Port      int    `json:"port"`
+	Host      string `json:"host,omitempty"`
+	PublicURL string `json:"publicURL,omitempty"`
 }
 
 // RunningError is returned by Acquire when another server holds the lock.
@@ -51,9 +53,10 @@ func Acquire(dir string) (*Lock, error) {
 	return &Lock{f: f}, nil
 }
 
-// Record writes this process's PID and port into the lock file.
-func (l *Lock) Record(port int) error {
-	data, err := json.Marshal(Info{PID: os.Getpid(), Port: port})
+// Record writes this process's PID and address into the lock file (info.PID is filled in).
+func (l *Lock) Record(info Info) error {
+	info.PID = os.Getpid()
+	data, err := json.Marshal(info)
 	if err != nil {
 		return err
 	}

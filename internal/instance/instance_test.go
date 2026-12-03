@@ -16,7 +16,7 @@ func TestOneServerPerDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := first.Record(7070); err != nil {
+	if err := first.Record(Info{Port: 7070}); err != nil {
 		t.Fatal(err)
 	}
 

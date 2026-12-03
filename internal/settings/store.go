@@ -31,6 +31,12 @@ const (
 // Config is the server configuration stored in config.json.
 type Config struct {
 	Port int `json:"port"`
+	// Host is where milli listens: "" or 127.0.0.1 = this machine only; "0.0.0.0" = every
+	// network interface (reachable from other machines).
+	Host string `json:"host,omitempty"`
+	// PublicURL is the address users open when milli is behind a domain or a reverse
+	// proxy, e.g. "https://milli.example.com".
+	PublicURL string `json:"publicURL,omitempty"`
 }
 
 // DefaultDir returns the OS config directory for milli (e.g. ~/.config/milli on Linux).
@@ -78,6 +84,24 @@ func (s *Store) Config() (Config, error) {
 		cfg.Port = DefaultPort
 	}
 	return cfg, nil
+}
+
+// ConfigPath is the full path of config.json.
+func (s *Store) ConfigPath() string { return s.path(configFile) }
+
+// UpdateConfig changes config.json through fn (which sees it with defaults filled in) and
+// saves it. fn's error leaves the file untouched.
+func (s *Store) UpdateConfig(fn func(*Config) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cfg := Config{Port: DefaultPort}
+	if err := s.readJSON(configFile, &cfg); err != nil {
+		return err
+	}
+	if err := fn(&cfg); err != nil {
+		return err
+	}
+	return s.writeJSON(configFile, cfg)
 }
 
 // Token returns the persisted access token, generating and saving one on first use.

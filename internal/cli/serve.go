@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/url"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"milli/internal/runner"
 	"milli/internal/server"
 	"milli/internal/service"
+	"milli/internal/settings"
 	"milli/internal/sysinfo"
 	"milli/internal/testcases"
 	"milli/internal/toolchain"
@@ -29,12 +32,18 @@ import (
 const toolchainCacheTTL = 15 * time.Second
 
 type serveOptions struct {
-	port   int
-	webDir string
+	port      int
+	host      string
+	publicURL string
+	webDir    string
 }
 
 func (o *serveOptions) bind(cmd *cobra.Command) {
 	cmd.Flags().IntVar(&o.port, "port", 0, "port to listen on (default from config.json, else 7070)")
+	cmd.Flags().StringVar(&o.host, "host", "",
+		"address to listen on: 0.0.0.0 makes milli reachable from other machines (default from config.json, else 127.0.0.1)")
+	cmd.Flags().StringVar(&o.publicURL, "public-url", "",
+		"address users open when milli is behind a domain or reverse proxy, e.g. https://milli.example.com (default from config.json)")
 	cmd.Flags().StringVar(&o.webDir, "web-dir", os.Getenv("MILLI_WEB_DIR"),
 		"serve the frontend from this folder instead of the embedded copy (env MILLI_WEB_DIR)")
 }
@@ -70,6 +79,11 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 		if opts.port != 0 {
 			port = opts.port
 		}
+		host := cmp.Or(opts.host, cfg.Host, server.DefaultHost)
+		public, err := server.ParsePublicURL(cmp.Or(opts.publicURL, cfg.PublicURL))
+		if err != nil {
+			return err
+		}
 		token, err := store.Token()
 		if err != nil {
 			return err
@@ -86,16 +100,22 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 		}
 		defer lock.Release()
 
-		ln, err := server.Listen(port)
-		if errors.Is(err, server.ErrPortInUse) {
-			return portInUse(port, store.Dir())
-		}
-		if err != nil {
+		ln, err := server.Listen(host, port)
+		switch {
+		case errors.Is(err, server.ErrPortInUse):
+			return portInUse(host, port)
+		case errors.Is(err, server.ErrNotLocalAddress):
+			return notLocalAddress(host)
+		case err != nil:
 			return err
 		}
 		defer ln.Close()
-		if err := lock.Record(port); err != nil {
-			log.Warn("couldn't record the port in the lock file", "err", err)
+		info := instance.Info{Port: port, Host: host}
+		if public != nil {
+			info.PublicURL = public.String()
+		}
+		if err := lock.Record(info); err != nil {
+			log.Warn("couldn't record the address in the lock file", "err", err)
 		}
 
 		detector := toolchain.NewDetector(toolchainCacheTTL)
@@ -149,6 +169,8 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 
 		srv := server.New(server.Config{
 			Port:      port,
+			Host:      host,
+			PublicURL: public,
 			Token:     store.CurrentToken,
 			Version:   a.version,
 			OS:        runtime.GOOS,
@@ -163,31 +185,84 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 			Log:       log,
 		})
 		return srv.Serve(ctx, ln, func() {
-			fmt.Printf("milli running at %s\n", server.URL(port, token))
+			printStartup(host, port, public, token)
 		})
 	})
+}
+
+// printStartup prints the link(s) to open, and a warning when milli can be reached from
+// other machines without HTTPS.
+func printStartup(host string, port int, public *url.URL, token string) {
+	links := server.Links(host, port, public, token)
+	fmt.Printf("milli running at %s\n", links[0])
+	for _, l := range links[1:] {
+		fmt.Printf("             or %s\n", l)
+	}
+	if server.IsLocal(host) && public == nil {
+		return
+	}
+	if net.ParseIP(host) != nil && net.ParseIP(host).IsUnspecified() && public == nil {
+		fmt.Println("On a cloud server, use its public IP or domain in place of these addresses,")
+		fmt.Printf("and allow port %d in its firewall.\n", port)
+	}
+	if public == nil || public.Scheme != "https" || !server.IsLocal(host) {
+		fmt.Println()
+		fmt.Println("Warning: milli can be reached from other machines over plain HTTP.")
+		fmt.Println("Anyone with the link can run code as you, and the link can be read on the network.")
+		fmt.Println("For anything beyond a quick test, put it behind HTTPS:")
+		fmt.Println("https://github.com/walgaur/milli-editor/blob/mainline/docs/guide.md#remote-access")
+	}
+}
+
+// address is where this user's milli listens and how to reach it: the running one's, else
+// config.json's.
+type address struct {
+	host    string
+	port    int
+	public  *url.URL
+	running bool
+}
+
+func currentAddress(dir string, cfg settings.Config) address {
+	a := address{host: cmp.Or(cfg.Host, server.DefaultHost), port: cfg.Port}
+	a.public, _ = server.ParsePublicURL(cfg.PublicURL)
+	if info, ok := instance.Running(dir); ok {
+		a.running = true
+		if info.Port != 0 { // the address it really runs at (maybe from flags)
+			a.host, a.port = cmp.Or(info.Host, server.DefaultHost), info.Port
+			a.public, _ = server.ParsePublicURL(info.PublicURL)
+		}
+	}
+	return a
 }
 
 // alreadyRunning explains that this user's milli is running and how to reach or stop it.
 func alreadyRunning(r *instance.RunningError, token string) error {
 	where := "Run `milli url` for its link."
 	if r.Info.Port != 0 {
-		where = "Its link: " + server.URL(r.Info.Port, token)
+		public, _ := server.ParsePublicURL(r.Info.PublicURL)
+		where = "Its link: " + server.Links(r.Info.Host, r.Info.Port, public, token)[0]
 	}
 	return fmt.Errorf("%w\n%s\nTo start a new one, stop it first: Ctrl+C in its terminal, or `milli service stop`.",
 		r, where)
 }
 
 // portInUse explains that another program has the port and how to choose another one.
-func portInUse(port int, configDir string) error {
+func portInUse(host string, port int) error {
 	other := "<port>"
-	if p := server.FreePort(port); p != 0 {
+	if p := server.FreePort(host, port); p != 0 {
 		other = strconv.Itoa(p)
 	}
 	return fmt.Errorf("port %d is already in use by another program.\n"+
 		"Start milli on another port:  milli serve --port %s\n"+
-		"To always use that port, set \"port\": %s in %s",
-		port, other, other, filepath.Join(configDir, "config.json"))
+		"To always use that port:      milli config set port %s",
+		port, other, other)
+}
+
+// notLocalAddress explains a --host that isn't an address of this machine.
+func notLocalAddress(host string) error {
+	return fmt.Errorf("can't listen on %s: it isn't an address of this machine.\n"+
+		"To accept connections on every address (e.g. a cloud server's public IP), use --host 0.0.0.0", host)
 }
 
 func (a *app) urlCmd() *cobra.Command {
@@ -205,20 +280,18 @@ func (a *app) urlCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			info, running := instance.Running(store.Dir())
-			switch {
-			case port != 0:
-			case running && info.Port != 0:
-				port = info.Port // the port it really runs on (maybe from --port)
-			default:
-				port = cfg.Port
+			addr := currentAddress(store.Dir(), cfg)
+			if port != 0 {
+				addr.port = port
 			}
 			token, err := store.Token()
 			if err != nil {
 				return err
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), server.URL(port, token))
-			if !running {
+			for _, l := range server.Links(addr.host, addr.port, addr.public, token) {
+				fmt.Fprintln(cmd.OutOrStdout(), l)
+			}
+			if !addr.running {
 				fmt.Fprintln(cmd.ErrOrStderr(), "(milli isn't running: start it with `milli serve` or `milli service start`)")
 			}
 			return nil
@@ -250,7 +323,8 @@ func (a *app) tokenCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "New link: %s\n", server.URL(cfg.Port, token))
+			addr := currentAddress(store.Dir(), cfg)
+			fmt.Fprintf(cmd.OutOrStdout(), "New link: %s\n", server.Links(addr.host, addr.port, addr.public, token)[0])
 			return nil
 		},
 	})

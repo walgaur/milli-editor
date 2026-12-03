@@ -9,6 +9,7 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 - [Appearance](#appearance)
 - [Status bar](#status-bar)
 - [Commands](#commands)
+- [Remote access](#remote-access)
 - [Where files live](#where-files-live)
 - [Limits](#limits)
 
@@ -83,7 +84,11 @@ Left: save state, cursor position (click to go to a line) and tab size. Right: e
 | Command | What it does |
 |---|---|
 | `milli` or `milli serve [--port N]` | Start and print the link |
+| `milli serve --host 0.0.0.0` | Accept connections from other machines ([remote access](#remote-access)) |
+| `milli serve --public-url https://…` | The address users open when behind a domain or reverse proxy |
 | `milli url` | Print the link again |
+| `milli config` | Show the settings (port, host, public URL) |
+| `milli config set <setting> <value>` / `unset <setting>` | Change a setting, or put it back to its default |
 | `milli token regenerate` | New token; old links stop working |
 | `milli lang list` | Languages, installed or missing, with versions |
 | `milli lang install <id> [-y]` | Install a compiler with dnf/apt/pacman/zypper (asks first) |
@@ -91,9 +96,75 @@ Left: save state, cursor position (click to go to a line) and tab size. Right: e
 | `milli service start` / `stop` / `restart` / `status` | Control the background service |
 | `milli version` | Print the version |
 
-**One Milli per user.** Starting a second one prints the running one's link and stops. Milli never changes port by itself: if another program has the port, it says so and suggests a free one. Use `milli serve --port N`, or set `"port"` in `~/.config/milli/config.json`.
+**One Milli per user.** Starting a second one prints the running one's link and stops. Milli never changes port by itself: if another program has the port, it says so and suggests a free one. Use `milli serve --port N` once, or `milli config set port N` for good.
 
 The service is a normal systemd user unit, so `systemctl --user status milli` and `journalctl --user -u milli -f` (logs) work too.
+
+## Remote access
+
+By default Milli only accepts connections from the machine it runs on. To use it on a server:
+
+### Quick test: public IP, plain HTTP
+
+```sh
+milli serve --host 0.0.0.0
+```
+
+1. Allow the port (7070) in the server's firewall. On AWS, that's an inbound rule in the instance's security group; limit it to your own IP.
+2. Open `http://<server-public-ip>:7070/?token=…`. On a cloud server Milli prints the *private* address, so swap in the public one.
+
+Over plain HTTP, the link and your code travel unencrypted, and anyone with the link can run code as you. Fine for a quick test; for anything longer, use HTTPS.
+
+### With a domain and HTTPS
+
+Keep Milli on localhost and put a reverse proxy in front. [Caddy](https://caddyserver.com) is the simplest: it gets the certificate by itself. Point the domain at the server, then:
+
+```
+# /etc/caddy/Caddyfile
+milli.example.com {
+    reverse_proxy localhost:7070 {
+        flush_interval -1
+    }
+}
+```
+
+```sh
+milli serve --public-url https://milli.example.com
+```
+
+`--public-url` tells Milli which address to accept and to print. Open the link it prints.
+
+With nginx, the important lines are:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:7070;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;        # live output
+    proxy_read_timeout 1h;      # long-running programs
+}
+```
+
+### As a background service
+
+The service runs `milli serve` without flags, so save the settings with `milli config` instead:
+
+```sh
+milli config set public-url https://milli.example.com   # or: milli config set host 0.0.0.0
+milli service install
+milli service start
+loginctl enable-linger $USER    # once: keep it running when you're not logged in
+```
+
+`milli config` shows the current settings. After changing one, run `milli service restart`.
+
+### How it stays safe
+
+- Every request still needs the token, and the browser's cookie is `HttpOnly` and `SameSite=Strict` (and `Secure` over HTTPS).
+- Requests must come from Milli's own page: other sites can't make your browser use it.
+- `milli token regenerate` makes a new token; old links stop working immediately.
 
 ## Where files live
 
@@ -115,7 +186,7 @@ In `~/.config/milli/`:
 
 | File | Contents |
 |---|---|
-| `config.json` | `{ "port": 7070 }` |
+| `config.json` | Port, host and public URL (change them with `milli config`) |
 | `token` | Access token (mode `0600`) |
 | `milli.lock` | Held while Milli runs; records its PID and port |
 | `settings.json` | Editor, per-language flags, limits |

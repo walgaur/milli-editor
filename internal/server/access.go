@@ -1,0 +1,92 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+// DefaultHost is where milli listens unless told otherwise: this machine only.
+const DefaultHost = "127.0.0.1"
+
+// IsLocal reports whether host is a loopback address (only this machine can connect).
+// "" means DefaultHost.
+func IsLocal(host string) bool {
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
+}
+
+// ParsePublicURL checks the address users open milli at when it sits behind a reverse
+// proxy or a domain, e.g. "https://milli.example.com". Only scheme and host count: no
+// path, query or user info. "" means none.
+func ParsePublicURL(s string) (*url.URL, error) {
+	if s == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return nil, fmt.Errorf("public URL %q: %w", s, err)
+	}
+	switch {
+	case u.Scheme != "http" && u.Scheme != "https":
+		return nil, fmt.Errorf("public URL %q must start with https:// or http://", s)
+	case u.Host == "":
+		return nil, fmt.Errorf("public URL %q has no host", s)
+	case u.User != nil || u.RawQuery != "" || u.Fragment != "":
+		return nil, fmt.Errorf("public URL %q must be just scheme and host", s)
+	case u.Path != "" && u.Path != "/":
+		return nil, fmt.Errorf("public URL %q can't have a path: milli must be served at the root of its address", s)
+	}
+	return &url.URL{Scheme: u.Scheme, Host: strings.ToLower(u.Host)}, nil
+}
+
+// Links are the addresses to open milli at, each with the access token, best first.
+//   - With a public URL: that URL.
+//   - Listening on this machine only: http://localhost:<port>.
+//   - Listening on all interfaces (0.0.0.0 or ::): this machine's main network address,
+//     then localhost. Behind NAT (a cloud server) that's the private address.
+//   - Listening on one address: that address.
+func Links(host string, port int, public *url.URL, token string) []string {
+	link := func(base string) string { return base + "/?token=" + token }
+	if public != nil {
+		return []string{link(public.String())}
+	}
+	if IsLocal(host) {
+		return []string{URL(port, token)}
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	if ip == nil || !ip.IsUnspecified() {
+		return []string{link("http://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port)))}
+	}
+	var links []string
+	if a := primaryAddress(); a != "" {
+		links = append(links, link("http://"+net.JoinHostPort(a, strconv.Itoa(port))))
+	}
+	return append(links, URL(port, token))
+}
+
+// primaryAddress is this machine's main network address: the one its default route
+// uses (found without sending anything; a UDP "connection" only picks a route). Docker
+// bridges, VPNs and VM networks are skipped this way. "" when there's no route.
+func primaryAddress() string {
+	c, err := net.Dial("udp", "192.0.2.1:9") // documentation address: never contacted
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	a, ok := c.LocalAddr().(*net.UDPAddr)
+	if !ok || a.IP.IsLoopback() {
+		return ""
+	}
+	return a.IP.String()
+}
+
+// ErrNotLocalAddress is returned by Listen when host isn't an address of this machine
+// (a common mistake: a cloud server's public IP belongs to its provider's NAT).
+var ErrNotLocalAddress = errors.New("not an address of this machine")

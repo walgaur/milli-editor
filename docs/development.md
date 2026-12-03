@@ -73,9 +73,10 @@ Designed in, not built yet:
 
 ## Security model
 
-- Listens on `127.0.0.1` only.
-- Every `/api/*` call needs the token cookie (`HttpOnly`, `SameSite=Strict`).
-- The `Host` header must be `localhost:<port>` or `127.0.0.1:<port>` (blocks DNS rebinding), and a request with an `Origin` must come from Milli's own origin.
+- Listens on `127.0.0.1` unless `--host` says otherwise ([remote access](guide.md#remote-access)); then it warns at startup when reachable over plain HTTP.
+- Every `/api/*` call needs the token cookie (`HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS). The token is 192 random bits.
+- On localhost, the `Host` header must be `localhost:<port>`, `127.0.0.1:<port>`, `[::1]:<port>` or the `--public-url` host (blocks DNS rebinding). Listening beyond localhost accepts any Host, since users reach it by IP or domain.
+- A request with an `Origin` must come from the page's own address (its `Host`, or the public URL).
 - File paths are relative to the open folder; absolute paths, `..` and symlinks that lead outside it are rejected.
 - The server never runs as root and never handles passwords; compiler installs happen only in the CLI.
 

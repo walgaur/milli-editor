@@ -53,6 +53,7 @@ func (a *app) rootCmd() *cobra.Command {
 	root.AddCommand(
 		a.serveCmd(),
 		a.urlCmd(),
+		a.configCmd(),
 		a.tokenCmd(),
 		a.langCmd(),
 		a.serviceCmd(),
