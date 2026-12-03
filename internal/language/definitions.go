@@ -98,5 +98,25 @@ func Definitions() []Definition {
 				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "python3"}},
 			},
 		},
+		{
+			ID:           "javascript",
+			Name:         "JavaScript",
+			Extensions:   []string{".js", ".mjs", ".cjs"},
+			MonacoID:     "javascript",
+			Kind:         Interpreted,
+			DefaultFlags: "",
+			Run:          []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
+			// Debian and Ubuntu used to name the binary nodejs.
+			Detect: []Candidate{
+				{Command: []string{"node"}, VersionArgs: versionFlag},
+				{Command: []string{"nodejs"}, VersionArgs: versionFlag},
+			},
+			Install: []InstallRecipe{
+				{Manager: "dnf", Command: []string{"dnf", "install", "-y", "nodejs"}},
+				{Manager: "apt", Command: []string{"apt-get", "install", "-y", "nodejs"}},
+				{Manager: "pacman", Command: []string{"pacman", "-S", "--needed", "nodejs"}},
+				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "nodejs-default"}},
+			},
+		},
 	}
 }

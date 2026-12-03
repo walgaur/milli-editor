@@ -52,6 +52,7 @@ const LANGUAGE_BADGES: Record<string, { label: string; color: string }> = {
   c: { label: 'C', color: '#5c8dd6' },
   cpp: { label: 'C++', color: '#9b6bd6' },
   python: { label: 'Py', color: '#e0b43a' },
+  javascript: { label: 'JS', color: '#5fa04e' },
 };
 
 /** A small colored badge for a language id, or a generic file icon when `langId` is undefined. */

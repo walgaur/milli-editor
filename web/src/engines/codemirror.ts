@@ -16,6 +16,7 @@ import {
   toggleComment,
 } from '@codemirror/commands';
 import { cppLanguage } from '@codemirror/lang-cpp';
+import { javascriptLanguage } from '@codemirror/lang-javascript';
 import { pythonLanguage } from '@codemirror/lang-python';
 import {
   bracketMatching,
@@ -47,6 +48,7 @@ import { CODEMIRROR_EXPORTS, DEFAULT_COLOR_THEME, colorThemeId } from './themes'
 function languageExtension(id: string): Extension {
   if (id === 'c' || id === 'cpp') return cppLanguage;
   if (id === 'python') return pythonLanguage;
+  if (id === 'javascript') return javascriptLanguage;
   return [];
 }
 

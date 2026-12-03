@@ -12,6 +12,7 @@ They were copied from VS Code 1.143 (the VSCodium 1.143.17232 build), from
 | `grammars/c.tmLanguage.json` | `cpp/syntaxes/` | jeff-hykin/better-c-syntax 1.13.2 | MIT |
 | `grammars/cpp.tmLanguage.json`, `grammars/cpp.embedded.macro.tmLanguage.json` | `cpp/syntaxes/` | jeff-hykin/better-cpp-syntax 1.17.4 | MIT |
 | `grammars/MagicPython.tmLanguage.json`, `grammars/MagicRegExp.tmLanguage.json` | `python/syntaxes/` | MagicStack/MagicPython | MIT |
+| `grammars/JavaScript.tmLanguage.json` | `javascript/syntaxes/` | microsoft/TypeScript-TmLanguage | MIT |
 
 VS Code: Copyright (c) Microsoft Corporation. Licensed under the MIT License.
 See https://github.com/microsoft/vscode/blob/main/LICENSE.txt and VS Code's ThirdPartyNotices.txt

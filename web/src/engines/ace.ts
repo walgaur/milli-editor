@@ -3,6 +3,7 @@
 import * as ace from 'ace-builds';
 import 'ace-builds/src-noconflict/mode-c_cpp';
 import 'ace-builds/src-noconflict/mode-python';
+import 'ace-builds/src-noconflict/mode-javascript';
 import 'ace-builds/src-noconflict/theme-one_dark';
 import 'ace-builds/src-noconflict/theme-chrome';
 import 'ace-builds/src-noconflict/ext-searchbox';
@@ -14,6 +15,7 @@ import { DEFAULT_COLOR_THEME, colorThemeId } from './themes';
 function modeFor(languageId: string): string {
   if (languageId === 'c' || languageId === 'cpp') return 'ace/mode/c_cpp';
   if (languageId === 'python') return 'ace/mode/python';
+  if (languageId === 'javascript') return 'ace/mode/javascript';
   return 'ace/mode/text';
 }
 
@@ -121,7 +123,11 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
     stamp = -1;
 
     constructor(content: string, languageId: string, onChange: () => void) {
-      this.session = ace.createEditSession(content, modeFor(languageId) as unknown as ace.Ace.SyntaxMode);
+      this.session = ace.createEditSession(content);
+      // No background syntax checker (Ace's JavaScript mode would start one): milli doesn't
+      // lint, and must be off before the mode is set, or the worker starts at once.
+      this.session.setUseWorker(false);
+      this.session.setMode(modeFor(languageId));
       this.session.setUndoManager(new ace.UndoManager());
       this.session.on('change', onChange);
     }

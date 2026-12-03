@@ -15,10 +15,11 @@ import { matchBrackets } from 'prism-code-editor/match-brackets';
 import { searchWidget } from 'prism-code-editor/search';
 import { loadTheme } from 'prism-code-editor/themes';
 import { insertText } from 'prism-code-editor/utils';
-// Grammars and language behavior (comment toggling, auto-indent) for C, C++ and Python.
+// Grammars and language behavior (comment toggling, auto-indent) for C, C++, Python and JavaScript.
 import 'prism-code-editor/prism/languages/c';
 import 'prism-code-editor/prism/languages/cpp';
 import 'prism-code-editor/prism/languages/python';
+import 'prism-code-editor/prism/languages/javascript';
 import 'prism-code-editor/languages/clike';
 import 'prism-code-editor/languages/python';
 import 'prism-code-editor/layout.css';
@@ -31,7 +32,7 @@ import { DEFAULT_COLOR_THEME, colorThemeId } from './themes';
 import './prism.css';
 
 function languageFor(id: string): string {
-  return id === 'c' || id === 'cpp' || id === 'python' ? id : 'text';
+  return id === 'c' || id === 'cpp' || id === 'python' || id === 'javascript' ? id : 'text';
 }
 
 /** Opens the search widget; for replace, also expands its replace row. */

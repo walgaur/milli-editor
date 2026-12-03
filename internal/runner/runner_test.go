@@ -161,6 +161,45 @@ func TestRunCases(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "javascript success with stdin", lang: "javascript", status: api.StatusSuccess,
+			req: Request{FileName: "s.js", Stdin: "3 4\n", Content: "const [a, b] = require('fs').readFileSync(0, 'utf8').trim().split(' ').map(Number);\nconsole.log(a + b);\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if res.Stdout != "7\n" || res.CompileTimeMs != nil {
+					t.Fatalf("unexpected result: %+v", res)
+				}
+			},
+		},
+		{
+			name: "javascript module syntax", lang: "javascript", status: api.StatusSuccess,
+			req: Request{FileName: "m.mjs", Content: "import { EOL } from 'node:os';\nprocess.stdout.write('ok' + EOL);\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if res.Stdout != "ok\n" {
+					t.Fatalf("stdout = %q", res.Stdout)
+				}
+			},
+		},
+		{
+			name: "javascript error shows only file name", lang: "javascript", status: api.StatusRuntimeError,
+			req: Request{FileName: "err.js", Content: "throw new Error('boom');\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if !strings.Contains(res.Stderr, "err.js:1") || !strings.Contains(res.Stderr, "Error: boom") {
+					t.Fatalf("stderr = %q", res.Stderr)
+				}
+				if strings.Contains(res.Stderr, "milli-runs") {
+					t.Fatalf("temp path not stripped: %q", res.Stderr)
+				}
+			},
+		},
+		{
+			name: "javascript sibling require fails", lang: "javascript", status: api.StatusRuntimeError,
+			req: Request{FileName: "req.js", Content: "require('./sibling_module_xyz');\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if !strings.Contains(res.Stderr, "Cannot find module") {
+					t.Fatalf("stderr = %q", res.Stderr)
+				}
+			},
+		},
 	}
 	r := newTestRunner(t, nil)
 	for _, tt := range tests {
