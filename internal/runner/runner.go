@@ -268,6 +268,12 @@ func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string
 	out := newBudget(int64(x.lim.OutputLimitMB)*mb, func() { cancel(errOutputLimit) })
 
 	var res api.RunResult
+	stderr := io.Writer(out.writer(sink, StreamStderr))
+	var tail *tailWriter
+	if x.def.CompileFailedMarker != "" {
+		tail = &tailWriter{next: stderr}
+		stderr = tail
+	}
 	limit := int64(x.lim.MemoryLimitMB) * mb
 	watch, done := r.track(x.req.runID, x.req.FileName, api.PhaseRunning, limit)
 	defer done()
@@ -277,7 +283,7 @@ func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string
 		Env:              env,
 		Stdin:            stdin,
 		Stdout:           out.writer(sink, StreamStdout),
-		Stderr:           out.writer(sink, StreamStderr),
+		Stderr:           stderr,
 		MemoryLimitBytes: limit,
 		Watch:            watch,
 	})
@@ -297,6 +303,8 @@ func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string
 		res.Message = fmt.Sprintf("Output limit of %d MB reached; the program was stopped.", x.lim.OutputLimitMB)
 	case pr.Killed:
 		res.Status = api.StatusStopped
+	case pr.ExitCode != 0 && tail != nil && tail.endsWith(x.def.CompileFailedMarker):
+		res.Status, res.ExitCode = api.StatusCompileError, ptr(pr.ExitCode)
 	case pr.ExitCode != 0:
 		res.Status, res.ExitCode = api.StatusRuntimeError, ptr(pr.ExitCode)
 		if pr.Signal != "" {
@@ -471,3 +479,24 @@ func failure(status, msg string) api.RunResult {
 func ptr[T any](v T) *T { return &v }
 
 var _ io.Writer = (*capWriter)(nil)
+
+// tailWriter passes writes on and keeps the last few hundred bytes, to recognise a
+// language's "compilation failed" line at the end of stderr.
+type tailWriter struct {
+	next io.Writer
+	buf  []byte
+}
+
+const tailKeep = 512
+
+func (w *tailWriter) Write(p []byte) (int, error) {
+	w.buf = append(w.buf, p...)
+	if len(w.buf) > tailKeep {
+		w.buf = w.buf[len(w.buf)-tailKeep:]
+	}
+	return w.next.Write(p)
+}
+
+func (w *tailWriter) endsWith(line string) bool {
+	return strings.HasSuffix(strings.TrimRight(string(w.buf), " \t\r\n"), line)
+}

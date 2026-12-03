@@ -16,6 +16,7 @@ import {
   toggleComment,
 } from '@codemirror/commands';
 import { cppLanguage } from '@codemirror/lang-cpp';
+import { javaLanguage } from '@codemirror/lang-java';
 import { javascriptLanguage } from '@codemirror/lang-javascript';
 import { pythonLanguage } from '@codemirror/lang-python';
 import {
@@ -49,6 +50,7 @@ function languageExtension(id: string): Extension {
   if (id === 'c' || id === 'cpp') return cppLanguage;
   if (id === 'python') return pythonLanguage;
   if (id === 'javascript') return javascriptLanguage;
+  if (id === 'java') return javaLanguage;
   return [];
 }
 

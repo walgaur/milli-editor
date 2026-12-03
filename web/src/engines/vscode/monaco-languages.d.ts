@@ -7,6 +7,9 @@ declare module 'monaco-editor/languages/definitions/cpp/cpp' {
 declare module 'monaco-editor/languages/definitions/python/python' {
   export const conf: import('monaco-editor/editor/editor.api').languages.LanguageConfiguration;
 }
+declare module 'monaco-editor/languages/definitions/java/java' {
+  export const conf: import('monaco-editor/editor/editor.api').languages.LanguageConfiguration;
+}
 declare module 'monaco-editor/languages/definitions/javascript/javascript' {
   export const conf: import('monaco-editor/editor/editor.api').languages.LanguageConfiguration;
 }

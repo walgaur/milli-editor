@@ -18,6 +18,7 @@ const LANGUAGE_SCOPES: Record<string, string> = {
   cpp: 'source.cpp',
   python: 'source.python',
   javascript: 'source.js',
+  java: 'source.java',
 };
 
 /** Grammar scope → file in ./grammars. Other scopes the grammars reference (asm, glsl, ...) aren't bundled. */
@@ -28,6 +29,7 @@ const GRAMMAR_FILES: Record<string, string> = {
   'source.python': 'MagicPython.tmLanguage.json',
   'source.regexp.python': 'MagicRegExp.tmLanguage.json',
   'source.js': 'JavaScript.tmLanguage.json',
+  'source.java': 'java.tmLanguage.json',
 };
 
 const grammarSources = import.meta.glob<string>('./grammars/*.json', { query: '?raw', import: 'default' });
@@ -281,10 +283,16 @@ const LANGUAGES: (monaco.languages.ILanguageExtensionPoint & { conf: () => Promi
     aliases: ['JavaScript', 'js'],
     conf: () => import('monaco-editor/languages/definitions/javascript/javascript'),
   },
+  {
+    id: 'java',
+    extensions: ['.java'],
+    aliases: ['Java', 'java'],
+    conf: () => import('monaco-editor/languages/definitions/java/java'),
+  },
 ];
 
 /**
- * Registers C, C++, Python and JavaScript with Monaco. A language's configuration and grammar load the
+ * Registers C, C++, Python, JavaScript and Java with Monaco. A language's configuration and grammar load the
  * first time a document in that language is opened.
  */
 export function registerTextMateLanguages(): void {

@@ -200,6 +200,42 @@ func TestRunCases(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "java file name needn't match the class", lang: "java", status: api.StatusSuccess,
+			req: Request{FileName: "apple.java", Stdin: "3 4\n", Content: "import java.util.*;\npublic class Main {\n" +
+				"  public static void main(String[] a) {\n    Scanner s = new Scanner(System.in);\n" +
+				"    System.out.println(s.nextInt() + s.nextInt());\n  }\n}\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if res.Stdout != "7\n" {
+					t.Fatalf("stdout = %q", res.Stdout)
+				}
+			},
+		},
+		{
+			name: "java compile error is a compile error", lang: "java", status: api.StatusCompileError,
+			req: Request{FileName: "Bad.java", Content: "public class Bad {\n  public static void main(String[] a) {\n    int x = \"s\";\n  }\n}\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if !strings.Contains(res.Stderr, "Bad.java:3: error: incompatible types") {
+					t.Fatalf("stderr = %q", res.Stderr)
+				}
+				if strings.Contains(res.Stderr, "milli-runs") {
+					t.Fatalf("temp path not stripped: %q", res.Stderr)
+				}
+			},
+		},
+		{
+			name: "java exception is a runtime error", lang: "java", status: api.StatusRuntimeError,
+			req: Request{FileName: "Boom.java", Content: "public class Boom {\n  public static void main(String[] a) {\n    throw new IllegalStateException(\"boom\");\n  }\n}\n"},
+			check: func(t *testing.T, res api.RunResult) {
+				if !strings.Contains(res.Stderr, "IllegalStateException: boom") || !strings.Contains(res.Stderr, "Boom.java:3") {
+					t.Fatalf("stderr = %q", res.Stderr)
+				}
+			},
+		},
+		{
+			name: "java one-line program", lang: "java", status: api.StatusSuccess,
+			req: Request{FileName: "Hi.java", Content: "public class Hi { public static void main(String[] a) { System.out.print(\"hi\"); } }\n"},
+		},
 	}
 	r := newTestRunner(t, nil)
 	for _, tt := range tests {

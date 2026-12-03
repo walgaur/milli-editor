@@ -112,6 +112,7 @@ func TestRegistry(t *testing.T) {
 		{"app.js", "javascript", true},
 		{"mod.mjs", "javascript", true},
 		{"old.cjs", "javascript", true},
+		{"Main.java", "java", true},
 		{"dir.with.dots/readme", "", false},
 		{"Makefile", "", false},
 		{"notes.txt", "", false},

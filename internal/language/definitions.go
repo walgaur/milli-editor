@@ -118,5 +118,27 @@ func Definitions() []Definition {
 				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "nodejs-default"}},
 			},
 		},
+		{
+			ID:           "java",
+			Name:         "Java",
+			Extensions:   []string{".java"},
+			MonacoID:     "java",
+			Kind:         Interpreted,
+			DefaultFlags: "",
+			// Single-file source mode (Java 11+): compiled in memory and run, no class files.
+			// The file name needn't match the class, and Java 25's `void main()` works.
+			Run:                 []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
+			CompileFailedMarker: "error: compilation failed",
+			Detect: []Candidate{
+				{Command: []string{"java"}, VersionArgs: versionFlag},
+			},
+			// The full JDK: single-file mode needs the compiler, which a bare JRE lacks.
+			Install: []InstallRecipe{
+				{Manager: "dnf", Command: []string{"dnf", "install", "-y", "java-devel"}},
+				{Manager: "apt", Command: []string{"apt-get", "install", "-y", "default-jdk"}},
+				{Manager: "pacman", Command: []string{"pacman", "-S", "--needed", "jdk-openjdk"}},
+				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "java-devel"}},
+			},
+		},
 	}
 }

@@ -4,6 +4,7 @@ import * as ace from 'ace-builds';
 import 'ace-builds/src-noconflict/mode-c_cpp';
 import 'ace-builds/src-noconflict/mode-python';
 import 'ace-builds/src-noconflict/mode-javascript';
+import 'ace-builds/src-noconflict/mode-java';
 import 'ace-builds/src-noconflict/theme-one_dark';
 import 'ace-builds/src-noconflict/theme-chrome';
 import 'ace-builds/src-noconflict/ext-searchbox';
@@ -16,6 +17,7 @@ function modeFor(languageId: string): string {
   if (languageId === 'c' || languageId === 'cpp') return 'ace/mode/c_cpp';
   if (languageId === 'python') return 'ace/mode/python';
   if (languageId === 'javascript') return 'ace/mode/javascript';
+  if (languageId === 'java') return 'ace/mode/java';
   return 'ace/mode/text';
 }
 

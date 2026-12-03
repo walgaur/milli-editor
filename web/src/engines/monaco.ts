@@ -28,7 +28,7 @@ function setupEnvironment(): void {
   if (environmentReady) return;
   environmentReady = true;
   self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
-  // Syntax coloring: VS Code's TextMate grammars for C, C++, Python and JavaScript. Plaintext is built in.
+  // Syntax coloring: VS Code's TextMate grammars for C, C++, Python, JavaScript and Java. Plaintext is built in.
   registerTextMateLanguages();
 }
 

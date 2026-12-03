@@ -45,7 +45,7 @@ On a server? `milli serve --host 0.0.0.0` makes it reachable from other machines
 
 ## Languages
 
-**C, C++, Python and JavaScript** (Node.js), using what's installed on your machine. More are planned.
+**C, C++, Python, JavaScript** (Node.js) **and Java**, using what's installed on your machine. More are planned.
 
 Missing one? Milli tells you, and installs it with your package manager (dnf, apt, pacman or zypper):
 

@@ -77,6 +77,10 @@ type Definition struct {
 	Env []string
 	// Helper is compiled into every run via {helper}; nil if not needed.
 	Helper *HelperFile
+	// CompileFailedMarker is for languages that compile in memory as the run starts (e.g.
+	// `java File.java`): a failed run whose stderr ends with this line is reported as a
+	// compile error rather than a runtime error. "" for the others.
+	CompileFailedMarker string
 	// Detect lists toolchain candidates in priority order.
 	Detect []Candidate
 	// Install lists install recipes; the first one whose manager is available is used.
