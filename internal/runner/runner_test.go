@@ -250,8 +250,8 @@ time.sleep(60)
 
 func TestOutputPath(t *testing.T) {
 	tests := []struct{ in, want string }{
-		{"main.c", "main" + process.ExeSuffix},
-		{".c", "program" + process.ExeSuffix},
+		{"main.c", "main"},
+		{".c", "program"},
 	}
 	for _, tt := range tests {
 		if got := filepath.Base(outputPath("/d", tt.in)); got != tt.want {
@@ -259,10 +259,8 @@ func TestOutputPath(t *testing.T) {
 		}
 	}
 	// A file without extension must not be overwritten by its own executable.
-	if process.ExeSuffix == "" {
-		if got := filepath.Base(outputPath("/d", "prog")); got == "prog" {
-			t.Errorf("outputPath clashes with source")
-		}
+	if got := filepath.Base(outputPath("/d", "prog")); got == "prog" {
+		t.Errorf("outputPath clashes with source")
 	}
 }
 

@@ -2,7 +2,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 BIN     := bin/milli
 PORT    ?= 7070
-TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
+TARGETS := linux/amd64 linux/arm64
 
 export CGO_ENABLED := 0
 
@@ -45,11 +45,11 @@ lint:
 fmt:
 	gofmt -w cmd internal web/embed.go
 
-## release: cross-compile every target into bin/ (run `make web` first)
+## release: build every Linux target into bin/ (run `make web` first)
 release:
 	@for t in $(TARGETS); do \
-		os=$${t%/*}; arch=$${t#*/}; ext=; [ $$os = windows ] && ext=.exe; \
-		out=bin/milli-$(VERSION)-$$os-$$arch$$ext; \
+		os=$${t%/*}; arch=$${t#*/}; \
+		out=bin/milli-$(VERSION)-$$os-$$arch; \
 		echo "building $$out"; \
 		GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/milli || exit 1; \
 	done

@@ -13,7 +13,6 @@ import (
 // Browse lists the subdirectories of an absolute path for the Open Folder dialog.
 // It is read-only and returns directories only; hidden (dot) directories are skipped.
 // An empty path starts at the user's home directory.
-// TODO(spec): on Windows, list drive letters when going up from a drive root.
 func Browse(path string) (api.BrowseResult, error) {
 	if path == "" {
 		home, err := os.UserHomeDir()

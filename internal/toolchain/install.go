@@ -5,19 +5,15 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"runtime"
 	"slices"
 
 	"milli/internal/language"
 )
 
-// managersByOS lists package managers in preference order, with the binary that proves
-// each one is present. Install recipes are the one place outside internal/process that
-// is allowed to know about the OS.
-var managersByOS = map[string][]struct{ id, binary string }{
-	"linux":   {{"dnf", "dnf"}, {"apt", "apt-get"}, {"pacman", "pacman"}, {"zypper", "zypper"}},
-	"darwin":  {{"brew", "brew"}, {"xcode", "xcode-select"}},
-	"windows": {{"winget", "winget"}},
+// managers lists the Linux package managers in preference order, with the binary that
+// proves each one is present.
+var managers = []struct{ id, binary string }{
+	{"dnf", "dnf"}, {"apt", "apt-get"}, {"pacman", "pacman"}, {"zypper", "zypper"},
 }
 
 // ErrNoRecipe means no install recipe matches the available package managers.
@@ -31,19 +27,18 @@ type InstallPlan struct {
 
 // Planner chooses install commands for the current system.
 type Planner struct {
-	goos     string
 	lookPath func(string) (string, error)
 	isRoot   func() bool
 }
 
-// NewPlanner returns a Planner for the running OS.
+// NewPlanner returns a Planner for this system.
 func NewPlanner() *Planner {
-	return &Planner{goos: runtime.GOOS, lookPath: exec.LookPath, isRoot: func() bool { return os.Geteuid() == 0 }}
+	return &Planner{lookPath: exec.LookPath, isRoot: func() bool { return os.Geteuid() == 0 }}
 }
 
 // Plan returns the install command for a language on this system.
 func (p *Planner) Plan(def language.Definition) (InstallPlan, error) {
-	for _, m := range managersByOS[p.goos] {
+	for _, m := range managers {
 		if _, err := p.lookPath(m.binary); err != nil {
 			continue
 		}
@@ -52,12 +47,12 @@ func (p *Planner) Plan(def language.Definition) (InstallPlan, error) {
 			continue
 		}
 		cmd := slices.Clone(def.Install[i].Command)
-		if p.goos == "linux" && !p.isRoot() {
+		if !p.isRoot() {
 			cmd = append([]string{"sudo"}, cmd...)
 		}
 		return InstallPlan{Manager: m.id, Command: cmd}, nil
 	}
-	return InstallPlan{}, fmt.Errorf("%s on %s: %w", def.Name, p.goos, ErrNoRecipe)
+	return InstallPlan{}, fmt.Errorf("%s: %w", def.Name, ErrNoRecipe)
 }
 
 // Execute runs a plan attached to the terminal, so sudo can prompt for a password.

@@ -30,7 +30,7 @@ func createTemporary() (base, root string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("create temporary folder: %w", err)
 	}
-	// Symlinks resolved, like every workspace root (macOS: /var → /private/var).
+	// Symlinks resolved, like every workspace root (e.g. a symlinked /tmp).
 	if real, err := filepath.EvalSymlinks(base); err == nil {
 		base = real
 	}

@@ -4,29 +4,15 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 )
 
-// revealCommand returns the command that shows a path in the OS file manager: a folder
-// is opened; a file is selected in its folder where the platform supports it.
+// revealCommand returns the command that shows a path in the desktop's file manager
+// (xdg-open): a folder is opened; for a file, the folder containing it.
 func revealCommand(abs string, isDir bool) *exec.Cmd {
-	switch runtime.GOOS {
-	case "darwin":
-		if isDir {
-			return exec.Command("open", abs)
-		}
-		return exec.Command("open", "-R", abs)
-	case "windows":
-		if isDir {
-			return exec.Command("explorer", abs)
-		}
-		return exec.Command("explorer", "/select,"+abs)
-	default:
-		if !isDir {
-			abs = filepath.Dir(abs)
-		}
-		return exec.Command("xdg-open", abs)
+	if !isDir {
+		abs = filepath.Dir(abs)
 	}
+	return exec.Command("xdg-open", abs)
 }
 
 // startReveal launches the file manager without waiting for it.

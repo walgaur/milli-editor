@@ -4,16 +4,12 @@ import (
 	"context"
 	"errors"
 	"os/exec"
-	"runtime"
 	"sync"
 	"testing"
 	"time"
 )
 
 func TestUsageProbe(t *testing.T) {
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-		t.Skip("usage is not measured on this OS")
-	}
 	py, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skip("python3 not installed")

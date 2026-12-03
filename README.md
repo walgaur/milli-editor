@@ -4,6 +4,8 @@
 
 A local, browser-based code runner. The command is `milli`. One Go binary serves a fast web editor on `localhost` and runs code with the compilers and interpreters installed on your machine.
 
+**Linux only** (x86-64 and ARM64). On Windows, run it inside WSL2: the browser on Windows reaches it at `localhost`. macOS isn't supported.
+
 - **Runs exactly one file**: the active tab. It is copied alone into a fresh temp directory, so nothing else in your folder is visible to the compiler or the program.
 - **Real files on disk**: open any folder, the way VS Code's "Open Folder" works (a git repository is just a folder).
 - **Where files are saved is always visible**: the explorer shows the folder's name and path (`~/code/dsa`; click the path to copy it), hovering a tab shows the file's full path, and the folder menu (click the folder name) has Open Folder, recent folders, Copy Path and Open in File Manager. Right-click a file for Copy Path / Open in File Manager.
@@ -19,7 +21,7 @@ A local, browser-based code runner. The command is `milli`. One Go binary serves
 - **Font size:** Ctrl+scroll (or pinch) over the editor, or Ctrl+= / Ctrl+- / Ctrl+0.
 - **Lines:** Alt+↑/↓ moves a line, Alt+Shift+↑/↓ copies it, Ctrl+Shift+K deletes it, Ctrl+/ toggles a comment.
 - **Multiple cursors:** Ctrl+click, Ctrl+Alt+↑/↓ adds a cursor above or below, Ctrl+D adds the next occurrence, Ctrl+Shift+L selects all occurrences. Not available in the Lightweight engine (a native textarea has one cursor).
-- **Shortcuts are configurable** in Settings → Keyboard and work the same in every engine (on macOS, Ctrl is ⌘).
+- **Shortcuts are configurable** in Settings → Keyboard and work the same in every engine (in a browser on a Mac, Ctrl is ⌘).
 - **Go to file** (`Ctrl+P`): find a file in the open folder by name and open it. Type part of the name (`bfs`; letters in order also match: `bfsit` finds `bfs_iterative.cpp`). Put a folder first to search only inside it: `hello/test` looks for `test` under `hello/` and its subfolders, `hello/` lists it (folder names ignore case). With nothing typed, recently opened files come first. `.git`, `node_modules`, `__pycache__`, virtual environments and the like are skipped; very large folders list the first 20,000 files.
 - **Quick settings** (`Ctrl+Shift+P`): a small search box at the top, like VS Code's command palette. Type to find a setting (loose matching: "wwr" finds Word wrap); Enter toggles a switch, opens the values of a choice (theme, color theme, font, editor engine, tab size) or takes a number (font size, limits). Escape goes back a step, then closes. **`Ctrl+,`** opens the full Settings with its search box ready. Both shortcuts can be changed in Settings → Keyboard.
 - **Status bar** (bottom): save state, cursor position (click: go to line) and tab size on the left; editor engine, color theme, light/dark and font size on the right. Everything there is also in Settings.
@@ -54,7 +56,7 @@ Turn on **Test cases** (the switch at the top of the I/O tab, or Settings → Ru
 - **Run** (Ctrl+Enter) compiles once and runs every case in order; ▶ in the INPUT header runs only the shown case. A failing case doesn't stop the others; Stop does.
 - Case tabs show the result: passed (green), wrong answer or error (red), ran without an expected output (green ring). The summary reads e.g. `2/3 passed · max 41 ms`.
 - **Comparison** works like a judge: line by line, ignoring `\r`, spaces/tabs at the end of a line and empty lines at the very end. A wrong answer says where (`Line 3 differs: expected “5”, got “4”.`), marks the differing lines in both the output (red) and the expected output (green), and underlines the differing part of the first one. Editing the expected output re-checks without running again.
-- Cases belong to the file and are kept in milli's cache folder (`~/.cache/milli/cases/` on Linux, `~/Library/Caches/milli/cases/` on macOS, `%LocalAppData%\milli\cases\` on Windows), never in your project. They survive closing the file, reloads and restarts, follow renames and moves, and are deleted with the file (temporary files' cases when milli stops). Losing the cache only loses the cases.
+- Cases belong to the file and are kept in milli's cache folder (`~/.cache/milli/cases/`), never in your project. They survive closing the file, reloads and restarts, follow renames and moves, and are deleted with the file (temporary files' cases when milli stops). Losing the cache only loses the cases.
 - Limits: 50 cases per file, 500 KB per case (input and expected output together). Switching test cases off keeps them; the first time a file shows test cases, Case 1 starts with the STDIN text.
 - Right-click a case tab (or ⋯) to run, duplicate or delete it.
 
@@ -80,13 +82,13 @@ Open the printed link. It sets a cookie and redirects to `http://localhost:7070/
 | `milli url` | Print the link with the token |
 | `milli token regenerate` | Create a new token. Old links stop working, even on a running server |
 | `milli lang list` | Show each language with installed/missing status and version |
-| `milli lang install <id> [-y]` | Install a toolchain with `dnf`/`apt`/`pacman`/`zypper` (via `sudo`), Homebrew or `xcode-select` (macOS), or `winget` (Windows). Prints the command and asks first |
-| `milli service install\|uninstall\|start\|stop\|restart\|status` | Run milli in the background as a per-user service (systemd user unit, launchd agent, Windows service) |
+| `milli lang install <id> [-y]` | Install a toolchain with `dnf`/`apt`/`pacman`/`zypper` (via `sudo`). Prints the command and asks first |
+| `milli service install\|uninstall\|start\|stop\|restart\|status` | Run milli in the background as a systemd user service (`~/.config/systemd/user/milli.service`, started with your session; it keeps the `PATH` it was installed from) |
 | `milli version` | Print the version |
 
 ## Where things live
 
-Everything milli stores is in the OS config dir: `~/.config/milli/` on Linux, `~/Library/Application Support/milli/` on macOS, and `%AppData%\milli\` on Windows.
+Everything milli stores is in `~/.config/milli/` (`$XDG_CONFIG_HOME/milli`).
 
 | File | Contents |
 |---|---|
@@ -101,9 +103,7 @@ milli writes into your folder only what you create or save in it. Runs use `<os 
 
 - **No timeout.** A program runs until it ends or you press **Stop**. Stop kills the whole process tree, including during compilation.
 - **Memory limit** (default 1024 MB) applies to the program, not the compiler.
-  - Linux: polls the summed RSS of the process group via `/proc` every 50 ms.
-  - macOS: polls `ps` every 100 ms.
-  - Windows: Job Object memory limit.
+  It polls the summed RSS of the process group via `/proc` every 50 ms.
 - **Output cap** (default 2 MB, stdout and stderr combined). Hitting it stops the program; the output so far is returned and marked truncated.
 
 Both limits are set in Settings → Running.
@@ -134,7 +134,7 @@ Other targets:
 |---|---|
 | `make test` | `go test -race ./...` and the frontend typecheck. Runner integration tests skip any language whose toolchain is missing |
 | `make lint` | `gofmt`, `go vet`, and `golangci-lint` if it is installed |
-| `make release` | Cross-compile linux/darwin (amd64, arm64) and windows/amd64 with `CGO_ENABLED=0`. Run `make web` first |
+| `make release` | Build linux/amd64 and linux/arm64 with `CGO_ENABLED=0`. Run `make web` first |
 | `milli serve --web-dir web/dist` | Serve the frontend from a folder instead of the embedded copy. Also available as `MILLI_WEB_DIR`, e.g. for distro packaging in `/usr/share/milli` |
 
 ### Layout
@@ -150,7 +150,7 @@ internal/runner/      run pipeline, RunMode (SingleFileMode), OutputSink, limits
 internal/process/     OS-specific process trees + memory limiting (build tags)
 internal/workspace/   open folder, file ops, path safety, browse, fsnotify watcher
 internal/settings/    config dir, settings/state/token persistence
-internal/service/     background service (kardianos/service)
+internal/service/     background service (systemd user unit)
 internal/webui/       serves web/dist (embedded or from a folder)
 web/                  TypeScript + Vite frontend (no framework)
 web/src/engines/      editor engines behind one interface: monaco, codemirror, ace, prism
@@ -184,7 +184,7 @@ These are designed in but not built yet.
 
    A language an engine doesn't know is shown as plain text in that engine.
 3. **Icon.** Add an icon badge for it in [`web/src/util/icons.ts`](web/src/util/icons.ts).
-4. **Install recipes.** Add an `Install` recipe for each package manager (`dnf`, `apt`, `pacman`, `zypper`, `brew`, `xcode`, `winget`).
+4. **Install recipes.** Add an `Install` recipe for each package manager (`dnf`, `apt`, `pacman`, `zypper`).
 5. **Tests.** Run `make test`. The registry tests catch duplicate ids or extensions and missing templates. Add a case to `internal/runner/runner_test.go`.
 
 The Settings modal and the language dropdown pick up new languages automatically.
@@ -193,7 +193,8 @@ The Settings modal and the language dropdown pick up new languages automatically
 
 These are marked `TODO(spec)` in the code.
 
-- **Windows job assignment:** the process is assigned to its Job Object just after it starts. A program that spawns children in its very first instructions could escape.
-- **Windows service account:** Windows services run as LocalSystem (kardianos ignores `UserService` there).
-- **Open Folder on Windows:** the dialog does not list drive letters.
 - **stdout/stderr order:** they are separate pipes, so a stdout line and a stderr line written within about a millisecond of each other may show in either order. Each stream's own order is always kept.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,5 +1,5 @@
-// Package service runs milli as a per-user background service: a systemd user service
-// on Linux, a launchd agent on macOS and a Windows service, via kardianos/service.
+// Package service runs milli as a per-user background service: a systemd user unit
+// (~/.config/systemd/user/milli.service) controlled with `systemctl --user`.
 package service
 
 import (
@@ -7,111 +7,161 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
-
-	kservice "github.com/kardianos/service"
 )
 
 // Actions accepted by Control.
 var Actions = []string{"install", "uninstall", "start", "stop", "restart"}
 
+const unitName = "milli.service"
+
 // ServeFunc runs the server until ctx is cancelled.
 type ServeFunc func(ctx context.Context) error
 
-func config() *kservice.Config {
-	return &kservice.Config{
-		Name:        "milli",
-		DisplayName: "milli",
-		Description: "milli local code runner (serves the editor on localhost).",
-		Arguments:   []string{"serve"},
-		// TODO(spec): kardianos ignores UserService on Windows, where services run as
-		// LocalSystem; a per-user logon task would match the other platforms better.
-		Option: kservice.KeyValue{"UserService": true},
-	}
-}
-
-// program adapts a ServeFunc to kardianos' Start/Stop interface.
-type program struct {
-	serve  ServeFunc
-	cancel context.CancelFunc
-	done   chan error
-}
-
-func (p *program) Start(kservice.Service) error {
-	ctx, cancel := context.WithCancel(context.Background())
-	p.cancel = cancel
-	p.done = make(chan error, 1)
-	go func() {
-		err := p.serve(ctx)
-		p.done <- err
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "milli:", err)
-			os.Exit(1)
-		}
-	}()
-	return nil
-}
-
-func (p *program) Stop(kservice.Service) error {
-	p.cancel()
-	return <-p.done
-}
-
-func newService(serve ServeFunc) (kservice.Service, error) {
-	s, err := kservice.New(&program{serve: serve}, config())
-	if err != nil {
-		return nil, fmt.Errorf("service setup: %w", err)
-	}
-	return s, nil
-}
-
-// Run runs serve in the foreground (stopping on Ctrl+C/SIGTERM), or under the OS service
-// manager when launched by it.
+// Run runs serve until Ctrl+C or SIGTERM (which is how systemd stops the service).
 func Run(serve ServeFunc) error {
-	if kservice.Interactive() {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		return serve(ctx)
-	}
-	s, err := newService(serve)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return serve(ctx)
+}
+
+// unitPath is where the user unit lives: $XDG_CONFIG_HOME/systemd/user/milli.service.
+func unitPath() (string, error) {
+	dir, err := os.UserConfigDir()
 	if err != nil {
-		return err
+		return "", fmt.Errorf("find the config folder: %w", err)
 	}
-	return s.Run()
+	return filepath.Join(dir, "systemd", "user", unitName), nil
+}
+
+// Unit returns the unit file for the milli executable at exe. PATH is recorded so the
+// service finds the same compilers as the shell it was installed from (systemd gives
+// services a minimal PATH).
+func Unit(exe, path string) string {
+	var b strings.Builder
+	b.WriteString("[Unit]\n")
+	b.WriteString("Description=Milli editor (code editor and runner on localhost)\n\n")
+	b.WriteString("[Service]\n")
+	fmt.Fprintf(&b, "ExecStart=%s serve\n", quote(exe))
+	if path != "" {
+		fmt.Fprintf(&b, "Environment=%s\n", quote("PATH="+path))
+	}
+	b.WriteString("Restart=on-failure\n\n")
+	b.WriteString("[Install]\n")
+	b.WriteString("WantedBy=default.target\n")
+	return b.String()
+}
+
+// quote quotes a systemd unit value when it contains spaces or quotes.
+func quote(s string) string {
+	if !strings.ContainsAny(s, " \t\"\\") {
+		return s
+	}
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+}
+
+func systemctl(args ...string) error {
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return errors.New("systemctl not found: `milli service` needs systemd (run `milli serve` yourself instead)")
+	}
+	out, err := exec.Command("systemctl", append([]string{"--user"}, args...)...).CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return fmt.Errorf("systemctl --user %s: %s", strings.Join(args, " "), msg)
+	}
+	return nil
 }
 
 // Control performs a service action (install, uninstall, start, stop, restart).
 func Control(action string) error {
-	s, err := newService(nil)
+	switch action {
+	case "install":
+		return install()
+	case "uninstall":
+		return uninstall()
+	case "start", "stop", "restart":
+		if _, err := installedUnit(); err != nil {
+			return err
+		}
+		return systemctl(action, unitName)
+	default:
+		return fmt.Errorf("unknown service action %q", action)
+	}
+}
+
+func install() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find the milli executable: %w", err)
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	path, err := unitPath()
 	if err != nil {
 		return err
 	}
-	if err := kservice.Control(s, action); err != nil {
-		return fmt.Errorf("service %s: %w", action, err)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
 	}
-	return nil
+	if err := os.WriteFile(path, []byte(Unit(exe, os.Getenv("PATH"))), 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := systemctl("daemon-reload"); err != nil {
+		return err
+	}
+	return systemctl("enable", unitName) // starts with the user session from now on
+}
+
+func uninstall() error {
+	path, err := installedUnit()
+	if err != nil {
+		return err
+	}
+	_ = systemctl("disable", "--now", unitName) // stopped and disabled; ignore if already
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("remove %s: %w", path, err)
+	}
+	return systemctl("daemon-reload")
+}
+
+// installedUnit returns the unit's path, or an error when it isn't installed.
+func installedUnit() (string, error) {
+	path, err := unitPath()
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(path); err != nil {
+		return "", errors.New("the milli service is not installed (run `milli service install`)")
+	}
+	return path, nil
 }
 
 // Status describes whether the service is installed and running.
 func Status() (string, error) {
-	s, err := newService(nil)
-	if err != nil {
-		return "", err
-	}
-	st, err := s.Status()
-	if errors.Is(err, kservice.ErrNotInstalled) {
+	if _, err := installedUnit(); err != nil {
 		return "not installed", nil
 	}
-	if err != nil {
-		return "", fmt.Errorf("service status: %w", err)
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return "unknown (systemctl not found)", nil
 	}
-	switch st {
-	case kservice.StatusRunning:
+	// is-active exits non-zero for anything but "active"; its output says which.
+	out, _ := exec.Command("systemctl", "--user", "is-active", unitName).Output()
+	switch state := strings.TrimSpace(string(out)); state {
+	case "active":
 		return "running", nil
-	case kservice.StatusStopped:
+	case "inactive", "failed":
 		return "stopped", nil
-	default:
+	case "":
 		return "unknown", nil
+	default:
+		return state, nil
 	}
 }

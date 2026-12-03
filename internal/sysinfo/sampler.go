@@ -5,12 +5,9 @@ package sysinfo
 
 import (
 	"context"
+	"runtime"
 	"sync"
 	"time"
-
-	"github.com/shirou/gopsutil/v4/cpu"
-	"github.com/shirou/gopsutil/v4/load"
-	"github.com/shirou/gopsutil/v4/mem"
 
 	"milli/internal/api"
 )
@@ -30,7 +27,7 @@ type Sampler struct {
 	subs      map[chan api.SystemStats]struct{}
 	stop      context.CancelFunc
 	last      *api.SystemStats
-	prevCPU   *cpu.TimesStat
+	prevCPU   *cpuTimes
 	folder    *api.FolderStats
 	folderAt  time.Time
 	measuring bool
@@ -135,18 +132,14 @@ func (s *Sampler) Snapshot() api.SystemStats {
 func (s *Sampler) sample() api.SystemStats {
 	st := api.SystemStats{Time: time.Now().UnixMilli()}
 	st.CPU.Percent = s.cpuPercent()
-	if n, err := cpu.Counts(true); err == nil {
-		st.CPU.Cores = n
+	st.CPU.Cores = runtime.NumCPU()
+	if load1, err := readLoad1(); err == nil {
+		st.CPU.Load1 = &load1
 	}
-	if avg, err := load.Avg(); err == nil && avg != nil {
-		st.CPU.Load1 = &avg.Load1
-	}
-	if vm, err := mem.VirtualMemory(); err == nil {
-		used := vm.Total - min(vm.Available, vm.Total)
-		st.Memory = api.MemoryStats{Total: vm.Total, Used: used, Available: vm.Available}
-		if vm.Total > 0 {
-			st.Memory.Percent = round1(float64(used) / float64(vm.Total) * 100)
-		}
+	if total, available, err := readMemory(); err == nil {
+		used := total - min(available, total)
+		st.Memory = api.MemoryStats{Total: total, Used: used, Available: available}
+		st.Memory.Percent = round1(float64(used) / float64(total) * 100)
 	}
 	st.Folder = s.folderStats()
 	return st
@@ -154,27 +147,19 @@ func (s *Sampler) sample() api.SystemStats {
 
 // cpuPercent is the busy share of all cores since the previous call.
 func (s *Sampler) cpuPercent() float64 {
-	times, err := cpu.Times(false)
-	if err != nil || len(times) == 0 {
+	now, err := readCPUTimes()
+	if err != nil {
 		return 0
 	}
-	now := times[0]
 	s.mu.Lock()
 	prev := s.prevCPU
 	s.prevCPU = &now
 	s.mu.Unlock()
-	if prev == nil {
+	if prev == nil || now.total <= prev.total {
 		return 0
 	}
-	busy := func(t *cpu.TimesStat) float64 {
-		return t.User + t.System + t.Nice + t.Irq + t.Softirq + t.Steal
-	}
-	total := func(t *cpu.TimesStat) float64 { return busy(t) + t.Idle + t.Iowait }
-	dt := total(&now) - total(prev)
-	if dt <= 0 {
-		return 0
-	}
-	return round1(clamp((busy(&now)-busy(prev))/dt*100, 0, 100))
+	busy := float64(now.busy - min(prev.busy, now.busy))
+	return round1(clamp(busy/float64(now.total-prev.total)*100, 0, 100))
 }
 
 // folderStats returns the open folder's size. It is measured in the background (at most

@@ -1,5 +1,3 @@
-//go:build unix && !darwin
-
 package fonts
 
 import (
@@ -7,7 +5,7 @@ import (
 	"path/filepath"
 )
 
-// systemFontDirs are the fontconfig default locations on Linux and BSDs.
+// systemFontDirs are the fontconfig default font locations.
 func systemFontDirs() []string {
 	dirs := []string{"/usr/share/fonts", "/usr/local/share/fonts"}
 	if data := os.Getenv("XDG_DATA_HOME"); data != "" {

@@ -53,7 +53,7 @@ func Expand(template []string, v Vars) ([]string, error) {
 // ParseFlags splits a user flags string into arguments without invoking a shell.
 // Whitespace separates arguments; single and double quotes group them. A backslash
 // escapes a following quote, backslash or whitespace character; any other backslash is
-// kept literally, so Windows paths like C:\include work unquoted.
+// kept literally (e.g. in a regex flag value).
 func ParseFlags(s string) ([]string, error) {
 	var (
 		args    []string

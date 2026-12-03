@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"milli/internal/api"
@@ -47,9 +46,7 @@ func TestDuplicate(t *testing.T) {
 	write("bfs.cpp", "int main(){}", 0o644)
 	write("graphs/dfs.cpp", "dfs", 0o644)
 	write("graphs/deep/run.sh", "#!/bin/sh", 0o755)
-	if runtime.GOOS != "windows" {
-		must(t, os.Symlink("dfs.cpp", filepath.Join(root, "graphs", "link.cpp")))
-	}
+	must(t, os.Symlink("dfs.cpp", filepath.Join(root, "graphs", "link.cpp")))
 	must(t, svc.SaveTestCases(api.TestCases{Path: "bfs.cpp", Cases: []api.TestCase{{ID: "1", Input: "5"}}}))
 	must(t, svc.SaveTestCases(api.TestCases{Path: "graphs/dfs.cpp", Cases: []api.TestCase{{ID: "1", Input: "7"}}}))
 
@@ -77,14 +74,12 @@ func TestDuplicate(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(root, "graphs_copy", "dfs.cpp")); string(b) != "dfs" {
 		t.Fatalf("nested content = %q", b)
 	}
-	if runtime.GOOS != "windows" {
-		st, err := os.Stat(filepath.Join(root, "graphs_copy", "deep", "run.sh"))
-		if err != nil || st.Mode().Perm()&0o100 == 0 {
-			t.Fatalf("executable bit lost: %v %v", st, err)
-		}
-		if target, err := os.Readlink(filepath.Join(root, "graphs_copy", "link.cpp")); err != nil || target != "dfs.cpp" {
-			t.Fatalf("symlink = %q, %v", target, err)
-		}
+	st, err := os.Stat(filepath.Join(root, "graphs_copy", "deep", "run.sh"))
+	if err != nil || st.Mode().Perm()&0o100 == 0 {
+		t.Fatalf("executable bit lost: %v %v", st, err)
+	}
+	if target, err := os.Readlink(filepath.Join(root, "graphs_copy", "link.cpp")); err != nil || target != "dfs.cpp" {
+		t.Fatalf("symlink = %q, %v", target, err)
 	}
 	if tc, _ := svc.TestCases("graphs_copy/dfs.cpp"); len(tc.Cases) != 1 || tc.Cases[0].Input != "7" {
 		t.Fatalf("nested cases not copied: %+v", tc)

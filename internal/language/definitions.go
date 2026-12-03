@@ -55,8 +55,6 @@ func Definitions() []Definition {
 				{Manager: "apt", Command: []string{"apt-get", "install", "-y", "gcc"}},
 				{Manager: "pacman", Command: []string{"pacman", "-S", "--needed", "gcc"}},
 				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "gcc"}},
-				{Manager: "xcode", Command: []string{"xcode-select", "--install"}},
-				{Manager: "winget", Command: []string{"winget", "install", "-e", "--id", "BrechtSanders.WinLibs.POSIX.UCRT"}},
 			},
 		},
 		{
@@ -77,8 +75,6 @@ func Definitions() []Definition {
 				{Manager: "apt", Command: []string{"apt-get", "install", "-y", "g++"}},
 				{Manager: "pacman", Command: []string{"pacman", "-S", "--needed", "gcc"}},
 				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "gcc-c++"}},
-				{Manager: "xcode", Command: []string{"xcode-select", "--install"}},
-				{Manager: "winget", Command: []string{"winget", "install", "-e", "--id", "BrechtSanders.WinLibs.POSIX.UCRT"}},
 			},
 		},
 		{
@@ -92,18 +88,14 @@ func Definitions() []Definition {
 			// Unbuffered output so a stopped or killed program still shows what it printed.
 			Env: []string{"PYTHONUNBUFFERED=1", "PYTHONDONTWRITEBYTECODE=1"},
 			Detect: []Candidate{
-				{Command: []string{"python3"}, VersionArgs: versionFlag, OS: []string{"linux", "darwin", "freebsd"}},
-				{Command: []string{"py", "-3"}, VersionArgs: versionFlag, OS: []string{"windows"}},
+				{Command: []string{"python3"}, VersionArgs: versionFlag},
 				{Command: []string{"python"}, VersionArgs: versionFlag},
-				{Command: []string{"python3"}, VersionArgs: versionFlag, OS: []string{"windows"}},
 			},
 			Install: []InstallRecipe{
 				{Manager: "dnf", Command: []string{"dnf", "install", "-y", "python3"}},
 				{Manager: "apt", Command: []string{"apt-get", "install", "-y", "python3"}},
 				{Manager: "pacman", Command: []string{"pacman", "-S", "--needed", "python"}},
 				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "python3"}},
-				{Manager: "brew", Command: []string{"brew", "install", "python"}},
-				{Manager: "winget", Command: []string{"winget", "install", "-e", "--id", "Python.Python.3.13"}},
 			},
 		},
 	}

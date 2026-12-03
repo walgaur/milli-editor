@@ -1,5 +1,3 @@
-//go:build unix
-
 package process
 
 import (
@@ -10,9 +8,6 @@ import (
 	"syscall"
 	"time"
 )
-
-// ExeSuffix is appended to compiled executables.
-const ExeSuffix = ""
 
 // configureCmd puts the child in a new process group so the whole tree can be killed.
 func configureCmd(cmd *exec.Cmd) {
@@ -61,7 +56,8 @@ func exitStatus(ps *os.ProcessState) (code int, signal string) {
 }
 
 // pollingLimiter samples the total RSS of a process group and signals when it exceeds the
-// limit (used on Linux and macOS, where rlimits are unreliable for this purpose).
+// limit (rlimits are unreliable for this: they limit address space per process, not the
+// resident memory of the whole tree).
 type pollingLimiter struct {
 	exceeded chan struct{}
 	done     chan struct{}
@@ -81,9 +77,6 @@ func (l *pollingLimiter) poll(pgid int, limit int64) {
 		u, err := groupUsage(pgid)
 		if err == nil && u.MemoryBytes > limit {
 			close(l.exceeded)
-			return
-		}
-		if errors.Is(err, errUnsupported) {
 			return
 		}
 		select {

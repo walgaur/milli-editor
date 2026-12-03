@@ -3,7 +3,6 @@ package workspace
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"testing"
@@ -20,9 +19,7 @@ func TestListFiles(t *testing.T) {
 	for _, f := range []string{"a.cpp", "hello/test.py", "hello/deep/test2.py", ".env", ".git/config", "node_modules/x/i.js", "src/__pycache__/m.pyc"} {
 		write(f)
 	}
-	if runtime.GOOS != "windows" {
-		must(t, os.Symlink(filepath.Join(root, "hello"), filepath.Join(root, "link")))
-	}
+	must(t, os.Symlink(filepath.Join(root, "hello"), filepath.Join(root, "link")))
 	got, err := Files{root: root}.ListFiles()
 	must(t, err)
 	want := []string{".env", "a.cpp", "hello/deep/test2.py", "hello/test.py"}

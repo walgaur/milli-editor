@@ -1,6 +1,5 @@
 // Package process starts program trees that can be killed as a whole and limits their
-// memory. It is the only package (besides toolchain install recipes) that knows about
-// the operating system; OS-specific parts live in build-tagged files.
+// memory. Milli editor runs on Linux: process groups, /proc for memory and CPU time.
 package process
 
 import (
@@ -44,9 +43,6 @@ type Usage struct {
 
 // ErrFinished is returned by a usage probe once its process tree has finished.
 var ErrFinished = errors.New("process finished")
-
-// errUnsupported: this OS has no way (implemented) to measure a process tree.
-var errUnsupported = errors.New("memory measurement not supported on this OS")
 
 // Result describes how a process ended.
 type Result struct {
@@ -160,8 +156,7 @@ func (osRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 	group.Kill()
 	select {
 	case <-group.Limiter().Exceeded():
-		// Some OSes (Windows) fail allocations instead of killing; report it either way.
-		res.MemoryExceeded = true
+		res.MemoryExceeded = true // exceeded while the tree was being killed
 	default:
 	}
 

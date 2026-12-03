@@ -46,17 +46,15 @@ func (h HelperFile) For(interactive bool) string {
 
 // Candidate is one way of invoking a toolchain, tried in order during detection.
 type Candidate struct {
-	// Command is the base invocation, e.g. ["python3"] or ["py", "-3"].
+	// Command is the base invocation, e.g. ["python3"].
 	Command []string
 	// VersionArgs are appended to Command to print the version, e.g. ["--version"].
 	VersionArgs []string
-	// OS restricts the candidate to these GOOS values; empty means every OS.
-	OS []string
 }
 
 // InstallRecipe is a package-manager command that installs the toolchain.
 type InstallRecipe struct {
-	// Manager is a package manager id: dnf, apt, pacman, zypper, brew, xcode, winget.
+	// Manager is a package manager id: dnf, apt, pacman, zypper.
 	Manager string
 	// Command is the full command (without sudo; the installer adds it where needed).
 	Command []string

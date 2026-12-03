@@ -5,7 +5,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -221,14 +220,12 @@ func TestTokenStableAndRegenerate(t *testing.T) {
 	if a == "" || a != b {
 		t.Fatalf("token not stable: %q vs %q", a, b)
 	}
-	if runtime.GOOS != "windows" {
-		info, err := os.Stat(filepath.Join(st.Dir(), tokenFile))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if info.Mode().Perm() != 0o600 {
-			t.Fatalf("token perms = %v, want 0600", info.Mode().Perm())
-		}
+	info, err := os.Stat(filepath.Join(st.Dir(), tokenFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("token perms = %v, want 0600", info.Mode().Perm())
 	}
 	c, err := st.RegenerateToken()
 	if err != nil {

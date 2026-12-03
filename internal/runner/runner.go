@@ -402,9 +402,9 @@ func outputPath(dir, fileName string) string {
 	if stem == "" {
 		stem = "program"
 	}
-	out := stem + process.ExeSuffix
+	out := stem
 	if out == fileName {
-		out = stem + "-bin" + process.ExeSuffix
+		out = stem + "-bin"
 	}
 	return filepath.Join(dir, out)
 }

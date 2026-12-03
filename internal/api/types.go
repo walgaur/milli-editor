@@ -62,7 +62,7 @@ type Settings struct {
 	Languages map[string]LanguageSettings `json:"languages"`
 	Limits    LimitSettings               `json:"limits"`
 	// Keybindings overrides default shortcuts: action id → key combo such as "Mod+Shift+K".
-	// "Mod" is Ctrl (Cmd on macOS); an empty combo unbinds the action. Defaults live with
+	// "Mod" is Ctrl (Cmd in a browser on a Mac); an empty combo unbinds the action. Defaults live with
 	// the action list in the frontend.
 	Keybindings map[string]string `json:"keybindings"`
 }
@@ -229,7 +229,7 @@ type SystemStats struct {
 type CPUStats struct {
 	Percent float64  `json:"percent"` // 0–100, all cores together
 	Cores   int      `json:"cores"`   // logical cores
-	Load1   *float64 `json:"load1"`   // 1-minute load average (not on Windows)
+	Load1   *float64 `json:"load1"`   // 1-minute load average
 }
 
 // MemoryStats is the machine's memory (bytes). Used = Total - Available.

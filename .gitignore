@@ -5,7 +5,7 @@
 coverage.out
 
 # Frontend
-web/node_modules/
+node_modules/
 web/dist/*
 !web/dist/.gitkeep
 npm-debug.log*

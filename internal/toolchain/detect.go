@@ -4,7 +4,6 @@ package toolchain
 import (
 	"context"
 	"os/exec"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -18,16 +17,15 @@ const versionTimeout = 5 * time.Second
 // Status is the detection result for one language.
 type Status struct {
 	Available bool
-	Command   []string // the candidate that worked, e.g. ["py", "-3"]
+	Command   []string // the candidate that worked, e.g. ["python3"]
 	Version   string   // first line of the version output
 }
 
 // Detector finds toolchains and caches results for a short time, so newly installed
 // toolchains show up without restarting milli.
 type Detector struct {
-	ttl  time.Duration
-	goos string
-	now  func() time.Time
+	ttl time.Duration
+	now func() time.Time
 
 	mu    sync.Mutex
 	cache map[string]cachedStatus
@@ -40,7 +38,7 @@ type cachedStatus struct {
 
 // NewDetector returns a Detector whose results are reused for ttl.
 func NewDetector(ttl time.Duration) *Detector {
-	return &Detector{ttl: ttl, goos: runtime.GOOS, now: time.Now, cache: map[string]cachedStatus{}}
+	return &Detector{ttl: ttl, now: time.Now, cache: map[string]cachedStatus{}}
 }
 
 // Detect returns the toolchain status for a language.
@@ -79,7 +77,7 @@ func (d *Detector) DetectAll(ctx context.Context, defs []language.Definition) ma
 
 func (d *Detector) detect(ctx context.Context, def language.Definition) Status {
 	for _, c := range def.Detect {
-		if len(c.Command) == 0 || (len(c.OS) > 0 && !slices.Contains(c.OS, d.goos)) {
+		if len(c.Command) == 0 {
 			continue
 		}
 		if _, err := exec.LookPath(c.Command[0]); err != nil {
