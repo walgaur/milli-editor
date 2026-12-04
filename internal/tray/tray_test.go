@@ -1,11 +1,14 @@
 package tray
 
 import (
+	"bytes"
 	"errors"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAutostartOnOff(t *testing.T) {
@@ -73,11 +76,71 @@ func TestGnomeHint(t *testing.T) {
 	}
 }
 
-func TestStatusLabel(t *testing.T) {
-	if got := statusLabel(State{Running: true, Port: 7070}); got != "● Running on port 7070" {
-		t.Errorf("running: %q", got)
+func TestLabels(t *testing.T) {
+	running := State{Running: true, Port: 7070}
+	if got := statusText(running); got != "Running on port 7070" {
+		t.Errorf("status: %q", got)
 	}
-	if got := statusLabel(State{}); got != "○ Stopped" {
+	if got := statusText(State{}); got != "Stopped" {
 		t.Errorf("stopped: %q", got)
+	}
+	if got := tooltip(running); got != "Milli: Running on port 7070" {
+		t.Errorf("tooltip, nothing running: %q", got)
+	}
+	running.Runs = []Program{{File: "a.py"}, {File: "b.cpp"}}
+	if got := tooltip(running); got != "Milli: Running on port 7070 · 2 programs running" {
+		t.Errorf("tooltip, two running: %q", got)
+	}
+	now := time.Date(2026, 12, 4, 15, 30, 0, 0, time.Local)
+	today := time.Date(2026, 12, 4, 14, 2, 41, 0, time.Local)
+	if got := runLabel(Program{File: "solve.py", Started: today}, now); got != "Stop solve.py · since 14:02" {
+		t.Errorf("run label: %q", got)
+	}
+	if got := runLabel(Program{File: "solve.py", Started: today.AddDate(0, 0, -1)}, now); got != "Stop solve.py · since 3 Dec 14:02" {
+		t.Errorf("run label from yesterday: %q", got)
+	}
+	if got := runLabel(Program{File: "bfs.cpp", Compiling: true}, now); got != "Stop bfs.cpp · compiling" {
+		t.Errorf("compiling label: %q", got)
+	}
+	// The label doesn't change as time passes, so updates don't close an open submenu.
+	r := Program{File: "solve.py", Started: today}
+	if runLabel(r, now) != runLabel(r, now.Add(10*time.Minute)) {
+		t.Error("the label changes while the program runs")
+	}
+}
+
+func TestShortName(t *testing.T) {
+	for _, name := range []string{"solve.py", "exactly_thirty_two_chars_long.py"} {
+		if got := shortName(name, 32); got != name {
+			t.Errorf("shortName(%q) = %q: a short name must stay as it is", name, got)
+		}
+	}
+	for _, c := range []struct{ in, start, ext string }{
+		{"my_really_long_binary_search_solution.py", "my_really_long_", ".py"},
+		{"ünïcödé_ünïcödé_ünïcödé_ünïcödé_ünïcödé.cpp", "ünïcödé_ünïcödé_", ".cpp"},
+		{"a_file_with_a_rather_long_extension.typescript", "a_file_with_", ".typescript"},
+	} {
+		got := shortName(c.in, 32)
+		if n := len([]rune(got)); n > 32 || !strings.Contains(got, "…") ||
+			!strings.HasPrefix(got, c.start) || !strings.HasSuffix(got, c.ext) {
+			t.Errorf("shortName(%q) = %q (%d characters): want at most 32, its start, \"…\" and %s", c.in, got, n, c.ext)
+		}
+	}
+}
+
+func TestDots(t *testing.T) {
+	img, err := png.Decode(bytes.NewReader(dotRunning))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 16 || b.Dy() != 16 {
+		t.Fatalf("size %v", b)
+	}
+	r, g, b, a := img.At(8, 8).RGBA()
+	if a>>8 != 255 || g>>8 != 0xb9 || r>>8 != 0x3f || b>>8 != 0x50 {
+		t.Errorf("centre of the running dot isn't solid green: %d %d %d %d", r>>8, g>>8, b>>8, a>>8)
+	}
+	if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
+		t.Errorf("corner isn't transparent: alpha %d", a>>8)
 	}
 }

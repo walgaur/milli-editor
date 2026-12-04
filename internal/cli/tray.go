@@ -2,17 +2,25 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"milli/internal/api"
 	"milli/internal/instance"
 	"milli/internal/server"
 	"milli/internal/service"
@@ -179,7 +187,72 @@ func (c *trayController) State() tray.State {
 	if addr.public != nil {
 		link = server.Links(addr.host, addr.port, addr.public, token)[0]
 	}
-	return tray.State{Running: true, Port: addr.port, Link: link}
+	return tray.State{Running: true, Port: addr.port, Link: link, Runs: c.runs()}
+}
+
+// apiBase is where the tray reaches the running Milli's API from this machine.
+func apiBase(addr address) string {
+	host := "127.0.0.1"
+	if ip := net.ParseIP(strings.Trim(addr.host, "[]")); !server.IsLocal(addr.host) && ip != nil && !ip.IsUnspecified() {
+		host = addr.host // listening on one specific address only
+	}
+	return "http://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(addr.port))
+}
+
+// apiCall calls the running Milli's API with the access token.
+func (c *trayController) apiCall(method, path string, out any) error {
+	cfg, err := c.store.Config()
+	if err != nil {
+		return err
+	}
+	addr := currentAddress(c.store.Dir(), cfg)
+	token, err := c.store.Token()
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest(method, apiBase(addr)+"/api/v1"+path, nil)
+	if err != nil {
+		return err
+	}
+	req.AddCookie(&http.Cookie{Name: "milli_token", Value: token})
+	res, err := trayHTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 {
+		return fmt.Errorf("milli answered %s", res.Status)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(res.Body).Decode(out)
+}
+
+var trayHTTP = &http.Client{Timeout: 3 * time.Second}
+
+// runs lists the programs running in Milli (none if it can't be asked).
+func (c *trayController) runs() []tray.Program {
+	var list api.RunList
+	if err := c.apiCall(http.MethodGet, "/runs", &list); err != nil {
+		return nil
+	}
+	out := make([]tray.Program, 0, len(list.Runs))
+	for _, r := range list.Runs {
+		out = append(out, tray.Program{
+			ID:        r.ID,
+			File:      r.File,
+			Folder:    r.Folder,
+			Compiling: r.Phase == api.PhaseCompiling,
+			Started:   time.UnixMilli(r.StartedAt),
+		})
+	}
+	return out
+}
+
+// StopRun stops one program, as the Stop button in the editor does.
+func (c *trayController) StopRun(id string) error {
+	return c.apiCall(http.MethodPost, "/run/"+url.PathEscape(id)+"/stop", nil)
 }
 
 // Start uses the background service when it's set up, so Milli keeps running after the

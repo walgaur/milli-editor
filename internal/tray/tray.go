@@ -1,6 +1,7 @@
 // Package tray shows Milli in the desktop's top bar (a StatusNotifierItem, the standard
-// tray icon on Linux): whether Milli runs, and one click to open the editor, start or stop
-// it. It runs as its own process (`milli tray`), only when the user turns it on.
+// tray icon on Linux): whether Milli runs, the programs it's running, and one click to open
+// the editor, start or stop it. It runs as its own process (`milli tray`), only when the
+// user turns it on.
 package tray
 
 import (
@@ -8,6 +9,8 @@ import (
 	_ "embed"
 	"fmt"
 	"log/slog"
+	"path/filepath"
+	"reflect"
 	"strconv"
 	"sync"
 	"time"
@@ -22,11 +25,29 @@ var iconRunning []byte
 //go:embed icons/icon-stopped.png
 var iconStopped []byte
 
+// Status dots for the menu's first line.
+var (
+	dotRunning = dotPNG(0x3f, 0xb9, 0x50)    // green
+	dotStopped = dotPNG(0x8a, 0x90, 0x99)    // grey
+	dotBusy    = dotPNG(0xe3, 0xb3, 0x41)    // amber: starting or stopping
+	stopIcon   = squarePNG(0xf2, 0x61, 0x5f) // red: a running program's Stop
+)
+
 // State is what the tray shows about Milli.
 type State struct {
 	Running bool
 	Port    int
-	Link    string // the link to open (with the token); "" when stopped
+	Link    string    // the link to open (with the token); "" when stopped
+	Runs    []Program // programs running in Milli now
+}
+
+// Program is a program running in Milli.
+type Program struct {
+	ID        string
+	File      string
+	Folder    string
+	Compiling bool
+	Started   time.Time
 }
 
 // Controller reads and changes Milli's state for the tray.
@@ -36,6 +57,8 @@ type Controller interface {
 	Start() error
 	// Stop stops the running Milli.
 	Stop() error
+	// StopRun stops one running program.
+	StopRun(id string) error
 }
 
 // Options configure Run.
@@ -46,8 +69,14 @@ type Options struct {
 	Log        *slog.Logger
 }
 
-// startWait is how long "Open editor" waits for a stopped Milli to come up.
-const startWait = 10 * time.Second
+const (
+	// startWait is how long "Open editor" waits for a stopped Milli to come up.
+	startWait = 10 * time.Second
+	// maxRunsShown is how many running programs get their own menu entry.
+	maxRunsShown = 8
+	// maxNameRunes keeps a long file name from stretching the menu.
+	maxNameRunes = 32
+)
 
 // Run shows the tray icon until Quit is chosen or ctx ends.
 func Run(ctx context.Context, o Options) {
@@ -63,23 +92,53 @@ func Run(ctx context.Context, o Options) {
 	systray.Run(t.ready, nil)
 }
 
+// runSlot is a menu entry for one running program; clicking it stops the program.
+type runSlot struct {
+	item *systray.MenuItem
+	id   string // the program it shows now
+}
+
 type ui struct {
 	o   Options
 	bus *dbus.Conn // the session connection the icon lives on
 
-	status, open, copyLink, startStop, autostart, quit *systray.MenuItem
+	status, stopAll, moreRuns                  *systray.MenuItem
+	open, copyLink, startStop, autostart, quit *systray.MenuItem
+	slots                                      []*runSlot
 
 	mu      sync.Mutex
 	shown   *State // what the menu shows now (nil before the first refresh)
 	note    string // a message shown in place of the status, e.g. after a failed start
 	working bool   // starting or stopping
+
+	// What each menu item shows now. The library tells the panel the whole menu changed on
+	// every setter call, and GNOME then rebuilds it, closing an open submenu; so only real
+	// changes are sent.
+	items             map[*systray.MenuItem]*itemView
+	trayIcon, trayTip string
+}
+
+type itemView struct {
+	title, tooltip, icon string
+	visible, enabled     bool
 }
 
 func (t *ui) ready() {
 	systray.SetTitle("Milli")
 	systray.SetIcon(iconStopped)
-	t.status = systray.AddMenuItem("Milli", "")
-	t.status.Disable()
+	// The status line stays enabled (a disabled item is greyed out, dot and all); clicking
+	// it opens the editor.
+	t.status = systray.AddMenuItem("Milli", "Open Milli in your browser")
+	for range maxRunsShown {
+		item := systray.AddMenuItem("", "")
+		item.SetIcon(stopIcon)
+		item.Hide()
+		t.slots = append(t.slots, &runSlot{item: item})
+	}
+	t.moreRuns = systray.AddMenuItem("", "Open the editor to see them all")
+	t.moreRuns.Hide()
+	t.stopAll = systray.AddMenuItem("Stop all programs", "Stop every program running in Milli")
+	t.stopAll.Hide()
 	systray.AddSeparator()
 	t.open = systray.AddMenuItem("Open editor", "Open Milli in your browser (starting it if needed)")
 	t.copyLink = systray.AddMenuItem("Copy link", "Copy the link to Milli, with its access token")
@@ -93,17 +152,25 @@ func (t *ui) ready() {
 	t.quit = systray.AddMenuItem("Quit tray icon", "Remove the icon; Milli itself keeps running")
 	systray.SetOnTapped(func() { go t.openEditor() }) // a left click, on panels that support it
 
+	for _, s := range t.slots {
+		go func() {
+			for range s.item.ClickedCh {
+				t.mu.Lock()
+				id := s.id
+				t.mu.Unlock()
+				if id != "" {
+					t.stopRuns(id)
+				}
+			}
+		}()
+	}
+
 	t.bus, _ = dbus.SessionBus() // the same shared connection systray registered on
 	t.refresh()
 	go t.loop()
 	// onReady runs before the library finishes registering on D-Bus, so the first tooltip
 	// can be lost: draw everything once more when it's settled.
-	time.AfterFunc(time.Second, func() {
-		t.mu.Lock()
-		t.shown = nil
-		t.mu.Unlock()
-		t.refresh()
-	})
+	time.AfterFunc(time.Second, t.redraw)
 }
 
 func (t *ui) loop() {
@@ -120,8 +187,18 @@ func (t *ui) loop() {
 				return
 			}
 			t.refresh()
+		case <-t.status.ClickedCh:
+			go t.openEditor()
 		case <-t.open.ClickedCh:
 			go t.openEditor()
+		case <-t.moreRuns.ClickedCh:
+			go t.openEditor()
+		case <-t.stopAll.ClickedCh:
+			var ids []string
+			for _, r := range t.o.Controller.State().Runs {
+				ids = append(ids, r.ID)
+			}
+			go t.stopRuns(ids...)
 		case <-t.copyLink.ClickedCh:
 			if st := t.o.Controller.State(); st.Running {
 				if err := CopyText(st.Link); err != nil {
@@ -141,6 +218,17 @@ func (t *ui) loop() {
 			return
 		}
 	}
+}
+
+// stopRuns stops programs, then shows the new list right away.
+func (t *ui) stopRuns(ids ...string) {
+	for _, id := range ids {
+		if err := t.o.Controller.StopRun(id); err != nil {
+			t.setNote("Couldn't stop: " + err.Error())
+		}
+	}
+	time.Sleep(300 * time.Millisecond) // let the server notice the stopped processes
+	t.refresh()
 }
 
 // openEditor opens the editor in the browser, starting Milli first if it's stopped.
@@ -208,6 +296,7 @@ func (t *ui) setWorking(on bool, note string) {
 	} else if t.note == "Starting…" || t.note == "Stopping…" {
 		t.note = ""
 	}
+	t.shown = nil
 	t.mu.Unlock()
 	t.refresh()
 }
@@ -217,9 +306,86 @@ func (t *ui) setNote(note string) {
 	t.o.Log.Warn("tray", "message", note)
 	t.mu.Lock()
 	t.note = note
-	t.shown = nil // redraw
+	t.shown = nil
 	t.mu.Unlock()
 	t.refresh()
+}
+
+// redraw sends everything again (the first sends can be lost while registering).
+func (t *ui) redraw() {
+	t.mu.Lock()
+	t.shown = nil
+	t.items = nil
+	t.trayIcon, t.trayTip = "", ""
+	t.mu.Unlock()
+	t.refresh()
+}
+
+// view returns what an item is known to show; nil until it's been set (caller holds t.mu).
+func (t *ui) view(it *systray.MenuItem) (*itemView, bool) {
+	if t.items == nil {
+		t.items = map[*systray.MenuItem]*itemView{}
+	}
+	v, ok := t.items[it]
+	if !ok {
+		v = &itemView{}
+		t.items[it] = v
+	}
+	return v, ok
+}
+
+func (t *ui) setTitle(it *systray.MenuItem, title string) {
+	if v, known := t.view(it); !known || v.title != title {
+		v.title = title
+		it.SetTitle(title)
+	}
+}
+
+func (t *ui) setTooltip(it *systray.MenuItem, tip string) {
+	if v, known := t.view(it); !known || v.tooltip != tip {
+		v.tooltip = tip
+		it.SetTooltip(tip)
+	}
+}
+
+func (t *ui) setIcon(it *systray.MenuItem, name string, data []byte) {
+	if v, known := t.view(it); !known || v.icon != name {
+		v.icon = name
+		it.SetIcon(data)
+	}
+}
+
+func (t *ui) setVisible(it *systray.MenuItem, visible bool) {
+	if v, known := t.view(it); !known || v.visible != visible {
+		v.visible = visible
+		if visible {
+			it.Show()
+		} else {
+			it.Hide()
+		}
+	}
+}
+
+func (t *ui) setEnabled(it *systray.MenuItem, enabled bool) {
+	if v, known := t.view(it); !known || v.enabled != enabled {
+		v.enabled = enabled
+		if enabled {
+			it.Enable()
+		} else {
+			it.Disable()
+		}
+	}
+}
+
+func (t *ui) setTray(icon string, data []byte, tip string) {
+	if t.trayIcon != icon {
+		t.trayIcon = icon
+		systray.SetIcon(data)
+	}
+	if t.trayTip != tip {
+		t.trayTip = tip
+		systray.SetTooltip(tip)
+	}
 }
 
 // refresh updates the menu from Milli's state, touching only what changed.
@@ -234,44 +400,61 @@ func (t *ui) refresh() {
 			t.autostart.Uncheck()
 		}
 	}
-	if t.shown != nil && *t.shown == st && !t.working {
+	if t.shown != nil && reflect.DeepEqual(*t.shown, st) {
 		return
 	}
-	if t.shown != nil && *t.shown != st && !t.working {
+	if t.shown != nil && t.shown.Running != st.Running && !t.working {
 		t.note = "" // the state moved on: drop old messages
 	}
 	t.shown = &st
 
-	label := statusLabel(st)
+	label, dot, dotName := statusText(st), dotStopped, "stopped"
+	if st.Running {
+		dot, dotName = dotRunning, "running"
+	}
 	if t.note != "" {
 		label = t.note
 	}
-	t.status.SetTitle(label)
-	systray.SetTooltip("Milli: " + statusText(st))
-	if st.Running {
-		systray.SetIcon(iconRunning)
-		t.copyLink.Enable()
-		t.startStop.SetTitle("Stop Milli")
-	} else {
-		systray.SetIcon(iconStopped)
-		t.copyLink.Disable()
-		t.startStop.SetTitle("Start Milli")
-	}
 	if t.working {
-		t.open.Disable()
-		t.startStop.Disable()
-	} else {
-		t.open.Enable()
-		t.startStop.Enable()
+		dot, dotName = dotBusy, "busy"
 	}
+	t.setTitle(t.status, label)
+	t.setIcon(t.status, dotName, dot)
+	if st.Running {
+		t.setTray("running", iconRunning, tooltip(st))
+		t.setEnabled(t.copyLink, true)
+		t.setTitle(t.startStop, "Stop Milli")
+	} else {
+		t.setTray("stopped", iconStopped, tooltip(st))
+		t.setEnabled(t.copyLink, false)
+		t.setTitle(t.startStop, "Start Milli")
+	}
+	t.setEnabled(t.open, !t.working)
+	t.setEnabled(t.startStop, !t.working)
+	t.showRuns(st.Runs)
 }
 
-// statusLabel is the menu's first line, e.g. "● Running on port 7070".
-func statusLabel(st State) string {
-	if st.Running {
-		return "● " + statusText(st)
+// showRuns fills the program entries (caller holds t.mu).
+func (t *ui) showRuns(runs []Program) {
+	for i, s := range t.slots {
+		if i >= len(runs) {
+			s.id = ""
+			t.setVisible(s.item, false)
+			continue
+		}
+		r := runs[i]
+		s.id = r.ID
+		t.setTitle(s.item, runLabel(r, time.Now()))
+		t.setTooltip(s.item, "Stop "+r.File+" ("+r.Folder+")")
+		t.setVisible(s.item, true)
 	}
-	return "○ " + statusText(st)
+	if extra := len(runs) - len(t.slots); extra > 0 {
+		t.setTitle(t.moreRuns, fmt.Sprintf("…and %d more", extra))
+		t.setVisible(t.moreRuns, true)
+	} else {
+		t.setVisible(t.moreRuns, false)
+	}
+	t.setVisible(t.stopAll, len(runs) >= 2)
 }
 
 // statusText is the state in words, e.g. "Running on port 7070".
@@ -282,7 +465,54 @@ func statusText(st State) string {
 	return "Stopped"
 }
 
+// tooltip is the icon's tooltip, e.g. "Milli: Running on port 7070 · 2 programs running".
+func tooltip(st State) string {
+	s := "Milli: " + statusText(st)
+	switch n := len(st.Runs); {
+	case n == 1:
+		s += " · 1 program running"
+	case n > 1:
+		s += fmt.Sprintf(" · %d programs running", n)
+	}
+	return s
+}
+
+// runLabel is a program's menu entry, e.g. "Stop solve.py · since 14:02"; clicking it stops
+// the program (a red stop icon sits beside it). It shows when the program started rather
+// than a running timer, so the label stays the same while the program runs and the menu
+// isn't redrawn under the pointer.
+func runLabel(r Program, now time.Time) string {
+	name := shortName(r.File, maxNameRunes)
+	if r.Compiling {
+		return "Stop " + name + " · compiling"
+	}
+	return "Stop " + name + " · since " + since(r.Started, now)
+}
+
+// shortName shortens a long file name in the middle, keeping its start and its extension:
+// "my_really_long_binary_search_solution.py" → "my_really_long_bin…_solution.py".
+func shortName(name string, max int) string {
+	r := []rune(name)
+	if len(r) <= max {
+		return name
+	}
+	tail := max / 3
+	if ext := []rune(filepath.Ext(name)); len(ext) > tail && len(ext) < max/2 {
+		tail = len(ext) + 4
+	}
+	head := max - tail - 1
+	return string(r[:head]) + "…" + string(r[len(r)-tail:])
+}
+
+// since formats a start time: "14:02" today, "3 Dec 14:02" on another day.
+func since(t, now time.Time) string {
+	if y, m, d := t.Date(); now.Year() == y && now.Month() == m && now.Day() == d {
+		return t.Format("15:04")
+	}
+	return t.Format("2 Jan 15:04")
+}
+
 // String is for logs and tests.
 func (s State) String() string {
-	return fmt.Sprintf("running=%v port=%d", s.Running, s.Port)
+	return fmt.Sprintf("running=%v port=%d runs=%d", s.Running, s.Port, len(s.Runs))
 }

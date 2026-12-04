@@ -180,7 +180,7 @@ milli tray --autostart off   # stop showing it at login
 milli tray                   # show it just for now (Ctrl+C removes it)
 ```
 
-The menu has **Open editor** (starts Milli first if it's stopped), **Copy link**, **Start / Stop Milli** (the background service if it's set up), **Show in top bar at login**, and **Quit tray icon**, which removes only the icon: Milli keeps running.
+The menu shows whether Milli runs (a green dot) and **the programs it's running**, one line each with a stop icon: click **Stop solve.py · since 14:02** to stop it (and **Stop all programs** when there are several). Then **Open editor** (starts Milli first if it's stopped), **Copy link**, **Start / Stop Milli** (the background service if it's set up), **Show in top bar at login**, and **Quit tray icon**, which removes only the icon: Milli keeps running.
 
 The icon is a separate small process; Milli itself doesn't need it, and on a server nothing changes. **On GNOME** (e.g. Fedora), tray icons need the AppIndicator extension. `milli tray` tells you if it's missing and how to install it:
 
