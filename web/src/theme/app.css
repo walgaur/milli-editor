@@ -262,17 +262,22 @@ body.resizing-y * {
   display: block;
 }
 
-/* The mark takes its colours from the theme: braces in the text colour, cursor in the accent. */
+/* The mark takes its colours from the theme: the letters in the text colour, and the E's
+   middle bar turning from it into the accent as it leaves the E. */
 .logo {
   color: var(--text);
 }
 
-.logo-braces {
+.logo-letters {
   stroke: currentColor;
 }
 
-.logo-cursor {
-  stroke: var(--accent);
+.logo-bar-from {
+  stop-color: currentColor;
+}
+
+.logo-bar-to {
+  stop-color: var(--accent);
 }
 
 .logo-word {
