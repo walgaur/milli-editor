@@ -262,6 +262,19 @@ body.resizing-y * {
   display: block;
 }
 
+/* The mark takes its colours from the theme: braces in the text colour, cursor in the accent. */
+.logo {
+  color: var(--text);
+}
+
+.logo-braces {
+  stroke: currentColor;
+}
+
+.logo-cursor {
+  stroke: var(--accent);
+}
+
 .logo-word {
   display: inline-flex;
   align-items: baseline;
@@ -293,8 +306,8 @@ body.resizing-y * {
   font-size: 30px;
 }
 
-.logo-hero svg {
-  opacity: 0.85;
+.logo-hero {
+  color: var(--text-muted);
 }
 
 .logo-hero .logo-milli {

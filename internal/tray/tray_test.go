@@ -128,6 +128,33 @@ func TestShortName(t *testing.T) {
 	}
 }
 
+func TestTrayLook(t *testing.T) {
+	for _, c := range []struct {
+		running, working, failed bool
+		want                     string
+	}{
+		{true, false, false, "running"},
+		{false, false, false, "stopped"},
+		{false, false, true, "error"},
+		{true, false, true, "running"}, // running again: the failure is over
+		{false, true, true, "busy"},
+		{true, true, false, "busy"},
+	} {
+		if got := trayLook(c.running, c.working, c.failed).name; got != c.want {
+			t.Errorf("trayLook(running=%v, working=%v, failed=%v) = %s, want %s", c.running, c.working, c.failed, got, c.want)
+		}
+	}
+	for _, icon := range [][]byte{iconRunning, iconStopped, iconError, iconBusy} {
+		img, err := png.Decode(bytes.NewReader(icon))
+		if err != nil || img.Bounds().Dx() != 64 {
+			t.Fatalf("tray icon: %v %v", err, img)
+		}
+		if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
+			t.Error("tray icon has a background: the corner should be transparent")
+		}
+	}
+}
+
 func TestDots(t *testing.T) {
 	img, err := png.Decode(bytes.NewReader(dotRunning))
 	if err != nil {

@@ -1,28 +1,36 @@
-// The Milli editor logo: a mark (a capital M on a blue-violet tile) and the wordmark
-// "Milli editor". The CLI command is just `milli`; the product is Milli editor.
+// The Milli editor logo: a mark (code braces with a text cursor between them) and the
+// wordmark "Milli editor". The mark has no colours of its own: the braces take the theme's
+// text colour and the cursor its accent colour (app.css), so it suits every theme, including
+// ones added later. The CLI command is just `milli`; the product is Milli editor.
 import { h } from './dom';
 
 export const APP_NAME = 'Milli editor';
 
 const SVG = 'http://www.w3.org/2000/svg';
-let gradientSeq = 0;
 
-/** The mark's SVG markup (also used for the favicon). */
-export function markSVG(gradientId: string, size: number): string {
+/** The braces, on a 24×24 grid. */
+export const MARK_BRACES =
+  'M8.5 4.5C6.9 4.5 6 5.3 6 6.9v2.4c0 1.3-.7 2.2-2 2.7 1.3.5 2 1.4 2 2.7v2.4c0 1.6.9 2.4 2.5 2.4' +
+  'M15.5 4.5c1.6 0 2.5.8 2.5 2.4v2.4c0 1.3.7 2.2 2 2.7-1.3.5-2 1.4-2 2.7v2.4c0 1.6-.9 2.4-2.5 2.4';
+
+/** The text cursor between them. */
+export const MARK_CURSOR = 'M12 8.5v7';
+
+/** The mark's SVG markup. Smaller sizes get heavier strokes so they stay crisp. */
+export function markSVG(size: number): string {
+  const stroke = size <= 18 ? 2.6 : size <= 26 ? 2.2 : 2;
   return (
-    `<svg xmlns="${SVG}" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">` +
-    `<defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1">` +
-    `<stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>` +
-    `<rect width="32" height="32" rx="8" fill="url(#${gradientId})"/>` +
-    `<path d="M9.5 22V10.5l6.5 8 6.5-8V22" fill="none" stroke="#fff" ` +
-    `stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    `<svg xmlns="${SVG}" class="logo-mark" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">` +
+    `<path class="logo-braces" d="${MARK_BRACES}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path class="logo-cursor" d="${MARK_CURSOR}" stroke-width="${stroke + 0.2}" stroke-linecap="round"/>` +
+    `</svg>`
   );
 }
 
-/** The mark alone. Each instance gets its own gradient id (a shared id breaks when hidden). */
+/** The mark alone. */
 export function logoMark(size: number): SVGElement {
   const t = document.createElement('template');
-  t.innerHTML = markSVG(`milli-mark-${++gradientSeq}`, size);
+  t.innerHTML = markSVG(size);
   return t.content.firstElementChild as SVGElement;
 }
 

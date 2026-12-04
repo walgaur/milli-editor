@@ -9,7 +9,7 @@
 <meta property="og:title" content="Milli editor">
 <meta property="og:description" content="A scratchpad for people who still write code. Local, no AI, your file runs as itself.">
 <meta property="og:type" content="website">
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%234f8cff'/%3E%3Cstop%20offset='1'%20stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width='32'%20height='32'%20rx='8'%20fill='url%28%23g%29'/%3E%3Cpath%20d='M9.5%2022V10.5l6.5%208%206.5-8V22'%20fill='none'%20stroke='%23fff'%20stroke-width='2.6'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f2328' stroke-linecap='round' stroke-linejoin='round'%3E%3Cstyle%3E%40media (prefers-color-scheme: dark)%7Bsvg%7Bstroke:%23ededed%7D%7D%3C/style%3E%3Cpath d='M8.5 4.5C6.9 4.5 6 5.3 6 6.9v2.4c0 1.3-.7 2.2-2 2.7 1.3.5 2 1.4 2 2.7v2.4c0 1.6.9 2.4 2.5 2.4M15.5 4.5c1.6 0 2.5.8 2.5 2.4v2.4c0 1.3.7 2.2 2 2.7-1.3.5-2 1.4-2 2.7v2.4c0 1.6-.9 2.4-2.5 2.4' stroke-width='2.6'/%3E%3Cpath d='M12 8.5v7' stroke-width='2.8'/%3E%3C/svg%3E">
 <style>
 /* Milli's own palette (web/src/theme/theme.css): dark first, light when the system asks. */
 :root {
@@ -70,7 +70,7 @@ code, pre { font-family: var(--mono); }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 18px; }
 .brand:hover { text-decoration: none; }
 .brand b { font-weight: 650; }
-.brand span { color: var(--muted); }
+.brand span span { color: var(--muted); }
 .nav-links { display: flex; gap: 22px; font-size: 15px; }
 .nav-links a { color: var(--muted); }
 .nav-links a:hover { color: var(--text); text-decoration: none; }
@@ -165,6 +165,16 @@ kbd {
 .code pre .c { color: var(--faint); }
 h2.sub { font-size: 24px; margin: 48px 0 18px; }
 .card .note { margin: 14px 0 0; color: var(--muted); font-size: 14px; }
+.traymenu {
+  margin: 0 0 16px; padding: 6px 0; border-radius: 10px; max-width: 320px;
+  background: #1f2024; border: 1px solid #34363c; color: #e8e8ea; font-size: 13.5px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.tm-row { display: flex; align-items: center; gap: 10px; padding: 6px 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-plain { padding-left: 34px; }
+.tm-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #3fb950; }
+.tm-stop { flex: none; width: 10px; height: 10px; border-radius: 2px; background: #f2615f; }
+.tm-sep { height: 1px; margin: 5px 0; background: #34363c; }
 .card p code, .section-head code { font-size: 0.92em; }
 
 footer {
@@ -191,7 +201,7 @@ footer a { color: var(--muted); }
 
 <header class="wrap nav">
   <a class="brand" href="./" aria-label="Milli editor">
-    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#mark)"/><path d="M9.5 22V10.5l6.5 8 6.5-8V22" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.5 4.5C6.9 4.5 6 5.3 6 6.9v2.4c0 1.3-.7 2.2-2 2.7 1.3.5 2 1.4 2 2.7v2.4c0 1.6.9 2.4 2.5 2.4M15.5 4.5c1.6 0 2.5.8 2.5 2.4v2.4c0 1.3.7 2.2 2 2.7-1.3.5-2 1.4-2 2.7v2.4c0 1.6-.9 2.4-2.5 2.4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8.5v7" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"/></svg>
     <span><b>Milli</b> <span>editor</span></span>
   </a>
   <nav class="nav-links">
@@ -282,12 +292,12 @@ footer a { color: var(--muted); }
       <div class="feature">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3"/><path d="M16 9l4 3-4 3"/><path d="M14 5l-4 14"/></svg>
         <h3>Your compilers</h3>
-        <p>C, C++, Python, JavaScript and Java from your machine. More coming.</p>
+        <p>C, C++, Python, JavaScript and Java. Use the ones on your machine, or point it at any compiler.</p>
       </div>
       <div class="feature">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
         <h3>Keyboard first</h3>
-        <p><kbd>Ctrl</kbd>+<kbd>P</kbd> for files, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> for settings.</p>
+        <p><kbd>Ctrl</kbd>+<kbd>P</kbd> for files, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> for settings. Line moves work in the input boxes too.</p>
       </div>
     </div>
   </section>
@@ -364,6 +374,38 @@ milli url              <span class="c"># print the link to open</span>
 milli service stop     <span class="c"># stop it</span></code></pre>
         </div>
         <p class="note"><code>milli service status</code> shows whether it's running. <code>milli service uninstall</code> removes the service.</p>
+      </div>
+    </div>
+
+    <h2 class="sub">On your desktop, or a server</h2>
+    <div class="install">
+      <div class="card">
+        <h3>In your top bar</h3>
+        <p>See whether Milli is running and what it's running. Stop a program, or open the editor, in one click.</p>
+        <div class="traymenu" role="img" aria-label="Milli's top bar menu: running on port 7070, with two programs that can be stopped">
+          <div class="tm-row"><span class="tm-dot"></span>Running on port 7070</div>
+          <div class="tm-row"><span class="tm-stop"></span>Stop solve.py · since 14:02</div>
+          <div class="tm-row"><span class="tm-stop"></span>Stop bfs.cpp · since 14:05</div>
+          <div class="tm-sep"></div>
+          <div class="tm-row tm-plain">Open editor</div>
+          <div class="tm-row tm-plain">Copy link</div>
+        </div>
+        <div class="code">
+          <div class="code-bar"><span>Terminal</span><button class="copy" type="button">Copy</button></div>
+          <pre><code>milli tray --autostart on  <span class="c"># now and at every login</span></code></pre>
+        </div>
+        <p class="note">On GNOME, top bar icons need the AppIndicator extension; <code>milli tray</code> tells you how to add it.</p>
+      </div>
+      <div class="card">
+        <h3>On a server</h3>
+        <p>Run Milli on a remote machine and open it from your browser.</p>
+        <div class="code">
+          <div class="code-bar"><span>Terminal</span><button class="copy" type="button">Copy</button></div>
+          <pre><code>milli config set host 0.0.0.0  <span class="c"># open to the network</span>
+milli service install
+milli service start</code></pre>
+        </div>
+        <p class="note">For a domain with HTTPS, put Milli behind a proxy and set <code>milli config set public-url https://…</code>. See <a href="https://github.com/walgaur/milli-editor/blob/mainline/docs/guide.md#remote-access">remote access</a>.</p>
       </div>
     </div>
   </section>

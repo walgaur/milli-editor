@@ -19,16 +19,24 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-//go:embed icons/icon.png
-var iconRunning []byte
-
-//go:embed icons/icon-stopped.png
-var iconStopped []byte
-
-// Status dots for the menu's first line.
+// The top-bar icon: Milli's mark in white, with a status dot in the corner.
 var (
-	dotRunning = dotPNG(0x3f, 0xb9, 0x50)    // green
-	dotStopped = dotPNG(0x8a, 0x90, 0x99)    // grey
+	//go:embed icons/tray-running.png
+	iconRunning []byte
+	//go:embed icons/tray-stopped.png
+	iconStopped []byte
+	//go:embed icons/tray-error.png
+	iconError []byte
+	//go:embed icons/tray-busy.png
+	iconBusy []byte
+)
+
+// Status dots for the menu's first line, in the same colours as the icon's dot. Stopped is
+// grey and darker than the green, so the two differ in lightness, not just hue.
+var (
+	dotRunning = dotPNG(0x3f, 0xb9, 0x50)    // green: running
+	dotStopped = dotPNG(0x6e, 0x76, 0x81)    // grey: stopped
+	dotError   = dotPNG(0xf2, 0x61, 0x5f)    // red: failed to start
 	dotBusy    = dotPNG(0xe3, 0xb3, 0x41)    // amber: starting or stopping
 	stopIcon   = squarePNG(0xf2, 0x61, 0x5f) // red: a running program's Stop
 )
@@ -110,6 +118,7 @@ type ui struct {
 	shown   *State // what the menu shows now (nil before the first refresh)
 	note    string // a message shown in place of the status, e.g. after a failed start
 	working bool   // starting or stopping
+	failed  bool   // the last start failed (red), until Milli runs or is started again
 
 	// What each menu item shows now. The library tells the panel the whole menu changed on
 	// every setter call, and GNOME then rebuilds it, closing an open submenu; so only real
@@ -260,17 +269,28 @@ func (t *ui) toggleRunning() {
 
 // start starts Milli and waits until it runs.
 func (t *ui) start() (State, bool) {
+	t.mu.Lock()
+	t.failed = false
+	t.mu.Unlock()
 	t.setWorking(true, "Starting…")
 	defer t.setWorking(false, "")
 	if err := t.o.Controller.Start(); err != nil {
-		t.setNote("Couldn't start: " + err.Error())
+		t.setFailed("Couldn't start: " + err.Error())
 		return State{}, false
 	}
 	st, ok := t.waitFor(true)
 	if !ok {
-		t.setNote("Milli didn't start. Run `milli` in a terminal to see why.")
+		t.setFailed("Milli didn't start. Run `milli` in a terminal to see why.")
 	}
 	return st, ok
+}
+
+// setFailed shows a failed start: the message, and the red dot.
+func (t *ui) setFailed(note string) {
+	t.mu.Lock()
+	t.failed = true
+	t.mu.Unlock()
+	t.setNote(note)
 }
 
 // waitFor polls until Milli's running state is want, for up to startWait.
@@ -408,24 +428,21 @@ func (t *ui) refresh() {
 	}
 	t.shown = &st
 
-	label, dot, dotName := statusText(st), dotStopped, "stopped"
 	if st.Running {
-		dot, dotName = dotRunning, "running"
+		t.failed = false
 	}
+	label := statusText(st)
 	if t.note != "" {
 		label = t.note
 	}
-	if t.working {
-		dot, dotName = dotBusy, "busy"
-	}
+	look := trayLook(st.Running, t.working, t.failed)
 	t.setTitle(t.status, label)
-	t.setIcon(t.status, dotName, dot)
+	t.setIcon(t.status, look.name, look.dot)
+	t.setTray(look.name, look.icon, tooltip(st))
 	if st.Running {
-		t.setTray("running", iconRunning, tooltip(st))
 		t.setEnabled(t.copyLink, true)
 		t.setTitle(t.startStop, "Stop Milli")
 	} else {
-		t.setTray("stopped", iconStopped, tooltip(st))
 		t.setEnabled(t.copyLink, false)
 		t.setTitle(t.startStop, "Start Milli")
 	}
@@ -455,6 +472,27 @@ func (t *ui) showRuns(runs []Program) {
 		t.setVisible(t.moreRuns, false)
 	}
 	t.setVisible(t.stopAll, len(runs) >= 2)
+}
+
+// look is how a state shows: the top-bar icon and the menu's status dot.
+type look struct {
+	name      string
+	icon, dot []byte
+}
+
+// trayLook picks the state's look: starting/stopping (amber) over a failed start (red) over
+// running (green) or stopped (grey).
+func trayLook(running, working, failed bool) look {
+	switch {
+	case working:
+		return look{"busy", iconBusy, dotBusy}
+	case failed && !running:
+		return look{"error", iconError, dotError}
+	case running:
+		return look{"running", iconRunning, dotRunning}
+	default:
+		return look{"stopped", iconStopped, dotStopped}
+	}
 }
 
 // statusText is the state in words, e.g. "Running on port 7070".
