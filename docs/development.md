@@ -44,6 +44,7 @@ internal/settings/    config folder, settings/state/token
 internal/testcases/   per-file test cases (data folder)
 internal/instance/    one Milli per user (lock file)
 internal/service/     background service (systemd user unit)
+internal/tray/        top bar icon (StatusNotifierItem over D-Bus), `milli tray`
 internal/webui/       serves web/dist (embedded or from a folder)
 web/                  TypeScript + Vite frontend (no framework)
 web/src/engines/      editor engines behind one interface: monaco, codemirror, ace, prism

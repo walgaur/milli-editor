@@ -41,6 +41,8 @@ milli url               # print the link
 milli service stop      # stop it
 ```
 
+On a desktop? `milli tray --autostart on` puts Milli in your top bar.
+
 On a server? `milli serve --host 0.0.0.0` makes it reachable from other machines (or `milli config set host 0.0.0.0` for the background service). For a domain with HTTPS, see [Remote access](docs/guide.md#remote-access).
 
 ## Languages

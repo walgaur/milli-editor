@@ -10,6 +10,7 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 - [Status bar](#status-bar)
 - [Commands](#commands)
 - [Remote access](#remote-access)
+- [Top bar icon](#top-bar-icon)
 - [Where files live](#where-files-live)
 - [Limits](#limits)
 
@@ -96,6 +97,7 @@ Left: save state, cursor position (click to go to a line) and tab size. Right: e
 | `milli lang install <id> [-y]` | Install a compiler with dnf/apt/pacman/zypper (asks first) |
 | `milli service install` / `uninstall` | Set up / remove the background service (systemd, starts at login) |
 | `milli service start` / `stop` / `restart` / `status` | Control the background service |
+| `milli tray [--autostart on\|off]` | Show Milli in the desktop's top bar ([top bar icon](#top-bar-icon)) |
 | `milli version` | Print the version |
 
 **One Milli per user.** Starting a second one prints the running one's link and stops. Milli never changes port by itself: if another program has the port, it says so and suggests a free one. Use `milli serve --port N` once, or `milli config set port N` for good.
@@ -167,6 +169,25 @@ loginctl enable-linger $USER    # once: keep it running when you're not logged i
 - Every request still needs the token, and the browser's cookie is `HttpOnly` and `SameSite=Strict` (and `Secure` over HTTPS).
 - Requests must come from Milli's own page: other sites can't make your browser use it.
 - `milli token regenerate` makes a new token; old links stop working immediately.
+
+## Top bar icon
+
+Show Milli in your desktop's top bar (GNOME, KDE, XFCE, Cinnamon…): whether it's running, and one click to open the editor. It's off until you turn it on:
+
+```sh
+milli tray --autostart on    # show it now and at every login
+milli tray --autostart off   # stop showing it at login
+milli tray                   # show it just for now (Ctrl+C removes it)
+```
+
+The menu has **Open editor** (starts Milli first if it's stopped), **Copy link**, **Start / Stop Milli** (the background service if it's set up), **Show in top bar at login**, and **Quit tray icon**, which removes only the icon: Milli keeps running.
+
+The icon is a separate small process; Milli itself doesn't need it, and on a server nothing changes. **On GNOME** (e.g. Fedora), tray icons need the AppIndicator extension. `milli tray` tells you if it's missing and how to install it:
+
+```sh
+sudo dnf install gnome-shell-extension-appindicator
+gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com   # then log out and in
+```
 
 ## Where files live
 

@@ -36,9 +36,14 @@ func (e *RunningError) Error() string {
 // Lock is held by the running server until Release.
 type Lock struct{ f *os.File }
 
-// Acquire takes the lock in dir, or returns a *RunningError when another server has it.
-func Acquire(dir string) (*Lock, error) {
-	path := filepath.Join(dir, fileName)
+// Acquire takes the server's lock in dir, or returns a *RunningError when another server
+// has it.
+func Acquire(dir string) (*Lock, error) { return AcquireNamed(dir, fileName) }
+
+// AcquireNamed is Acquire for another single-instance process, with its own lock file
+// (e.g. the tray icon's).
+func AcquireNamed(dir, name string) (*Lock, error) {
+	path := filepath.Join(dir, name)
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)

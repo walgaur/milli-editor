@@ -57,6 +57,7 @@ func (a *app) rootCmd() *cobra.Command {
 		a.tokenCmd(),
 		a.langCmd(),
 		a.serviceCmd(),
+		a.trayCmd(),
 		a.versionCmd(),
 	)
 	return root

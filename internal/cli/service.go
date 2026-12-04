@@ -8,6 +8,7 @@ import (
 	"milli/internal/instance"
 	"milli/internal/service"
 	"milli/internal/settings"
+	"milli/internal/tray"
 )
 
 func (a *app) serviceCmd() *cobra.Command {
@@ -32,6 +33,9 @@ func (a *app) serviceCmd() *cobra.Command {
 				fmt.Fprintf(cmd.OutOrStdout(), "milli service: %s done\n", action)
 				if action == "install" {
 					fmt.Fprintln(cmd.OutOrStdout(), "Start it with: milli service start   (then get the link with: milli url)")
+					if tray.HasDesktop() && !tray.AutostartEnabled() {
+						fmt.Fprintln(cmd.OutOrStdout(), "Tip: show Milli in your top bar with: milli tray --autostart on")
+					}
 				}
 				return nil
 			},
