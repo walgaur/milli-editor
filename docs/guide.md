@@ -49,6 +49,7 @@ Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles a
 - **Every file runs on its own.** Each open file has its own input, output and console. Several files can run at once: up to 7 per browser tab, 20 in total. A running file's tab shows a spinner. Closing a file's tab stops its program; closing or reloading the browser tab stops all of its programs.
 - **I/O tab** (default): what you type in STDIN is the program's entire input. Empty STDIN means end-of-input right away (`input()` raises `EOFError`).
 - **Console tab:** a simple terminal. Type under the output while the program runs and press Enter; **EOF** (or <kbd>Ctrl</kbd>+<kbd>D</kbd>) ends input.
+- **Which compiler or interpreter runs:** the usual one on your PATH (`gcc`, `g++`, `python3`, `node`, `java`). Milli doesn't install them: install them the usual way for your system. To use another one (a different version, a JDK in `/opt`, a virtualenv's Python), set **Program** in Settings → Languages to its name or full path; the row shows whether it was found and its version. `milli lang list` shows the same in a terminal.
 - **JavaScript** runs with Node.js. Read all of STDIN with `require('fs').readFileSync(0, 'utf8')`, or use `readline` in the console. `.js` files may use `import`; `.mjs` files are always modules.
 - **Java** runs as a single file (`java File.java`, Java 11 or newer with the JDK): the file name doesn't have to match the class, nothing is left behind, and Java 25's short `void main() { … }` works. It compiles as it starts, so each run (and each test case) takes about half a second longer.
 - **Output streams live,** with stderr in red. C/C++ output appears line by line; in the console, prompts without a newline (`printf("n: ")`) appear before the program waits. C++ that calls `sync_with_stdio(false)` keeps its fast buffer in I/O runs: print `std::endl` or `std::flush` to see output immediately.
@@ -93,8 +94,7 @@ Left: save state, cursor position (click to go to a line) and tab size. Right: e
 | `milli config` | Show the settings (port, host, public URL) |
 | `milli config set <setting> <value>` / `unset <setting>` | Change a setting, or put it back to its default |
 | `milli token regenerate` | New token; old links stop working |
-| `milli lang list` | Languages, installed or missing, with versions |
-| `milli lang install <id> [-y]` | Install a compiler with dnf/apt/pacman/zypper (asks first) |
+| `milli lang list` | Each language's compiler/interpreter: found or not, and its version |
 | `milli service install` / `uninstall` | Set up / remove the background service (systemd, starts at login) |
 | `milli service start` / `stop` / `restart` / `status` | Control the background service |
 | `milli tray [--autostart on\|off]` | Show Milli in the desktop's top bar ([top bar icon](#top-bar-icon)) |

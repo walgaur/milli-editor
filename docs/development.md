@@ -36,7 +36,7 @@ internal/api/         JSON request/response shapes (mirrored in web/src/api/type
 internal/cli/         cobra commands
 internal/server/      HTTP server, routing, middleware, thin handlers
 internal/language/    language definitions, registry, command templates
-internal/toolchain/   compiler detection, install recipes, language catalog
+internal/toolchain/   compiler/interpreter detection (usual program or the user's path), language catalog
 internal/runner/      run pipeline, run modes, output sink, limits
 internal/process/     process trees and memory limiting (Linux)
 internal/workspace/   open folder, file operations, path safety, file watcher
@@ -53,15 +53,14 @@ site/                 project page (GitHub Pages)
 
 ## Adding a language
 
-1. **Definition.** Add a `Definition` to [`internal/language/definitions.go`](../internal/language/definitions.go): `id`, `name`, `extensions`, `monacoId`, `kind`, `defaultFlags`, the compile/run command templates, `Detect` candidates and optional `Env`. Placeholders: `{tool}` (the detected command, e.g. `g++`), `{flags}`, `{src}`, `{out}`.
-2. **Install recipes.** One `Install` command per package manager (`dnf`, `apt`, `pacman`, `zypper`), with that family's package name.
-3. **Highlighting.** `monacoId` is passed to every engine. If an engine doesn't know the language yet, it shows plain text until you register it:
+1. **Definition.** Add a `Definition` to [`internal/language/definitions.go`](../internal/language/definitions.go): `id`, `name`, `extensions`, `monacoId`, `kind`, `defaultFlags`, the compile/run command templates, `Detect` candidates and optional `Env` and `ToolNoun` (what to call it when missing, e.g. "JDK"). Milli doesn't install compilers, so there's nothing per distro. Placeholders: `{tool}` (the detected command, e.g. `g++`), `{flags}`, `{src}`, `{out}`.
+2. **Highlighting.** `monacoId` is passed to every engine. If an engine doesn't know the language yet, it shows plain text until you register it:
    - Monaco: copy VS Code's grammar into `web/src/engines/vscode/grammars/`, then add it in [`textmate.ts`](../web/src/engines/vscode/textmate.ts).
    - CodeMirror: map it in `languageExtension` in [`codemirror.ts`](../web/src/engines/codemirror.ts).
    - Ace: import its mode and map it in `modeFor` in [`ace.ts`](../web/src/engines/ace.ts).
    - Lightweight: import its prism grammar and allow it in `languageFor` in [`prism.ts`](../web/src/engines/prism.ts).
-4. **Icon** in [`web/src/util/icons.ts`](../web/src/util/icons.ts).
-5. **Tests.** `make test` catches duplicate ids, extensions and missing templates. Add a case to `internal/runner/runner_test.go`.
+3. **Icon** in [`web/src/util/icons.ts`](../web/src/util/icons.ts).
+4. **Tests.** `make test` catches duplicate ids, extensions and missing templates. Add a case to `internal/runner/runner_test.go`.
 
 Settings and the language picker pick up new languages automatically.
 

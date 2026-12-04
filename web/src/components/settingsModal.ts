@@ -2,6 +2,7 @@
 // General) and a search box that finds settings across all tabs. Changes apply instantly.
 import type { EditorEngineId, Language, Settings } from '../api/types';
 import { store } from '../state/appState';
+import { refreshLanguages } from '../state/languages';
 import { resetSettings, updateSettings } from '../state/settings';
 import {
   EDITOR_ENGINES,
@@ -12,6 +13,7 @@ import {
   TAB_SIZES,
   defaultSettings,
 } from '../state/settingsDefaults';
+import { debounce } from '../util/debounce';
 import { clearChildren, h } from '../util/dom';
 import { icon } from '../util/icons';
 import { confirmDialog } from './confirmDialog';
@@ -43,6 +45,7 @@ let requestedTab: SettingsTab | null = null;
 /** Opens Settings, optionally at a given tab. */
 export function openSettings(tab?: SettingsTab): void {
   requestedTab = tab ?? null;
+  void refreshLanguages(); // a compiler may have been installed since the page loaded
   if (store.get().modal === 'settings') store.set({ modal: null });
   store.set({ modal: 'settings' });
 }
@@ -188,7 +191,7 @@ class SettingsView {
       ),
     ]);
     this.addPane('languages', [
-      h('p', { class: 'settings-hint', text: 'Flags passed to each compiler or interpreter. Install a missing language with the command shown.' }),
+      h('p', { class: 'settings-hint', text: 'Flags for each compiler or interpreter, and which program to use: leave Program empty to use the usual one on your PATH, or give a name or full path (/opt/jdk-25/bin/java, ~/venvs/ml/bin/python).' }),
       this.languageList,
     ]);
     this.addPane('keyboard', [this.shortcuts.element]);
@@ -242,7 +245,9 @@ class SettingsView {
 
   sync(): void {
     const languages = store.get().languages;
-    const key = languages.map((l) => `${l.id}:${l.available}:${l.version}`).join('|');
+    // Rows are rebuilt only when the set of languages changes; their found/not-found status
+    // updates in place, so typing a path isn't interrupted when the status refreshes.
+    const key = languages.map((l) => l.id).join('|');
     if (key !== this.languagesKey) {
       this.languagesKey = key;
       this.renderLanguages(languages);
@@ -593,44 +598,74 @@ class SettingsView {
   }
 
   private languageRow(lang: Language): HTMLElement {
-    const flagsOf = (s: Settings): string => s.languages[lang.id]?.flags ?? lang.defaultFlags;
+    const current = (): Language => store.get().languages.find((l) => l.id === lang.id) ?? lang;
+    const settingsOf = (s: Settings) => s.languages[lang.id] ?? { flags: lang.defaultFlags };
+
+    // Flags
     const input = h('input', {
       class: 'input flags-input',
       attrs: { type: 'text', spellcheck: 'false', placeholder: 'no flags', 'aria-label': `${lang.name} flags` },
     });
     input.addEventListener('input', () =>
       updateSettings((d) => {
-        d.languages[lang.id] = { flags: input.value };
+        d.languages[lang.id] = { ...settingsOf(d), flags: input.value };
       }),
     );
     const reset = this.iconButton('reset', 'Reset to default flags', () => {
       updateSettings((d) => {
-        d.languages[lang.id] = { flags: lang.defaultFlags };
+        d.languages[lang.id] = { ...settingsOf(d), flags: lang.defaultFlags };
       });
       input.value = lang.defaultFlags;
     });
-    this.syncers.push(() => {
-      const flags = flagsOf(store.get().settings);
-      if (document.activeElement !== input) input.value = flags;
-      reset.disabled = flags === lang.defaultFlags;
+
+    // Program: the compiler/interpreter to use ("" = the usual one, found on PATH).
+    const pathInput = h('input', {
+      class: 'input flags-input',
+      attrs: {
+        type: 'text',
+        spellcheck: 'false',
+        placeholder: `${lang.defaultProgram}, found automatically`,
+        'aria-label': `${lang.name} compiler or interpreter`,
+      },
+    });
+    const recheck = debounce(() => void refreshLanguages(), 600);
+    const setPath = (value: string): void => {
+      updateSettings((d) => {
+        d.languages[lang.id] = { ...settingsOf(d), path: value.trim() };
+      });
+      recheck();
+    };
+    pathInput.addEventListener('input', () => setPath(pathInput.value));
+    const clearPath = this.iconButton('reset', 'Use the usual program, found automatically', () => {
+      pathInput.value = '';
+      setPath('');
     });
 
-    const badge = lang.available
-      ? h('span', { class: 'badge ok', text: 'Installed', title: lang.version || lang.name })
-      : h('span', {
-          class: 'badge missing',
-          text: 'Not installed',
-          title: `Install with: milli lang install ${lang.id}`,
-        });
+    const badge = h('span', { class: 'badge' });
+    const detail = h('small', { class: 'language-version' });
+    this.syncers.push(() => {
+      const st = settingsOf(store.get().settings);
+      if (document.activeElement !== input) input.value = st.flags;
+      reset.disabled = st.flags === lang.defaultFlags;
+      if (document.activeElement !== pathInput) pathInput.value = st.path ?? '';
+      clearPath.disabled = !st.path;
+
+      const l = current();
+      badge.className = `badge ${l.available ? 'ok' : 'missing'}`;
+      badge.textContent = l.available ? 'Found' : 'Not found';
+      detail.textContent = l.available
+        ? l.version || l.program
+        : st.path
+          ? `Nothing runnable at ${st.path}. Check the path, or clear it.`
+          : `Install ${l.defaultProgram}, or set its path below.`;
+      detail.title = l.available ? `${l.program}: ${l.version}` : '';
+    });
 
     return h('div', { class: 'language-row' }, [
-      h('div', { class: 'language-info' }, [
-        h('span', { class: 'language-name', text: lang.name }),
-        badge,
-        lang.available && lang.version ? h('small', { class: 'language-version', text: lang.version }) : null,
-        !lang.available ? h('small', { class: 'language-version', text: `milli lang install ${lang.id}` }) : null,
-      ]),
-      h('div', { class: 'language-flags' }, [input, reset]),
+      h('div', { class: 'language-info' }, [h('span', { class: 'language-name', text: lang.name }), badge, detail]),
+      h('label', { class: 'language-field' }, [h('span', { text: 'Flags' }), h('div', { class: 'language-flags' }, [input, reset])]),
+      h('label', { class: 'language-field' }, [h('span', { text: 'Program' }), h('div', { class: 'language-flags' }, [pathInput, clearPath])]),
     ]);
   }
+
 }

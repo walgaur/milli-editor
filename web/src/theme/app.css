@@ -2351,6 +2351,18 @@ body.resizing-y * {
   white-space: nowrap;
 }
 
+.language-field {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.language-field > span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .language-flags {
   display: flex;
   gap: 4px;

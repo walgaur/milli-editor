@@ -68,7 +68,7 @@ type SettingsProvider interface {
 
 // Detector resolves a language's toolchain.
 type Detector interface {
-	Detect(ctx context.Context, def language.Definition) toolchain.Status
+	Detect(ctx context.Context, def language.Definition, path string) toolchain.Status
 }
 
 // Config holds the Runner's dependencies.
@@ -143,14 +143,13 @@ func (r *Runner) Run(ctx context.Context, req Request, sink OutputSink) api.RunR
 	if err != nil {
 		return failure(api.StatusInvalidRequest, err.Error())
 	}
-	tool := r.detector.Detect(ctx, def)
-	if !tool.Available {
-		return failure(api.StatusToolchainMissing, fmt.Sprintf(
-			"%s toolchain not found. Install with: milli lang install %s", def.Name, def.ID))
-	}
 	st, err := r.settings.Settings()
 	if err != nil {
 		return failure(api.StatusInternalError, fmt.Sprintf("load settings: %v", err))
+	}
+	tool := r.detector.Detect(ctx, def, st.Languages[def.ID].Path)
+	if !tool.Available {
+		return failure(api.StatusToolchainMissing, toolchain.MissingMessage(def, tool))
 	}
 	flags, err := language.ParseFlags(st.Languages[def.ID].Flags)
 	if err != nil {

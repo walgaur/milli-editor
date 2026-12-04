@@ -1,7 +1,9 @@
 // Language resolution for files: extension detection and per-file overrides.
+import * as api from '../api/client';
 import type { Language } from '../api/types';
 import { extname } from '../util/paths';
 import { store } from './appState';
+import { settingsSaved } from './settings';
 
 /** Absolute path used to key per-file overrides in server state. */
 export function absolutePath(relPath: string): string | null {
@@ -37,4 +39,14 @@ export function effectiveLanguage(relPath: string): Language | undefined {
 /** Highlighting language for a file (the language's `monacoId`, understood by every engine). */
 export function highlightLanguageId(relPath: string): string {
   return effectiveLanguage(relPath)?.monacoId ?? 'plaintext';
+}
+
+/** Asks the server again which compilers/interpreters it finds (after a path setting changed). */
+export async function refreshLanguages(): Promise<void> {
+  await settingsSaved();
+  try {
+    store.set({ languages: await api.getLanguages() });
+  } catch {
+    // Keep the old list; the next change or reload tries again.
+  }
 }

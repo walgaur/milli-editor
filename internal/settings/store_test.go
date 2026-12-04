@@ -325,3 +325,20 @@ func TestRecentFolders(t *testing.T) {
 		t.Fatalf("recent not capped: %v", got.RecentFolders)
 	}
 }
+
+func TestToolPathRules(t *testing.T) {
+	for p, ok := range map[string]bool{
+		"":                      true,
+		"python3.12":            true,
+		"/opt/jdk-25/bin/java":  true,
+		"~/venvs/ml/bin/python": true,
+		"./python":              false,
+		"bin/python":            false,
+		" /usr/bin/python3":     false,
+		"/usr/bin/py\nthon":     false,
+	} {
+		if err := checkToolPath(p); (err == nil) != ok {
+			t.Errorf("checkToolPath(%q) = %v, want ok=%v", p, err, ok)
+		}
+	}
+}

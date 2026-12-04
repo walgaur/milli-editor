@@ -54,6 +54,11 @@ type Language struct {
 	DefaultFlags string   `json:"defaultFlags"`
 	Available    bool     `json:"available"`
 	Version      string   `json:"version"` // first line of the version output; "" when unavailable
+	// Program is the compiler/interpreter used or looked for: the path set in Settings, or
+	// the usual program ("g++").
+	Program string `json:"program"`
+	// DefaultProgram is the usual program for the language, used when no path is set.
+	DefaultProgram string `json:"defaultProgram"`
 }
 
 // Settings is the global settings document (GET/PUT /settings).
@@ -91,6 +96,9 @@ type EditorSettings struct {
 // LanguageSettings hold per-language user settings.
 type LanguageSettings struct {
 	Flags string `json:"flags"`
+	// Path is the compiler or interpreter to use: a program name ("python3.12") or a full
+	// path ("/opt/jdk-25/bin/java", "~/venvs/ml/bin/python"). "" finds the usual one.
+	Path string `json:"path,omitempty"`
 }
 
 // LimitSettings hold run limits.

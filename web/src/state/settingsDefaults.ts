@@ -50,7 +50,10 @@ export function normalizeSettings(raw: unknown): Settings {
   const languages: Settings['languages'] = {};
   if (isObject(raw.languages)) {
     for (const [id, value] of Object.entries(raw.languages)) {
-      if (isObject(value) && typeof value.flags === 'string') languages[id] = { flags: value.flags };
+      if (isObject(value) && typeof value.flags === 'string') {
+        languages[id] = { flags: value.flags };
+        if (typeof value.path === 'string' && value.path !== '') languages[id].path = value.path;
+      }
     }
   }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	"milli/internal/api"
 )
@@ -106,6 +107,11 @@ func Validate(s api.Settings) error {
 	if !fontFamilyPattern.MatchString(s.Editor.FontFamily) {
 		errs = append(errs, fmt.Errorf("editor.fontFamily %q is not a valid font family name", s.Editor.FontFamily))
 	}
+	for id, ls := range s.Languages {
+		if err := checkToolPath(ls.Path); err != nil {
+			errs = append(errs, fmt.Errorf("languages.%s.path: %w", id, err))
+		}
+	}
 	if len(s.Keybindings) > maxKeybindings {
 		errs = append(errs, fmt.Errorf("at most %d keybindings", maxKeybindings))
 	}
@@ -164,6 +170,10 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 		langs[id] = ls
 	}
 	for id, ls := range s.Languages {
+		ls.Path = strings.TrimSpace(ls.Path)
+		if checkToolPath(ls.Path) != nil {
+			ls.Path = ""
+		}
 		langs[id] = ls
 	}
 	s.Languages = langs
@@ -171,4 +181,25 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 		s.Keybindings = map[string]string{}
 	}
 	return s
+}
+
+const maxToolPathLen = 4096
+
+// checkToolPath accepts "" (find the usual program), a program name on PATH ("python3.12"),
+// or a full path ("/opt/jdk/bin/java", "~/venvs/ml/bin/python"). Relative paths are refused:
+// they would depend on the folder milli was started from.
+func checkToolPath(p string) error {
+	switch {
+	case p == "":
+		return nil
+	case len(p) > maxToolPathLen:
+		return errors.New("too long")
+	case strings.ContainsAny(p, "\x00\n\r"):
+		return errors.New("must be a single line")
+	case strings.TrimSpace(p) != p:
+		return errors.New("has spaces at the start or end")
+	case strings.Contains(p, "/") && !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "~/"):
+		return errors.New("must be a program name (python3) or a full path (/usr/bin/python3, ~/bin/python)")
+	}
+	return nil
 }

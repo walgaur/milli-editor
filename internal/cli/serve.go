@@ -174,7 +174,7 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 			Token:     store.CurrentToken,
 			Version:   a.version,
 			OS:        runtime.GOOS,
-			Languages: toolchain.NewCatalog(a.langs, detector),
+			Languages: toolchain.NewCatalog(a.langs, detector, languagePaths(store)),
 			Settings:  store,
 			Runner:    run,
 			System:    sysinfo.NewSampler(ws.Root),
@@ -329,4 +329,19 @@ func (a *app) tokenCmd() *cobra.Command {
 		},
 	})
 	return cmd
+}
+
+// languagePaths reads the compiler/interpreter paths set in Settings → Languages.
+func languagePaths(store *settings.Store) func() map[string]string {
+	return func() map[string]string {
+		st, err := store.Settings()
+		if err != nil {
+			return nil
+		}
+		paths := make(map[string]string, len(st.Languages))
+		for id, ls := range st.Languages {
+			paths[id] = ls.Path
+		}
+		return paths
+	}
 }

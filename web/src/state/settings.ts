@@ -25,8 +25,10 @@ function writeLocal(settings: Settings): void {
   }
 }
 
+let lastSave: Promise<unknown> = Promise.resolve();
+
 const saveToDisk = debounce((settings: Settings) => {
-  api.putSettings(settings).catch((err: unknown) => {
+  lastSave = api.putSettings(settings).catch((err: unknown) => {
     showToast(`Couldn't save settings: ${api.errorMessage(err)}`);
   });
 }, SAVE_DELAY_MS);
@@ -109,4 +111,10 @@ export function resetSettings(): void {
 /** Sends any pending settings save immediately (e.g. on page unload). */
 export function flushSettings(): void {
   saveToDisk.flush();
+}
+
+/** Sends any pending save and waits until the server has it. */
+export async function settingsSaved(): Promise<void> {
+  saveToDisk.flush();
+  await lastSave;
 }

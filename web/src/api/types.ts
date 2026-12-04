@@ -48,6 +48,10 @@ export interface Language {
   defaultFlags: string;
   available: boolean;
   version: string;
+  /** The compiler/interpreter used or looked for: the path set in Settings, or the usual one. */
+  program: string;
+  /** The usual program ("g++"), used when no path is set. */
+  defaultProgram: string;
 }
 
 export interface Settings {
@@ -93,6 +97,8 @@ export interface FontList {
 
 export interface LanguageSettings {
   flags: string;
+  /** Compiler/interpreter: a program name or full path; "" or absent = the usual one. */
+  path?: string;
 }
 
 export interface LimitSettings {

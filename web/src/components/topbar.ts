@@ -109,7 +109,7 @@ function fillLanguageOptions(
     select.append(h('option', { text: `Auto (${detected ? detected.name : 'none'})`, attrs: { value: AUTO_VALUE } }));
   }
   for (const lang of languages) {
-    const label = lang.available ? lang.name : `${lang.name} — not installed`;
+    const label = lang.available ? lang.name : `${lang.name} — not found`;
     select.append(h('option', { text: label, attrs: { value: lang.id } }));
   }
   select.value = effective?.id ?? '';

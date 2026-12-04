@@ -50,12 +50,6 @@ func Definitions() []Definition {
 			Detect: []Candidate{
 				{Command: []string{"gcc"}, VersionArgs: versionFlag},
 			},
-			Install: []InstallRecipe{
-				{Manager: "dnf", Command: []string{"dnf", "install", "-y", "gcc"}},
-				{Manager: "apt", Command: []string{"apt-get", "install", "-y", "gcc"}},
-				{Manager: "pacman", Command: []string{"pacman", "-S", "--needed", "gcc"}},
-				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "gcc"}},
-			},
 		},
 		{
 			ID:           "cpp",
@@ -69,12 +63,6 @@ func Definitions() []Definition {
 			Helper:       outputHelper,
 			Detect: []Candidate{
 				{Command: []string{"g++"}, VersionArgs: versionFlag},
-			},
-			Install: []InstallRecipe{
-				{Manager: "dnf", Command: []string{"dnf", "install", "-y", "gcc-c++"}},
-				{Manager: "apt", Command: []string{"apt-get", "install", "-y", "g++"}},
-				{Manager: "pacman", Command: []string{"pacman", "-S", "--needed", "gcc"}},
-				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "gcc-c++"}},
 			},
 		},
 		{
@@ -91,12 +79,6 @@ func Definitions() []Definition {
 				{Command: []string{"python3"}, VersionArgs: versionFlag},
 				{Command: []string{"python"}, VersionArgs: versionFlag},
 			},
-			Install: []InstallRecipe{
-				{Manager: "dnf", Command: []string{"dnf", "install", "-y", "python3"}},
-				{Manager: "apt", Command: []string{"apt-get", "install", "-y", "python3"}},
-				{Manager: "pacman", Command: []string{"pacman", "-S", "--needed", "python"}},
-				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "python3"}},
-			},
 		},
 		{
 			ID:           "javascript",
@@ -107,15 +89,10 @@ func Definitions() []Definition {
 			DefaultFlags: "",
 			Run:          []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
 			// Debian and Ubuntu used to name the binary nodejs.
+			ToolNoun: "Node.js",
 			Detect: []Candidate{
 				{Command: []string{"node"}, VersionArgs: versionFlag},
 				{Command: []string{"nodejs"}, VersionArgs: versionFlag},
-			},
-			Install: []InstallRecipe{
-				{Manager: "dnf", Command: []string{"dnf", "install", "-y", "nodejs"}},
-				{Manager: "apt", Command: []string{"apt-get", "install", "-y", "nodejs"}},
-				{Manager: "pacman", Command: []string{"pacman", "-S", "--needed", "nodejs"}},
-				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "nodejs-default"}},
 			},
 		},
 		{
@@ -129,15 +106,9 @@ func Definitions() []Definition {
 			// The file name needn't match the class, and Java 25's `void main()` works.
 			Run:                 []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
 			CompileFailedMarker: "error: compilation failed",
+			ToolNoun:            "JDK", // single-file mode needs the compiler, which a bare Java runtime lacks
 			Detect: []Candidate{
 				{Command: []string{"java"}, VersionArgs: versionFlag},
-			},
-			// The full JDK: single-file mode needs the compiler, which a bare JRE lacks.
-			Install: []InstallRecipe{
-				{Manager: "dnf", Command: []string{"dnf", "install", "-y", "java-devel"}},
-				{Manager: "apt", Command: []string{"apt-get", "install", "-y", "default-jdk"}},
-				{Manager: "pacman", Command: []string{"pacman", "-S", "--needed", "jdk-openjdk"}},
-				{Manager: "zypper", Command: []string{"zypper", "install", "-y", "java-devel"}},
 			},
 		},
 	}

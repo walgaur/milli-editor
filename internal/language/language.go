@@ -52,14 +52,6 @@ type Candidate struct {
 	VersionArgs []string
 }
 
-// InstallRecipe is a package-manager command that installs the toolchain.
-type InstallRecipe struct {
-	// Manager is a package manager id: dnf, apt, pacman, zypper.
-	Manager string
-	// Command is the full command (without sudo; the installer adds it where needed).
-	Command []string
-}
-
 // Definition declaratively describes one language. Adding a language means adding one
 // Definition to definitions.go (plus its Monaco grammar and icon on the frontend).
 type Definition struct {
@@ -83,8 +75,9 @@ type Definition struct {
 	CompileFailedMarker string
 	// Detect lists toolchain candidates in priority order.
 	Detect []Candidate
-	// Install lists install recipes; the first one whose manager is available is used.
-	Install []InstallRecipe
+	// ToolNoun names what's missing when no toolchain is found, e.g. "JDK"; "" means
+	// "<Name> compiler" or "<Name> interpreter".
+	ToolNoun string
 }
 
 // Compiled reports whether the language has a compile step.

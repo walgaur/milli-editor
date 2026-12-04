@@ -18,7 +18,7 @@ import {
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { type RunState, activeTab, runOf, runningCount, setRun, showToast, stdinOf, store } from './appState';
 import { getContent } from './documents';
-import { effectiveLanguage } from './languages';
+import { effectiveLanguage, refreshLanguages } from './languages';
 import { isUnsaved, saveFile } from './tabs';
 import {
   caseCompileOutput,
@@ -252,6 +252,7 @@ export async function runActive(): Promise<void> {
   const finish = (final: RunResult): void => {
     setRun(run.ref.path, { running: false, result: final, runId: null, stdinOpen: false });
     outputOf(run.ref.path, mode).last = runOf(run.ref.path);
+    if (final.status === 'toolchain_missing') void refreshLanguages();
   };
   try {
     await streamRun(
@@ -343,6 +344,7 @@ async function runCases(path: string, language: string, only: string[] | null): 
   const finish = (final: RunResult): void => {
     caseRunFinished(run.ref.path, final);
     setRun(run.ref.path, { running: false, result: final, runId: null });
+    if (final.status === 'toolchain_missing') void refreshLanguages();
   };
   try {
     await streamRun(
