@@ -63,6 +63,13 @@ export function onUnauthorized(handler: () => void): void {
   unauthorizedHandler = handler;
 }
 
+let openElsewhereHandler: () => void = () => {};
+
+/** Registers the callback invoked when the server refuses a change because the editor is open elsewhere. */
+export function onOpenElsewhere(handler: () => void): void {
+  openElsewhereHandler = handler;
+}
+
 type Method = 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE';
 
 /** This page's id: runs carry it, so the shared run list can tell "this tab" from others. */
@@ -73,7 +80,8 @@ async function request<T>(method: Method, path: string, body?: unknown, signal?:
   const init: RequestInit = {
     method,
     credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
+    // The server only accepts changes from the page that has the editor.
+    headers: { Accept: 'application/json', 'X-Milli-Page': CLIENT_ID },
   };
   if (signal) init.signal = signal;
   if (body !== undefined) {
@@ -93,7 +101,9 @@ async function request<T>(method: Method, path: string, body?: unknown, signal?:
     unauthorizedHandler();
   }
   if (!res.ok) {
-    throw await toApiError(res);
+    const err = await toApiError(res);
+    if (err.code === ErrorCode.OpenElsewhere && !path.startsWith('/pages/')) openElsewhereHandler();
+    throw err;
   }
   if (res.status === 204) {
     return undefined as T;
@@ -266,6 +276,10 @@ export interface PageEventHandlers {
   runs: (list: RunList) => void;
   system: (stats: SystemStats) => void;
   run: (event: PageRunEvent) => void;
+  /** Another page took the editor over. */
+  taken: () => void;
+  /** Unsaved edits from the page that had the editor are waiting to be collected. */
+  handoff: () => void;
   open?: () => void;
   error?: () => void;
 }
@@ -292,6 +306,8 @@ export function openPageEvents(system: boolean, on: PageEventHandlers): () => vo
   listen('runs', on.runs);
   listen('system', on.system);
   listen('run', on.run);
+  listen('taken', on.taken);
+  listen('handoff', on.handoff);
   if (on.open) source.onopen = on.open;
   if (on.error) source.onerror = on.error;
   return () => source.close();
@@ -306,6 +322,24 @@ export function closePage(): void {
   if (!navigator.sendBeacon?.(url)) {
     void fetch(url, { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
   }
+}
+
+/**
+ * Asks for the editor: Milli is open in one place at a time. Without takeover this fails
+ * with open_elsewhere while another page has it; with it, that page loses it.
+ */
+export function claimEditor(takeover: boolean): Promise<void> {
+  return request('POST', `/pages/${encodeURIComponent(CLIENT_ID)}/claim`, { takeover });
+}
+
+/** Leaves this page's unsaved edits for the page that took the editor over. */
+export function handOver(data: unknown): Promise<void> {
+  return request('POST', `/pages/${encodeURIComponent(CLIENT_ID)}/handoff`, data);
+}
+
+/** Collects unsaved edits other pages left for this one (it must have the editor). */
+export function collectHandoffs<T>(): Promise<T[]> {
+  return request('POST', `/pages/${encodeURIComponent(CLIENT_ID)}/handoffs`);
 }
 
 /** Lists the runs in progress from every browser tab. */

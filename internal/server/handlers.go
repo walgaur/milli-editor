@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -207,12 +209,22 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	var mine *page
 	var notify chan struct{}
-	if client := q.Get("client"); client != "" {
+	client := q.Get("client")
+	if client != "" {
 		p, release := h.pages.attach(client)
 		defer release()
 		mine, notify = p, p.notify
 	}
+	// A page connecting without the editor (it was taken while the page was away) is told.
+	checked := client == ""
 	streamSSE(w, r, func(send func(string, any) bool) bool {
+		if !checked {
+			checked = true
+			if !h.pages.holdEditor(client) {
+				send("taken", struct{}{})
+				return false
+			}
+		}
 		select {
 		case <-r.Context().Done():
 			return false
@@ -236,8 +248,85 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 // pageClose: a page (browser tab) is being closed or reloaded; its runs stop right away
 // (without waiting for its event stream's grace period).
 func (h *handlers) pageClose(w http.ResponseWriter, r *http.Request) {
-	h.cfg.Runner.StopClient(r.PathValue("client"))
+	client := r.PathValue("client")
+	h.pages.release(client) // a reload claims the editor again at once
+	h.cfg.Runner.StopClient(client)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// openElsewhere is the message for pages that don't have the editor.
+const openElsewhere = "Milli editor is open in another tab, browser or device."
+
+// pageClaim: a page asks for the editor; Milli is open in one place at a time. With
+// takeover it takes it from the page that has it, which is told and has its runs stopped.
+func (h *handlers) pageClaim(w http.ResponseWriter, r *http.Request) {
+	var req api.ClaimRequest
+	if err := decode(w, r, 1<<10, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	prev, ok := h.pages.claim(r.PathValue("client"), req.Takeover)
+	if !ok {
+		writeError(w, http.StatusConflict, api.CodeOpenElsewhere, openElsewhere)
+		return
+	}
+	if prev != "" {
+		h.pages.publish(prev, "taken", struct{}{})
+		if h.cfg.Runner != nil {
+			h.cfg.Runner.StopClient(prev)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// pageHandoff: a page that lost the editor leaves its unsaved edits (any JSON; only the
+// editor reads it) for the page that has it, which is told to collect them.
+func (h *handlers) pageHandoff(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHandoffBytes))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, api.CodeBadRequest, "too much to hand over")
+		return
+	}
+	if !json.Valid(data) {
+		writeError(w, http.StatusBadRequest, api.CodeBadRequest, "invalid JSON body")
+		return
+	}
+	owner, ok := h.pages.leave(data)
+	if !ok {
+		writeError(w, http.StatusRequestEntityTooLarge, api.CodeBadRequest, "too much to hand over")
+		return
+	}
+	if owner != "" {
+		h.pages.publish(owner, "handoff", struct{}{})
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// pageHandoffs: the page with the editor collects the unsaved edits left for it.
+func (h *handlers) pageHandoffs(w http.ResponseWriter, r *http.Request) {
+	list, ok := h.pages.takeHandoffs(r.PathValue("client"))
+	if !ok {
+		writeError(w, http.StatusConflict, api.CodeOpenElsewhere, openElsewhere)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+// pageHeader carries the editor page's client id on API requests.
+const pageHeader = "X-Milli-Page"
+
+// requireEditor refuses changes from an editor page that doesn't have the editor (one
+// left open elsewhere, e.g. a laptop waking up): only one place edits at a time.
+// Requests without the header (the tray, the CLI) and the /pages endpoints pass.
+func (h *handlers) requireEditor(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		write := r.Method != http.MethodGet && r.Method != http.MethodHead
+		if write && !strings.HasPrefix(r.URL.Path, "/api/v1/pages/") && !h.pages.mayWrite(r.Header.Get(pageHeader)) {
+			writeError(w, http.StatusConflict, api.CodeOpenElsewhere, openElsewhere)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // runStop stops a run started from any browser tab.

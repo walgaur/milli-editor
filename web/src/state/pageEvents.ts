@@ -8,9 +8,16 @@ import { dispatchRunEvent, reconcileRuns } from './run';
 import { applyRunList } from './runsFeed';
 import { applySystemSample, systemPaused, systemStreamError, systemWanted } from './system';
 
+/** What the stream tells about the editor being open in one place at a time (oneEditor). */
+export interface EditorEvents {
+  taken: () => void;
+  handoff: () => void;
+}
+
 let close: (() => void) | null = null;
 let withSystem = false;
 let failed = false;
+let editor: EditorEvents = { taken: () => {}, handoff: () => {} };
 
 function connect(): void {
   close?.();
@@ -20,6 +27,8 @@ function connect(): void {
     runs: applyRunList,
     system: applySystemSample,
     run: dispatchRunEvent,
+    taken: () => editor.taken(),
+    handoff: () => editor.handoff(),
     open: () => {
       if (failed) {
         failed = false;
@@ -36,18 +45,25 @@ function connect(): void {
 
 /** Reconnects when system usage is turned on or off, or the page is shown or hidden. */
 function update(): void {
-  if (systemWanted() === withSystem) return;
+  if (!close || systemWanted() === withSystem) return;
   if (withSystem) systemPaused();
   connect(); // runs keep going: the server holds their events through a short reconnect
 }
 
 /** Opens the stream (after the initial data and settings are loaded). */
-export function startPageEvents(): void {
+export function startPageEvents(events: EditorEvents): void {
   if (close) return;
+  editor = events;
   connect();
   store.select(
     (s) => s.settings.editor.showSystemUsage,
     () => update(),
   );
   document.addEventListener('visibilitychange', update);
+}
+
+/** Closes the stream for good (the editor moved to another page). */
+export function stopPageEvents(): void {
+  close?.();
+  close = null;
 }

@@ -114,6 +114,17 @@ export function replaceContent(path: string, content: string): void {
   markSaved(path, content);
 }
 
+/** Sets the live text as an unsaved edit; what's on disk stays the saved content. */
+export function setEditedContent(path: string, content: string): void {
+  const doc = docs.get(path);
+  if (!doc) return;
+  if (contentOf(doc) !== content) {
+    if (doc.session) doc.session.replaceAll(content);
+    else doc.text = content;
+  }
+  syncDirty(doc);
+}
+
 export function setDocumentLanguage(path: string, languageId: string): void {
   const doc = docs.get(path);
   if (!doc || doc.languageId === languageId) return;

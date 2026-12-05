@@ -20,21 +20,28 @@ type ErrorDetail struct {
 
 // Error codes used across the API.
 const (
-	CodeBadRequest   = "bad_request"
-	CodeUnauthorized = "unauthorized"
-	CodeForbidden    = "forbidden"
-	CodeNotFound     = "not_found"
-	CodeConflict     = "conflict"       // file changed on disk since baseVersion (409)
-	CodeExists       = "already_exists" // create/rename target exists (409)
-	CodeRunNotFound  = "run_not_found"  // stdin for a run that ended or never existed (404)
-	CodeStdinClosed  = "stdin_closed"   // stdin was already closed (EOF sent) (409)
-	CodeBinaryFile   = "binary_file"    // file is not text (422)
-	CodeFileTooLarge = "file_too_large" // file exceeds 5 MB (422)
-	CodeCaseTooLarge = "case_too_large" // a test case exceeds MaxTestCaseBytes (413)
-	CodeTooManyRuns  = "too_many_runs"  // too many programs running (in the tab or in total) (429)
-	CodeInvalidPath  = "invalid_path"   // absolute, "..", or escapes the root (400)
-	CodeInternal     = "internal_error"
+	CodeBadRequest    = "bad_request"
+	CodeUnauthorized  = "unauthorized"
+	CodeForbidden     = "forbidden"
+	CodeNotFound      = "not_found"
+	CodeConflict      = "conflict"       // file changed on disk since baseVersion (409)
+	CodeExists        = "already_exists" // create/rename target exists (409)
+	CodeRunNotFound   = "run_not_found"  // stdin for a run that ended or never existed (404)
+	CodeStdinClosed   = "stdin_closed"   // stdin was already closed (EOF sent) (409)
+	CodeBinaryFile    = "binary_file"    // file is not text (422)
+	CodeFileTooLarge  = "file_too_large" // file exceeds 5 MB (422)
+	CodeCaseTooLarge  = "case_too_large" // a test case exceeds MaxTestCaseBytes (413)
+	CodeTooManyRuns   = "too_many_runs"  // too many programs running (in the tab or in total) (429)
+	CodeInvalidPath   = "invalid_path"   // absolute, "..", or escapes the root (400)
+	CodeOpenElsewhere = "open_elsewhere" // the editor is open in another tab, browser or device (409)
+	CodeInternal      = "internal_error"
 )
+
+// ClaimRequest is the body of POST /pages/{client}/claim: the page asks for the editor
+// (Milli is open in one place at a time). Takeover takes it from the page that has it.
+type ClaimRequest struct {
+	Takeover bool `json:"takeover"`
+}
 
 // Info is returned by GET /info.
 type Info struct {

@@ -215,6 +215,9 @@ func (s *Server) routes() http.Handler {
 	apiMux.HandleFunc("POST "+p+"/run/{id}/stop", h.runStop)
 	apiMux.HandleFunc("GET "+p+"/events", h.pageEvents)
 	apiMux.HandleFunc("POST "+p+"/pages/{client}/close", h.pageClose)
+	apiMux.HandleFunc("POST "+p+"/pages/{client}/claim", h.pageClaim)
+	apiMux.HandleFunc("POST "+p+"/pages/{client}/handoff", h.pageHandoff)
+	apiMux.HandleFunc("POST "+p+"/pages/{client}/handoffs", h.pageHandoffs)
 	apiMux.HandleFunc("GET "+p+"/runs", h.runs)
 	apiMux.HandleFunc("GET "+p+"/runs/events", h.runsEvents)
 	apiMux.HandleFunc("GET "+p+"/workspace", h.getWorkspace)
@@ -242,7 +245,7 @@ func (s *Server) routes() http.Handler {
 	})
 
 	mux := http.NewServeMux()
-	mux.Handle("/api/", s.requireAuth(apiMux))
+	mux.Handle("/api/", s.requireAuth(h.requireEditor(apiMux)))
 	mux.Handle("/", s.tokenLogin(s.cfg.WebUI))
 
 	return s.checkHost(s.checkOrigin(mux))

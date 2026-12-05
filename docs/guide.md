@@ -20,6 +20,7 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 - **Startup.** Milli reopens the last folder. With none (first launch, or it was moved or deleted), it asks where to save: **choose a folder** (or create one), or **continue without a folder**.
 - **Temporary files** (no folder): files live in a private folder in the system's temp directory. They survive page reloads but are **deleted when Milli stops**; the explorer says so. **Save to a Folder…** moves them into a folder you pick (asking before replacing files there), and Milli keeps saving there.
 - **Where a file is saved is always visible.** The explorer shows the folder's name and path (click the path to copy it), hovering a tab shows the file's full path, and the folder menu (click the folder name) has Open Folder, recent folders, Copy Path and Open in File Manager. Right-click a file for Copy Path / Open in File Manager.
+- **Open in one place at a time.** One browser tab, in any browser or on any device. Anywhere else, Milli offers **Use here**, which brings over your open files, unsaved changes and STDIN text (programs running in the old tab stop).
 - **Duplicate** (right-click a file or folder) makes `bfs_copy.cpp` (then `bfs_copy2.cpp`, …) or `graphs_copy/` next to the original. The copy opens with its name ready to edit (Escape keeps `_copy`). Test cases and language choices are copied too, and a file with unsaved edits is copied as shown in the editor. Nothing existing is ever overwritten.
 
 ## Editing
@@ -46,14 +47,14 @@ Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a te
 
 Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles and runs it.
 
-- **Every file runs on its own.** Each open file has its own input, output and console. Several files can run at once: up to 7 per browser tab, 20 in total. A running file's tab shows a spinner. Closing a file's tab stops its program; closing or reloading the browser tab stops all of its programs.
+- **Every file runs on its own.** Each open file has its own input, output and console. Several files can run at once (up to 7). A running file's tab shows a spinner. Closing a file's tab stops its program; closing or reloading the browser tab stops all of its programs.
 - **I/O tab** (default): what you type in STDIN is the program's entire input. Empty STDIN means end-of-input right away (`input()` raises `EOFError`).
 - **Console tab:** a simple terminal. Type under the output while the program runs and press Enter; **EOF** (or <kbd>Ctrl</kbd>+<kbd>D</kbd>) ends input.
 - **Which compiler or interpreter runs:** the usual one on your PATH (`gcc`, `g++`, `python3`, `node`, `java`). Milli doesn't install them: install them the usual way for your system. To use another one (a different version, a JDK in `/opt`, a virtualenv's Python), set **Program** in Settings → Languages to its name or full path; the row shows whether it was found and its version. `milli lang list` shows the same in a terminal.
 - **JavaScript** runs with Node.js. Read all of STDIN with `require('fs').readFileSync(0, 'utf8')`, or use `readline` in the console. `.js` files may use `import`; `.mjs` files are always modules.
 - **Java** runs as a single file (`java File.java`, Java 11 or newer with the JDK): the file name doesn't have to match the class, nothing is left behind, and Java 25's short `void main() { … }` works. It compiles as it starts, so each run (and each test case) takes about half a second longer.
 - **Output streams live,** with stderr in red. C/C++ output appears line by line; in the console, prompts without a newline (`printf("n: ")`) appear before the program waits. C++ that calls `sync_with_stdio(false)` keeps its fast buffer in I/O runs: print `std::endl` or `std::flush` to see output immediately.
-- **Running programs** show in the status bar (`▶ solve.py 0:12`). Click for every program running on this Milli, from every browser tab, with CPU, memory and a Stop button.
+- **Running programs** show in the status bar (`▶ solve.py 0:12`). Click for every program running on this Milli, with CPU, memory and a Stop button.
 
 ## Test cases
 

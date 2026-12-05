@@ -11,6 +11,7 @@ import {
   markSaved,
   renameDocument,
   replaceContent,
+  setEditedContent,
 } from './documents';
 import { highlightLanguageId } from './languages';
 import { flushFileCases } from './testcases';
@@ -236,4 +237,40 @@ export function markDeletedOnDisk(path: string): void {
   store.update((s) => ({
     tabs: s.tabs.map((t) => (isWithin(t.path, path) && t.status === 'ready' ? { ...t, deletedOnDisk: true } : t)),
   }));
+}
+
+/**
+ * Opens a file with unsaved edits brought over from the page that had the editor
+ * (oneEditor). `baseVersion` is the disk version they were made on ("" = the file was
+ * deleted there): if the file changed since, the tab says so and saving asks first.
+ * Returns false if it couldn't be opened, or the file was already edited here.
+ */
+export async function openWithEdits(path: string, content: string, baseVersion: string): Promise<boolean> {
+  const existing = getTab(path);
+  if (existing && (existing.status !== 'ready' || existing.dirty)) return false;
+  let disk: FileContent | null = null;
+  try {
+    disk = await api.readFile(path);
+  } catch (err) {
+    if (!api.isApiError(err, ErrorCode.NotFound)) return false;
+  }
+  const onDisk = disk?.content ?? '';
+  if (getTab(path)) {
+    replaceContent(path, onDisk);
+  } else {
+    store.update((s) => ({ tabs: [...s.tabs, newTab(path)] }));
+    createDocument(path, onDisk, highlightLanguageId(path));
+  }
+  setEditedContent(path, content);
+  const changedSince = disk !== null && baseVersion !== '' && disk.version !== baseVersion && content !== onDisk;
+  updateTab(path, {
+    status: 'ready',
+    message: '',
+    dirty: content !== onDisk,
+    // Changed on disk since: keep the old version so a save is refused until the user decides.
+    diskVersion: disk ? (changedSince ? baseVersion : disk.version) : '',
+    deletedOnDisk: disk === null,
+    notice: changedSince ? 'external' : null,
+  });
+  return true;
 }

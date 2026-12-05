@@ -12,18 +12,37 @@ const (
 	pageGrace = 5 * time.Second
 	// maxPageQueue bounds events waiting for a page that is slow or reconnecting.
 	maxPageQueue = 128 << 20
+	// claimWait: a page that claimed the editor holds it this long before its event stream
+	// connects (it loads its data first); after that, only while connected.
+	claimWait = 10 * time.Second
+	// leaveGrace: a page that lost the editor to another may still write this long, to
+	// save what it had pending (test cases, settings) before it hands over.
+	leaveGrace = 5 * time.Second
+	// maxHandoffBytes bounds the unsaved edits waiting for the page that took over.
+	maxHandoffBytes = 64 << 20
 )
 
 // pageHub queues events for each page (browser tab), identified by the client id it sends,
 // and notices when a page has gone. A page reads its queue over its one event stream
 // (GET /events), so it needs a single connection however many programs it runs: browsers
 // allow only 6 connections per server for http:// pages, shared by all tabs.
+//
+// The hub also knows which page has the editor: Milli is open in one place at a time
+// (any tab, browser or device). Others are told it's open somewhere else and can take
+// it over; the page that loses it hands its unsaved edits over through the hub.
 type pageHub struct {
 	grace  time.Duration
 	onGone func(client string)
 
 	mu    sync.Mutex
 	pages map[string]*page
+
+	owner     string    // the page with the editor ("" = none)
+	claimedAt time.Time // when owner claimed it
+	left      string    // the page that last lost the editor to another
+	leftAt    time.Time
+	handoffs  []json.RawMessage // unsaved edits for the page with the editor
+	handBytes int
 }
 
 type page struct {
@@ -65,6 +84,9 @@ func (h *pageHub) armLocked(client string, p *page) {
 			return
 		}
 		delete(h.pages, client)
+		if h.owner == client {
+			h.owner = ""
+		}
 		h.mu.Unlock()
 		if h.onGone != nil {
 			h.onGone(client)
@@ -124,4 +146,93 @@ func (h *pageHub) drain(p *page) []queuedEvent {
 	q := p.queue
 	p.queue, p.bytes = nil, 0
 	return q
+}
+
+// ownerHereLocked reports whether the page with the editor is still there: connected, or
+// claimed recently and still loading.
+func (h *pageHub) ownerHereLocked(now time.Time) bool {
+	if h.owner == "" {
+		return false
+	}
+	if p, ok := h.pages[h.owner]; ok && p.conns > 0 {
+		return true
+	}
+	return now.Sub(h.claimedAt) < claimWait
+}
+
+// claim gives client the editor. While another page has it, claim fails unless takeover;
+// then that page loses it and is returned as prev (to be told and have its runs stopped).
+func (h *pageHub) claim(client string, takeover bool) (prev string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := time.Now()
+	if h.owner != "" && h.owner != client && h.ownerHereLocked(now) {
+		if !takeover {
+			return "", false
+		}
+		prev = h.owner
+		h.left, h.leftAt = prev, now
+	}
+	h.owner, h.claimedAt = client, now
+	return prev, true
+}
+
+// release: client is going away (closed or reloaded); if it had the editor, nobody has.
+func (h *pageHub) release(client string) {
+	h.mu.Lock()
+	if h.owner == client {
+		h.owner = ""
+	}
+	h.mu.Unlock()
+}
+
+// mayWrite reports whether client may change things: it has the editor, nobody has, or it
+// just lost it and is saving what it had pending. An empty client (not an editor page,
+// e.g. the tray) always may.
+func (h *pageHub) mayWrite(client string) bool {
+	if client == "" {
+		return true
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.owner == "" || h.owner == client || (client == h.left && time.Since(h.leftAt) < leaveGrace)
+}
+
+// holdEditor reports whether client has the editor, taking it if nobody has (a page that
+// reconnects after its laptop slept through the grace period carries on).
+func (h *pageHub) holdEditor(client string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.owner == "" {
+		h.owner, h.claimedAt = client, time.Now()
+	}
+	return h.owner == client
+}
+
+// leave keeps a page's unsaved edits for the page with the editor and returns that page
+// (to be told), or "" if nobody has it yet (it collects them once it does).
+func (h *pageHub) leave(data json.RawMessage) (owner string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.handBytes+len(data) > maxHandoffBytes {
+		return "", false
+	}
+	h.handoffs = append(h.handoffs, data)
+	h.handBytes += len(data)
+	return h.owner, true
+}
+
+// takeHandoffs returns the unsaved edits left for client, if it has the editor.
+func (h *pageHub) takeHandoffs(client string) ([]json.RawMessage, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.owner != client {
+		return nil, false
+	}
+	out := h.handoffs
+	h.handoffs, h.handBytes = nil, 0
+	if out == nil {
+		out = []json.RawMessage{}
+	}
+	return out, true
 }

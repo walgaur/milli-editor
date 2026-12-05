@@ -2605,6 +2605,17 @@ body.resizing-y * {
   color: var(--text);
 }
 
+.open-elsewhere .btn {
+  margin-top: 20px;
+}
+
+.open-elsewhere .open-elsewhere-note {
+  max-width: 420px;
+  margin-inline: auto;
+  font-size: 13px;
+  color: var(--danger);
+}
+
 /* ---------- Motion ---------- */
 
 @keyframes fade-in {

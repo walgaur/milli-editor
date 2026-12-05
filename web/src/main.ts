@@ -22,6 +22,7 @@ import { runActive } from './state/run';
 import { applyLocalSettings, flushSettings, syncSettingsFromDisk } from './state/settings';
 import { hasUnsavedTabs, saveActive } from './state/tabs';
 import { startPageEvents } from './state/pageEvents';
+import { claimEditor, collectHandoffs, leaveEditor, leftEditor, showOpenElsewhere } from './state/oneEditor';
 import { setWorkspace } from './state/workspace';
 import { h } from './util/dom';
 import { APP_NAME, logo } from './util/logo';
@@ -66,7 +67,7 @@ function bindGlobalShortcuts(): void {
 
   window.addEventListener('beforeunload', (e) => {
     flushSettings();
-    if (hasUnsavedTabs()) {
+    if (hasUnsavedTabs() && !leftEditor()) {
       e.preventDefault();
       e.returnValue = '';
     }
@@ -123,7 +124,7 @@ async function loadInitialData(): Promise<void> {
   if (failed) showToast(`Couldn't load everything from the server: ${api.errorMessage(failed.reason)}`);
 }
 
-function start(): void {
+async function start(): Promise<void> {
   const root = document.getElementById('app');
   if (!root) throw new Error('#app element missing');
 
@@ -132,9 +133,18 @@ function start(): void {
     store.set({ unauthorized: true });
     showUnauthorized();
   });
+  // A change refused because another page took the editor over (its event may be late).
+  api.onOpenElsewhere(() => void leaveEditor());
 
   applyLocalSettings();
   applyTheme();
+  // Milli is open in one place at a time: claim it before loading anything.
+  if (!(await claimEditor())) {
+    showOpenElsewhere();
+    return;
+  }
+  if (store.get().unauthorized) return;
+
   applyTitle();
   buildShell(root);
   bindGlobalShortcuts();
@@ -142,8 +152,10 @@ function start(): void {
 
   void loadInitialData().then(() => {
     if (store.get().unauthorized) return;
-    startPageEvents(); // after settings loaded: system usage may be turned off
+    // After settings loaded: system usage may be turned off.
+    startPageEvents({ taken: () => void leaveEditor(), handoff: () => void collectHandoffs() });
+    void collectHandoffs(); // opened with "Use here": the session left by the other page
   });
 }
 
-start();
+void start();

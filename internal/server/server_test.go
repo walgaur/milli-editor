@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -168,6 +169,7 @@ type req struct {
 	host, origin       string
 	noCookie           bool
 	cookie             string
+	page               string // X-Milli-Page
 }
 
 func do(t *testing.T, s *Server, r req) *httptest.ResponseRecorder {
@@ -179,6 +181,9 @@ func do(t *testing.T, s *Server, r req) *httptest.ResponseRecorder {
 	}
 	if r.origin != "" {
 		hr.Header.Set("Origin", r.origin)
+	}
+	if r.page != "" {
+		hr.Header.Set(pageHeader, r.page)
 	}
 	if !r.noCookie {
 		val := testToken
@@ -788,5 +793,98 @@ func TestLinks(t *testing.T) {
 	all := Links("0.0.0.0", 7070, nil, "t")
 	if all[len(all)-1] != "http://localhost:7070/?token=t" {
 		t.Errorf("Links(0.0.0.0) = %v, want localhost last", all)
+	}
+}
+
+// Milli is open in one place at a time: a second page is refused until it takes over; the
+// page that lost it is told, can't change anything, and hands its edits over.
+func TestOneEditorAtATime(t *testing.T) {
+	s, _ := newTestServer(t)
+	claim := func(page string, takeover bool) *httptest.ResponseRecorder {
+		return do(t, s, req{method: "POST", path: "/api/v1/pages/" + page + "/claim", body: fmt.Sprintf(`{"takeover":%t}`, takeover)})
+	}
+	save := func(page string) int {
+		return do(t, s, req{method: "PUT", path: "/api/v1/fs/file", body: `{"path":"a.txt","content":"x","baseVersion":""}`, page: page}).Code
+	}
+
+	if rec := claim("a", false); rec.Code != 204 {
+		t.Fatalf("first claim: %d %s", rec.Code, rec.Body)
+	}
+	if rec := claim("a", false); rec.Code != 204 {
+		t.Fatalf("claiming again: %d", rec.Code)
+	}
+	if rec := claim("b", false); rec.Code != 409 || errCode(t, rec) != api.CodeOpenElsewhere {
+		t.Fatalf("second page: %d %s", rec.Code, rec.Body)
+	}
+	if got := save("a"); got != 200 {
+		t.Fatalf("save by the editor: %d", got)
+	}
+	if got := save("b"); got != 409 {
+		t.Fatalf("save by the other page: %d", got)
+	}
+	if got := save(""); got != 200 {
+		t.Fatalf("save without a page (tray, CLI): %d", got)
+	}
+	if rec := do(t, s, req{method: "GET", path: "/api/v1/fs/tree", page: "b"}); rec.Code != 200 {
+		t.Fatalf("reading from the other page: %d", rec.Code)
+	}
+
+	// b takes over: a is told, may still save what it had pending for a moment.
+	if rec := claim("b", true); rec.Code != 204 {
+		t.Fatalf("takeover: %d %s", rec.Code, rec.Body)
+	}
+	if got := save("b"); got != 200 {
+		t.Fatalf("save after takeover: %d", got)
+	}
+	if got := save("a"); got != 200 {
+		t.Fatalf("pending save right after losing the editor: %d", got)
+	}
+	if got := save("c"); got != 409 {
+		t.Fatalf("save by a third page: %d", got)
+	}
+
+	// a hands its unsaved edits over; only the page with the editor collects them, once.
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/pages/a/handoff", body: `{"files":[1]}`}); rec.Code != 204 {
+		t.Fatalf("handoff: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/pages/a/handoffs"}); rec.Code != 409 {
+		t.Fatalf("collected by a page without the editor: %d", rec.Code)
+	}
+	rec := do(t, s, req{method: "POST", path: "/api/v1/pages/b/handoffs"})
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `[{"files":[1]}]` {
+		t.Fatalf("collect: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(t, s, req{method: "POST", path: "/api/v1/pages/b/handoffs"})
+	if strings.TrimSpace(rec.Body.String()) != `[]` {
+		t.Fatalf("collected twice: %s", rec.Body)
+	}
+
+	// Closing (or reloading) the page frees the editor at once.
+	do(t, s, req{method: "POST", path: "/api/v1/pages/b/close"})
+	if rec := claim("c", false); rec.Code != 204 {
+		t.Fatalf("claim after the editor closed: %d", rec.Code)
+	}
+}
+
+func TestEditorFreedWhenItsPageIsGone(t *testing.T) {
+	hub := newPageHub(30*time.Millisecond, nil)
+	if _, ok := hub.claim("a", false); !ok {
+		t.Fatal("claim")
+	}
+	_, release := hub.attach("a")
+	if _, ok := hub.claim("b", false); ok {
+		t.Fatal("claimed while the editor's page is connected")
+	}
+	release()
+	time.Sleep(80 * time.Millisecond) // past the grace period: a is gone
+	if _, ok := hub.claim("b", false); !ok {
+		t.Fatal("editor still held by a page that is gone")
+	}
+	if !hub.holdEditor("b") || hub.holdEditor("a") {
+		t.Fatal("wrong page has the editor")
+	}
+	hub.release("b")
+	if !hub.holdEditor("a") {
+		t.Fatal("a page reconnecting while nobody has the editor should take it")
 	}
 }

@@ -27,6 +27,7 @@ export const ErrorCode = {
   InvalidPath: 'invalid_path',
   RunNotFound: 'run_not_found',
   StdinClosed: 'stdin_closed',
+  OpenElsewhere: 'open_elsewhere',
   Internal: 'internal_error',
 } as const;
 
