@@ -1,72 +1,122 @@
-/* Theme tokens. Dark is the default; [data-theme] on <html> switches the whole UI. */
+/* Design tokens. Calm and minimal: neutral surfaces, separation by space and tone (almost
+   no lines), one accent used sparingly, colour only where it means something.
+   Dark is the default; [data-theme] on <html> switches the whole UI. The accent comes from
+   Settings (set on <html> by appearance.ts); its shades are derived here. */
 
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #16171a;
-  --bg-panel: #1c1d21;
-  --bg-editor: #1e1f23;
-  --bg-elevated: #25272c;
-  --bg-hover: #2a2c32;
-  --bg-active: #32353c;
-  --bg-input: #141518;
-  --border: #2c2e34;
-  --border-strong: #3a3d45;
-  --text: #e2e4e8;
-  --text-muted: #9097a1;
-  --text-faint: #646a73;
-  --accent: #4f8cff;
-  --accent-hover: #6b9fff;
-  --accent-text: #ffffff;
-  --accent-soft: rgba(79, 140, 255, 0.16);
-  --success: #3fb950;
-  --success-soft: rgba(63, 185, 80, 0.14);
-  --danger: #f2615f;
-  --danger-soft: rgba(242, 97, 95, 0.12);
-  --warning: #e3b341;
-  --warning-soft: rgba(227, 179, 65, 0.12);
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --canvas: #0d0e10;
+  --surface: #15161a;
+  --surface-2: #1b1c21;
+  --raised: #202127;
+  --hover: rgba(255, 255, 255, 0.045);
+  --press: rgba(255, 255, 255, 0.075);
+  --line: rgba(255, 255, 255, 0.06);
+  --line-strong: rgba(255, 255, 255, 0.11);
+  --text: #e7e8eb;
+  --muted: #9a9ea8;
+  --faint: #7a7f8a;
+  --ok: #62c48e;
+  --bad: #ef8080;
+  --warn: #dcab5e;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
   --backdrop: rgba(5, 6, 8, 0.55);
   --scrollbar: rgba(255, 255, 255, 0.14);
+  /* Accent-coloured text: lighter than the accent on dark. */
+  --accent-fg: color-mix(in oklab, var(--accent) 78%, white);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #eef0f3;
-  --bg-panel: #f7f8fa;
-  --bg-editor: #ffffff;
-  --bg-elevated: #ffffff;
-  --bg-hover: #e8ebef;
-  --bg-active: #dde2e8;
-  --bg-input: #ffffff;
-  --border: #dadde2;
-  --border-strong: #c5c9d0;
-  --text: #1f2328;
-  --text-muted: #5b636d;
-  --text-faint: #8c939c;
-  --accent: #2563eb;
-  --accent-hover: #1d4fd8;
-  --accent-text: #ffffff;
-  --accent-soft: rgba(37, 99, 235, 0.12);
-  --success: #1a7f37;
-  --success-soft: rgba(26, 127, 55, 0.1);
-  --danger: #cf222e;
-  --danger-soft: rgba(207, 34, 46, 0.08);
-  --warning: #9a6700;
-  --warning-soft: rgba(154, 103, 0, 0.1);
-  --shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+  --canvas: #ececea;
+  --surface: #ffffff;
+  --surface-2: #f6f6f4;
+  --raised: #ffffff;
+  --hover: rgba(0, 0, 0, 0.04);
+  --press: rgba(0, 0, 0, 0.07);
+  --line: rgba(0, 0, 0, 0.07);
+  --line-strong: rgba(0, 0, 0, 0.13);
+  --text: #1b1c1f;
+  --muted: #5d616a;
+  --faint: #6b6f78;
+  --ok: #23874f;
+  --bad: #c93c3c;
+  --warn: #a8691a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.05);
+  --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
   --backdrop: rgba(15, 23, 42, 0.32);
   --scrollbar: rgba(0, 0, 0, 0.18);
+  /* Darker than the accent on light, so it stays readable. */
+  --accent-fg: color-mix(in oklab, var(--accent) 80%, black);
 }
 
 :root {
-  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
+  /* One accent; everything else is derived from it. --on-accent (text on an accent fill)
+     is set with it, from its brightness. */
+  --accent: #7c8cff;
+  --on-accent: #0b0c0e;
+  --accent-soft: color-mix(in oklab, var(--accent) 15%, transparent);
+  --accent-softer: color-mix(in oklab, var(--accent) 8%, transparent);
+  --accent-ring: color-mix(in oklab, var(--accent) 55%, transparent);
+  --accent-strong: color-mix(in oklab, var(--accent) 88%, var(--text));
+  --ok-soft: color-mix(in oklab, var(--ok) 14%, transparent);
+  --bad-soft: color-mix(in oklab, var(--bad) 12%, transparent);
+  --warn-soft: color-mix(in oklab, var(--warn) 12%, transparent);
+
+  /* Type: the app's font (Settings → Appearance, Inter by default) and the code font. */
+  --app-font: "Inter";
+  --font-ui: var(--app-font), system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Shape and motion. */
+  --radius-card: 12px;
+  --radius-control: 8px;
   --radius: 6px;
   --radius-sm: 4px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out: var(--ease);
+  --dur: 150ms;
+  --dur-slow: 240ms;
+
   --topbar-h: 46px;
   --activitybar-w: 44px;
   --tabbar-h: 36px;
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --dur: 150ms;
+
+  /* Older names, kept while each part of the UI moves to the tokens above. */
+  --bg: var(--canvas);
+  --bg-panel: var(--surface);
+  --bg-editor: var(--surface);
+  --bg-elevated: var(--raised);
+  --bg-hover: var(--hover);
+  --bg-active: var(--press);
+  --bg-input: var(--surface-2);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --text-muted: var(--muted);
+  --text-faint: var(--faint);
+  --accent-hover: var(--accent-strong);
+  --accent-text: var(--on-accent);
+  --success: var(--ok);
+  --success-soft: var(--ok-soft);
+  --danger: var(--bad);
+  --danger-soft: var(--bad-soft);
+  --warning: var(--warn);
+  --warning-soft: var(--warn-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0ms;
+    --dur-slow: 0ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

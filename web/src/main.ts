@@ -1,4 +1,5 @@
 // Entry point: builds the shell, wires global shortcuts, and loads data from the server.
+import './theme/fonts.css';
 import './theme/theme.css';
 import './theme/app.css';
 
@@ -29,6 +30,7 @@ import { applyLocalSettings, flushSettings, syncSettingsFromDisk } from './state
 import { hasUnsavedTabs, saveActive } from './state/tabs';
 import { flushTerminalLayout } from './state/terminal';
 import { setWorkspace } from './state/workspace';
+import { applyAppearance } from './theme/appearance';
 import { h } from './util/dom';
 import { APP_NAME, logo } from './util/logo';
 
@@ -98,20 +100,11 @@ function applyTitle(): void {
   );
 }
 
-function applyTheme(): void {
-  store.select(
-    (s) => s.settings.editor.theme,
-    (theme) => {
-      document.documentElement.dataset.theme = theme;
-    },
-  );
-}
-
 function showUnauthorized(): void {
   const page = h('div', { class: 'unauthorized' }, [
     h('div', { class: 'unauthorized-card' }, [
       logo('hero'),
-      h('p', {}, ['Open Milli editor using the link printed in your terminal (', h('code', { text: 'milli url' }), ').']),
+      h('p', {}, ['Open Milli using the link printed in your terminal (', h('code', { text: 'milli url' }), ').']),
     ]),
   ]);
   document.body.replaceChildren(page);
@@ -143,7 +136,7 @@ async function start(): Promise<void> {
   api.onOpenElsewhere(() => void leaveEditor());
 
   applyLocalSettings();
-  applyTheme();
+  applyAppearance(store);
   // Milli is open in one place at a time: claim it before loading anything.
   if (!(await claimEditor())) {
     showOpenElsewhere();

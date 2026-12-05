@@ -32,6 +32,7 @@ archives:
     files:
       - README.md
       - LICENSE
+      - THIRD_PARTY.md
 
 # Packages installed with the system package manager:
 #   Fedora/RHEL:   sudo dnf install ./milli-editor-0.1.0-1.x86_64.rpm
@@ -74,6 +75,13 @@ nfpms:
         dst: /usr/share/licenses/milli-editor/LICENSE
         type: license
         packager: rpm
+      - src: THIRD_PARTY.md
+        dst: /usr/share/licenses/milli-editor/THIRD_PARTY.md
+        type: license
+        packager: rpm
+      - src: THIRD_PARTY.md
+        dst: /usr/share/doc/milli-editor/THIRD_PARTY.md
+        packager: deb
       - src: LICENSE
         dst: /usr/share/doc/milli-editor/copyright
         packager: deb

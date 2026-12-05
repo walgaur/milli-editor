@@ -140,6 +140,11 @@ type EditorSettings struct {
 	// GitChanges marks files changed since the last commit in the explorer (in a git
 	// repository) and offers Show Changes.
 	GitChanges bool `json:"gitChanges" toml:"git_changes"`
+	// Accent colours Run, the active tab, selection and focus; lighter and darker shades
+	// are worked out from it for each theme.
+	Accent string `json:"accent" toml:"accent" comment:"Accent colour, as #rrggbb"`
+	// UIFont is the font of the app itself (menus, panels, buttons); "" = Inter, built in.
+	UIFont string `json:"uiFont" toml:"ui_font" comment:"Font for the app itself; \"\" = Inter (built in)"`
 }
 
 // LanguageSettings hold per-language user settings.

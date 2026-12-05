@@ -306,6 +306,11 @@ func TestValidate(t *testing.T) {
 		{"keybinding ok", func(s *api.Settings) { s.Keybindings = map[string]string{"moveLineUp": "Mod+Shift+ArrowUp", "run": ""} }, false},
 		{"keybinding bad id", func(s *api.Settings) { s.Keybindings = map[string]string{"bad id!": "Mod+K"} }, true},
 		{"keybinding long combo", func(s *api.Settings) { s.Keybindings = map[string]string{"save": strings.Repeat("x", 65)} }, true},
+		{"accent ok", func(s *api.Settings) { s.Editor.Accent = "#3FB8AF" }, false},
+		{"accent short form", func(s *api.Settings) { s.Editor.Accent = "#3fb" }, true},
+		{"accent css injection", func(s *api.Settings) { s.Editor.Accent = "#3fb8af; color: red" }, true},
+		{"app font ok", func(s *api.Settings) { s.Editor.UIFont = "IBM Plex Sans" }, false},
+		{"app font css injection", func(s *api.Settings) { s.Editor.UIFont = `x"; }` }, true},
 		{"memory too low", func(s *api.Settings) { s.Limits.MemoryLimitMB = 8 }, true},
 		{"output zero", func(s *api.Settings) { s.Limits.OutputLimitMB = 0 }, true},
 	}
@@ -538,5 +543,18 @@ func TestLanguagePathsAndPin(t *testing.T) {
 	}
 	if err := Validate(st); err == nil || !strings.Contains(err.Error(), "at most") {
 		t.Fatalf("too many paths: %v", err)
+	}
+}
+
+// A hand-edited accent: a bad one falls back to the default, a good one is kept in lower case.
+func TestNormalizeAccent(t *testing.T) {
+	s := Defaults(testLangs)
+	s.Editor.Accent = "teal"
+	if got := Normalize(s, testLangs).Editor.Accent; got != DefaultAccent {
+		t.Fatalf("bad accent: %q", got)
+	}
+	s.Editor.Accent = "#3FB8AF"
+	if got := Normalize(s, testLangs).Editor.Accent; got != "#3fb8af" {
+		t.Fatalf("good accent: %q", got)
 	}
 }

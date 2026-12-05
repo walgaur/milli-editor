@@ -65,7 +65,7 @@ const (
 func DefaultTerminal() api.TerminalSettings {
 	return api.TerminalSettings{
 		Enabled:     true,
-		Mode:        "dropdown",
+		Mode:        "panel", // docked below the editor; the drop-down is one click away
 		ColorTheme:  "editor",
 		CursorStyle: "block",
 		CursorBlink: true,
@@ -90,6 +90,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			// Shown unless turned off; settings files without the field keep this default.
 			ShowSystemUsage: true,
 			GitChanges:      true,
+			Accent:          DefaultAccent,
 		},
 		Languages: langs,
 		Limits: api.LimitSettings{
@@ -100,6 +101,12 @@ func Defaults(langDefaults map[string]string) api.Settings {
 		Keybindings: map[string]string{},
 	}
 }
+
+// DefaultAccent is the accent colour until the user picks one: a soft periwinkle.
+const DefaultAccent = "#7c8cff"
+
+// accentPattern: the accent is a #rrggbb colour.
+var accentPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // Validate rejects out-of-range values in a settings document submitted by a client.
 func Validate(s api.Settings) error {
@@ -120,6 +127,12 @@ func Validate(s api.Settings) error {
 	}
 	if !slices.Contains(tabSizes, s.Editor.TabSize) {
 		errs = append(errs, fmt.Errorf("editor.tabSize must be one of %v", tabSizes))
+	}
+	if !accentPattern.MatchString(s.Editor.Accent) {
+		errs = append(errs, fmt.Errorf("editor.accent must be a #rrggbb colour"))
+	}
+	if !fontFamilyPattern.MatchString(s.Editor.UIFont) {
+		errs = append(errs, fmt.Errorf("editor.uiFont: invalid font name"))
 	}
 	if !slices.Contains(engines, s.Editor.Engine) {
 		errs = append(errs, fmt.Errorf("editor.engine must be one of %v", engines))
@@ -200,6 +213,13 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 	}
 	if !fontFamilyPattern.MatchString(s.Editor.FontFamily) {
 		s.Editor.FontFamily = ""
+	}
+	if !accentPattern.MatchString(s.Editor.Accent) {
+		s.Editor.Accent = def.Editor.Accent
+	}
+	s.Editor.Accent = strings.ToLower(s.Editor.Accent)
+	if !fontFamilyPattern.MatchString(s.Editor.UIFont) {
+		s.Editor.UIFont = ""
 	}
 	if renamed, ok := renamedEngines[s.Editor.Engine]; ok {
 		s.Editor.Engine = renamed

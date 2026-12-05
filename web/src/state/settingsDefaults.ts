@@ -24,6 +24,22 @@ const COLOR_THEME_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 const FONT_FAMILY_PATTERN = /^[\p{L}\p{N} ._\-+&'()!,]{0,100}$/u;
 
+/** The accent until one is picked (same as the server's). */
+export const DEFAULT_ACCENT = '#7c8cff';
+const ACCENT_PATTERN = /^#[0-9a-f]{6}$/i;
+
+/** Accent presets in Settings → Appearance; any other colour can be picked too. */
+export const ACCENT_PRESETS: { name: string; color: string }[] = [
+  { name: 'Periwinkle', color: '#7c8cff' },
+  { name: 'Blue', color: '#4f8cff' },
+  { name: 'Violet', color: '#a07cf0' },
+  { name: 'Teal', color: '#3fb8af' },
+  { name: 'Green', color: '#5cbf7f' },
+  { name: 'Amber', color: '#e0a84f' },
+  { name: 'Rose', color: '#e57a8c' },
+  { name: 'Graphite', color: '#a3a8b2' },
+];
+
 export const SCROLLBACK_MIN = 500;
 export const SCROLLBACK_MAX = 100_000;
 
@@ -44,7 +60,7 @@ export function defaultTerminal(): TerminalSettings {
   return {
     enabled: true,
     allowRemote: false,
-    mode: 'dropdown',
+    mode: 'panel',
     shell: '',
     fontFamily: '',
     fontSize: 0,
@@ -65,7 +81,7 @@ function normalizeTerminal(raw: unknown): TerminalSettings {
   return {
     enabled: bool(raw.enabled, d.enabled),
     allowRemote: bool(raw.allowRemote, d.allowRemote),
-    mode: raw.mode === 'panel' ? 'panel' : 'dropdown',
+    mode: raw.mode === 'dropdown' ? 'dropdown' : 'panel',
     shell: typeof raw.shell === 'string' && !/[\n\r\0]/.test(raw.shell) ? raw.shell.trim() : '',
     fontFamily: typeof raw.fontFamily === 'string' && FONT_FAMILY_PATTERN.test(raw.fontFamily) ? raw.fontFamily : '',
     fontSize: fontSize >= FONT_SIZE_MIN && fontSize <= FONT_SIZE_MAX ? fontSize : 0,
@@ -91,6 +107,8 @@ export function defaultSettings(): Settings {
       fontFamily: '',
       showSystemUsage: true,
       gitChanges: true,
+      accent: DEFAULT_ACCENT,
+      uiFont: '',
     },
     languages: {},
     limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
@@ -163,6 +181,8 @@ export function normalizeSettings(raw: unknown): Settings {
       minimap: typeof editor.minimap === 'boolean' ? editor.minimap : d.editor.minimap,
       showSystemUsage: typeof editor.showSystemUsage === 'boolean' ? editor.showSystemUsage : d.editor.showSystemUsage,
       gitChanges: typeof editor.gitChanges === 'boolean' ? editor.gitChanges : d.editor.gitChanges,
+      accent: typeof editor.accent === 'string' && ACCENT_PATTERN.test(editor.accent) ? editor.accent.toLowerCase() : d.editor.accent,
+      uiFont: typeof editor.uiFont === 'string' && FONT_FAMILY_PATTERN.test(editor.uiFont) ? editor.uiFont : '',
       fontFamily:
         typeof editor.fontFamily === 'string' && FONT_FAMILY_PATTERN.test(editor.fontFamily) ? editor.fontFamily : d.editor.fontFamily,
     },

@@ -146,6 +146,10 @@ export interface EditorSettings {
   showSystemUsage: boolean;
   /** Mark files changed since the last commit in the explorer (in a git repository). */
   gitChanges: boolean;
+  /** Accent colour (#rrggbb): Run, the active tab, selection, focus. */
+  accent: string;
+  /** Font of the app itself; "" = Inter (built in). */
+  uiFont: string;
 }
 
 /** An installed font family (GET /fonts). */

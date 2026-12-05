@@ -86,7 +86,7 @@ export function showOpenElsewhere(note = ''): void {
     h('div', { class: 'unauthorized' }, [
       h('div', { class: 'unauthorized-card open-elsewhere' }, [
         logo('hero'),
-        h('p', { text: 'Milli editor is open in another tab or browser.' }),
+        h('p', { text: 'Milli is open in another tab or browser.' }),
         note ? h('p', { class: 'open-elsewhere-note', text: note }) : null,
         useHere,
       ]),

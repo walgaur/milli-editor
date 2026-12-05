@@ -55,7 +55,7 @@ export function renderWelcome(el: HTMLElement, ws: Workspace): void {
   el.append(
     h('div', { class: 'welcome' }, [
       logo('hero'),
-      h('h2', { class: 'welcome-title', text: 'Where should Milli editor save your files?' }),
+      h('h2', { class: 'welcome-title', text: 'Where should Milli save your files?' }),
       missing,
       choices,
       recent,

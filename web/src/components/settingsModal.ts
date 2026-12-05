@@ -9,6 +9,7 @@ import { effectiveLanguage, pickVersion, refreshLanguages } from '../state/langu
 import { resizeLayout } from '../state/layout';
 import { resetSettings, updateSettings } from '../state/settings';
 import {
+  ACCENT_PRESETS,
   defaultSettings,
   EDITOR_ENGINES,
   FONT_SIZE_MAX,
@@ -160,6 +161,13 @@ class SettingsView {
         undefined,
         'dark light mode',
       ),
+      this.row(
+        'Accent colour',
+        this.accentPicker(),
+        'Run, the active tab, selection and focus. Shades are worked out for light and dark.',
+        'color highlight tint',
+      ),
+      this.row('App font', this.appFontSelect(), 'Menus, panels and buttons. Code uses the font below.', 'typeface interface ui inter'),
       this.row(
         'Color theme',
         this.colorThemeSelect(),
@@ -548,7 +556,7 @@ class SettingsView {
   private async confirmResetTab(): Promise<void> {
     const label = TABS.find((t) => t.id === this.tab)?.label ?? '';
     const what: Record<SettingsTab, string> = {
-      appearance: 'Theme, color theme, font and font size',
+      appearance: 'Theme, accent colour, app font, color theme, font and font size',
       editor: 'Editor engine, tab size, word wrap, minimap and smooth caret',
       running: 'Test cases (off) and the memory and output limits',
       languages: 'Every language’s flags, and versions back to Latest (your paths and skipped folders stay)',
@@ -571,6 +579,8 @@ class SettingsView {
       case 'appearance':
         updateSettings((s) => {
           s.editor.theme = d.editor.theme;
+          s.editor.accent = d.editor.accent;
+          s.editor.uiFont = d.editor.uiFont;
           s.editor.colorThemes = {};
           s.editor.fontFamily = d.editor.fontFamily;
           s.editor.fontSize = d.editor.fontSize;
@@ -776,6 +786,66 @@ class SettingsView {
       );
       select.value = String(s.terminal.fontSize);
     });
+    return select;
+  }
+
+  /** The presets, and any colour from the picker. */
+  private accentPicker(): HTMLElement {
+    const pick = (color: string): void => updateSettings((d) => (d.editor.accent = color.toLowerCase()));
+    const swatches = ACCENT_PRESETS.map((p) => {
+      const b = h('button', {
+        class: 'accent-swatch',
+        title: p.name,
+        attrs: { type: 'button', 'aria-label': p.name },
+        on: { click: () => pick(p.color) },
+      });
+      b.style.setProperty('--swatch', p.color);
+      return b;
+    });
+    const custom = h('input', {
+      class: 'accent-custom-input',
+      attrs: { type: 'color', 'aria-label': 'Another colour', title: 'Another colour' },
+    });
+    custom.addEventListener('input', () => pick(custom.value));
+    const customWrap = h('label', { class: 'accent-swatch accent-custom' }, [custom, icon('plus', 12)]);
+    this.syncers.push(() => {
+      const accent = store.get().settings.editor.accent;
+      let preset = false;
+      ACCENT_PRESETS.forEach((p, i) => {
+        const on = p.color === accent;
+        preset ||= on;
+        swatches[i].classList.toggle('on', on);
+        swatches[i].setAttribute('aria-pressed', String(on));
+      });
+      customWrap.classList.toggle('on', !preset);
+      customWrap.style.setProperty('--swatch', preset ? 'transparent' : accent);
+      custom.value = accent;
+    });
+    return h('div', { class: 'accent-swatches', attrs: { role: 'group', 'aria-label': 'Accent colour' } }, [...swatches, customWrap]);
+  }
+
+  /** Inter (built in), or an installed font. */
+  private appFontSelect(): HTMLElement {
+    const select = h('select', { class: 'select', attrs: { 'aria-label': 'App font' } });
+    let families: string[] = [];
+    const fill = (): void => {
+      const current = store.get().settings.editor.uiFont;
+      const list = current && !families.includes(current) ? [current, ...families] : families;
+      select.replaceChildren(
+        h('option', { text: 'Inter (built in)', attrs: { value: '' } }),
+        ...list.map((f) => h('option', { text: f, attrs: { value: f } })),
+      );
+      select.value = current;
+    };
+    select.addEventListener('change', () => updateSettings((d) => (d.editor.uiFont = select.value)));
+    void api
+      .getFonts()
+      .then((list) => {
+        families = list.fonts.filter((f) => !f.monospace).map((f) => f.family);
+        fill();
+      })
+      .catch(() => {});
+    this.syncers.push(fill);
     return select;
   }
 
