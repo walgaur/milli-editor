@@ -2586,17 +2586,6 @@ body.resizing-y * {
   font-weight: 500;
 }
 
-.language-nav-version {
-  color: var(--text-faint);
-  font: 11px var(--font-mono);
-  white-space: nowrap;
-}
-
-.language-nav-version.missing {
-  color: var(--danger);
-  font-family: var(--font-ui);
-}
-
 .settings-modal:not(.searching) .language-row:not(.current) {
   display: none;
 }

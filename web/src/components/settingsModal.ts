@@ -14,7 +14,7 @@ import {
   defaultSettings,
 } from '../state/settingsDefaults';
 import { clearChildren, h } from '../util/dom';
-import { fileIcon, icon } from '../util/icons';
+import { icon } from '../util/icons';
 import { confirmDialog } from './confirmDialog';
 import { isCapturingShortcut } from '../state/keybindings';
 import { shortcutsEditor } from './shortcutsEditor';
@@ -625,7 +625,6 @@ class SettingsView {
   }
 
   private languageNavItem(lang: Language): HTMLElement {
-    const version = h('span', { class: 'language-nav-version' });
     const b = h('button', {
       class: 'language-nav-item',
       dataset: { id: lang.id },
@@ -645,13 +644,7 @@ class SettingsView {
           this.showLanguage(items[i].dataset.id ?? '');
         },
       },
-    }, [fileIcon(lang.id), h('span', { class: 'language-nav-name', text: lang.name }), version]);
-    this.syncers.push(() => {
-      const l = store.get().languages.find((x) => x.id === lang.id) ?? lang;
-      const v = l.versions.find((x) => x.id === l.selected);
-      version.textContent = v ? v.label : 'not found';
-      version.classList.toggle('missing', !v);
-    });
+    }, [h('span', { class: 'language-nav-name', text: lang.name })]);
     return b;
   }
 
