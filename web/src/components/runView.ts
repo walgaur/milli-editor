@@ -229,13 +229,19 @@ export function createRunView(mode: IOMode): RunView {
 
   /** Final timings and notices; the output itself is already in the console. */
   function renderResult(r: RunResult, tone: Tone): void {
-    const parts: string[] = [];
-    if (r.compileTimeMs !== null) parts.push(`compiled ${formatMs(r.compileTimeMs)}`);
-    if (r.runTimeMs !== null) parts.push(`ran ${formatMs(r.runTimeMs)}`);
+    // Short in the header (time, memory, a failing exit code); everything in its tooltip.
     const peak = formatPeak(r);
-    if (peak) parts.push(`memory ${peak}`);
-    if (r.exitCode !== null) parts.push(`exit code ${r.exitCode}`);
-    meta.textContent = parts.join(' · ');
+    const short: string[] = [];
+    if (r.runTimeMs !== null) short.push(formatMs(r.runTimeMs));
+    if (peak) short.push(peak);
+    if (r.exitCode !== null && r.exitCode !== 0) short.push(`exit ${r.exitCode}`);
+    meta.textContent = short.join(' · ');
+    const full: string[] = [];
+    if (r.compileTimeMs !== null) full.push(`compiled in ${formatMs(r.compileTimeMs)}`);
+    if (r.runTimeMs !== null) full.push(`ran in ${formatMs(r.runTimeMs)}`);
+    if (peak) full.push(`peak memory ${peak}`);
+    if (r.exitCode !== null) full.push(`exit code ${r.exitCode}`);
+    meta.title = full.length ? `${full.join(', ')[0].toUpperCase()}${full.join(', ').slice(1)}.` : '';
 
     // The truncation notice already explains an output-limit stop.
     if (r.message && !r.truncated) {

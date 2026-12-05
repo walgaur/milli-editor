@@ -9,11 +9,12 @@ async function run(page: Page): Promise<void> {
   await expect(page.locator('.btn-run.running')).toHaveCount(0, { timeout: 30_000 });
 }
 
+/** The run's details, from the output header's tooltip ("…, peak memory 4.2 MB, …"). */
 const meta = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('.run-meta')]
       .filter((e) => e.offsetParent)
-      .map((e) => e.textContent)
+      .map((e) => e.title)
       .filter(Boolean)
       .join(' | '),
   );
@@ -30,7 +31,7 @@ test('peak memory', async ({ app: page, workspace: ws }) => {
   ws.put('mem.py', 'x = bytearray(30_000_000)\nfor i in range(0, len(x), 4096): x[i] = 1\nprint("ok")\n');
   ws.put('loop.py', 'while True: pass\n');
   await page.reload();
-  await ioMode(page, 'io');
+  await ioMode(page, 'input');
 
   await test.step('C++ holding 60 MB', async () => {
     await openFile(page, 'big.cpp');
@@ -67,7 +68,7 @@ test('peak memory', async ({ app: page, workspace: ws }) => {
 
   await test.step('test cases: each case, and the most in the summary', async () => {
     await openFile(page, 'big.cpp');
-    await page.locator('.io-switch').click();
+    await ioMode(page, 'tests');
     await expect(page.locator('.case-tab').first()).toBeVisible();
     const caseInput = page.locator('.case-input-wrap textarea').first();
     await caseInput.fill('10');

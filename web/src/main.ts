@@ -1,10 +1,33 @@
 // Entry point: builds the shell, wires global shortcuts, and loads data from the server.
 import './theme/fonts.css';
 import './theme/theme.css';
-import './theme/app.css';
+import './styles/base.css';
+import './styles/shell.css';
+import './styles/controls.css';
+import './styles/topbar.css';
+import './styles/explorer.css';
+import './styles/editor.css';
+import './styles/iopanel.css';
+import './styles/iotabs.css';
+import './styles/modals.css';
+import './styles/statusbar.css';
+import './styles/popupmenu.css';
+import './styles/fontpicker.css';
+import './styles/shortcuts.css';
+import './styles/contextmenu.css';
+import './styles/toast.css';
+import './styles/unauthorized.css';
+import './styles/motion.css';
+import './styles/testcases.css';
+import './styles/systemusage.css';
+import './styles/runs.css';
+import './styles/quicksettings.css';
+import './styles/terminal.css';
+import './styles/git.css';
+import './styles/diff.css';
+import './styles/settings-accent.css';
 
 import * as api from './api/client';
-import { mountActivityBar } from './components/activitybar';
 import { mountDiffView } from './components/diffView';
 import { mountEditor } from './components/editor';
 import { mountExplorer } from './components/explorer';
@@ -39,10 +62,9 @@ function buildShell(root: HTMLElement): void {
 
   const main = h('div', { class: 'main' });
   root.append(main);
-  mountActivityBar(main);
   mountExplorer(main);
 
-  const editorArea = h('div', { class: 'editor-area' });
+  const editorArea = h('div', { class: 'editor-area card' });
   main.append(editorArea);
   mountTabs(editorArea);
   mountEditor(editorArea);

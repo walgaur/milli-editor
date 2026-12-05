@@ -1,0 +1,300 @@
+/* ---------- Modals & dialogs ---------- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--backdrop);
+  animation: fade-in var(--dur) var(--ease-out);
+}
+
+.modal-backdrop.closing {
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in var(--dur) var(--ease-out);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 10px 20px;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 20px 8px;
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.dialog {
+  width: min(420px, 100%);
+  padding: 20px;
+}
+
+.dialog-title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.dialog-message {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.dialog-error {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* Settings */
+
+/* Settings: fixed size (no jumping between tabs); header and tabs stay, the body scrolls. */
+.settings-modal {
+  width: min(760px, 100%);
+  height: min(640px, 100%);
+}
+
+.settings-header {
+  flex: none;
+  padding: 14px 16px 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-header-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-header-top h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 260px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text-faint);
+  cursor: text;
+}
+
+.settings-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.settings-search .icon {
+  flex: none;
+}
+
+.settings-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+}
+
+.settings-search-input:focus {
+  border: 0;
+}
+
+/* Horizontal tabs; on narrow windows the row scrolls sideways with faded edges. */
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 10px -16px 0 -8px;
+  padding: 0 16px 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-tabs.fade-right {
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+
+.settings-tabs.fade-left {
+  mask-image: linear-gradient(to right, transparent, #000 40px);
+}
+
+.settings-tabs.fade-left.fade-right {
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+
+.settings-tab {
+  flex: none;
+  padding: 8px 12px 10px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition:
+    color var(--dur) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out);
+}
+
+.settings-tab:hover {
+  color: var(--text);
+}
+
+.settings-tab.active {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.settings-tab:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: -4px;
+  border-radius: var(--radius-sm);
+}
+
+.settings-results {
+  padding: 12px 0 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.settings-body {
+  padding-top: 8px;
+}
+
+.settings-pane {
+  padding-bottom: 8px;
+}
+
+/* The tab name heads its results while searching (the tab row says it otherwise). */
+.settings-pane-title {
+  display: none;
+  margin: 12px 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.settings-modal.searching .settings-pane-title {
+  display: block;
+}
+
+.settings-modal.searching .settings-pane + .settings-pane {
+  border-top: 1px solid var(--border);
+}
+
+.settings-no-results {
+  padding: 32px 0;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.settings-pane .settings-row + .settings-row,
+.settings-pane .settings-row + .settings-block,
+.settings-pane .settings-block + .settings-row {
+  border-top: 1px solid var(--border);
+}
+
+.settings-pane .settings-row,
+.settings-pane .settings-block {
+  padding: 10px 0;
+}
+
+.btn-danger-outline {
+  border-color: var(--danger);
+  background: transparent;
+  color: var(--danger);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+@media (max-width: 640px) {
+  .settings-header-top {
+    flex-wrap: wrap;
+  }
+
+  .settings-search {
+    order: 3;
+    width: 100%;
+  }
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+}
+
+.settings-label {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-label small {
+  color: var(--text-faint);
+  font-size: 11.5px;
+}

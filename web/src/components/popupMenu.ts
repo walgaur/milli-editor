@@ -14,6 +14,8 @@ export interface MenuItem {
   /** Items with a group get a heading where the group changes (e.g. "Dark", "Light"). */
   group?: string;
   onSelect(): void;
+  /** A thin line above the item (for an action after a list of choices). */
+  separated?: boolean;
   /** Shows the item live without saving it (while it is focused or hovered). */
   preview?(): void;
 }
@@ -62,6 +64,7 @@ export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuI
     if (item.group && item.group !== group)
       rows.push(h('div', { class: 'popup-group', attrs: { role: 'presentation' }, text: item.group }));
     group = item.group;
+    if (item.separated) rows.push(h('div', { class: 'popup-separator', attrs: { role: 'separator' } }));
     rows.push(buttons[i]);
   });
   const menu = h('div', { class: 'popup-menu', attrs: { role: 'menu', 'aria-label': title } }, [

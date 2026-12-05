@@ -1,11 +1,12 @@
-// Right panel with two tabs, like OneCompiler:
-//   - Console: a simple terminal. Output streams in and input is typed while the program runs.
-//   - I/O: STDIN is given up front (the program's entire input) and STDOUT is read-only.
-// The tab you are on when you press Run decides the mode. The panel folds into a thin rail
+// The run panel, in one of three modes:
+//   - Console: output streams in and input is typed while the program runs.
+//   - Input: the program's entire input is given up front; the output is read-only.
+//   - Tests: several inputs per file, each with its own output and expected output.
+// The mode it is in when you press Run decides how the program runs. The panel folds into a thin rail
 // (horizontal), and in I/O each section folds to its header (vertical). Layout persists.
-import type { IOMode } from '../api/types';
 import { activeRun, type Layout, stdinOf, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
+import { fileCases, onCasesChange } from '../state/testcases';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { clamp, makeResizable } from '../util/resize';
@@ -17,10 +18,22 @@ const MIN_EDITOR_WIDTH = 320;
 const MIN_STDIN_HEIGHT = 60;
 const MIN_OUTPUT_HEIGHT = 100;
 
-const TABS: { mode: IOMode; label: string; icon: 'terminal' | 'inout'; title: string }[] = [
-  { mode: 'console', label: 'Console', icon: 'terminal', title: 'Interactive: type input while the program runs' },
-  { mode: 'io', label: 'I/O', icon: 'inout', title: 'Give all input up front in STDIN; output is read-only' },
+/** The panel's three ways to run: Console, Input (all at once), Tests (several inputs). */
+type PanelMode = 'console' | 'input' | 'tests';
+
+const MODES: { mode: PanelMode; label: string; title: string }[] = [
+  { mode: 'console', label: 'Console', title: 'Interactive: type input while the program runs' },
+  { mode: 'input', label: 'Input', title: 'Give all the input up front; the output is read-only' },
+  { mode: 'tests', label: 'Tests', title: 'Several inputs per file, each with its own output and an optional expected output' },
 ];
+
+function panelMode(l: Layout): PanelMode {
+  return l.ioMode === 'console' ? 'console' : l.testCases ? 'tests' : 'input';
+}
+
+function setPanelMode(mode: PanelMode): void {
+  resizeLayout(mode === 'console' ? { ioMode: 'console' } : { ioMode: 'io', testCases: mode === 'tests' });
+}
 
 /**
  * Mounts the panel-resize handle and the panel into `parent` (the main row),
@@ -29,55 +42,49 @@ const TABS: { mode: IOMode; label: string; icon: 'terminal' | 'inout'; title: st
 export function mountIOPanel(parent: HTMLElement): void {
   const handle = h('div', { class: 'resize-handle resize-x', attrs: { 'aria-hidden': 'true' } });
 
-  // --- Tab bar ---
-  const tabButtons = TABS.map((t) => {
-    const b = h(
+  // --- Header: the mode, and hide ---
+  const caseCount = h('span', { class: 'count' });
+  const modeButtons = MODES.map((m) =>
+    h(
       'button',
       {
-        class: 'io-tab',
-        title: t.title,
-        attrs: { role: 'tab', 'data-mode': t.mode },
-        on: { click: () => resizeLayout({ ioMode: t.mode }) },
+        class: 'segment io-mode-btn',
+        title: m.title,
+        dataset: { mode: m.mode },
+        attrs: { type: 'button', role: 'tab' },
+        on: { click: () => setPanelMode(m.mode) },
       },
-      [h('span', { class: 'io-tab-icon' }), h('span', { text: t.label })],
-    );
-    b.firstElementChild?.append(icon(t.icon, 14));
-    return b;
-  });
+      [h('span', { text: m.label }), m.mode === 'tests' ? caseCount : null],
+    ),
+  );
   const hidePanel = h('button', {
     class: 'icon-btn io-hide-panel',
     title: 'Hide panel',
-    attrs: { 'aria-label': 'Hide the input and output panel' },
+    attrs: { type: 'button', 'aria-label': 'Hide the run panel' },
     on: { click: () => resizeLayout({ ioPanelCollapsed: true }) },
   });
   hidePanel.append(icon('panelHide', 14));
-  // Test case mode switch (I/O tab only).
-  const casesSwitch = h(
-    'button',
-    {
-      class: 'io-switch',
-      title: 'Test cases: several inputs per file, each with its own output and an optional expected output',
-      attrs: { type: 'button', role: 'switch', 'aria-checked': 'false' },
-      on: { click: () => resizeLayout({ testCases: !store.get().layout.testCases }) },
-    },
-    [
-      h('span', { class: 'io-switch-label', text: 'Test cases' }),
-      h('span', { class: 'io-switch-track', attrs: { 'aria-hidden': 'true' } }),
-    ],
-  );
-  const tabBar = h('div', { class: 'io-tabs', attrs: { role: 'tablist' } }, [
-    ...tabButtons,
+  const tabBar = h('div', { class: 'io-tabs card-head' }, [
+    h('div', { class: 'segmented io-modes', attrs: { role: 'tablist', 'aria-label': 'How to run' } }, modeButtons),
     h('div', { class: 'spacer' }),
-    casesSwitch,
     hidePanel,
   ]);
+
+  // How many cases the active file has (shown once they are loaded).
+  const showCount = (): void => {
+    const path = store.get().activePath;
+    const n = path ? (fileCases(path)?.cases.length ?? 0) : 0;
+    caseCount.textContent = n > 0 ? String(n) : '';
+  };
+  onCasesChange(showCount);
+  store.select((s) => s.activePath, showCount);
 
   // --- I/O tab: STDIN over STDOUT ---
   const stdin = h('textarea', {
     class: 'stdin-input',
     attrs: { placeholder: 'Input for the program (optional)', spellcheck: 'false', 'aria-label': 'Standard input' },
   });
-  const stdinToggle = sectionToggle('STDIN', 'stdinCollapsed');
+  const stdinToggle = sectionToggle('Input', 'stdinCollapsed');
   const cases = createCasesView();
   const stdinSection = h('section', { class: 'io-section stdin-section' }, [
     h('div', { class: 'io-header' }, [stdinToggle, h('div', { class: 'spacer' }), cases.inputActions]),
@@ -86,7 +93,7 @@ export function mountIOPanel(parent: HTMLElement): void {
   ]);
   const splitHandle = h('div', { class: 'resize-handle resize-y', attrs: { 'aria-hidden': 'true' } });
   const ioRun = createRunView('io');
-  const outputToggle = sectionToggle('STDOUT', 'outputCollapsed');
+  const outputToggle = sectionToggle('Output', 'outputCollapsed');
   const outputSection = h('section', { class: 'io-section output-section' }, [
     h('div', { class: 'io-header' }, [outputToggle, ioRun.status, ioRun.meta, cases.status, cases.meta]),
     ioRun.body,
@@ -121,7 +128,7 @@ export function mountIOPanel(parent: HTMLElement): void {
     [icon('panelShow', 14), railDot, railLabel],
   );
 
-  const panel = h('aside', { class: 'iopanel' }, [rail, tabBar, ioView, consoleView]);
+  const panel = h('aside', { class: 'iopanel card' }, [rail, tabBar, ioView, consoleView]);
   parent.append(handle, panel);
 
   // STDIN belongs to the active file (kept while the page is open).
@@ -148,26 +155,24 @@ export function mountIOPanel(parent: HTMLElement): void {
     panel.dataset.mode = l.ioMode;
     // Test case mode swaps STDIN/STDOUT for the selected case's input and output.
     const on = l.testCases;
-    casesSwitch.hidden = l.ioMode !== 'io';
-    casesSwitch.setAttribute('aria-checked', String(on));
-    casesSwitch.classList.toggle('on', on);
     panel.classList.toggle('test-cases', on);
     for (const el of [cases.bar, cases.inputActions, cases.input, cases.status, cases.meta, cases.body]) el.hidden = !on;
     for (const el of [stdin, ioRun.status, ioRun.meta, ioRun.body]) el.hidden = on;
-    setTitle(stdinToggle, on ? 'TEST CASE' : 'STDIN');
-    setTitle(outputToggle, on ? 'OUTPUT' : 'STDOUT');
+    setTitle(stdinToggle, on ? 'Case' : 'Input');
+    setTitle(outputToggle, 'Output');
     if (on !== casesShown) {
       casesShown = on;
       if (on) cases.refresh();
     }
-    for (const b of tabButtons) {
-      const active = b.dataset.mode === l.ioMode;
+    const mode = panelMode(l);
+    for (const b of modeButtons) {
+      const active = b.dataset.mode === mode;
       b.classList.toggle('active', active);
       b.setAttribute('aria-selected', String(active));
     }
     ioView.hidden = l.ioMode !== 'io';
     consoleView.hidden = l.ioMode !== 'console';
-    railLabel.textContent = l.ioMode === 'console' ? 'CONSOLE' : on ? 'TEST CASES' : 'STDIN · STDOUT';
+    railLabel.textContent = MODES.find((m) => m.mode === mode)?.label ?? '';
 
     panel.classList.toggle('collapsed', l.ioPanelCollapsed);
     panel.style.width = l.ioPanelCollapsed ? '' : `${l.ioPanelWidth}px`;
@@ -209,7 +214,7 @@ export function mountIOPanel(parent: HTMLElement): void {
     railDot.className = `io-rail-dot ${s.tone}`;
     railDot.hidden = s.text === '';
     const l = store.get().layout;
-    const what = l.ioMode === 'console' ? 'Console' : l.testCases ? 'Test cases' : 'STDIN / STDOUT';
+    const what = MODES.find((m) => m.mode === panelMode(l))?.label ?? '';
     rail.title = s.text ? `Show ${what} (${s.text})` : `Show ${what}`;
   }
 

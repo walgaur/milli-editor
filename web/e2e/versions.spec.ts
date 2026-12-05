@@ -41,7 +41,7 @@ test('Python versions', async ({ api, workspace: ws, launch }) => {
   ws.put('v.py', 'import os\nprint("PY", os.environ.get("MILLI_FAKE_PYTHON", "real"))\n');
   await setPython(api, {});
   const page = await launch();
-  await ioMode(page, 'io');
+  await ioMode(page, 'input');
   await openFile(page, 'v.py');
 
   await test.step('the newest by default', async () => {
@@ -157,7 +157,7 @@ test('C++: GCC by default, Clang one pick away', async ({ app: page, workspace: 
   test.skip(!hasClang, 'clang++ is not installed');
   ws.put('v.cpp', '#include <cstdio>\nint main(){\n#ifdef __clang__\nputs("CLANG");\n#else\nputs("GCC");\n#endif\n}\n');
   await page.reload();
-  await ioMode(page, 'io');
+  await ioMode(page, 'input');
   await openFile(page, 'v.cpp');
   await expect(versionBtn(page)).toHaveText(/^GCC \d/);
   expect(await run(page)).toContain('GCC');

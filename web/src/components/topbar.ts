@@ -1,118 +1,125 @@
-// Top bar: logo, timer, language dropdown with the version it runs with, Run/Stop. (Save state and the theme live in the status bar.)
+// The top row: on the left the logo, the Files toggle and the folder; in the middle the
+// island (the file, the version it runs with, Run); on the right the timer, the terminal
+// and Settings. The island is the one place to look for "what runs, and how".
 import type { Language } from '../api/types';
 import { type AppState, activeRun, activeTab, store } from '../state/appState';
 import { detectLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
+import { toggleExplorer } from '../state/layout';
 import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
+import { terminalStore, toggleTerminal } from '../state/terminal';
 import { clearChildren, h, isMac } from '../util/dom';
-import { icon } from '../util/icons';
+import { fileIcon, icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
 import { type MenuItem, togglePopupMenu } from './popupMenu';
 import { timerButton } from './timer';
-
-const AUTO_VALUE = '__auto__';
+import { workspaceSwitcher } from './workspaceHeader';
 
 export function mountTopbar(parent: HTMLElement): void {
-  const languageSelect = h('select', {
-    class: 'language-select',
-    title: 'Language',
-    attrs: { 'aria-label': 'Language' },
-  });
-  const overrideMarker = h('span', {
-    class: 'override-marker',
-    text: 'override',
-    title: 'Language chosen manually for this file. Pick "Auto" to reset.',
-  });
-  // The version the language runs with: the latest found, or the one picked here.
+  const iconBtn = (name: Parameters<typeof icon>[0], label: string, onClick: () => void): HTMLButtonElement => {
+    const b = h('button', {
+      class: 'icon-btn top-btn',
+      title: label,
+      attrs: { type: 'button', 'aria-label': label },
+      on: { click: onClick },
+    });
+    b.append(icon(name, 16));
+    return b;
+  };
+
+  // --- Left ---
+  const filesBtn = iconBtn('explorer', 'Files', toggleExplorer);
+  const left = h('div', { class: 'top-left' }, [logo('bar'), filesBtn, h('span', { class: 'top-sep' }), workspaceSwitcher()]);
+
+  // --- The island ---
+  const fileIconSlot = h('span', { class: 'island-icon' });
+  const fileName = h('span', { class: 'island-name' });
+  const fileBtn = h(
+    'button',
+    { class: 'island-seg island-file', attrs: { type: 'button', 'aria-haspopup': 'menu' }, on: { click: () => openLanguages() } },
+    [fileIconSlot, fileName],
+  );
   const versionLabel = h('span', { class: 'version-label' });
   const versionBtn = h(
     'button',
-    {
-      class: 'version-btn',
-      attrs: { type: 'button', 'aria-haspopup': 'menu' },
-      on: { click: () => openVersions() },
-    },
-    [versionLabel, icon('chevronDown', 10)],
+    { class: 'island-seg version-btn', attrs: { type: 'button', 'aria-haspopup': 'menu' }, on: { click: () => openVersions() } },
+    [versionLabel, icon('chevronDown', 12)],
   );
-  let refreshing = false;
-  const refreshBtn = h(
-    'button',
-    {
-      class: 'icon-btn version-refresh',
-      title: 'Look for installed versions again',
-      attrs: { type: 'button', 'aria-label': 'Look for installed versions again' },
-      on: {
-        click: () => {
-          if (refreshing) return;
-          refreshing = true;
-          refreshBtn.classList.add('spinning');
-          void refreshLanguages(true).finally(() => {
-            refreshing = false;
-            refreshBtn.classList.remove('spinning');
-          });
-        },
-      },
-    },
-    [icon('reset', 13)],
-  );
-  const runLabel = h('span', { text: 'Run' });
+  const runShortcut = isMac() ? '⌘ ↵' : 'Ctrl ↵';
   const runIcon = h('span', { class: 'run-icon' });
-  const runBtn = h('button', { class: 'btn btn-run', on: { click: toggleRun } }, [runIcon, runLabel]);
+  const runLabel = h('span', { class: 'run-label', text: 'Run' });
+  const runKey = h('span', { class: 'run-key', text: runShortcut });
+  const runBtn = h('button', { class: 'btn-run', attrs: { type: 'button' }, on: { click: toggleRun } }, [runIcon, runLabel, runKey]);
+  const island = h('div', { class: 'island' }, [fileBtn, versionBtn, runBtn]);
 
-  languageSelect.addEventListener('change', () => {
-    const path = store.get().activePath;
-    if (!path) return;
-    const value = languageSelect.value;
-    setLanguageOverride(path, value === AUTO_VALUE ? null : value);
-  });
+  // --- Right ---
+  const termBtn = iconBtn('terminal', `Terminal (${isMac() ? '⌃`' : 'Ctrl+`'})`, toggleTerminal);
+  const settingsBtn = iconBtn('settings', 'Settings', () => store.set({ modal: 'settings' }));
+  const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, settingsBtn]);
 
-  parent.append(
-    h('header', { class: 'topbar' }, [
-      logo('bar'),
-      h('div', { class: 'spacer' }),
-      timerButton(),
-      h('div', { class: 'language-picker' }, [languageSelect, overrideMarker, versionBtn, refreshBtn]),
-      runBtn,
-    ]),
+  parent.append(h('header', { class: 'topbar' }, [left, island, right]));
+
+  store.select(
+    (s) => s.layout.explorerVisible,
+    (on) => {
+      filesBtn.classList.toggle('on', on);
+      filesBtn.setAttribute('aria-pressed', String(on));
+    },
+  );
+  terminalStore.select(
+    (t) => t.layout.open,
+    (on) => {
+      termBtn.classList.toggle('on', on);
+      termBtn.setAttribute('aria-pressed', String(on));
+    },
+  );
+  store.select(
+    (s) => s.modal === 'settings',
+    (on) => settingsBtn.classList.toggle('on', on),
   );
 
-  const runShortcut = isMac() ? '⌘↵' : 'Ctrl+Enter';
+  store.subscribe(() => render(store.get()));
+  render(store.get());
 
-  // Language dropdown + Run button depend on the active tab, languages and overrides.
-  store.subscribe(() => renderLanguage(store.get()));
-  renderLanguage(store.get());
+  function effectiveOf(path: string | undefined): Language | undefined {
+    if (!path) return undefined;
+    const id = (overrideFor(path) ?? detectLanguage(path))?.id;
+    return id ? store.get().languages.find((l) => l.id === id) : undefined;
+  }
 
-  function renderLanguage(s: AppState): void {
+  function render(s: AppState): void {
     const tab = activeTab();
     const ready = tab?.status === 'ready';
+    const lang = effectiveOf(tab?.path);
     const override = tab ? overrideFor(tab.path) : undefined;
-    const detected = tab ? detectLanguage(tab.path) : undefined;
-    const effective = override ?? detected;
 
-    const key = [
-      tab?.path ?? '',
-      ready,
-      override?.id ?? '',
-      detected?.id ?? '',
-      s.languages.map((l) => `${l.id}:${l.available}`).join(','),
-    ].join('|');
-    if (languageSelect.dataset.key !== key) {
-      languageSelect.dataset.key = key;
-      fillLanguageOptions(languageSelect, s.languages, effective, override !== undefined, detected);
-      languageSelect.disabled = !ready;
-      overrideMarker.hidden = !override;
+    const key = `${tab?.path ?? ''}|${lang?.id ?? ''}|${override ? 1 : 0}`;
+    if (fileBtn.dataset.key !== key) {
+      fileBtn.dataset.key = key;
+      clearChildren(fileIconSlot);
+      if (tab) fileIconSlot.append(fileIcon(lang?.id));
+      fileName.textContent = tab ? basename(tab.path) : 'Nothing open';
+      fileBtn.classList.toggle('dim', !tab);
+      fileBtn.classList.toggle('overridden', !!override);
+      fileBtn.title = !tab
+        ? ''
+        : lang
+          ? `${lang.name}${override ? ' (chosen for this file)' : ''}. Click to change the language.`
+          : 'No language for this file. Click to choose one.';
     }
-    renderVersion(effective && s.languages.find((l) => l.id === effective.id), ready);
-    // Run/Stop is about the active file; other files may be running too.
-    const run = activeRun(s);
-    languageSelect.classList.toggle('attention', run.needsLanguage);
+    fileBtn.disabled = !ready;
 
+    renderVersion(lang, ready);
+    const run = activeRun(s);
+    fileBtn.classList.toggle('attention', run.needsLanguage);
+
+    // Run/Stop is about the active file; other files may be running too.
     const running = run.running;
     runBtn.disabled = !running && !ready;
     runBtn.classList.toggle('running', running);
     runLabel.textContent = running ? 'Stop' : 'Run';
-    runBtn.title = running ? `Stop ${tab ? basename(tab.path) : 'the program'}` : `Run the active file (${runShortcut})`;
+    runBtn.title = running ? `Stop ${tab ? basename(tab.path) : 'the program'}` : `Run the active file (${runShortcut.replace(' ', '+')})`;
     if (runIcon.dataset.icon !== String(running)) {
       runIcon.dataset.icon = String(running);
       clearChildren(runIcon);
@@ -123,7 +130,6 @@ export function mountTopbar(parent: HTMLElement): void {
   function renderVersion(lang: Language | undefined, ready: boolean): void {
     const version = lang?.versions.find((v) => v.id === lang.selected);
     versionBtn.hidden = !lang || !version;
-    refreshBtn.hidden = !lang;
     if (!lang || !version) return;
     const pinned = isPinned(lang);
     versionLabel.textContent = version.label;
@@ -132,10 +138,35 @@ export function mountTopbar(parent: HTMLElement): void {
     versionBtn.title = `${lang.name} ${version.label}${pinned ? ' (picked)' : ' (latest)'}: ${version.program}`;
   }
 
-  function openVersions(): void {
+  function openLanguages(): void {
     const tab = activeTab();
-    const effective = tab ? (overrideFor(tab.path) ?? detectLanguage(tab.path)) : undefined;
-    const lang = effective && store.get().languages.find((l) => l.id === effective.id);
+    if (!tab) return;
+    const path = tab.path;
+    const override = overrideFor(path);
+    const detected = detectLanguage(path);
+    const items: MenuItem[] = [];
+    if (override || !detected) {
+      items.push({
+        label: `Auto (${detected ? detected.name : 'none'})`,
+        hint: 'From the file name',
+        checked: !override,
+        onSelect: () => setLanguageOverride(path, null),
+      });
+    }
+    const current = override ?? detected;
+    for (const lang of store.get().languages) {
+      items.push({
+        label: lang.name,
+        hint: lang.available ? undefined : 'not found',
+        checked: !!override && current?.id === lang.id,
+        onSelect: () => setLanguageOverride(path, lang.id === detected?.id ? null : lang.id),
+      });
+    }
+    togglePopupMenu(fileBtn, `Language of ${basename(path)}`, items, 'below');
+  }
+
+  function openVersions(): void {
+    const lang = effectiveOf(activeTab()?.path);
     if (!lang || lang.versions.length === 0) return;
     const pinned = isPinned(lang);
     const latest = lang.versions[0];
@@ -152,37 +183,20 @@ export function mountTopbar(parent: HTMLElement): void {
         checked: pinned && v.id === lang.selected,
         onSelect: () => pickVersion(lang, v.id),
       })),
+      {
+        label: 'Look for installed versions again',
+        separated: true,
+        onSelect: () => void refreshLanguages(true),
+      },
     ];
     togglePopupMenu(versionBtn, `${lang.name} version`, items, 'below');
   }
 
+  // A run that needs a language opens the language menu.
   store.select(
     (s) => activeRun(s).needsLanguage,
     (needs) => {
-      if (needs) languageSelect.focus();
+      if (needs && fileBtn.getAttribute('aria-expanded') !== 'true') openLanguages();
     },
   );
-}
-
-function fillLanguageOptions(
-  select: HTMLSelectElement,
-  languages: Language[],
-  effective: Language | undefined,
-  overridden: boolean,
-  detected: Language | undefined,
-): void {
-  clearChildren(select);
-  if (!effective) {
-    const placeholder = h('option', { text: 'Select language', attrs: { value: '' } });
-    placeholder.disabled = true;
-    select.append(placeholder);
-  }
-  if (overridden) {
-    select.append(h('option', { text: `Auto (${detected ? detected.name : 'none'})`, attrs: { value: AUTO_VALUE } }));
-  }
-  for (const lang of languages) {
-    const label = lang.available ? lang.name : `${lang.name} — not found`;
-    select.append(h('option', { text: label, attrs: { value: lang.id } }));
-  }
-  select.value = effective?.id ?? '';
 }

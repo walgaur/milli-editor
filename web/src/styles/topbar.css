@@ -1,0 +1,452 @@
+/* ---------- Top bar ---------- */
+
+/* The top row: left (logo, Files, folder), the island in the middle, right (timer,
+   terminal, Settings). No bar of its own: it sits on the canvas, like the cards. */
+.topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 14px 0 10px;
+  flex: none;
+}
+
+.top-left,
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.top-right {
+  justify-content: flex-end;
+}
+
+.top-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+}
+
+.icon-btn.on {
+  background: var(--accent-softer);
+  color: var(--accent-fg);
+}
+
+.top-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--line-strong);
+}
+
+/* The logo: the m in the text colour, the cursor in the accent. */
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.logo-m {
+  stroke: currentColor;
+}
+
+.logo-cursor {
+  stroke: var(--accent);
+}
+
+.logo-word {
+  font-family: var(--font-ui);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.logo-bar {
+  padding: 0 10px 0 4px;
+  font-size: 15px;
+}
+
+/* Empty screens: larger and quieter, so it doesn't compete with the content. */
+.logo-hero {
+  gap: 14px;
+  font-size: 30px;
+  color: var(--muted);
+}
+
+/* The open folder (click: switch folders). */
+.ws-switcher {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.ws-switcher:hover,
+.ws-switcher[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+.ws-name {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-switcher > svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.ws-switcher.temporary {
+  color: var(--warn);
+}
+
+/* ---------- The island: the file, its version, Run ---------- */
+
+.island {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.island-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.island-seg:hover:not(:disabled),
+.island-seg[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+.island-seg:disabled {
+  cursor: default;
+}
+
+.island-file {
+  max-width: 280px;
+  font-weight: 550;
+}
+
+.island-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.island-icon:empty {
+  display: none;
+}
+
+.island-file.dim {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+/* The language was chosen by hand for this file. */
+.island-file.overridden .island-name::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Run needs a language for this file. */
+.island-file.attention {
+  box-shadow: inset 0 0 0 1px var(--warn);
+  background: var(--warn-soft);
+}
+
+.version-btn {
+  gap: 6px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.version-btn .icon {
+  color: var(--faint);
+}
+
+.version-btn.pinned {
+  color: var(--text);
+}
+
+.btn-run {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-left: 4px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  transition:
+    filter var(--dur) var(--ease),
+    background-color var(--dur) var(--ease);
+}
+
+.btn-run:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn-run:active:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.btn-run:disabled {
+  opacity: 0.4;
+}
+
+.btn-run.running {
+  background: var(--bad);
+  color: #fff;
+}
+
+.run-icon {
+  display: inline-flex;
+}
+
+.run-key {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--on-accent) 14%, transparent);
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.btn-run.running .run-key {
+  display: none;
+}
+
+/* Timer: a stopwatch or hourglass icon; the time once started. */
+.timer-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  line-height: 1;
+  transition:
+    background-color var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
+}
+
+.timer-btn:hover,
+.timer-btn[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.timer-btn.active {
+  padding-right: 8px;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.timer-icon,
+.timer-icon .icon {
+  display: block;
+}
+
+.timer-time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-time:empty {
+  display: none;
+}
+
+.timer-btn.paused .timer-time {
+  color: var(--text-muted);
+}
+
+.timer-btn.over {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.timer-btn.ended {
+  animation: timer-ended 0.7s ease-in-out 4;
+}
+
+@keyframes timer-ended {
+  50% {
+    background: color-mix(in srgb, var(--danger) 30%, transparent);
+  }
+}
+
+.timer-panel {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 212px;
+  max-width: calc(100vw - 16px);
+  padding: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow-pop);
+  animation: pop-in var(--dur) var(--ease-out);
+}
+
+.timer-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.timer-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.timer-mode .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.timer-mode:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.timer-mode.selected {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.timer-mode:disabled {
+  opacity: 0.45;
+}
+
+.timer-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--text);
+}
+
+.timer-face.paused {
+  color: var(--text-muted);
+}
+
+.timer-face.over {
+  color: var(--danger);
+}
+
+.timer-fields {
+  display: flex;
+  align-items: center;
+}
+
+.timer-field {
+  width: 1.45em;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  caret-color: var(--accent);
+}
+
+.timer-field:hover {
+  background: var(--bg-hover);
+}
+
+.timer-field:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg-input);
+}
+
+.timer-field::selection {
+  background: var(--accent-soft);
+}
+
+.timer-colon {
+  color: var(--text-faint);
+}
+
+.timer-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.timer-actions .btn {
+  height: 28px;
+  font-size: 12px;
+}

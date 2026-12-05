@@ -17,7 +17,7 @@ test('one editor at a time, and "Use here" moves the session', async ({ app: A, 
   await editorEnd(A);
   await A.keyboard.type('\n// typed in A');
   await expect(A.locator('.tab.unsaved')).toBeVisible();
-  await ioMode(A, 'io');
+  await ioMode(A, 'input');
   await A.locator(sel.stdin).fill('5\n1 2 3 4 5');
 
   const link = process.env.MILLI_E2E_LINK ?? '';

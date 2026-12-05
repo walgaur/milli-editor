@@ -26,7 +26,7 @@ import { clamp, makeResizable } from '../util/resize';
 import { confirmDialog } from './confirmDialog';
 import { type MenuEntry, showContextMenu } from './contextMenu';
 import { showChanges } from './diffView';
-import { workspaceHeader } from './workspaceHeader';
+import { workspaceInfo } from './workspaceHeader';
 
 const MIN_WIDTH = 160;
 const MAX_WIDTH = 640;
@@ -36,14 +36,14 @@ const INDENT_PX = 12;
 type InlineEdit = { kind: 'newFile' | 'newFolder'; dir: string } | { kind: 'rename'; path: string; type: TreeEntry['type'] };
 
 export function mountExplorer(parent: HTMLElement): void {
-  const { switcher, info } = workspaceHeader();
+  const info = workspaceInfo();
   const actionBtn = (name: 'newFile' | 'newFolder' | 'openFolder', label: string, onClick: () => void): HTMLButtonElement => {
     const b = h('button', { class: 'icon-btn', title: label, attrs: { 'aria-label': label }, on: { click: onClick } });
     b.append(icon(name, 16));
     return b;
   };
-  const header = h('div', { class: 'explorer-header' }, [
-    switcher,
+  const header = h('div', { class: 'explorer-header card-head' }, [
+    h('span', { class: 'card-title', text: 'Files' }),
     h('div', { class: 'explorer-actions' }, [
       actionBtn('newFile', 'New File', () => startEdit({ kind: 'newFile', dir: targetDir() })),
       actionBtn('newFolder', 'New Folder', () => startEdit({ kind: 'newFolder', dir: targetDir() })),
@@ -51,7 +51,7 @@ export function mountExplorer(parent: HTMLElement): void {
     ]),
   ]);
   const tree = h('div', { class: 'tree', attrs: { role: 'tree', tabindex: '-1' } });
-  const panel = h('aside', { class: 'explorer' }, [header, info, tree]);
+  const panel = h('aside', { class: 'explorer card' }, [header, info, tree]);
   const handle = h('div', { class: 'resize-handle resize-x', attrs: { 'aria-hidden': 'true' } });
   parent.append(panel, handle);
 

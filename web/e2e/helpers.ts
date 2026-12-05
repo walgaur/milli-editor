@@ -28,9 +28,9 @@ export async function openFile(page: Page, name: string): Promise<void> {
   await expect(page.locator(sel.tabName, { hasText: new RegExp(`^${escapeRegExp(name)}$`) })).toBeVisible();
 }
 
-/** Switches the right panel to Console or I/O. */
-export async function ioMode(page: Page, mode: 'console' | 'io'): Promise<void> {
-  await page.locator(`.io-tab[data-mode="${mode}"]`).click();
+/** Switches the run panel to Console, Input or Tests. */
+export async function ioMode(page: Page, mode: 'console' | 'input' | 'tests'): Promise<void> {
+  await page.locator(`.io-mode-btn[data-mode="${mode}"]`).click();
 }
 
 /** Presses a shortcut one key at a time, as a keyboard does. */

@@ -81,7 +81,6 @@
   --dur-slow: 240ms;
 
   --topbar-h: 46px;
-  --activitybar-w: 44px;
   --tabbar-h: 36px;
 
   /* Older names, kept while each part of the UI moves to the tokens above. */
