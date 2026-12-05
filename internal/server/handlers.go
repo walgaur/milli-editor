@@ -60,6 +60,10 @@ func (h *handlers) putSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	// Turning the terminal off (or remote use) ends the terminals that are open.
+	if _, disabled := h.terminalSettings(); disabled != "" && h.cfg.Terminals != nil {
+		h.cfg.Terminals.CloseAll()
+	}
 	writeJSON(w, http.StatusOK, saved)
 }
 
@@ -279,6 +283,9 @@ func (h *handlers) pageClaim(w http.ResponseWriter, r *http.Request) {
 		h.pages.publish(prev, "taken", struct{}{})
 		if h.cfg.Runner != nil {
 			h.cfg.Runner.StopClient(prev)
+		}
+		if h.cfg.Terminals != nil {
+			h.cfg.Terminals.Detach(prev) // they carry on in the page that took over
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

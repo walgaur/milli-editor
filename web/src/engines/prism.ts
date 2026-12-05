@@ -186,6 +186,21 @@ export const createPrismEngine: EngineFactory = ({ host, settings: initial, onCu
       return true;
     },
     refreshFonts: () => {}, // plain CSS text: the browser re-lays it out by itself
+    goTo(line, column) {
+      if (!shown) return;
+      const { value, textarea } = shown.editor;
+      let start = 0;
+      for (let n = 1; n < line; n++) {
+        const next = value.indexOf('\n', start);
+        if (next < 0) break;
+        start = next + 1;
+      }
+      const end = value.indexOf('\n', start);
+      const pos = Math.min(start + Math.max(column, 1) - 1, end < 0 ? value.length : end);
+      textarea.focus({ preventScroll: true });
+      textarea.setSelectionRange(pos, pos);
+      shown.editor.extensions.cursor?.scrollIntoView();
+    },
     cursorPosition() {
       if (!shown) return null;
       const { value, textarea } = shown.editor;

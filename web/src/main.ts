@@ -12,6 +12,7 @@ import { mountSettingsModal, openSettings } from './components/settingsModal';
 import { toggleQuickSettings } from './components/quickSettings';
 import { initQuickOpen, toggleQuickOpen } from './components/quickOpen';
 import { mountTabs } from './components/tabs';
+import { mountTerminal } from './components/terminalPanel';
 import { mountToast } from './components/toast';
 import { mountStatusbar } from './components/statusbar';
 import { mountTopbar } from './components/topbar';
@@ -42,6 +43,7 @@ function buildShell(root: HTMLElement): void {
   mountEditor(editorArea);
 
   mountIOPanel(main);
+  mountTerminal(main, editorArea);
   mountStatusbar(root);
   mountSettingsModal();
   mountOpenFolderDialog();

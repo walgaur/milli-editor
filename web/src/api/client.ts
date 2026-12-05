@@ -20,6 +20,8 @@ import type {
   StatePatch,
   StdinRequest,
   SystemStats,
+  TerminalInfo,
+  TerminalList,
   TestCases,
   TreeResult,
   Workspace,
@@ -177,6 +179,26 @@ export function getState(): Promise<State> {
 
 export function patchState(patch: StatePatch): Promise<State> {
   return request('PATCH', '/state', patch);
+}
+
+// ---------------------------------------------------------------- terminals
+
+export function getTerminals(): Promise<TerminalList> {
+  return request('GET', '/terminals');
+}
+
+export function newTerminal(cwd: string, cols: number, rows: number): Promise<TerminalInfo> {
+  return request('POST', '/terminals', { cwd, cols, rows });
+}
+
+export function closeTerminal(id: string): Promise<void> {
+  return request('DELETE', `/terminals/${encodeURIComponent(id)}`);
+}
+
+/** The WebSocket address that connects this page to a terminal. */
+export function terminalSocketURL(id: string): string {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${location.host}${BASE}/terminals/${encodeURIComponent(id)}/connect?page=${encodeURIComponent(CLIENT_ID)}`;
 }
 
 // Run

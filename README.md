@@ -56,6 +56,7 @@ Install them the usual way for your system. Milli finds every version you have (
 - **Runs one file at a time,** copied alone into a fresh folder, so nothing else gets in the way
 - **Test cases** with expected outputs, checked line by line like a judge
 - **Live output and a console** to type input while your program runs
+- **A terminal** that drops down over the editor (or sits below it), with tabs and splits
 - **Real folders on disk,** or temporary files that clean up after themselves
 - **Four editors:** Monaco (VS Code's), CodeMirror, Ace or a lightweight one
 - **Dozens of themes and any installed font,** previewed live as you arrow through them
@@ -71,6 +72,7 @@ Install them the usual way for your system. Milli finds every version you have (
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Open a file by name |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | Find any setting |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
+| <kbd>Ctrl</kbd>+<kbd>`</kbd> | Show or hide the terminal |
 
 Every shortcut can be changed in Settings → Keyboard.
 

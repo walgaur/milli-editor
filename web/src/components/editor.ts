@@ -15,6 +15,8 @@ import { icon } from '../util/icons';
 import { basename } from '../util/paths';
 import { MINIMAP_WIDTH, createMinimap } from './minimap';
 import { renderWelcome } from './welcome';
+import { setEditorColors } from '../state/editorColors';
+import { setEditorFocus, setGoTo } from '../state/cursor';
 
 /** Wheel distance (px) per font-size step for Ctrl+wheel / pinch zoom. */
 const WHEEL_ZOOM_STEP = 60;
@@ -140,6 +142,7 @@ export function mountEditor(parent: HTMLElement): void {
     const colors = engine.editorColors();
     host.style.setProperty('--editor-bg', colors.background);
     host.style.setProperty('--editor-fg', colors.foreground);
+    setEditorColors(colors);
     requestAnimationFrame(() => minimap.themeChanged());
   }
 
@@ -174,6 +177,12 @@ export function mountEditor(parent: HTMLElement): void {
   // Editor shortcuts from the keybinding dispatcher run in the active engine.
   setEditorActionHandler((id) => {
     if (engine && !engineStatus) engine.runAction(id);
+  });
+  setGoTo((line, column) => {
+    if (engine && !engineStatus) engine.goTo(line, column);
+  });
+  setEditorFocus(() => {
+    if (engine && !engineStatus) engine.focus();
   });
 
   // Ctrl+wheel (and trackpad pinch, which arrives as Ctrl+wheel) changes the font size.

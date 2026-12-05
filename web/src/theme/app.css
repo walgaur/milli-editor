@@ -4025,3 +4025,339 @@ button.runs-file:hover {
   color: var(--text-faint);
   font-size: 11px;
 }
+
+/* ---------- Terminal ---------- */
+
+.main {
+  position: relative; /* the drop-down terminal slides over it */
+}
+
+.terminal {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--term-bg, var(--bg-editor));
+}
+
+/* Drop-down: slides down from under the top bar, over everything below it. */
+.terminal.mode-dropdown {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 40;
+  max-height: 100%;
+  border-bottom: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  transform: translateY(calc(-100% - 12px));
+  visibility: hidden;
+  transition:
+    transform 0.16s ease,
+    visibility 0s linear 0.16s;
+}
+
+.terminal.mode-dropdown.open {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.16s ease;
+}
+
+/* Bottom panel: below the editor, its top edge drags. */
+.terminal.mode-panel {
+  flex: none;
+  border-top: 1px solid var(--border);
+  order: 10;
+}
+
+.terminal.mode-panel .terminal-resize {
+  order: -1;
+  margin-bottom: -3px;
+}
+
+.editor-area.terminal-maximized > :not(.terminal) {
+  display: none;
+}
+
+.editor-area.terminal-maximized > .terminal {
+  flex: 1;
+  height: auto !important;
+}
+
+.terminal-resize {
+  flex: none;
+  height: 5px;
+  margin-top: -3px;
+  position: relative;
+  z-index: 2;
+  cursor: row-resize;
+}
+
+.terminal-resize:hover,
+.terminal-resize.active {
+  background: var(--accent);
+}
+
+.terminal.maximized .terminal-resize {
+  display: none;
+}
+
+.terminal-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  flex: none;
+  padding: 0 6px 0 4px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.terminal-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.terminal-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 200px;
+  height: 24px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.terminal-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.terminal-tab.active {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.terminal-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terminal-tab-close {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 4px;
+  opacity: 0;
+}
+
+.terminal-tab:hover .terminal-tab-close,
+.terminal-tab.active .terminal-tab-close {
+  opacity: 0.7;
+}
+
+.terminal-tab-close:hover {
+  opacity: 1 !important;
+  background: var(--bg-hover);
+}
+
+.terminal-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+
+.terminal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.terminal-btn:hover:not(:disabled),
+.terminal-btn.active {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.terminal-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.terminal-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--border-strong);
+}
+
+.terminal-search-input {
+  width: 160px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.terminal-search-input.missing {
+  border-color: var(--danger);
+}
+
+.terminal-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.terminal-loading {
+  margin: auto;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.terminal-split {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.terminal-split.row {
+  flex-direction: row;
+}
+
+.terminal-split.column {
+  flex-direction: column;
+}
+
+.terminal-divider {
+  flex: none;
+  background: var(--border);
+  position: relative;
+  z-index: 1;
+}
+
+.terminal-divider.row {
+  width: 1px;
+  cursor: col-resize;
+}
+
+.terminal-divider.column {
+  height: 1px;
+  cursor: row-resize;
+}
+
+/* A wider grab area than the line itself. */
+.terminal-divider::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+}
+
+.terminal-divider:hover,
+.terminal-divider.active {
+  background: var(--accent);
+}
+
+.terminal-pane {
+  position: relative;
+  background: var(--term-bg, var(--bg-editor));
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The focused pane of a split is marked by a thin line. */
+.terminal-split .terminal-pane:focus-within::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: var(--accent);
+  z-index: 1;
+  opacity: 0.8;
+}
+
+.terminal-pane-close {
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  z-index: 2;
+  display: inline-flex;
+  padding: 3px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.terminal-pane:hover .terminal-pane-close {
+  opacity: 0.85;
+}
+
+.terminal-pane-close:hover {
+  color: var(--text);
+  opacity: 1;
+}
+
+.term-view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 0 0 8px;
+  overflow: hidden;
+}
+
+.term-view .xterm {
+  height: 100%;
+}
+
+.term-view .xterm-viewport {
+  scrollbar-width: thin;
+  /* xterm.js leaves it black; it shows below the last row. */
+  background-color: var(--term-bg, var(--bg-editor)) !important;
+}
+
+/* Explorer: the folder the terminal is in. */
+.tree-term {
+  display: inline-flex;
+  margin-left: auto;
+  padding-right: 8px;
+  color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .terminal-search-input {
+    width: 100px;
+  }
+  .terminal-tab {
+    max-width: 120px;
+  }
+}

@@ -6,6 +6,13 @@ const wrap = (body: string, size = 16): string =>
   `stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
 const ICONS = {
+  // Terminal panel: split side by side / stacked, maximise / restore, drop-down / panel.
+  splitRight: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M8 2.5v11"/>',
+  splitDown: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 8h12"/>',
+  maximize: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/>',
+  restore: '<path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5 14 2M6.5 9.5 2 14"/>',
+  dropdown: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 7.5h12"/><path d="M6 10.5 8 12l2-1.5"/>',
+  dockBottom: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 9.5h12"/>',
   explorer: '<path d="M3 2.5h6l3 3v8H3z"/><path d="M9 2.5v3h3"/><path d="M5.5 8.5h4M5.5 11h4"/>',
   // 8-tooth gear outline (outer r=7, root r=5.3) around a hub; distinct from the sun icon.
   settings:

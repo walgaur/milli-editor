@@ -1,5 +1,5 @@
 // Settings defaults and validation (mirrors the server's rules so the UI never shows invalid values).
-import type { EditorEngineId, Settings, ThemeName } from '../api/types';
+import type { EditorEngineId, Settings, TerminalSettings, ThemeName } from '../api/types';
 
 export const FONT_SIZE_MIN = 8;
 export const FONT_SIZE_MAX = 32;
@@ -24,11 +24,65 @@ const COLOR_THEME_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 const FONT_FAMILY_PATTERN = /^[\p{L}\p{N} ._\-+&'()!,]{0,100}$/u;
 
+export const SCROLLBACK_MIN = 500;
+export const SCROLLBACK_MAX = 100_000;
+
+/** Terminal colour themes, in the order shown in Settings ("editor" matches the editor). */
+export const TERMINAL_THEMES: { id: string; name: string }[] = [
+  { id: 'editor', name: 'Match editor' },
+  { id: 'one-dark', name: 'One Dark' },
+  { id: 'dracula', name: 'Dracula' },
+  { id: 'tokyo-night', name: 'Tokyo Night' },
+  { id: 'nord', name: 'Nord' },
+  { id: 'gruvbox-dark', name: 'Gruvbox Dark' },
+  { id: 'solarized-dark', name: 'Solarized Dark' },
+  { id: 'solarized-light', name: 'Solarized Light' },
+  { id: 'github-light', name: 'GitHub Light' },
+];
+
+export function defaultTerminal(): TerminalSettings {
+  return {
+    enabled: true,
+    allowRemote: false,
+    mode: 'dropdown',
+    shell: '',
+    fontFamily: '',
+    fontSize: 0,
+    colorTheme: 'editor',
+    cursorStyle: 'block',
+    cursorBlink: true,
+    copyOnSelect: false,
+    scrollback: 5000,
+  };
+}
+
+function normalizeTerminal(raw: unknown): TerminalSettings {
+  const d = defaultTerminal();
+  if (!isObject(raw)) return d;
+  const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
+  const fontSize = intOr(raw.fontSize, 0);
+  const scrollback = intOr(raw.scrollback, d.scrollback);
+  return {
+    enabled: bool(raw.enabled, d.enabled),
+    allowRemote: bool(raw.allowRemote, d.allowRemote),
+    mode: raw.mode === 'panel' ? 'panel' : 'dropdown',
+    shell: typeof raw.shell === 'string' && !/[\n\r\0]/.test(raw.shell) ? raw.shell.trim() : '',
+    fontFamily: typeof raw.fontFamily === 'string' && FONT_FAMILY_PATTERN.test(raw.fontFamily) ? raw.fontFamily : '',
+    fontSize: fontSize >= FONT_SIZE_MIN && fontSize <= FONT_SIZE_MAX ? fontSize : 0,
+    colorTheme: TERMINAL_THEMES.some((t) => t.id === raw.colorTheme) ? (raw.colorTheme as string) : d.colorTheme,
+    cursorStyle: raw.cursorStyle === 'bar' || raw.cursorStyle === 'underline' ? raw.cursorStyle : 'block',
+    cursorBlink: bool(raw.cursorBlink, d.cursorBlink),
+    copyOnSelect: bool(raw.copyOnSelect, d.copyOnSelect),
+    scrollback: scrollback >= SCROLLBACK_MIN && scrollback <= SCROLLBACK_MAX ? scrollback : d.scrollback,
+  };
+}
+
 export function defaultSettings(): Settings {
   return {
     editor: { fontSize: 14, theme: 'dark', colorThemes: {}, wordWrap: false, tabSize: 4, engine: 'monaco', smoothCaret: false, minimap: false, fontFamily: '', showSystemUsage: true },
     languages: {},
     limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
+    terminal: defaultTerminal(),
     keybindings: {},
   };
 }
@@ -103,6 +157,7 @@ export function normalizeSettings(raw: unknown): Settings {
       memoryLimitMB: Math.max(MEMORY_LIMIT_MIN_MB, intOr(limits.memoryLimitMB, d.limits.memoryLimitMB)),
       outputLimitMB: Math.max(OUTPUT_LIMIT_MIN_MB, intOr(limits.outputLimitMB, d.limits.outputLimitMB)),
     },
+    terminal: normalizeTerminal(raw.terminal),
     keybindings,
   };
 }

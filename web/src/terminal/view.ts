@@ -1,0 +1,262 @@
+// One terminal pane: xterm.js connected to a terminal on the server over a WebSocket.
+// Loaded on demand (with xterm.js) the first time a terminal opens.
+import '@xterm/xterm/css/xterm.css';
+import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon } from '@xterm/addon-search';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import { WebglAddon } from '@xterm/addon-webgl';
+import { type ILink, type ITheme, Terminal } from '@xterm/xterm';
+import { terminalSocketURL } from '../api/client';
+
+export interface ViewOptions {
+  fontFamily: string;
+  fontSize: number;
+  theme: ITheme;
+  cursorStyle: 'block' | 'bar' | 'underline';
+  cursorBlink: boolean;
+  scrollback: number;
+  copyOnSelect: boolean;
+}
+
+export interface ViewEvents {
+  /** What runs in it and its folder changed. */
+  onInfo(title: string, cwd: string): void;
+  /** The shell ended (or the terminal is gone). */
+  onExit(code: number | null): void;
+  onFocus(): void;
+  /** A file path (as printed) was clicked: open it at line/column if it's a file. */
+  onOpenPath(path: string, line: number, column: number): void;
+}
+
+export interface TerminalView {
+  readonly element: HTMLElement;
+  focus(): void;
+  /** Fits to the element's size (call when it was resized or shown). */
+  fit(): void;
+  setOptions(o: ViewOptions): void;
+  /** Search the output: next (or previous) match of text; false when there's none. */
+  find(text: string, previous?: boolean): boolean;
+  clearFind(): void;
+  hasSelection(): boolean;
+  dispose(): void;
+}
+
+/** Acks are sent once this much output was shown, or soon after the last output. */
+const ACK_BYTES = 128 << 10;
+const ACK_DELAY_MS = 30;
+const CLOSE_TAKEN = 4001;
+
+/**
+ * A path printed by a compiler, grep or ls: main.cpp:12:5, ./src/a.py, src/x.h:3, …
+ * Group 1 is the path, 2 the line, 3 the column.
+ */
+const PATH_PATTERN =
+  /(?:^|[\s'"(\[])((?:~|\.{1,2})?\/?(?:[\w.@+-]+\/)*[\w@+-][\w.@+-]*\.(?:cpp|cxx|cc|c|hpp|hxx|hh|h|pyi|py|mjs|cjs|js|ts|java|kt|go|rs|rb|sh|txt|md|json|toml|yaml|yml|in|out)(?![\w.+-]))(?::(\d+))?(?::(\d+))?/g;
+
+export function createTerminalView(sessionId: string, options: ViewOptions, events: ViewEvents): TerminalView {
+  const element = document.createElement('div');
+  element.className = 'term-view';
+
+  const term = new Terminal({
+    allowProposedApi: true, // unicode11
+    fontFamily: options.fontFamily,
+    fontSize: options.fontSize,
+    theme: options.theme,
+    cursorStyle: options.cursorStyle,
+    cursorBlink: options.cursorBlink,
+    scrollback: options.scrollback,
+    macOptionIsMeta: true,
+    drawBoldTextInBrightColors: false,
+    minimumContrastRatio: 1,
+  });
+  let copyOnSelect = options.copyOnSelect;
+  const fitAddon = new FitAddon();
+  const search = new SearchAddon();
+  term.loadAddon(fitAddon);
+  term.loadAddon(search);
+  term.loadAddon(new Unicode11Addon());
+  term.unicode.activeVersion = '11';
+  term.loadAddon(
+    new WebLinksAddon((e, uri) => {
+      e.preventDefault();
+      window.open(uri, '_blank', 'noopener');
+    }),
+  );
+  term.open(element);
+  // The GPU renderer is much faster; the DOM one remains if WebGL isn't available.
+  try {
+    const webgl = new WebglAddon();
+    webgl.onContextLoss(() => webgl.dispose());
+    term.loadAddon(webgl);
+  } catch {
+    // DOM renderer
+  }
+
+  // File paths in the output open in the editor.
+  term.registerLinkProvider({
+    provideLinks(y, callback) {
+      const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? '';
+      const links: ILink[] = [];
+      for (const m of line.matchAll(PATH_PATTERN)) {
+        const text = m[0].slice(m[0].indexOf(m[1]));
+        const start = (m.index ?? 0) + m[0].length - text.length;
+        links.push({
+          text,
+          range: { start: { x: start + 1, y }, end: { x: start + text.length, y } },
+          decorations: { pointerCursor: true, underline: true },
+          activate: (e) => {
+            e.preventDefault();
+            events.onOpenPath(m[1], Number(m[2] ?? 0), Number(m[3] ?? 0));
+          },
+        });
+      }
+      callback(links);
+    },
+  });
+
+  // Copy and paste with Ctrl+Shift+C / V (Ctrl+C stays ^C for the shell).
+  term.attachCustomKeyEventHandler((e) => {
+    if (e.type !== 'keydown' || !e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey) return true;
+    if (e.code === 'KeyC') {
+      const text = term.getSelection();
+      if (text) void navigator.clipboard?.writeText(text).catch(() => {});
+      e.preventDefault();
+      return false;
+    }
+    if (e.code === 'KeyV') {
+      e.preventDefault();
+      void navigator.clipboard
+        ?.readText()
+        .then((text) => term.paste(text))
+        .catch(() => {});
+      return false;
+    }
+    return true;
+  });
+  term.onSelectionChange(() => {
+    if (!copyOnSelect) return;
+    const text = term.getSelection();
+    if (text) void navigator.clipboard?.writeText(text).catch(() => {});
+  });
+  term.textarea?.addEventListener('focus', () => events.onFocus());
+
+  // ---- connection
+  const encoder = new TextEncoder();
+  let ws: WebSocket | null = null;
+  let disposed = false;
+  let unacked = 0;
+  let ackTimer: ReturnType<typeof setTimeout> | undefined;
+  let retries = 0;
+  let ended = false;
+
+  const send = (data: string | Uint8Array<ArrayBuffer>): void => {
+    if (ws?.readyState === WebSocket.OPEN) ws.send(data);
+  };
+  const flushAck = (): void => {
+    clearTimeout(ackTimer);
+    ackTimer = undefined;
+    if (unacked > 0) send(JSON.stringify({ type: 'ack', bytes: unacked }));
+    unacked = 0;
+  };
+  const sendSize = (): void => send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+
+  function connect(): void {
+    if (disposed || ended) return;
+    const socket = new WebSocket(terminalSocketURL(sessionId));
+    socket.binaryType = 'arraybuffer';
+    ws = socket;
+    let opened = false;
+    socket.onopen = () => {
+      opened = true;
+      retries = 0;
+      unacked = 0;
+      // What it shows is replayed from the server: start clean.
+      term.reset();
+      sendSize();
+    };
+    socket.onmessage = (e) => {
+      if (typeof e.data === 'string') {
+        let msg: { type?: string; title?: string; cwd?: string; code?: number };
+        try {
+          msg = JSON.parse(e.data);
+        } catch {
+          return;
+        }
+        if (msg.type === 'info') events.onInfo(msg.title ?? '', msg.cwd ?? '');
+        else if (msg.type === 'exit') {
+          ended = true;
+          events.onExit(msg.code ?? 0);
+        }
+        return;
+      }
+      const data = new Uint8Array(e.data as ArrayBuffer);
+      term.write(data, () => {
+        unacked += data.length;
+        if (unacked >= ACK_BYTES) flushAck();
+        else ackTimer ??= setTimeout(flushAck, ACK_DELAY_MS);
+      });
+    };
+    socket.onclose = (e) => {
+      if (ws === socket) ws = null;
+      if (disposed || ended || e.code === CLOSE_TAKEN) return;
+      // Not even opened: the terminal is gone (milli restarted) or not allowed.
+      if (!opened && retries >= 2) {
+        ended = true;
+        events.onExit(null);
+        return;
+      }
+      retries++;
+      setTimeout(connect, Math.min(4000, 300 * 2 ** retries));
+    };
+  }
+
+  term.onData((d) => send(encoder.encode(d)));
+  term.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
+  term.onResize(() => sendSize());
+  connect();
+
+  let fitFrame = 0;
+  return {
+    element,
+    focus: () => term.focus(),
+    fit() {
+      cancelAnimationFrame(fitFrame);
+      fitFrame = requestAnimationFrame(() => {
+        if (disposed || element.clientWidth === 0 || element.clientHeight === 0) return;
+        try {
+          fitAddon.fit();
+        } catch {
+          // not rendered yet
+        }
+      });
+    },
+    setOptions(o) {
+      term.options.fontFamily = o.fontFamily;
+      term.options.fontSize = o.fontSize;
+      term.options.theme = o.theme;
+      term.options.cursorStyle = o.cursorStyle;
+      term.options.cursorBlink = o.cursorBlink;
+      term.options.scrollback = o.scrollback;
+      copyOnSelect = o.copyOnSelect;
+      this.fit();
+    },
+    find(text, previous) {
+      const opts = { decorations: { matchOverviewRuler: '#888', activeMatchColorOverviewRuler: '#fff', matchBackground: '#7a5d00', activeMatchBackground: '#c08000' } };
+      return previous ? search.findPrevious(text, opts) : search.findNext(text, opts);
+    },
+    clearFind() {
+      search.clearDecorations();
+      term.clearSelection();
+    },
+    hasSelection: () => term.hasSelection(),
+    dispose() {
+      disposed = true;
+      flushAck();
+      cancelAnimationFrame(fitFrame);
+      ws?.close(1000);
+      term.dispose();
+      element.remove();
+    },
+  };
+}

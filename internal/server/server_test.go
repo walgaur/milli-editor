@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -20,9 +21,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"milli/internal/api"
 	"milli/internal/runner"
 	"milli/internal/settings"
+	"milli/internal/terminal"
 	"milli/internal/testcases"
 	"milli/internal/workspace"
 )
@@ -903,5 +907,140 @@ func TestEditorFreedWhenItsPageIsGone(t *testing.T) {
 	hub.release("b")
 	if !hub.holdEditor("a") {
 		t.Fatal("a page reconnecting while nobody has the editor should take it")
+	}
+}
+
+func TestTerminals(t *testing.T) {
+	sh, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash not installed")
+	}
+	t.Setenv("SHELL", sh)
+	base, _ := newTestServer(t)
+	cfg := base.cfg
+	cfg.Terminals = terminal.NewManager()
+	t.Cleanup(cfg.Terminals.Shutdown)
+	s := New(cfg)
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/pages/a/claim", body: `{}`}); rec.Code != 204 {
+		t.Fatalf("claim: %d", rec.Code)
+	}
+	rec := do(t, s, req{method: "POST", path: "/api/v1/terminals", body: `{"cols":80,"rows":24}`, page: "a"})
+	if rec.Code != 200 {
+		t.Fatalf("new terminal: %d %s", rec.Code, rec.Body)
+	}
+	var info api.TerminalInfo
+	_ = json.Unmarshal(rec.Body.Bytes(), &info)
+	if info.ID == "" || info.Title != "bash" {
+		t.Fatalf("info = %+v", info)
+	}
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/terminals", body: `{}`, page: "b"}); rec.Code != 409 {
+		t.Fatalf("a page without the editor starts one: %d", rec.Code)
+	}
+
+	dialFrom := func(origin, page string) (*websocket.Conn, int) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		t.Cleanup(cancel)
+		hdr := http.Header{"Cookie": {cookieName + "=" + testToken}, "Origin": {origin}}
+		u := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/terminals/" + info.ID + "/connect?page=" + page
+		c, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: hdr, Host: host})
+		if err != nil {
+			if resp != nil {
+				return nil, resp.StatusCode
+			}
+			t.Fatal(err)
+		}
+		return c, 101
+	}
+	dial := func(page string) (*websocket.Conn, int) { return dialFrom("http://"+host, page) }
+	// Another website can't open the terminal through the browser (cross-site WebSocket).
+	if _, code := dialFrom("http://evil.example", "a"); code != 403 {
+		t.Fatalf("connect from another website: %d", code)
+	}
+	if _, code := dial("b"); code != 409 {
+		t.Fatalf("connect from a page without the editor: %d", code)
+	}
+	c, code := dial("a")
+	if code != 101 {
+		t.Fatalf("connect: %d", code)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = c.Write(ctx, websocket.MessageBinary, []byte("echo terminal-$((40+2))\r"))
+	var out strings.Builder
+	for !strings.Contains(out.String(), "terminal-42") {
+		typ, data, err := c.Read(ctx)
+		if err != nil {
+			t.Fatalf("read: %v (output %q)", err, out.String())
+		}
+		if typ == websocket.MessageBinary {
+			out.Write(data)
+		}
+	}
+
+	// Another page takes the editor over: this connection is closed, the terminal stays.
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/pages/b/claim", body: `{"takeover":true}`}); rec.Code != 204 {
+		t.Fatalf("takeover: %d", rec.Code)
+	}
+	for {
+		if _, _, err := c.Read(ctx); err != nil {
+			if websocket.CloseStatus(err) != terminal.CloseTaken {
+				t.Fatalf("closed with %v", err)
+			}
+			break
+		}
+	}
+	var list api.TerminalList
+	_ = json.Unmarshal(do(t, s, req{method: "GET", path: "/api/v1/terminals"}).Body.Bytes(), &list)
+	if len(list.Terminals) != 1 || list.Disabled != "" {
+		t.Fatalf("list after takeover: %+v", list)
+	}
+
+	// Turned off: the terminals end, and none start.
+	st, _ := cfg.Settings.Settings()
+	st.Terminal.Enabled = false
+	body, _ := json.Marshal(st)
+	if rec := do(t, s, req{method: "PUT", path: "/api/v1/settings", body: string(body), page: "b"}); rec.Code != 200 {
+		t.Fatalf("settings: %d %s", rec.Code, rec.Body)
+	}
+	_ = json.Unmarshal(do(t, s, req{method: "GET", path: "/api/v1/terminals"}).Body.Bytes(), &list)
+	if !strings.Contains(list.Disabled, "turned off") {
+		t.Fatalf("disabled = %q", list.Disabled)
+	}
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/terminals", body: `{}`, page: "b"}); rec.Code != 403 {
+		t.Fatalf("start while off: %d", rec.Code)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(cfg.Terminals.List()) > 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := len(cfg.Terminals.List()); n != 0 {
+		t.Fatalf("%d terminals still running after turning it off", n)
+	}
+}
+
+// Reachable from other machines: off until allowed.
+func TestTerminalsOverRemoteAccess(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	t.Setenv("SHELL", "/bin/sh")
+	exposed := newServerWith(t, "0.0.0.0", "")
+	exposed.cfg.Terminals = terminal.NewManager()
+	t.Cleanup(exposed.cfg.Terminals.Shutdown)
+	exposed = New(exposed.cfg)
+	rec := do(t, exposed, req{method: "POST", path: "/api/v1/terminals", body: `{}`})
+	if rec.Code != 403 || !strings.Contains(rec.Body.String(), "other machines") {
+		t.Fatalf("remote, not allowed: %d %s", rec.Code, rec.Body)
+	}
+	st, _ := exposed.cfg.Settings.Settings()
+	st.Terminal.AllowRemote = true
+	if _, err := exposed.cfg.Settings.SaveSettings(st); err != nil {
+		t.Fatal(err)
+	}
+	if rec := do(t, exposed, req{method: "POST", path: "/api/v1/terminals", body: `{}`}); rec.Code != 200 {
+		t.Fatalf("remote, allowed: %d %s", rec.Code, rec.Body)
 	}
 }

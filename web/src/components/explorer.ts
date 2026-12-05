@@ -24,6 +24,7 @@ import { clamp, makeResizable } from '../util/resize';
 import { confirmDialog } from './confirmDialog';
 import { type MenuEntry, showContextMenu } from './contextMenu';
 import { workspaceHeader } from './workspaceHeader';
+import { newTab, terminalFolder, terminalStore } from '../state/terminal';
 
 const MIN_WIDTH = 160;
 const MAX_WIDTH = 640;
@@ -101,6 +102,15 @@ export function mountExplorer(parent: HTMLElement): void {
     () => render(),
     (a, b) => a.every((v, i) => v === b[i]),
   );
+  // The folder the terminal is in (when it's in the open folder) is marked.
+  let terminalHere: string | null = null;
+  terminalStore.select(
+    () => terminalFolder(),
+    (here) => {
+      terminalHere = here;
+      render();
+    },
+  );
 
   function render(): void {
     const hadFocus = document.activeElement === input;
@@ -138,7 +148,7 @@ export function mountExplorer(parent: HTMLElement): void {
     const row = h(
       'div',
       {
-        class: `tree-row${!isDir && entry.path === activePath ? ' active' : ''}`,
+        class: `tree-row${!isDir && entry.path === activePath ? ' active' : ''}${isDir && entry.path === terminalHere ? ' term-here' : ''}`,
         title: fileLocation(entry.path),
         attrs: {
           role: 'treeitem',
@@ -150,6 +160,9 @@ export function mountExplorer(parent: HTMLElement): void {
         chevron,
         isDir ? folderIcon() : fileIcon(langId),
         renaming ? inputWithError() : h('span', { class: 'tree-name', text: entry.name }),
+        ...(isDir && entry.path === terminalHere
+          ? [h('span', { class: 'tree-term', title: 'The terminal is in this folder' }, [icon('terminal', 12)])]
+          : []),
       ],
     );
     row.style.paddingLeft = `${8 + depth * INDENT_PX}px`;
@@ -293,6 +306,7 @@ export function mountExplorer(parent: HTMLElement): void {
       { label: 'Copy Path', action: () => void copyText(absoluteFilePath(entry.path), 'Path') },
       { label: 'Copy Relative Path', action: () => void copyText(entry.path, 'Relative path') },
       { label: 'Open in File Manager', action: () => void revealInFileManager(entry.path) },
+      ...terminalEntry(entry.type === 'dir' ? entry.path : entry.path.slice(0, Math.max(entry.path.lastIndexOf('/'), 0))),
     ];
     const common: MenuEntry[] = [
       { label: 'Duplicate', action: () => void duplicate(entry) },
@@ -308,6 +322,12 @@ export function mountExplorer(parent: HTMLElement): void {
       null,
       ...common,
     ];
+  }
+
+  /** "Open in Terminal": a new terminal tab in that folder (when the terminal is on). */
+  function terminalEntry(dir: string): MenuEntry[] {
+    if (!store.get().settings.terminal.enabled) return [];
+    return [{ label: 'Open in Terminal', action: () => void newTab(dir) }];
   }
 
   /** Copies it next to itself ("_copy"), opens a copied file, and offers to rename the copy. */
@@ -329,6 +349,7 @@ export function mountExplorer(parent: HTMLElement): void {
     showContextMenu(e.clientX, e.clientY, [
       { label: 'New File', action: () => void startEdit({ kind: 'newFile', dir: '' }) },
       { label: 'New Folder', action: () => void startEdit({ kind: 'newFolder', dir: '' }) },
+      ...terminalEntry(''),
     ]);
   });
   tree.addEventListener('click', (e) => {

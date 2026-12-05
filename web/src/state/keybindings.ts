@@ -6,6 +6,7 @@ import { isMac } from '../util/dom';
 import { isLineAction, textareaLineAction } from '../util/textareaLines';
 import { store } from './appState';
 import { updateSettings } from './settings';
+import { isInTerminal, newTab, splitPane, toggleTerminal } from './terminal';
 import { toggleTimer } from './timer';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, defaultSettings } from './settingsDefaults';
 
@@ -36,14 +37,17 @@ export type AppActionId =
   | 'fontDecrease'
   | 'fontReset'
   | 'toggleMinimap'
-  | 'toggleTimer';
+  | 'toggleTimer'
+  | 'toggleTerminal'
+  | 'newTerminal'
+  | 'splitTerminal';
 
 export type ActionId = AppActionId | EditorActionId;
 
 export interface ActionDef {
   id: ActionId;
   label: string;
-  group: 'General' | 'Editing' | 'Multiple cursors' | 'Search';
+  group: 'General' | 'Terminal' | 'Editing' | 'Multiple cursors' | 'Search';
   scope: 'app' | 'editor';
   /** Default combo ("" = unbound by default). "Mod" is Ctrl, or Cmd on macOS. */
   defaultKey: string;
@@ -65,6 +69,9 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'fontReset', label: 'Reset font size', group: 'General', scope: 'app', defaultKey: 'Mod+0' },
   { id: 'toggleMinimap', label: 'Toggle minimap', group: 'General', scope: 'app', defaultKey: '' },
   { id: 'toggleTimer', label: 'Start or pause the timer', group: 'General', scope: 'app', defaultKey: 'Alt+Shift+T' },
+  { id: 'toggleTerminal', label: 'Show or hide the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+`' },
+  { id: 'newTerminal', label: 'New terminal tab', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+`' },
+  { id: 'splitTerminal', label: 'Split the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+5' },
   { id: 'moveLineUp', label: 'Move line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowUp' },
   { id: 'moveLineDown', label: 'Move line down', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowDown' },
   { id: 'copyLineUp', label: 'Copy line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+Shift+ArrowUp' },
@@ -294,6 +301,9 @@ export function installKeybindings(app: AppActionHandlers): void {
     fontReset: () => changeFontSize(0),
     toggleMinimap: () => updateSettings((d) => (d.editor.minimap = !d.editor.minimap)),
     toggleTimer: () => toggleTimer(),
+    toggleTerminal: () => toggleTerminal(),
+    newTerminal: () => void newTab(),
+    splitTerminal: () => void splitPane('row'),
   };
 
   window.addEventListener(
@@ -304,6 +314,21 @@ export function installKeybindings(app: AppActionHandlers): void {
       if (!combo) return;
       const overrides = store.get().settings.keybindings;
       const action = actionForCombo(combo, overrides);
+      // In the terminal, keys go to the shell (Ctrl+P, Ctrl+R, Ctrl+S…), except Milli's
+      // terminal keys and a few that shells don't use.
+      if (isInTerminal(e.target)) {
+        if (action && TERMINAL_KEYS.has(action.id)) {
+          e.preventDefault();
+          e.stopPropagation();
+          runApp[action.id as AppActionId]();
+        } else if (action?.id === 'fontIncrease' || action?.id === 'fontDecrease' || action?.id === 'fontReset') {
+          // The terminal's own font size.
+          e.preventDefault();
+          e.stopPropagation();
+          changeTerminalFontSize(action.id === 'fontIncrease' ? 1 : action.id === 'fontDecrease' ? -1 : 0);
+        }
+        return;
+      }
       if (action?.scope === 'app') {
         e.preventDefault();
         e.stopPropagation();
@@ -339,6 +364,17 @@ export function installKeybindings(app: AppActionHandlers): void {
     },
     { capture: true },
   );
+}
+
+/** App actions that work while the terminal has focus (the rest of the keys go to the shell). */
+const TERMINAL_KEYS = new Set<ActionId>(['toggleTerminal', 'newTerminal', 'splitTerminal', 'quickSettings', 'openSettings', 'toggleTimer', 'run']);
+
+/** Changes the terminal's font size by `delta` (0 = back to the editor's size). */
+function changeTerminalFontSize(delta: number): void {
+  updateSettings((d) => {
+    const current = d.terminal.fontSize || d.editor.fontSize;
+    d.terminal.fontSize = delta === 0 ? 0 : Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, current + delta));
+  });
 }
 
 /** Text boxes where the line actions work outside the editor. */

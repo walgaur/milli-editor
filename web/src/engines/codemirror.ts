@@ -289,6 +289,14 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
       return true;
     },
     refreshFonts: () => view.requestMeasure(),
+    goTo(line, column) {
+      if (!shown) return;
+      const doc = view.state.doc;
+      const l = doc.line(Math.min(Math.max(line, 1), doc.lines));
+      const pos = Math.min(l.from + Math.max(column, 1) - 1, l.to);
+      view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+      view.focus();
+    },
     cursorPosition() {
       if (!shown) return null;
       const head = view.state.selection.main.head;

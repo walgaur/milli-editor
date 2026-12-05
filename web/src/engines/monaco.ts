@@ -191,6 +191,12 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
       return true;
     },
     refreshFonts: () => monaco.editor.remeasureFonts(),
+    goTo(line, column) {
+      if (!shown) return;
+      editor.setPosition({ lineNumber: line, column: Math.max(column, 1) });
+      editor.revealPositionInCenterIfOutsideViewport({ lineNumber: line, column: Math.max(column, 1) });
+      editor.focus();
+    },
     cursorPosition() {
       const p = shown ? editor.getPosition() : null;
       return p ? { line: p.lineNumber, column: p.column } : null;

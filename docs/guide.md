@@ -6,6 +6,7 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 - [Editing](#editing)
 - [Running](#running)
 - [Test cases](#test-cases)
+- [Terminal](#terminal)
 - [Appearance](#appearance)
 - [Status bar](#status-bar)
 - [Commands](#commands)
@@ -41,7 +42,7 @@ Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a te
 
 **Quick settings** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>): a search box like VS Code's command palette. Type to find a setting (loose matching: "wwr" finds Word wrap). Enter toggles a switch, opens a choice (theme, colour theme, font, editor engine, tab size) or takes a number. Escape goes back a step, then closes. <kbd>Ctrl</kbd>+<kbd>,</kbd> opens the full Settings with its search box ready.
 
-**Settings** has tabs (Appearance, Editor, Running, Languages, Keyboard, General) and a search box that finds any setting, including shortcuts. **Reset this tab** resets only that tab; General → Reset All resets everything.
+**Settings** has tabs (Appearance, Editor, Running, Languages, Terminal, Keyboard, General) and a search box that finds any setting, including shortcuts. **Reset this tab** resets only that tab; General → Reset All resets everything.
 
 ## Running
 
@@ -68,6 +69,19 @@ Turn on **Test cases** (the switch at the top of the I/O tab, or Settings → Ru
 - **Checked like a judge:** line by line, ignoring `\r`, trailing spaces and empty lines at the end. A wrong answer says where (`Line 3 differs: expected "5", got "4".`) and marks the differing lines. Editing the expected output re-checks without running again.
 - Cases belong to the file, not your project. They survive restarts, follow renames and moves, and are deleted with the file.
 - Up to 50 cases per file, 500 KB each. Right-click a case tab (or ⋯) to run, duplicate or delete it.
+
+## Terminal
+
+<kbd>Ctrl</kbd>+<kbd>`</kbd> opens a terminal in the open folder: your own shell (`$SHELL`), with colours, `vim`, `htop` and the rest.
+
+- **Drop-down or bottom panel** (Settings → Terminal → Mode, or the button in its header). The drop-down slides down over the editor and <kbd>Ctrl</kbd>+<kbd>`</kbd> hides it again (when it has focus; otherwise it focuses it). The bottom panel sits below the editor. Drag the edge to resize; ⤢ fills the window.
+- **Tabs and splits:** <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>`</kbd> opens a new tab, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> splits the terminal you're in (the buttons split right or down), up to 4 in a tab. A split starts in the same folder. A tab is named after what runs in it (`bash`, `vim`, `python3`).
+- **It keeps running.** Hiding it, reloading the page or **Use here** in another tab don't stop anything: the same shells come back with what they showed. A shell that exits closes its pane. If Milli restarts, the tabs and splits come back with new shells in the same folders.
+- **Connected to the editor.** The folder the terminal is in is marked in the explorer, right-click a folder (or file) for **Open in Terminal**, and clicking a file path in the output (`main.cpp:12:5`, from a compiler or `grep -n`) opens it at that line.
+- **Keys go to the shell:** <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd> and the rest do what they do in any terminal. Copy and paste are <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> / <kbd>V</kbd>, find is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>, <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>-</kbd> / <kbd>0</kbd> change the terminal's font size. Milli's terminal shortcuts, Run, Settings and Quick settings still work.
+- **Settings → Terminal:** mode, colour theme (**Match editor**, or One Dark, Dracula, Tokyo Night, Nord, Gruvbox, Solarized, GitHub Light), font and size (the editor's by default), cursor, copy on select, scrollback and the shell to run.
+- **Fast with lots of output:** it draws with the graphics card, and a program that prints faster than the page can show is paused for a moment instead of freezing the page.
+- **Remote access:** while Milli can be reached from other machines, the terminal is off until **Allow over remote access** is on (anyone with the link would get a shell). It can also be turned off altogether.
 
 ## Appearance
 
@@ -216,8 +230,8 @@ In `~/.config/milli/`:
 | `config.toml` | Port, host and public URL (change them with `milli config`) |
 | `token` | Access token (mode `0600`) |
 | `milli.lock` | Held while Milli runs; records its PID and port |
-| `settings.toml` | Every setting: editor, languages (flags, your paths, skip folders), limits, shortcuts |
-| `state.toml` | Last folder, recent folders, language overrides, panel sizes, the timer |
+| `settings.toml` | Every setting: editor, languages (flags, your paths, skip folders), limits, terminal, shortcuts |
+| `state.toml` | Last folder, recent folders, language overrides, panel sizes, the timer, the terminal's tabs and splits |
 
 The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped. Files from older versions (`settings.json`, …) are converted the first time Milli starts.
 

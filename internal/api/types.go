@@ -111,6 +111,7 @@ type Settings struct {
 	Editor    EditorSettings              `json:"editor" toml:"editor"`
 	Languages map[string]LanguageSettings `json:"languages" toml:"languages" comment:"Per language: flags; paths (programs you added); program (the version picked, \"\" = the latest);\nskip (folders or patterns, like */uv/*, whose versions aren't listed)."`
 	Limits    LimitSettings               `json:"limits" toml:"limits"`
+	Terminal  TerminalSettings            `json:"terminal" toml:"terminal"`
 	// Keybindings overrides default shortcuts: action id → key combo such as "Mod+Shift+K".
 	// "Mod" is Ctrl (Cmd in a browser on a Mac); an empty combo unbinds the action. Defaults live with
 	// the action list in the frontend.
@@ -154,6 +155,29 @@ type LanguageSettings struct {
 	Path string `json:"path,omitempty" toml:"path,omitempty"`
 }
 
+// TerminalSettings configure the built-in terminal.
+type TerminalSettings struct {
+	Enabled bool `json:"enabled" toml:"enabled"`
+	// AllowRemote lets the terminal work while milli accepts connections from other
+	// machines (--host other than this machine, or a public URL). Off by default: a
+	// terminal is a shell for whoever has the link.
+	AllowRemote bool `json:"allowRemote" toml:"allow_remote" comment:"Allow the terminal while Milli is reachable from other machines"`
+	// Mode is where it opens: "dropdown" slides down over the editor, "panel" sits below it.
+	Mode string `json:"mode" toml:"mode" comment:"\"dropdown\" (slides down over the editor) or \"panel\" (below the editor)"`
+	// Shell is the program (and arguments) to run; "" = the login shell ($SHELL).
+	Shell      string `json:"shell" toml:"shell" comment:"\"\" = your login shell ($SHELL)"`
+	FontFamily string `json:"fontFamily" toml:"font_family" comment:"\"\" = the editor's font"`
+	// FontSize is 8–32; 0 = the editor's.
+	FontSize int `json:"fontSize" toml:"font_size" comment:"8 to 32; 0 = the editor's size"`
+	// ColorTheme is "editor" (the editor's colours) or a terminal palette id.
+	ColorTheme   string `json:"colorTheme" toml:"color_theme" comment:"\"editor\" matches the editor, or a palette: one-dark, dracula, solarized-dark, solarized-light, gruvbox-dark, nord, tokyo-night, github-light"`
+	CursorStyle  string `json:"cursorStyle" toml:"cursor_style" comment:"\"block\", \"bar\" or \"underline\""`
+	CursorBlink  bool   `json:"cursorBlink" toml:"cursor_blink"`
+	CopyOnSelect bool   `json:"copyOnSelect" toml:"copy_on_select"`
+	// Scrollback is how many lines each terminal keeps.
+	Scrollback int `json:"scrollback" toml:"scrollback" comment:"lines kept per terminal, 500 to 100000"`
+}
+
 // LimitSettings hold run limits.
 type LimitSettings struct {
 	MemoryLimitMB int `json:"memoryLimitMB" toml:"memory_limit_mb" comment:"16 or more"`                 // >= 16
@@ -180,6 +204,39 @@ type State struct {
 	TestCases bool `json:"testCases" toml:"test_cases"`
 	// Timer is the top bar's stopwatch or countdown.
 	Timer Timer `json:"timer" toml:"timer"`
+	// Terminal is the terminal's layout: open or not, size, tabs and splits.
+	Terminal TerminalLayout `json:"terminal" toml:"terminal"`
+}
+
+// TerminalLayout is where the terminal is and what's in it.
+type TerminalLayout struct {
+	Open      bool `json:"open" toml:"open"`
+	Maximized bool `json:"maximized" toml:"maximized"`
+	// DropdownHeight is the drop-down's height in percent of the window (10–95).
+	DropdownHeight int `json:"dropdownHeight" toml:"dropdown_height"`
+	// PanelHeight is the bottom panel's height in pixels.
+	PanelHeight int           `json:"panelHeight" toml:"panel_height"`
+	Tabs        []TerminalTab `json:"tabs" toml:"tabs"`
+	Active      int           `json:"active" toml:"active"` // index into Tabs
+}
+
+// TerminalTab is one tab: a pane, or panes split side by side or stacked.
+type TerminalTab struct {
+	Root TerminalPane `json:"root" toml:"root"`
+	// Focused is the session of the pane last focused.
+	Focused string `json:"focused" toml:"focused"`
+}
+
+// TerminalPane is a terminal (Session set) or a split of panes (Split set).
+type TerminalPane struct {
+	// Session is the terminal's id; a pane whose terminal is gone (milli restarted) gets a
+	// new one, started in Cwd.
+	Session string `json:"session,omitempty" toml:"session,omitempty"`
+	Cwd     string `json:"cwd,omitempty" toml:"cwd,omitempty"`
+	// Split is "row" (side by side) or "column" (stacked).
+	Split    string         `json:"split,omitempty" toml:"split,omitempty"`
+	Sizes    []float64      `json:"sizes,omitempty" toml:"sizes,omitempty"` // fractions, one per child
+	Children []TerminalPane `json:"children,omitempty" toml:"children,omitempty"`
 }
 
 // Timer is the top bar's stopwatch or countdown. It keeps when it was started, not a
@@ -207,6 +264,31 @@ type StatePatch struct {
 	IOMode            *string           `json:"ioMode,omitempty"`
 	TestCases         *bool             `json:"testCases,omitempty"`
 	Timer             *Timer            `json:"timer,omitempty"`
+	Terminal          *TerminalLayout   `json:"terminal,omitempty"`
+}
+
+// TerminalInfo describes a running terminal (GET /terminals).
+type TerminalInfo struct {
+	ID string `json:"id"`
+	// Title is what runs in it now ("zsh", "vim"); Cwd its shell's folder.
+	Title string `json:"title"`
+	Cwd   string `json:"cwd"`
+}
+
+// TerminalList is GET /terminals: the running terminals, and whether they can be used.
+type TerminalList struct {
+	Terminals []TerminalInfo `json:"terminals"`
+	// Disabled says why terminals can't be used ("" = they can).
+	Disabled string `json:"disabled"`
+}
+
+// NewTerminalRequest is the body of POST /terminals.
+type NewTerminalRequest struct {
+	// Cwd is where the shell starts: absolute, or relative to the open folder ("" = the
+	// open folder). A folder that doesn't exist falls back to the open folder.
+	Cwd  string `json:"cwd"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
 }
 
 // Font is an installed font family (GET /fonts).

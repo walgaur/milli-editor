@@ -24,6 +24,7 @@ import (
 	"milli/internal/service"
 	"milli/internal/settings"
 	"milli/internal/sysinfo"
+	"milli/internal/terminal"
 	"milli/internal/testcases"
 	"milli/internal/toolchain"
 	"milli/internal/webui"
@@ -180,6 +181,7 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 			Runner:    run,
 			System:    sysinfo.NewSampler(ws.Root),
 			Runs:      sysinfo.NewRunsFeed(run),
+			Terminals: terminal.NewManager(),
 			Workspace: ws,
 			Fonts:     fonts.NewCatalog(),
 			WebUI:     ui,

@@ -94,8 +94,33 @@ export interface Settings {
   editor: EditorSettings;
   languages: Record<string, LanguageSettings>;
   limits: LimitSettings;
+  terminal: TerminalSettings;
   /** Shortcut overrides: action id → combo like "Mod+Shift+K" ("" = unbound). */
   keybindings: Record<string, string>;
+}
+
+export type TerminalMode = 'dropdown' | 'panel';
+export type TerminalCursor = 'block' | 'bar' | 'underline';
+
+export interface TerminalSettings {
+  enabled: boolean;
+  /** Allowed while Milli can be reached from other machines. */
+  allowRemote: boolean;
+  /** Drop-down (slides over the editor) or a panel below it. */
+  mode: TerminalMode;
+  /** Program and arguments; "" = the login shell. */
+  shell: string;
+  /** "" = the editor's font. */
+  fontFamily: string;
+  /** 0 = the editor's size. */
+  fontSize: number;
+  /** "editor" matches the editor's colours, or a palette id. */
+  colorTheme: string;
+  cursorStyle: TerminalCursor;
+  cursorBlink: boolean;
+  copyOnSelect: boolean;
+  /** Lines kept per terminal. */
+  scrollback: number;
 }
 
 export type ThemeName = 'light' | 'dark';
@@ -160,6 +185,47 @@ export interface State {
   /** The I/O tab shows per-file test cases instead of one STDIN box. */
   testCases: boolean;
   timer: Timer;
+  terminal: TerminalLayout;
+}
+
+/** The terminal: open or not, its size, tabs and splits. */
+export interface TerminalLayout {
+  open: boolean;
+  maximized: boolean;
+  /** Drop-down height, percent of the window. */
+  dropdownHeight: number;
+  /** Bottom panel height, pixels. */
+  panelHeight: number;
+  tabs: TerminalTab[];
+  active: number;
+}
+
+export interface TerminalTab {
+  root: TerminalPane;
+  /** Session of the pane last focused. */
+  focused: string;
+}
+
+/** A terminal (session) or a split of panes. */
+export interface TerminalPane {
+  session?: string;
+  /** Last known folder: a pane whose terminal is gone gets a new one there. */
+  cwd?: string;
+  split?: 'row' | 'column';
+  sizes?: number[];
+  children?: TerminalPane[];
+}
+
+export interface TerminalInfo {
+  id: string;
+  title: string;
+  cwd: string;
+}
+
+export interface TerminalList {
+  terminals: TerminalInfo[];
+  /** Why terminals can't be used ("" = they can). */
+  disabled: string;
 }
 
 /**
@@ -191,6 +257,7 @@ export interface StatePatch {
   ioMode?: IOMode;
   testCases?: boolean;
   timer?: Timer;
+  terminal?: TerminalLayout;
 }
 
 export interface RunRequest {

@@ -1,0 +1,437 @@
+// The terminal's layout: open or not, its size, tabs, splits and which pane has focus.
+// Terminals run on the server; this keeps which pane shows which, and saves the layout to
+// state.toml so it comes back after a reload (with new shells if Milli restarted).
+import * as api from '../api/client';
+import type { TerminalLayout, TerminalPane, TerminalTab } from '../api/types';
+import { debounce } from '../util/debounce';
+import { showToast, store as appStore } from './appState';
+import { Store } from './store';
+
+export const MAX_TABS = 10;
+export const MAX_PANES = 4;
+
+export interface TerminalInfo {
+  title: string;
+  cwd: string;
+}
+
+export interface TerminalState {
+  layout: TerminalLayout;
+  /** Per terminal: what runs in it and its folder. */
+  info: Record<string, TerminalInfo>;
+  /** Bumped to ask the panel to focus the active pane. */
+  focusRequest: number;
+  /** Terminals started or being started (opening is async). */
+  busy: boolean;
+}
+
+export const DEFAULT_TERMINAL_LAYOUT: TerminalLayout = {
+  open: false,
+  maximized: false,
+  dropdownHeight: 45,
+  panelHeight: 260,
+  tabs: [],
+  active: 0,
+};
+
+export const terminalStore = new Store<TerminalState>({
+  layout: DEFAULT_TERMINAL_LAYOUT,
+  info: {},
+  focusRequest: 0,
+  busy: false,
+});
+
+const persist = debounce(() => {
+  api.patchState({ terminal: terminalStore.get().layout }).catch(() => {
+    // Layout is cosmetic; a failed save is not worth interrupting the user.
+  });
+}, 400);
+
+function setLayout(layout: TerminalLayout): void {
+  terminalStore.set({ layout });
+  persist();
+}
+
+function updateLayout(fn: (l: TerminalLayout) => Partial<TerminalLayout>): void {
+  const l = terminalStore.get().layout;
+  setLayout({ ...l, ...fn(l) });
+}
+
+/** Applies the layout from server state (on load). Nothing is started until it opens. */
+export function applyTerminalLayout(l: TerminalLayout | undefined): void {
+  const layout = { ...DEFAULT_TERMINAL_LAYOUT, ...(l ?? {}) };
+  layout.tabs = (layout.tabs ?? []).filter((t) => t?.root);
+  layout.active = Math.min(Math.max(layout.active, 0), Math.max(layout.tabs.length - 1, 0));
+  // It reopens where it was; terminals are checked (and restarted) when it's shown.
+  terminalStore.set({ layout });
+  if (layout.open) void openTerminal(false);
+}
+
+// ---------------------------------------------------------------- pane trees
+
+export function leaves(p: TerminalPane): TerminalPane[] {
+  if (p.session !== undefined && !p.split) return [p];
+  return (p.children ?? []).flatMap(leaves);
+}
+
+export function sessionsOf(tab: TerminalTab): string[] {
+  return leaves(tab.root)
+    .map((p) => p.session ?? '')
+    .filter(Boolean);
+}
+
+/** Replaces the leaf showing `session` with whatever `fn` returns (null removes it). */
+function replaceLeaf(p: TerminalPane, session: string, fn: (leaf: TerminalPane) => TerminalPane | null): TerminalPane | null {
+  if (!p.split) return p.session === session ? fn(p) : p;
+  const children: TerminalPane[] = [];
+  const sizes: number[] = [];
+  (p.children ?? []).forEach((c, i) => {
+    const next = replaceLeaf(c, session, fn);
+    if (next) {
+      children.push(next);
+      sizes.push(p.sizes?.[i] ?? 1 / (p.children?.length ?? 1));
+    }
+  });
+  if (children.length === 0) return null;
+  if (children.length === 1) return children[0];
+  const total = sizes.reduce((a, b) => a + b, 0) || 1;
+  return { split: p.split, children, sizes: sizes.map((s) => s / total) };
+}
+
+/** The split holding `session` directly, and the leaf's index in it. */
+function parentOf(p: TerminalPane, session: string): { parent: TerminalPane; index: number } | null {
+  for (const [i, c] of (p.children ?? []).entries()) {
+    if (!c.split && c.session === session) return { parent: p, index: i };
+    const found = parentOf(c, session);
+    if (found) return found;
+  }
+  return null;
+}
+
+function tabOf(session: string): number {
+  return terminalStore.get().layout.tabs.findIndex((t) => sessionsOf(t).includes(session));
+}
+
+export function activeTabOf(l: TerminalLayout = terminalStore.get().layout): TerminalTab | undefined {
+  return l.tabs[l.active];
+}
+
+/**
+ * The folder the shown terminal is in, relative to the open folder ("" is the open folder
+ * itself), or null when it's hidden or elsewhere.
+ */
+export function terminalFolder(): string | null {
+  const { layout, info } = terminalStore.get();
+  const ws = appStore.get().workspace;
+  const tab = activeTabOf(layout);
+  if (!layout.open || !tab || !ws) return null;
+  const cwd = info[tab.focused]?.cwd;
+  if (!cwd) return null;
+  const root = ws.root.replace(/\/+$/, '');
+  if (cwd === root) return '';
+  return cwd.startsWith(`${root}/`) ? cwd.slice(root.length + 1) : null;
+}
+
+// ---------------------------------------------------------------- terminals
+
+/** Updates what runs in a terminal and its folder (also kept in the layout, for restarts). */
+export function setInfo(session: string, title: string, cwd: string): void {
+  const s = terminalStore.get();
+  const old = s.info[session];
+  if (old?.title === title && old?.cwd === cwd) return;
+  terminalStore.set({ info: { ...s.info, [session]: { title, cwd } } });
+  if (cwd && old?.cwd !== cwd) {
+    const l = s.layout;
+    const tabs = l.tabs.map((t) => {
+      const root = replaceLeaf(t.root, session, (leaf) => ({ ...leaf, cwd }));
+      return root ? { ...t, root } : t;
+    });
+    setLayout({ ...l, tabs });
+  }
+}
+
+async function startTerminal(cwd: string): Promise<string | null> {
+  try {
+    const t = await api.newTerminal(cwd, 100, 30);
+    setInfo(t.id, t.title, t.cwd);
+    return t.id;
+  } catch (err) {
+    showToast(`Couldn't open a terminal: ${api.errorMessage(err)}`);
+    return null;
+  }
+}
+
+let checked = false;
+
+/**
+ * Matches the layout with the terminals running on the server: a pane whose terminal is
+ * gone gets a new one in its folder; one running in no pane gets a tab. False when
+ * terminals can't be used.
+ */
+async function check(): Promise<boolean> {
+  let list;
+  try {
+    list = await api.getTerminals();
+  } catch (err) {
+    showToast(`Couldn't open the terminal: ${api.errorMessage(err)}`);
+    return false;
+  }
+  if (list.disabled) {
+    showToast(list.disabled);
+    return false;
+  }
+  const running = new Set(list.terminals.map((t) => t.id));
+  const info = { ...terminalStore.get().info };
+  for (const t of list.terminals) info[t.id] = { title: t.title, cwd: t.cwd };
+  terminalStore.set({ info });
+
+  const l = terminalStore.get().layout;
+  const shown = new Set<string>();
+  const tabs: TerminalTab[] = [];
+  for (const tab of l.tabs) {
+    let root: TerminalPane | null = tab.root;
+    for (const leaf of leaves(tab.root)) {
+      const id = leaf.session ?? '';
+      if (id && running.has(id) && !shown.has(id)) {
+        shown.add(id);
+        continue;
+      }
+      const fresh = await startTerminal(leaf.cwd ?? '');
+      root = root && replaceLeaf(root, id, (p) => (fresh ? { session: fresh, cwd: p.cwd } : null));
+      if (fresh) shown.add(fresh);
+    }
+    if (root) {
+      const ids = leaves(root).map((p) => p.session);
+      tabs.push({ root, focused: ids.includes(tab.focused) ? tab.focused : (ids[0] ?? '') });
+    }
+  }
+  for (const t of list.terminals) {
+    if (!shown.has(t.id) && tabs.length < MAX_TABS) tabs.push({ root: { session: t.id, cwd: t.cwd }, focused: t.id });
+  }
+  setLayout({ ...terminalStore.get().layout, tabs, active: Math.min(l.active, Math.max(tabs.length - 1, 0)) });
+  return true;
+}
+
+/** Shows the terminal (starting one if there is none); focuses it unless told not to. */
+export async function openTerminal(focus = true): Promise<void> {
+  if (!checked) {
+    terminalStore.set({ busy: true });
+    const ok = await check();
+    terminalStore.set({ busy: false });
+    if (!ok) {
+      updateLayout(() => ({ open: false }));
+      return;
+    }
+    checked = true;
+  }
+  if (terminalStore.get().layout.tabs.length === 0) {
+    await newTab('', focus);
+    return;
+  }
+  updateLayout(() => ({ open: true }));
+  if (focus) requestFocus();
+}
+
+export function hideTerminal(): void {
+  updateLayout(() => ({ open: false }));
+}
+
+/** Ctrl+`: shows and focuses the terminal; when it already has focus, hides it. */
+export function toggleTerminal(): void {
+  const l = terminalStore.get().layout;
+  if (l.open && terminalHasFocus()) hideTerminal();
+  else void openTerminal(true);
+}
+
+let terminalRoot: HTMLElement | null = null;
+
+/** The panel registers its element (to tell whether the terminal has focus). */
+export function setTerminalRoot(el: HTMLElement): void {
+  terminalRoot = el;
+}
+
+export function terminalHasFocus(): boolean {
+  return !!terminalRoot && terminalRoot.contains(document.activeElement);
+}
+
+export function isInTerminal(target: EventTarget | null): boolean {
+  return !!terminalRoot && target instanceof Node && terminalRoot.contains(target);
+}
+
+function requestFocus(): void {
+  terminalStore.set({ focusRequest: terminalStore.get().focusRequest + 1 });
+}
+
+/** A new tab with one terminal, in `cwd` (absolute, or relative to the open folder; "" = the open folder). */
+export async function newTab(cwd = '', focus = true): Promise<void> {
+  if (!checked) {
+    await openTerminal(false);
+    if (!checked) return;
+  }
+  if (terminalStore.get().layout.tabs.length >= MAX_TABS) {
+    showToast(`At most ${MAX_TABS} terminal tabs.`);
+    return;
+  }
+  terminalStore.set({ busy: true });
+  const id = await startTerminal(cwd);
+  terminalStore.set({ busy: false });
+  if (!id) return;
+  updateLayout((l) => {
+    const tabs = [...l.tabs, { root: { session: id, cwd: terminalStore.get().info[id]?.cwd }, focused: id }];
+    return { tabs, active: tabs.length - 1, open: true };
+  });
+  if (focus) requestFocus();
+}
+
+/** Splits the focused pane of the active tab: "row" puts the new one beside it, "column" below. */
+export async function splitPane(direction: 'row' | 'column'): Promise<void> {
+  const l = terminalStore.get().layout;
+  const tab = activeTabOf(l);
+  if (!tab || !l.open) {
+    await openTerminal(true);
+    return;
+  }
+  if (leaves(tab.root).length >= MAX_PANES) {
+    showToast(`At most ${MAX_PANES} terminals in a tab.`);
+    return;
+  }
+  const target = tab.focused || sessionsOf(tab)[0];
+  const cwd = terminalStore.get().info[target]?.cwd ?? '';
+  terminalStore.set({ busy: true });
+  const id = await startTerminal(cwd);
+  terminalStore.set({ busy: false });
+  if (!id) return;
+  // The layout may have changed meanwhile (folders are saved as they change): find the tab again.
+  const now = terminalStore.get().layout;
+  const index = tabOf(target);
+  if (index < 0) {
+    api.closeTerminal(id).catch(() => {});
+    return;
+  }
+  const current = now.tabs[index];
+  const leaf: TerminalPane = { session: id, cwd };
+  let root: TerminalPane;
+  const found = parentOf(current.root, target);
+  if (found && found.parent.split === direction) {
+    // Same direction: a sibling, sharing the target's space.
+    root = mapSplit(current.root, found.parent, (p) => {
+      const children = [...(p.children ?? [])];
+      const sizes = [...(p.sizes ?? children.map(() => 1 / children.length))];
+      const half = sizes[found.index] / 2;
+      children.splice(found.index + 1, 0, leaf);
+      sizes.splice(found.index, 1, half, half);
+      return { ...p, children, sizes };
+    });
+  } else {
+    root =
+      replaceLeaf(current.root, target, (p) => ({ split: direction, sizes: [0.5, 0.5], children: [p, leaf] })) ?? leaf;
+  }
+  const tabs = [...now.tabs];
+  tabs[index] = { root, focused: id };
+  setLayout({ ...now, tabs, active: index });
+  requestFocus();
+}
+
+function mapSplit(p: TerminalPane, target: TerminalPane, fn: (p: TerminalPane) => TerminalPane): TerminalPane {
+  if (p === target) return fn(p);
+  if (!p.split) return p;
+  return { ...p, children: (p.children ?? []).map((c) => mapSplit(c, target, fn)) };
+}
+
+/** Closes a pane (and ends its terminal unless it already ended). */
+export function closePane(session: string, end = true): void {
+  if (end) api.closeTerminal(session).catch(() => {});
+  const l = terminalStore.get().layout;
+  const index = tabOf(session);
+  if (index < 0) return;
+  const tabs = [...l.tabs];
+  const root = replaceLeaf(tabs[index].root, session, () => null);
+  if (root) {
+    const ids = sessionsOf({ root, focused: '' });
+    tabs[index] = { root, focused: ids.includes(tabs[index].focused) ? tabs[index].focused : (ids[0] ?? '') };
+  } else {
+    tabs.splice(index, 1);
+  }
+  const info = { ...terminalStore.get().info };
+  delete info[session];
+  terminalStore.set({ info });
+  // A tab before the active one went: the active one moved left.
+  const active = Math.min(index < l.active ? l.active - 1 : l.active, Math.max(tabs.length - 1, 0));
+  // The last one closed: the terminal hides (as when its shell exits).
+  setLayout({ ...l, tabs, active, open: tabs.length > 0 && l.open, maximized: tabs.length > 0 && l.maximized });
+  if (tabs.length > 0) requestFocus();
+}
+
+/** Closes a tab and ends its terminals. */
+export function closeTab(index: number): void {
+  const tab = terminalStore.get().layout.tabs[index];
+  if (!tab) return;
+  for (const id of sessionsOf(tab)) closePane(id);
+}
+
+export function setActiveTab(index: number): void {
+  updateLayout((l) => ({ active: Math.min(Math.max(index, 0), Math.max(l.tabs.length - 1, 0)) }));
+  requestFocus();
+}
+
+/** Remembers the pane that has focus (in its tab). */
+export function focusPane(session: string): void {
+  const l = terminalStore.get().layout;
+  const index = tabOf(session);
+  if (index < 0 || (l.tabs[index].focused === session && l.active === index)) return;
+  const tabs = [...l.tabs];
+  tabs[index] = { ...tabs[index], focused: session };
+  setLayout({ ...l, tabs, active: index });
+}
+
+/** Moves focus to the next (or previous) pane of the active tab. */
+export function cyclePane(step: number): void {
+  const tab = activeTabOf();
+  if (!tab) return;
+  const ids = sessionsOf(tab);
+  const next = ids[(ids.indexOf(tab.focused) + step + ids.length) % ids.length];
+  if (next) {
+    focusPane(next);
+    requestFocus();
+  }
+}
+
+/** Sets the sizes of a split (found by identity in the active tab). */
+export function setSplitSizes(split: TerminalPane, sizes: number[]): void {
+  const l = terminalStore.get().layout;
+  const tab = activeTabOf(l);
+  if (!tab) return;
+  const tabs = [...l.tabs];
+  tabs[l.active] = { ...tab, root: mapSplit(tab.root, split, (p) => ({ ...p, sizes })) };
+  setLayout({ ...l, tabs });
+}
+
+export function toggleMaximize(): void {
+  updateLayout((l) => ({ maximized: !l.maximized }));
+  requestFocus();
+}
+
+export function setDropdownHeight(percent: number): void {
+  updateLayout(() => ({ dropdownHeight: Math.round(Math.min(95, Math.max(10, percent))) }));
+}
+
+export function setPanelHeight(px: number): void {
+  updateLayout(() => ({ panelHeight: Math.round(Math.max(80, px)) }));
+}
+
+/** The shell ended: its pane closes. */
+export function terminalEnded(session: string): void {
+  closePane(session, false);
+}
+
+// Turned off in Settings: the server ends every terminal; the tabs go at once (panes of
+// tabs not shown wouldn't hear of it), and it's checked again when turned back on.
+appStore.select(
+  (s) => s.settings.terminal.enabled,
+  (on, was) => {
+    if (on || was === undefined) return;
+    checked = false;
+    terminalStore.set({ info: {} });
+    updateLayout(() => ({ tabs: [], active: 0, open: false, maximized: false }));
+  },
+);

@@ -21,3 +21,27 @@ export function onCursor(listener: (pos: CursorPosition | null) => void): () => 
   listener(current);
   return () => listeners.delete(listener);
 }
+
+let goToHandler: ((line: number, column: number) => void) | null = null;
+
+/** The editor registers how to move its cursor. */
+export function setGoTo(fn: (line: number, column: number) => void): void {
+  goToHandler = fn;
+}
+
+/** Moves the editor's cursor to a line and column (1-based) of the shown file. */
+export function goTo(line: number, column: number): void {
+  goToHandler?.(line, column);
+}
+
+let focusHandler: (() => void) | null = null;
+
+/** The editor registers how to take focus. */
+export function setEditorFocus(fn: () => void): void {
+  focusHandler = fn;
+}
+
+/** Puts focus back in the editor. */
+export function focusEditor(): void {
+  focusHandler?.();
+}

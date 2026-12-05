@@ -1,0 +1,294 @@
+package terminal
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+func shell(t *testing.T) []string {
+	t.Helper()
+	sh, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash not installed")
+	}
+	// No rc files: a plain, predictable prompt.
+	return []string{sh, "--norc", "--noprofile"}
+}
+
+func startShell(t *testing.T, m *Manager) *Session {
+	t.Helper()
+	env := append(os.Environ(), "PS1=$ ", "TERM=xterm-256color")
+	s, err := m.Start(Spec{Shell: shell(t), Dir: t.TempDir(), Env: env, Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	return s
+}
+
+// page is a test page connected to a terminal.
+type page struct {
+	t    *testing.T
+	conn *websocket.Conn
+	mu   sync.Mutex
+	out  bytes.Buffer
+	ctrl []map[string]any
+	ack  atomic.Bool
+	done chan struct{}
+	code websocket.StatusCode
+}
+
+func connect(t *testing.T, s *Session, client string, ack bool) *page {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		s.Serve(r.Context(), conn, client)
+	}))
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadLimit(4 << 20)
+	p := &page{t: t, conn: conn, done: make(chan struct{})}
+	p.ack.Store(ack)
+	go func() {
+		defer close(p.done)
+		for {
+			typ, data, err := conn.Read(ctx)
+			if err != nil {
+				p.mu.Lock()
+				p.code = websocket.CloseStatus(err)
+				p.mu.Unlock()
+				return
+			}
+			p.mu.Lock()
+			if typ == websocket.MessageBinary {
+				p.out.Write(data)
+			} else {
+				var m map[string]any
+				_ = json.Unmarshal(data, &m)
+				p.ctrl = append(p.ctrl, m)
+			}
+			p.mu.Unlock()
+			if typ == websocket.MessageBinary && p.ack.Load() {
+				msg, _ := json.Marshal(map[string]any{"type": "ack", "bytes": len(data)})
+				_ = conn.Write(ctx, websocket.MessageText, msg)
+			}
+		}
+	}()
+	return p
+}
+
+func (p *page) send(text string) {
+	if err := p.conn.Write(context.Background(), websocket.MessageBinary, []byte(text)); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+func (p *page) waitFor(what string, ok func(out string, ctrl []map[string]any) bool) {
+	p.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		p.mu.Lock()
+		good := ok(p.out.String(), p.ctrl)
+		p.mu.Unlock()
+		if good {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.t.Fatalf("waiting for %s; output %q, control %v", what, tail(p.out.String()), p.ctrl)
+}
+
+func tail(s string) string {
+	if len(s) > 400 {
+		return "…" + s[len(s)-400:]
+	}
+	return s
+}
+
+func outputHas(s string) func(string, []map[string]any) bool {
+	return func(out string, _ []map[string]any) bool { return strings.Contains(out, s) }
+}
+
+func TestTypeAndSeeOutput(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	p := connect(t, s, "page-1", true)
+	p.send("echo hello $((6*7))\r")
+	p.waitFor("the echo", outputHas("hello 42"))
+
+	// The size reaches the program.
+	if err := p.conn.Write(context.Background(), websocket.MessageText, []byte(`{"type":"resize","cols":123,"rows":45}`)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	p.send("stty size\r")
+	p.waitFor("the new size", outputHas("45 123"))
+
+	if got := m.List(); len(got) != 1 || got[0].ID != s.ID {
+		t.Fatalf("list = %+v", got)
+	}
+}
+
+// What runs and where: "sleep" while it runs, the folder after cd.
+func TestInfo(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	p := connect(t, s, "page-1", true)
+	dir := t.TempDir()
+	p.send("cd " + dir + " && echo moved\r")
+	p.waitFor("the folder", func(out string, ctrl []map[string]any) bool {
+		for _, c := range ctrl {
+			if c["type"] == "info" && c["cwd"] == dir {
+				return true
+			}
+		}
+		return false
+	})
+	p.send("sleep 3\r")
+	p.waitFor("the title", func(out string, ctrl []map[string]any) bool {
+		for _, c := range ctrl {
+			if c["type"] == "info" && c["title"] == "sleep" {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// A page that comes back (a reload) sees what was there; the old connection is closed.
+func TestReattachReplays(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	p1 := connect(t, s, "page-1", true)
+	p1.send("echo before-reload\r")
+	p1.waitFor("the echo", outputHas("before-reload"))
+
+	p2 := connect(t, s, "page-2", true)
+	p2.waitFor("the replay", outputHas("before-reload"))
+	<-p1.done
+	if p1.code != CloseTaken {
+		t.Errorf("first page closed with %v, want %v", p1.code, CloseTaken)
+	}
+	p2.send("echo after\r")
+	p2.waitFor("live output", outputHas("after"))
+
+	m.Detach("page-2")
+	<-p2.done
+	if p2.code != CloseTaken {
+		t.Errorf("detached page closed with %v", p2.code)
+	}
+}
+
+// A page that doesn't keep up (no acks) pauses the program instead of being flooded.
+func TestFlowControl(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	p := connect(t, s, "page-1", false)
+	p.send("yes\r")
+	p.waitFor("output up to the limit", func(out string, _ []map[string]any) bool { return len(out) >= highWater })
+	time.Sleep(500 * time.Millisecond) // it would keep coming here without flow control
+	p.mu.Lock()
+	got := p.out.Len()
+	p.mu.Unlock()
+	if got > highWater+maxFrame+readSize {
+		t.Errorf("sent %d bytes without acks, want at most about %d", got, highWater)
+	}
+	// Acked: it carries on.
+	p.ack.Store(true)
+	msg, _ := json.Marshal(map[string]any{"type": "ack", "bytes": got})
+	_ = p.conn.Write(context.Background(), websocket.MessageText, msg)
+	p.waitFor("more output after the ack", func(out string, _ []map[string]any) bool { return len(out) > got+highWater/2 })
+	p.send("\x03") // ^C stops yes
+}
+
+func TestExitAndClose(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	p := connect(t, s, "page-1", true)
+	p.send("exit 3\r")
+	p.waitFor("the exit message", func(_ string, ctrl []map[string]any) bool {
+		for _, c := range ctrl {
+			if c["type"] == "exit" && c["code"] == float64(3) {
+				return true
+			}
+		}
+		return false
+	})
+	select {
+	case <-s.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("not done")
+	}
+	time.Sleep(50 * time.Millisecond)
+	if len(m.List()) != 0 {
+		t.Error("an ended terminal is removed")
+	}
+
+	// Close: the shell and what runs in it end.
+	s2 := startShell(t, m)
+	p2 := connect(t, s2, "page-1", true)
+	p2.send("sleep 60\r")
+	time.Sleep(300 * time.Millisecond)
+	m.Close(s2.ID)
+	select {
+	case <-s2.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("close didn't end the terminal")
+	}
+}
+
+func TestLimitAndShutdown(t *testing.T) {
+	m := NewManager()
+	for range MaxTerminals {
+		startShell(t, m)
+	}
+	if _, err := m.Start(Spec{Shell: shell(t), Dir: t.TempDir(), Cols: 80, Rows: 24}); err != ErrTooMany {
+		t.Fatalf("over the limit: %v", err)
+	}
+	m.Shutdown()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(m.List()) > 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := len(m.List()); n != 0 {
+		t.Fatalf("%d still running after shutdown", n)
+	}
+	if _, err := m.Start(Spec{Shell: shell(t), Dir: t.TempDir()}); err == nil {
+		t.Fatal("started after shutdown")
+	}
+}
+
+func TestHistoryKeepsTheEnd(t *testing.T) {
+	s := &Session{}
+	line := bytes.Repeat([]byte("x"), 99)
+	line = append(line, '\n')
+	for range (historyBytes / 100) + 500 {
+		s.remember(line)
+	}
+	s.remember([]byte("the end"))
+	if len(s.history) > historyBytes || !bytes.HasSuffix(s.history, []byte("the end")) || s.history[0] != 'x' || bytes.Count(s.history[:100], []byte("\n")) != 1 {
+		t.Fatalf("history: %d bytes, starts %q", len(s.history), s.history[:20])
+	}
+}

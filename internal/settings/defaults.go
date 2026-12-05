@@ -48,7 +48,30 @@ var (
 	engines = []string{"monaco", "codemirror", "ace", "prism"}
 	// renamedEngines maps old engine ids to their replacements.
 	renamedEngines = map[string]string{"codejar": "prism"}
+
+	terminalModes   = []string{"dropdown", "panel"}
+	terminalCursors = []string{"block", "bar", "underline"}
+	// TerminalThemes are the terminal's colour themes: "editor" matches the editor.
+	TerminalThemes = []string{"editor", "one-dark", "dracula", "solarized-dark", "solarized-light", "gruvbox-dark", "nord", "tokyo-night", "github-light"}
 )
+
+// Terminal scrollback bounds (lines).
+const (
+	MinScrollback = 500
+	MaxScrollback = 100000
+)
+
+// DefaultTerminal is the terminal's default settings.
+func DefaultTerminal() api.TerminalSettings {
+	return api.TerminalSettings{
+		Enabled:     true,
+		Mode:        "dropdown",
+		ColorTheme:  "editor",
+		CursorStyle: "block",
+		CursorBlink: true,
+		Scrollback:  5000,
+	}
+}
 
 // Defaults returns the default settings document.
 func Defaults(langDefaults map[string]string) api.Settings {
@@ -72,6 +95,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			MemoryLimitMB: 1024,
 			OutputLimitMB: 2,
 		},
+		Terminal:    DefaultTerminal(),
 		Keybindings: map[string]string{},
 	}
 }
@@ -108,6 +132,7 @@ func Validate(s api.Settings) error {
 	if !fontFamilyPattern.MatchString(s.Editor.FontFamily) {
 		errs = append(errs, fmt.Errorf("editor.fontFamily %q is not a valid font family name", s.Editor.FontFamily))
 	}
+	errs = append(errs, validateTerminal(s.Terminal)...)
 	for id, ls := range s.Languages {
 		if err := checkToolPath(ls.Path); err != nil {
 			errs = append(errs, fmt.Errorf("languages.%s.path: %w", id, err))
@@ -198,7 +223,66 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 	if s.Keybindings == nil {
 		s.Keybindings = map[string]string{}
 	}
+	s.Terminal = normalizeTerminal(s.Terminal)
 	return s
+}
+
+func validateTerminal(t api.TerminalSettings) []error {
+	var errs []error
+	if !slices.Contains(terminalModes, t.Mode) {
+		errs = append(errs, fmt.Errorf("terminal.mode must be one of %v", terminalModes))
+	}
+	if t.FontSize != 0 && (t.FontSize < MinFontSize || t.FontSize > MaxFontSize) {
+		errs = append(errs, fmt.Errorf("terminal.fontSize must be 0 or between %d and %d", MinFontSize, MaxFontSize))
+	}
+	if !fontFamilyPattern.MatchString(t.FontFamily) {
+		errs = append(errs, fmt.Errorf("terminal.fontFamily %q is not a valid font family name", t.FontFamily))
+	}
+	if !slices.Contains(TerminalThemes, t.ColorTheme) {
+		errs = append(errs, fmt.Errorf("terminal.colorTheme must be one of %v", TerminalThemes))
+	}
+	if !slices.Contains(terminalCursors, t.CursorStyle) {
+		errs = append(errs, fmt.Errorf("terminal.cursorStyle must be one of %v", terminalCursors))
+	}
+	if t.Scrollback < MinScrollback || t.Scrollback > MaxScrollback {
+		errs = append(errs, fmt.Errorf("terminal.scrollback must be between %d and %d", MinScrollback, MaxScrollback))
+	}
+	if len(t.Shell) > maxToolPathLen || strings.ContainsAny(t.Shell, "\x00\n\r") {
+		errs = append(errs, errors.New("terminal.shell must be a single line"))
+	}
+	return errs
+}
+
+// normalizeTerminal puts invalid terminal settings back to their defaults. A settings
+// file from before the terminal has none: every field is then the default.
+func normalizeTerminal(t api.TerminalSettings) api.TerminalSettings {
+	def := DefaultTerminal()
+	if t == (api.TerminalSettings{}) {
+		return def
+	}
+	if !slices.Contains(terminalModes, t.Mode) {
+		t.Mode = def.Mode
+	}
+	if t.FontSize != 0 && (t.FontSize < MinFontSize || t.FontSize > MaxFontSize) {
+		t.FontSize = 0
+	}
+	if !fontFamilyPattern.MatchString(t.FontFamily) {
+		t.FontFamily = ""
+	}
+	if !slices.Contains(TerminalThemes, t.ColorTheme) {
+		t.ColorTheme = def.ColorTheme
+	}
+	if !slices.Contains(terminalCursors, t.CursorStyle) {
+		t.CursorStyle = def.CursorStyle
+	}
+	if t.Scrollback < MinScrollback || t.Scrollback > MaxScrollback {
+		t.Scrollback = def.Scrollback
+	}
+	t.Shell = strings.TrimSpace(t.Shell)
+	if len(t.Shell) > maxToolPathLen || strings.ContainsAny(t.Shell, "\x00\n\r") {
+		t.Shell = ""
+	}
+	return t
 }
 
 const maxToolPathLen = 4096

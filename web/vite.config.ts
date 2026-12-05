@@ -20,8 +20,14 @@ export default defineConfig({
       '/api': {
         target: apiTarget,
         changeOrigin: true,
+        ws: true, // terminals connect over WebSockets
         configure: (proxy) => {
           proxy.on('proxyReq', (proxyReq) => {
+            if (proxyReq.getHeader('origin')) {
+              proxyReq.setHeader('origin', apiOrigin);
+            }
+          });
+          proxy.on('proxyReqWs', (proxyReq) => {
             if (proxyReq.getHeader('origin')) {
               proxyReq.setHeader('origin', apiOrigin);
             }

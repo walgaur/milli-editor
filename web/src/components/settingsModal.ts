@@ -1,5 +1,6 @@
-// Settings window: horizontal tabs (Appearance, Editor, Running, Languages, Keyboard,
-// General) and a search box that finds settings across all tabs. Changes apply instantly.
+// Settings window: horizontal tabs (Appearance, Editor, Running, Languages, Terminal,
+// Keyboard, General) and a search box that finds settings across all tabs. Changes apply instantly.
+import * as api from '../api/client';
 import type { EditorEngineId, Language, Settings } from '../api/types';
 import { store } from '../state/appState';
 import { effectiveLanguage, pickVersion, refreshLanguages } from '../state/languages';
@@ -10,7 +11,10 @@ import {
   FONT_SIZE_MIN,
   MEMORY_LIMIT_MIN_MB,
   OUTPUT_LIMIT_MIN_MB,
+  SCROLLBACK_MAX,
+  SCROLLBACK_MIN,
   TAB_SIZES,
+  TERMINAL_THEMES,
   defaultSettings,
 } from '../state/settingsDefaults';
 import { clearChildren, h } from '../util/dom';
@@ -23,13 +27,14 @@ import { resizeLayout } from '../state/layout';
 import { colorThemeOptions, setColorTheme } from './colorThemes';
 import { colorThemeId } from '../engines/themes';
 
-export type SettingsTab = 'appearance' | 'editor' | 'running' | 'languages' | 'keyboard' | 'general';
+export type SettingsTab = 'appearance' | 'editor' | 'running' | 'languages' | 'terminal' | 'keyboard' | 'general';
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'appearance', label: 'Appearance' },
   { id: 'editor', label: 'Editor' },
   { id: 'running', label: 'Running' },
   { id: 'languages', label: 'Languages' },
+  { id: 'terminal', label: 'Terminal' },
   { id: 'keyboard', label: 'Keyboard' },
   { id: 'general', label: 'General' },
 ];
@@ -193,6 +198,49 @@ class SettingsView {
       ),
     ]);
     this.addPane('languages', [h('div', { class: 'languages-split' }, [this.languageNav, this.languageList])]);
+    this.addPane('terminal', [
+      this.row(
+        'Terminal',
+        this.toggle((s) => s.terminal.enabled, (d, v) => (d.terminal.enabled = v)),
+        'Ctrl+` shows and hides it. Turning it off closes the terminals that are open.',
+        'shell console bash zsh enable',
+      ),
+      this.row(
+        'Mode',
+        this.segmented(['dropdown', 'panel'], ['Drop-down', 'Bottom panel'], (s) => s.terminal.mode, (d, v) => (d.terminal.mode = v)),
+        'Drop-down slides down over the editor and hides again; Bottom panel sits below the editor.',
+        'quake dropdown panel dock position',
+      ),
+      this.row('Color theme', this.terminalThemeSelect(), 'Match editor uses the editor’s colors.', 'colour scheme palette'),
+      this.row('Font size', this.terminalFontSizeSelect(), undefined, 'text bigger smaller zoom'),
+      this.row('Font', this.terminalFontSelect(), undefined, 'typeface family monospace'),
+      this.row(
+        'Cursor',
+        this.segmented(['block', 'bar', 'underline'], ['Block', 'Bar', 'Underline'], (s) => s.terminal.cursorStyle, (d, v) => (d.terminal.cursorStyle = v)),
+        undefined,
+        'caret',
+      ),
+      this.row('Cursor blinks', this.toggle((s) => s.terminal.cursorBlink, (d, v) => (d.terminal.cursorBlink = v)), undefined, 'caret blink'),
+      this.row(
+        'Copy on select',
+        this.toggle((s) => s.terminal.copyOnSelect, (d, v) => (d.terminal.copyOnSelect = v)),
+        'Selected text is copied right away. Ctrl+Shift+C copies and Ctrl+Shift+V pastes either way.',
+        'clipboard',
+      ),
+      this.row(
+        'Scrollback (lines)',
+        this.numberInput(SCROLLBACK_MIN, (s) => s.terminal.scrollback, (d, v) => (d.terminal.scrollback = Math.min(v, SCROLLBACK_MAX))),
+        `How much output each terminal keeps (${SCROLLBACK_MIN.toLocaleString()} to ${SCROLLBACK_MAX.toLocaleString()}).`,
+        'history buffer lines',
+      ),
+      this.row('Shell', this.shellInput(), 'A program and its arguments, like /usr/bin/fish or bash --login. Used by new terminals.', 'bash zsh fish program'),
+      this.row(
+        'Allow over remote access',
+        this.toggle((s) => s.terminal.allowRemote, (d, v) => (d.terminal.allowRemote = v)),
+        'While Milli can be reached from other machines, the terminal stays off unless this is on: anyone with the link gets a shell on this computer.',
+        'remote security network host',
+      ),
+    ]);
     this.addPane('keyboard', [this.shortcuts.element]);
     this.addPane('general', [
       this.row(
@@ -204,7 +252,7 @@ class SettingsView {
       this.row(
         'Reset all settings',
         h('button', { class: 'btn btn-danger-outline', text: 'Reset All…', attrs: { type: 'button' }, on: { click: () => void this.confirmResetAll() } }),
-        'Every tab back to its defaults: appearance, editor, limits, language flags and shortcuts.',
+        'Every tab back to its defaults: appearance, editor, limits, language flags, terminal and shortcuts.',
         'defaults restore',
       ),
     ]);
@@ -384,6 +432,7 @@ class SettingsView {
       editor: 'Editor engine, tab size, word wrap, minimap and smooth caret',
       running: 'Test cases (off) and the memory and output limits',
       languages: 'Every language’s flags, and versions back to Latest (your paths and skipped folders stay)',
+      terminal: 'Every terminal setting (turned on, drop-down, Match editor colors)',
       keyboard: 'Every keyboard shortcut',
       general: 'System usage in the status bar',
     };
@@ -444,13 +493,18 @@ class SettingsView {
           s.editor.showSystemUsage = d.editor.showSystemUsage;
         });
         break;
+      case 'terminal':
+        updateSettings((s) => {
+          s.terminal = d.terminal;
+        });
+        break;
     }
   }
 
   private async confirmResetAll(): Promise<void> {
     const choice = await confirmDialog({
       title: 'Reset all settings to their defaults?',
-      message: 'Appearance, editor preferences, limits, language flags and keyboard shortcuts will be reset.',
+      message: 'Appearance, editor preferences, limits, language flags, the terminal and keyboard shortcuts will be reset.',
       buttons: [
         { label: 'Reset All', value: 'reset', kind: 'danger' },
         { label: 'Cancel', value: 'cancel' },
@@ -571,6 +625,79 @@ class SettingsView {
       select.value = colorThemeId(editor);
     });
     return select;
+  }
+
+  private terminalThemeSelect(): HTMLElement {
+    const select = h(
+      'select',
+      { class: 'select' },
+      TERMINAL_THEMES.map((t) => h('option', { text: t.name, attrs: { value: t.id } })),
+    );
+    select.addEventListener('change', () => updateSettings((d) => (d.terminal.colorTheme = select.value)));
+    this.syncers.push(() => {
+      select.value = store.get().settings.terminal.colorTheme;
+    });
+    return select;
+  }
+
+  private terminalFontSizeSelect(): HTMLElement {
+    const select = h('select', { class: 'select' });
+    const sizes: number[] = [];
+    for (let n = FONT_SIZE_MIN; n <= FONT_SIZE_MAX; n++) sizes.push(n);
+    select.addEventListener('change', () => updateSettings((d) => (d.terminal.fontSize = Number(select.value))));
+    this.syncers.push(() => {
+      const s = store.get().settings;
+      select.replaceChildren(
+        h('option', { text: `Same as the editor (${s.editor.fontSize})`, attrs: { value: '0' } }),
+        ...sizes.map((n) => h('option', { text: String(n), attrs: { value: String(n) } })),
+      );
+      select.value = String(s.terminal.fontSize);
+    });
+    return select;
+  }
+
+  /** The editor's font, or an installed monospaced one. */
+  private terminalFontSelect(): HTMLElement {
+    const select = h('select', { class: 'select' });
+    let families: string[] = [];
+    const fill = (): void => {
+      const current = store.get().settings.terminal.fontFamily;
+      const list = current && !families.includes(current) ? [current, ...families] : families;
+      select.replaceChildren(
+        h('option', { text: 'Same as the editor', attrs: { value: '' } }),
+        ...list.map((f) => h('option', { text: f, attrs: { value: f } })),
+      );
+      select.value = current;
+    };
+    select.addEventListener('change', () => updateSettings((d) => (d.terminal.fontFamily = select.value)));
+    void api
+      .getFonts()
+      .then((list) => {
+        families = list.fonts.filter((f) => f.monospace).map((f) => f.family);
+        fill();
+      })
+      .catch(() => {});
+    this.syncers.push(fill);
+    return select;
+  }
+
+  private shellInput(): HTMLElement {
+    const input = h('input', {
+      class: 'input',
+      attrs: { type: 'text', spellcheck: 'false', placeholder: 'Your login shell ($SHELL)', 'aria-label': 'Shell' },
+    });
+    const commit = (): void => {
+      const v = input.value.trim();
+      if (v !== store.get().settings.terminal.shell) updateSettings((d) => (d.terminal.shell = v));
+    };
+    input.addEventListener('change', commit);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') commit();
+    });
+    this.syncers.push(() => {
+      if (document.activeElement !== input) input.value = store.get().settings.terminal.shell;
+    });
+    return input;
   }
 
   private numberInput(min: number, get: (s: Settings) => number, set: (draft: Settings, value: number) => void): HTMLElement {

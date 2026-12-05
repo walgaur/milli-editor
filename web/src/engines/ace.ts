@@ -182,6 +182,12 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
       return editor.execCommand(ACTIONS[id]) !== false;
     },
     refreshFonts: () => editor.renderer.updateFontSize(),
+    goTo(line, column) {
+      if (!shown) return;
+      editor.gotoLine(line, Math.max(column, 1) - 1, false);
+      editor.scrollToLine(line - 1, true, false, () => {});
+      editor.focus();
+    },
     cursorPosition() {
       if (!shown) return null;
       const p = editor.getCursorPosition();

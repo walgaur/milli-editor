@@ -11,6 +11,8 @@ require (
 )
 
 require (
+	github.com/coder/websocket v1.8.13 // indirect
+	github.com/creack/pty v1.1.24 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/spf13/pflag v1.0.9 // indirect
 	golang.org/x/sys v0.50.0 // indirect

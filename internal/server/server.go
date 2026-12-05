@@ -17,6 +17,7 @@ import (
 
 	"milli/internal/api"
 	"milli/internal/runner"
+	"milli/internal/terminal"
 )
 
 // Services the handlers depend on. Handlers only decode, call these, and encode.
@@ -101,6 +102,8 @@ type Config struct {
 	Runner    RunService
 	Workspace WorkspaceService
 	Fonts     FontService
+	// Terminals runs the built-in terminal (nil: no terminals).
+	Terminals *terminal.Manager
 	System    SystemService // nil: /system answers 404
 	Runs      RunsService   // nil: /runs answers 404
 	WebUI     http.Handler
@@ -185,6 +188,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, ready func()) error
 	case <-ctx.Done():
 	}
 	s.stopAll() // runs started with POST /run/start
+	if s.cfg.Terminals != nil {
+		s.cfg.Terminals.Shutdown()
+	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
@@ -199,6 +205,9 @@ func (s *Server) routes() http.Handler {
 	h.pages = newPageHub(pageGrace, func(client string) {
 		if s.cfg.Runner != nil {
 			s.cfg.Runner.StopClient(client) // its page was closed or reloaded
+		}
+		if s.cfg.Terminals != nil {
+			s.cfg.Terminals.Detach(client) // terminals keep running for the next page
 		}
 	})
 	const p = "/api/v1"
@@ -241,6 +250,10 @@ func (s *Server) routes() http.Handler {
 	apiMux.HandleFunc("GET "+p+"/cases", h.getCases)
 	apiMux.HandleFunc("PUT "+p+"/cases", h.putCases)
 	apiMux.HandleFunc("GET "+p+"/fs/events", h.events)
+	apiMux.HandleFunc("GET "+p+"/terminals", h.terminals)
+	apiMux.HandleFunc("POST "+p+"/terminals", h.newTerminal)
+	apiMux.HandleFunc("DELETE "+p+"/terminals/{id}", h.closeTerminal)
+	apiMux.HandleFunc("GET "+p+"/terminals/{id}/connect", h.connectTerminal)
 	apiMux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such endpoint")
 	})

@@ -24,6 +24,8 @@ export interface EditorEngine {
   updateSettings(settings: EditorSettings): void;
   /** Re-measures character sizes (after a font finished loading). */
   refreshFonts(): void;
+  /** Moves the cursor to a line and column (1-based) of the shown document and scrolls to it. */
+  goTo(line: number, column: number): void;
   /** Cursor of the shown document (1-based), or null when nothing is shown. */
   cursorPosition(): CursorPosition | null;
   /** Runs an editor action on the shown session; returns false if the engine can't. */
