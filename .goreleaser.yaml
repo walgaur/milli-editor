@@ -4,7 +4,8 @@
 # Try it locally without publishing anything: make snapshot (output in dist/).
 version: 2
 
-project_name: milli
+# The package and download names; the command stays `milli`.
+project_name: milli-editor
 
 before:
   hooks:
@@ -23,7 +24,7 @@ builds:
       - -s -w -X main.version={{ .Version }}
     mod_timestamp: "{{ .CommitTimestamp }}"
 
-# The portable download: unpack and run ./milli.
+# The portable download (milli-editor_0.1.0_linux_amd64.tar.gz): unpack and run ./milli.
 archives:
   - id: portable
     formats: [tar.gz]
@@ -33,11 +34,12 @@ archives:
       - LICENSE
 
 # Packages installed with the system package manager:
-#   Fedora/RHEL:   sudo dnf install ./milli-0.1.0-1.x86_64.rpm
-#   Debian/Ubuntu: sudo apt install ./milli_0.1.0-1_amd64.deb
+#   Fedora/RHEL:   sudo dnf install ./milli-editor-0.1.0-1.x86_64.rpm
+#   Debian/Ubuntu: sudo apt install ./milli-editor_0.1.0-1_amd64.deb
+# The command they install is still /usr/bin/milli.
 nfpms:
   - id: packages
-    package_name: milli
+    package_name: milli-editor
     file_name_template: "{{ .ConventionalFileName }}"
     formats: [rpm, deb]
     vendor: Gaurav Aggarwal
@@ -49,7 +51,11 @@ nfpms:
       One binary serves a fast web editor on localhost and runs code with the
       compilers and interpreters installed on your machine.
     license: MIT
-    release: "1" # package build number: milli-0.1.0-1 (.rpm), milli_0.1.0-1 (.deb)
+    release: "1" # package build number: milli-editor-0.1.0-1 (.rpm), milli-editor_0.1.0-1 (.deb)
+    # Up to v0.0.2 the package was called "milli": installing this one replaces it
+    # (rpm: Obsoletes, deb: Replaces) instead of failing on /usr/bin/milli.
+    replaces: [milli]
+    conflicts: [milli]
     section: devel
     priority: optional
     rpm:
@@ -58,18 +64,18 @@ nfpms:
     contents:
       # Each distribution marks docs and keeps the license in its own way.
       - src: README.md
-        dst: /usr/share/doc/milli/README.md
+        dst: /usr/share/doc/milli-editor/README.md
         type: doc
         packager: rpm
       - src: README.md
-        dst: /usr/share/doc/milli/README.md
+        dst: /usr/share/doc/milli-editor/README.md
         packager: deb
       - src: LICENSE
-        dst: /usr/share/licenses/milli/LICENSE
+        dst: /usr/share/licenses/milli-editor/LICENSE
         type: license
         packager: rpm
       - src: LICENSE
-        dst: /usr/share/doc/milli/copyright
+        dst: /usr/share/doc/milli-editor/copyright
         packager: deb
 
 checksum:

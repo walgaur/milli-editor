@@ -19,9 +19,9 @@
 Linux (x86-64, ARM64). Get the file from [Releases](https://github.com/walgaur/milli-editor/releases/latest):
 
 ```sh
-sudo dnf install ./milli-*.rpm     # Fedora, RHEL
-sudo apt install ./milli_*.deb     # Ubuntu, Debian
-tar -xzf milli_*.tar.gz            # any Linux, then ./milli
+sudo dnf install ./milli-editor-*.rpm     # Fedora, RHEL
+sudo apt install ./milli-editor_*.deb     # Ubuntu, Debian
+tar -xzf milli-editor_*.tar.gz            # any Linux, then ./milli
 ```
 
 On Windows, use WSL2.
