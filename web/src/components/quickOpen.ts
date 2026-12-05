@@ -141,7 +141,10 @@ type Result = { kind: 'files'; matches: Match[]; total: number; heading?: string
 
 /** "hello/test": the folder before the last "/" (case-insensitive) and the name after it. */
 function search(query: string): Result {
-  let q = query.trim().replace(/\\/g, '/').replace(/^\.?\//, '');
+  let q = query
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\.?\//, '');
   let scope = '';
   const slash = q.lastIndexOf('/');
   if (slash >= 0) {
@@ -181,8 +184,11 @@ function search(query: string): Result {
     const i = recent.indexOf(p);
     return i < 0 ? 0 : MAX_RECENT - i;
   };
-  matches.sort((a, b) => b.score - a.score || recentRank(b.path) - recentRank(a.path) || a.path.length - b.path.length || a.path.localeCompare(b.path));
-  if (matches.length === 0) return { kind: 'message', text: scope ? `No files matching “${q}” in ${scope}/.` : `No files matching “${q}”.` };
+  matches.sort(
+    (a, b) => b.score - a.score || recentRank(b.path) - recentRank(a.path) || a.path.length - b.path.length || a.path.localeCompare(b.path),
+  );
+  if (matches.length === 0)
+    return { kind: 'message', text: scope ? `No files matching “${q}” in ${scope}/.` : `No files matching “${q}”.` };
   return { kind: 'files', matches: matches.slice(0, MAX_ROWS), total: matches.length };
 }
 

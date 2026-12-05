@@ -5,7 +5,7 @@
 // values of light/dark, color theme or font shows each one live; leaving without choosing
 // puts the saved one back.
 import * as api from '../api/client';
-import type { EditorEngineId } from '../api/types';
+import type { EditorEngineId, Settings } from '../api/types';
 import { colorThemeName } from '../engines/themes';
 import { showToast, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
@@ -18,12 +18,11 @@ import {
   OUTPUT_LIMIT_MIN_MB,
   TAB_SIZES,
 } from '../state/settingsDefaults';
-import type { Settings } from '../api/types';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { colorThemeMenu } from './colorThemes';
 import { claimPalette, releasePalette } from './paletteSlot';
-import { type SettingsTab, openSettings } from './settingsModal';
+import { openSettings, type SettingsTab } from './settingsModal';
 
 // ---------------------------------------------------------------- the settings offered
 
@@ -142,10 +141,34 @@ const ITEMS: Item[] = [
         apply: () => updateSettings((d) => (d.editor.tabSize = n)),
       })),
   },
-  toggle('Word wrap', 'Editor', 'line wrapping long lines', () => s().editor.wordWrap, (on) => updateSettings((d) => (d.editor.wordWrap = on))),
-  toggle('Minimap', 'Editor', 'overview', () => s().editor.minimap, (on) => updateSettings((d) => (d.editor.minimap = on))),
-  toggle('Smooth caret', 'Editor', 'cursor animation', () => s().editor.smoothCaret, (on) => updateSettings((d) => (d.editor.smoothCaret = on))),
-  toggle('Test cases', 'Running', 'leetcode expected output input stdin', () => store.get().layout.testCases, (on) => resizeLayout({ testCases: on })),
+  toggle(
+    'Word wrap',
+    'Editor',
+    'line wrapping long lines',
+    () => s().editor.wordWrap,
+    (on) => updateSettings((d) => (d.editor.wordWrap = on)),
+  ),
+  toggle(
+    'Minimap',
+    'Editor',
+    'overview',
+    () => s().editor.minimap,
+    (on) => updateSettings((d) => (d.editor.minimap = on)),
+  ),
+  toggle(
+    'Smooth caret',
+    'Editor',
+    'cursor animation',
+    () => s().editor.smoothCaret,
+    (on) => updateSettings((d) => (d.editor.smoothCaret = on)),
+  ),
+  toggle(
+    'Test cases',
+    'Running',
+    'leetcode expected output input stdin',
+    () => store.get().layout.testCases,
+    (on) => resizeLayout({ testCases: on }),
+  ),
   {
     kind: 'number',
     label: 'Memory limit',
@@ -166,8 +189,12 @@ const ITEMS: Item[] = [
     value: () => s().limits.outputLimitMB,
     set: (n) => updateSettings((d) => (d.limits.outputLimitMB = n)),
   },
-  toggle('System usage', 'General', 'status bar cpu memory disk folder size', () => s().editor.showSystemUsage, (on) =>
-    updateSettings((d) => (d.editor.showSystemUsage = on)),
+  toggle(
+    'System usage',
+    'General',
+    'status bar cpu memory disk folder size',
+    () => s().editor.showSystemUsage,
+    (on) => updateSettings((d) => (d.editor.showSystemUsage = on)),
   ),
   ...(
     [
@@ -258,7 +285,15 @@ function showPalette(): void {
   const previousFocus = document.activeElement as HTMLElement | null;
   const input = h('input', {
     class: 'qs-input',
-    attrs: { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Search settings', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'qs-list' },
+    attrs: {
+      type: 'text',
+      spellcheck: 'false',
+      autocomplete: 'off',
+      'aria-label': 'Search settings',
+      role: 'combobox',
+      'aria-expanded': 'true',
+      'aria-controls': 'qs-list',
+    },
   });
   const crumb = h('span', { class: 'qs-crumb' });
   const list = h('div', { class: 'qs-list', attrs: { id: 'qs-list', role: 'listbox' } });
@@ -272,7 +307,10 @@ function showPalette(): void {
   document.body.append(layer);
 
   /** The step: all settings, or one setting's values / number. */
-  let step: { kind: 'root' } | { kind: 'choice'; item: Item & { kind: 'choice' }; options: Option[] } | { kind: 'number'; item: Item & { kind: 'number' } } = { kind: 'root' };
+  let step:
+    | { kind: 'root' }
+    | { kind: 'choice'; item: Item & { kind: 'choice' }; options: Option[] }
+    | { kind: 'number'; item: Item & { kind: 'number' } } = { kind: 'root' };
   let rows: Row[] = [];
   let active = 0;
   let loading = 0;
@@ -321,7 +359,7 @@ function showPalette(): void {
     return r;
   }
 
-  function valueOf(item: Item): HTMLElement | null {
+  function valueEl(item: Item): HTMLElement | null {
     switch (item.kind) {
       case 'toggle': {
         const on = item.get();
@@ -401,7 +439,7 @@ function showPalette(): void {
             [
               h('span', { class: 'qs-label' }, highlighted(item.label, m.ranges)),
               h('span', { class: 'qs-tab', text: item.tab }),
-              valueOf(item),
+              valueEl(item),
               item.kind === 'choice' ? icon('chevronRight', 12) : null,
             ],
             () => choose(item),
@@ -447,7 +485,9 @@ function showPalette(): void {
       const range = item.max !== undefined ? `${item.min}–${item.max}` : `at least ${item.min}`;
       const n = Number(input.value);
       const valid = input.value.trim() !== '' && Number.isInteger(n) && n >= item.min && (item.max === undefined || n <= item.max);
-      foot.textContent = valid ? `Enter: set ${item.label.toLowerCase()} to ${n} ${item.unit} · Esc: back` : `Type a whole number, ${range} ${item.unit}.`;
+      foot.textContent = valid
+        ? `Enter: set ${item.label.toLowerCase()} to ${n} ${item.unit} · Esc: back`
+        : `Type a whole number, ${range} ${item.unit}.`;
       foot.classList.toggle('invalid', !valid && input.value.trim() !== '');
     }
     for (const r of rows) if (!r.el.isConnected) list.append(r.el);

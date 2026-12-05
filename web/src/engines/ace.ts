@@ -11,7 +11,7 @@ import 'ace-builds/src-noconflict/ext-searchbox';
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
-import { DEFAULT_COLOR_THEME, colorThemeId } from './themes';
+import { colorThemeId, DEFAULT_COLOR_THEME } from './themes';
 
 function modeFor(languageId: string): string {
   if (languageId === 'c' || languageId === 'cpp') return 'ace/mode/c_cpp';

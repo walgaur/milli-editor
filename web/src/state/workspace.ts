@@ -1,14 +1,13 @@
 // Workspace actions: open folder, lazy file tree, and file/folder operations.
 import * as api from '../api/client';
 import { ErrorCode, type TreeEntry, type Workspace } from '../api/types';
+import { confirmDialog } from '../components/confirmDialog';
 import { basename, dirname, displayPath, isWithin, joinPath, replacePrefix } from '../util/paths';
-import { type TreeState, store } from './appState';
+import { showToast, store, type TreeState } from './appState';
 import { getContent } from './documents';
 import { copyLanguageOverrides, moveLanguageOverrides, moveRootOverrides } from './overrides';
 import { closeAllTabs, discardTabsWithin, isUnsaved, openFile, renameTabs, saveFile } from './tabs';
 import { flushCaseSaves, forgetCases, renameCases, resetCases } from './testcases';
-import { confirmDialog } from '../components/confirmDialog';
-import { showToast } from './appState';
 
 function setTree(fn: (tree: TreeState) => TreeState): void {
   store.update((s) => ({ tree: fn(s.tree) }));
@@ -193,7 +192,7 @@ export async function saveTemporaryTo(folder: string): Promise<boolean> {
     if (tab.status === 'ready' && isUnsaved(tab) && !(await saveFile(tab.path))) return false;
   }
   await flushCaseSaves(); // the server moves the test cases along with the files
-  let ws;
+  let ws: Awaited<ReturnType<typeof api.moveTemporaryFiles>>;
   try {
     ws = await api.moveTemporaryFiles(folder);
   } catch (err) {

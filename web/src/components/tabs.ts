@@ -1,7 +1,7 @@
 // Tab bar: one tab per open file (unsaved dot, close button) and "+" to create a file in the root.
 import * as api from '../api/client';
 import { ErrorCode } from '../api/types';
-import { type Tab, runOf, store } from '../state/appState';
+import { runOf, store, type Tab } from '../state/appState';
 import { effectiveLanguage } from '../state/languages';
 import { activateTab, closeTab, isUnsaved } from '../state/tabs';
 import { createFile, fileLocation } from '../state/workspace';
@@ -131,9 +131,7 @@ export function mountTabs(parent: HTMLElement): void {
       await createFile('', name);
       endNewFile();
     } catch (err) {
-      setError(
-        api.isApiError(err, ErrorCode.Exists) ? `"${name}" already exists.` : `Couldn't create file: ${api.errorMessage(err)}`,
-      );
+      setError(api.isApiError(err, ErrorCode.Exists) ? `"${name}" already exists.` : `Couldn't create file: ${api.errorMessage(err)}`);
       input.focus();
     } finally {
       committing = false;

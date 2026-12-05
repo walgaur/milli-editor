@@ -40,11 +40,15 @@ export function fontPicker(): FontPicker {
       spellcheck: 'false',
     },
   });
-  const toggle = h('button', {
-    class: 'font-toggle',
-    title: 'Show all fonts',
-    attrs: { type: 'button', tabindex: '-1', 'aria-label': 'Show all fonts' },
-  }, [icon('chevronDown', 12)]);
+  const toggle = h(
+    'button',
+    {
+      class: 'font-toggle',
+      title: 'Show all fonts',
+      attrs: { type: 'button', tabindex: '-1', 'aria-label': 'Show all fonts' },
+    },
+    [icon('chevronDown', 12)],
+  );
   const menu = h('div', { class: 'font-menu', attrs: { id: listId, role: 'listbox', 'aria-label': 'Installed fonts' } });
   menu.hidden = true;
   const combo = h('div', { class: 'font-combo' }, [field, toggle]);

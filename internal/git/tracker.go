@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -171,7 +172,9 @@ func (t *Tracker) refresh() {
 	t.mu.Lock()
 	repo, repoFor := t.repo, t.repoFor
 	t.mu.Unlock()
-	if root != repoFor {
+	// Look for the repository when the folder changes, and again while there is none but
+	// a .git has appeared (git init or a clone inside the open folder).
+	if root != repoFor || (repo == nil && root != "" && gitEntryAbove(root)) {
 		repo = nil
 		if root != "" {
 			found, err := Find(ctx, root)
@@ -227,6 +230,21 @@ func (t *Tracker) refresh() {
 
 // watchGit watches git's own files: the index, HEAD and branches change when a commit,
 // checkout, add or stash happens outside milli.
+// gitEntryAbove reports whether dir or a folder above it has a .git (a folder, or a file
+// for worktrees and submodules). Cheaper than asking git every few seconds.
+func gitEntryAbove(dir string) bool {
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+}
+
 func (t *Tracker) watchGit(repo *Repo) {
 	if t.gitW == nil {
 		return

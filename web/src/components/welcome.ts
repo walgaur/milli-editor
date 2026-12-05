@@ -5,8 +5,8 @@ import type { Workspace } from '../api/types';
 import { showToast, store } from '../state/appState';
 import { openFolder, shortPath, useTemporaryFiles } from '../state/workspace';
 import { h } from '../util/dom';
-import { logo } from '../util/logo';
 import { folderIcon, icon } from '../util/icons';
+import { logo } from '../util/logo';
 import { absBasename } from '../util/paths';
 
 export function renderWelcome(el: HTMLElement, ws: Workspace): void {

@@ -32,9 +32,9 @@ import { gotoLine, openSearchPanel, search, searchKeymap, selectNextOccurrence, 
 import { Compartment, EditorSelection, EditorState, type Extension, type StateEffect } from '@codemirror/state';
 import { oneDark, oneDarkHighlightStyle } from '@codemirror/theme-one-dark';
 import {
-  EditorView,
   drawSelection,
   dropCursor,
+  EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
   highlightSpecialChars,
@@ -44,7 +44,7 @@ import {
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
-import { CODEMIRROR_EXPORTS, DEFAULT_COLOR_THEME, colorThemeId } from './themes';
+import { CODEMIRROR_EXPORTS, colorThemeId, DEFAULT_COLOR_THEME } from './themes';
 
 function languageExtension(id: string): Extension {
   if (id === 'c' || id === 'cpp') return cppLanguage;
@@ -167,10 +167,7 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
     }),
   ];
 
-  const configEffects = (): StateEffect<unknown>[] => [
-    themeSlot.reconfigure(theme),
-    optionsSlot.reconfigure(optionsExtension(settings)),
-  ];
+  const configEffects = (): StateEffect<unknown>[] => [themeSlot.reconfigure(theme), optionsSlot.reconfigure(optionsExtension(settings))];
 
   const view = new EditorView({ parent: host, state: EditorState.create() });
 
@@ -216,12 +213,7 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
       this.languageId = languageId;
       this.state = EditorState.create({
         doc: content,
-        extensions: [
-          base,
-          languageSlot.of(languageExtension(languageId)),
-          themeSlot.of(theme),
-          optionsSlot.of(optionsExtension(settings)),
-        ],
+        extensions: [base, languageSlot.of(languageExtension(languageId)), themeSlot.of(theme), optionsSlot.of(optionsExtension(settings))],
       });
     }
 

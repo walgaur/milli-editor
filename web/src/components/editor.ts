@@ -2,21 +2,20 @@
 // placeholders. Engine-specific code lives in src/engines/.
 import type { EditorEngineId } from '../api/types';
 import { type EditorEngine, editorFontFamily, loadEngine } from '../engines/engine';
-import { type Tab, activeTab, store } from '../state/appState';
-import { publishCursor } from '../state/cursor';
+import { activeTab, store, type Tab } from '../state/appState';
+import { publishCursor, setEditorFocus, setGoTo } from '../state/cursor';
 import { attachEngine, getContent, getSession, onDocumentEdit, setDocumentLanguage } from '../state/documents';
+import { setEditorColors } from '../state/editorColors';
 import { changeFontSize, setEditorActionHandler, setEditorRoot } from '../state/keybindings';
 import { highlightLanguageId } from '../state/languages';
 import { EDITOR_ENGINES } from '../state/settingsDefaults';
 import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/tabs';
 import { clearChildren, h, isMac } from '../util/dom';
-import { logo } from '../util/logo';
 import { icon } from '../util/icons';
+import { logo } from '../util/logo';
 import { basename } from '../util/paths';
-import { MINIMAP_WIDTH, createMinimap } from './minimap';
+import { createMinimap, MINIMAP_WIDTH } from './minimap';
 import { renderWelcome } from './welcome';
-import { setEditorColors } from '../state/editorColors';
-import { setEditorFocus, setGoTo } from '../state/cursor';
 
 /** Wheel distance (px) per font-size step for Ctrl+wheel / pinch zoom. */
 const WHEEL_ZOOM_STEP = 60;
@@ -229,7 +228,7 @@ export function mountEditor(parent: HTMLElement): void {
 
 function renderNotice(el: HTMLElement, tab: Tab | undefined): void {
   clearChildren(el);
-  if (!tab || tab.status !== 'ready') {
+  if (tab?.status !== 'ready') {
     el.hidden = true;
     return;
   }
@@ -295,10 +294,5 @@ function renderPlaceholder(el: HTMLElement, tab: Tab | undefined, engineStatus: 
     el.append(h('div', { class: 'placeholder-message muted', text: engineStatus ?? '' }));
     return;
   }
-  el.append(
-    h('div', { class: 'placeholder-message' }, [
-      h('strong', { text: basename(tab.path) }),
-      h('p', { text: tab.message }),
-    ]),
-  );
+  el.append(h('div', { class: 'placeholder-message' }, [h('strong', { text: basename(tab.path) }), h('p', { text: tab.message })]));
 }

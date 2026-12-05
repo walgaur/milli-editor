@@ -4,7 +4,7 @@
 import * as api from '../api/client';
 import type { TerminalLayout, TerminalPane, TerminalTab } from '../api/types';
 import { debounce } from '../util/debounce';
-import { showToast, store as appStore } from './appState';
+import { store as appStore, showToast } from './appState';
 import { Store } from './store';
 
 export const MAX_TABS = 10;
@@ -46,6 +46,11 @@ const persist = debounce(() => {
     // Layout is cosmetic; a failed save is not worth interrupting the user.
   });
 }, 400);
+
+/** Sends a pending layout save now (the page is going away). */
+export function flushTerminalLayout(): void {
+  persist.flush();
+}
 
 function setLayout(layout: TerminalLayout): void {
   terminalStore.set({ layout });
@@ -169,7 +174,7 @@ let checked = false;
  * terminals can't be used.
  */
 async function check(): Promise<boolean> {
-  let list;
+  let list: Awaited<ReturnType<typeof api.getTerminals>>;
   try {
     list = await api.getTerminals();
   } catch (err) {
@@ -323,8 +328,7 @@ export async function splitPane(direction: 'row' | 'column'): Promise<void> {
       return { ...p, children, sizes };
     });
   } else {
-    root =
-      replaceLeaf(current.root, target, (p) => ({ split: direction, sizes: [0.5, 0.5], children: [p, leaf] })) ?? leaf;
+    root = replaceLeaf(current.root, target, (p) => ({ split: direction, sizes: [0.5, 0.5], children: [p, leaf] })) ?? leaf;
   }
   const tabs = [...now.tabs];
   tabs[index] = { root, focused: id };

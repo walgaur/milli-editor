@@ -14,8 +14,8 @@ import type {
   PageRunEvent,
   RunList,
   RunRequest,
-  RunStarted,
   RunResult,
+  RunStarted,
   SaveFileRequest,
   Settings,
   State,
@@ -78,7 +78,12 @@ type Method = 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE';
 
 /** This page's id: runs carry it, so the shared run list can tell "this tab" from others. */
 export const CLIENT_ID: string =
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+/** Request bodies up to this size are sent with keepalive (browsers cap all of them at 64 KB). */
+const KEEPALIVE_LIMIT = 16 * 1024;
 
 async function request<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const init: RequestInit = {
@@ -91,6 +96,9 @@ async function request<T>(method: Method, path: string, body?: unknown, signal?:
   if (body !== undefined) {
     init.headers = { ...init.headers, 'Content-Type': 'application/json' };
     init.body = JSON.stringify(body);
+    // A change sent as the page goes away (a reload, a close) still arrives. Browsers
+    // allow this for small bodies only.
+    if (init.body.length < KEEPALIVE_LIMIT) init.keepalive = true;
   }
 
   let res: Response;
@@ -130,7 +138,7 @@ async function toApiError(res: Response): Promise<ApiError> {
 }
 
 function query(params: Record<string, string>): string {
-  return '?' + new URLSearchParams(params).toString();
+  return `?${new URLSearchParams(params).toString()}`;
 }
 
 // Meta
@@ -219,7 +227,6 @@ export function run(req: RunRequest, signal: AbortSignal): Promise<RunResult> {
   return request('POST', '/run', req, signal);
 }
 
-
 /** Sends input to an interactive run (`eof` closes the program's stdin afterwards). */
 export function sendStdin(runId: string, body: StdinRequest): Promise<void> {
   return request('POST', `/run/${encodeURIComponent(runId)}/stdin`, body);
@@ -256,15 +263,15 @@ export function reveal(path: string): Promise<void> {
 }
 
 export function browse(path: string): Promise<BrowseResult> {
-  return request('GET', '/browse' + query({ path }));
+  return request('GET', `/browse${query({ path })}`);
 }
 
 export function getTree(path: string): Promise<TreeResult> {
-  return request('GET', '/fs/tree' + query({ path }));
+  return request('GET', `/fs/tree${query({ path })}`);
 }
 
 export function readFile(path: string): Promise<FileContent> {
-  return request('GET', '/fs/file' + query({ path }));
+  return request('GET', `/fs/file${query({ path })}`);
 }
 
 export function saveFile(req: SaveFileRequest): Promise<FileVersion> {
@@ -294,7 +301,7 @@ export function renameEntry(from: string, to: string): Promise<void> {
 }
 
 export function deleteEntry(path: string): Promise<void> {
-  return request('DELETE', '/fs/entry' + query({ path }));
+  return request('DELETE', `/fs/entry${query({ path })}`);
 }
 
 /**
@@ -388,6 +395,3 @@ export function getRuns(): Promise<RunList> {
 export function stopRunById(id: string): Promise<void> {
   return request('POST', `/run/${encodeURIComponent(id)}/stop`);
 }
-
-
-

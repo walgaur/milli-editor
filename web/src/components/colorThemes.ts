@@ -1,7 +1,7 @@
 // Color theme choices for the active editor engine (status bar menu and Settings select).
 // Each engine has its own themes; the choice is remembered per engine.
 import type { EditorEngineId, Settings } from '../api/types';
-import { DEFAULT_COLOR_THEME, colorThemeId, colorThemesFor, defaultThemeLabel } from '../engines/themes';
+import { colorThemeId, colorThemesFor, DEFAULT_COLOR_THEME, defaultThemeLabel } from '../engines/themes';
 import { store } from '../state/appState';
 import { previewSettings, updateSettings } from '../state/settings';
 import { h } from '../util/dom';

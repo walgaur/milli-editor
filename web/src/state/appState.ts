@@ -1,7 +1,7 @@
 // The central application state and the single store instance.
 import type { IOMode, Language, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
-import { Store } from './store';
 import { defaultSettings } from './settingsDefaults';
+import { Store } from './store';
 
 export type TabStatus = 'loading' | 'ready' | 'binary' | 'too_large' | 'error';
 

@@ -2,16 +2,17 @@
 // Right: the machine's CPU / memory / disk use (and the running program's), then how the
 // editor looks (engine, color theme, light/dark, font size). Every control
 // here is also in Settings; both change the same settings.
+
+import { colorThemeName } from '../engines/themes';
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
 import { changeFontSize, runEditorAction } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
 import { EDITOR_ENGINES, TAB_SIZES } from '../state/settingsDefaults';
-import { colorThemeMenu } from './colorThemes';
-import { colorThemeName } from '../engines/themes';
 import { saveActive } from '../state/tabs';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
+import { colorThemeMenu } from './colorThemes';
 import { type MenuItem, togglePopupMenu } from './popupMenu';
 import { runsStatus } from './runsStatus';
 import { systemStatus } from './systemStatus';

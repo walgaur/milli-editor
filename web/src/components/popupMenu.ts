@@ -2,9 +2,10 @@
 // Escape or any outside click closes it. One menu is open at a time. Items with a preview
 // (color themes) are shown live while moving through them; closing without picking puts the
 // saved choice back.
+
+import { cancelPreview } from '../state/settings';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
-import { cancelPreview } from '../state/settings';
 
 export interface MenuItem {
   label: string;
@@ -58,7 +59,8 @@ export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuI
   const rows: HTMLElement[] = [];
   let group: string | undefined;
   items.forEach((item, i) => {
-    if (item.group && item.group !== group) rows.push(h('div', { class: 'popup-group', attrs: { role: 'presentation' }, text: item.group }));
+    if (item.group && item.group !== group)
+      rows.push(h('div', { class: 'popup-group', attrs: { role: 'presentation' }, text: item.group }));
     group = item.group;
     rows.push(buttons[i]);
   });

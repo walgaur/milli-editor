@@ -3,19 +3,11 @@ import * as api from '../api/client';
 import { ErrorCode, type FileContent } from '../api/types';
 import { confirmUnsaved } from '../components/confirmDialog';
 import { basename, isWithin, replacePrefix } from '../util/paths';
-import { type Tab, getTab, showToast, store, updateTab } from './appState';
-import {
-  createDocument,
-  disposeDocument,
-  getContent,
-  markSaved,
-  renameDocument,
-  replaceContent,
-  setEditedContent,
-} from './documents';
+import { getTab, showToast, store, type Tab, updateTab } from './appState';
+import { createDocument, disposeDocument, getContent, markSaved, renameDocument, replaceContent, setEditedContent } from './documents';
 import { highlightLanguageId } from './languages';
-import { flushFileCases } from './testcases';
 import { forgetRuns, renameRuns } from './run';
+import { flushFileCases } from './testcases';
 
 /** Unsaved = edited in the editor, or the file vanished from disk while open. */
 export function isUnsaved(tab: Tab): boolean {
@@ -77,7 +69,7 @@ async function loadTab(path: string): Promise<void> {
  */
 export async function saveFile(path: string, force = false): Promise<boolean> {
   const tab = getTab(path);
-  if (!tab || tab.status !== 'ready' || tab.saving) return false;
+  if (tab?.status !== 'ready' || tab.saving) return false;
   const content = getContent(path) ?? '';
   updateTab(path, { saving: true });
   try {
@@ -158,9 +150,7 @@ export function renameTabs(from: string, to: string): void {
   if (moved.length === 0) return;
   for (const tab of moved) renameDocument(tab.path, replacePrefix(tab.path, from, to));
   store.update((s) => ({
-    tabs: s.tabs.map((t) =>
-      isWithin(t.path, from) ? { ...t, path: replacePrefix(t.path, from, to), deletedOnDisk: false } : t,
-    ),
+    tabs: s.tabs.map((t) => (isWithin(t.path, from) ? { ...t, path: replacePrefix(t.path, from, to), deletedOnDisk: false } : t)),
     activePath: s.activePath !== null && isWithin(s.activePath, from) ? replacePrefix(s.activePath, from, to) : s.activePath,
   }));
 }
@@ -217,7 +207,7 @@ export async function checkDiskChange(path: string): Promise<void> {
     return; // vanished again or unreadable; a delete event will follow if relevant
   }
   const current = getTab(path);
-  if (!current || current.status !== 'ready') return;
+  if (current?.status !== 'ready') return;
   if (file.version === current.diskVersion && !current.deletedOnDisk) return; // e.g. our own save
 
   if (getContent(path) === file.content) {

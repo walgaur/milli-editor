@@ -24,7 +24,10 @@ export interface Span {
 
 /** The lines a judge compares: "\r" dropped, trailing blanks per line and at the end removed. */
 export function normalizedLines(text: string): string[] {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[ \t]+$/, ''));
+  const lines = text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.replace(/[ \t]+$/, ''));
   while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
   return lines;
 }
@@ -52,11 +55,11 @@ export function compareOutput(actual: string, expected: string): Comparison {
     marked,
     differing,
     first: { line: first, actual: spans?.actual ?? null, expected: spans?.expected ?? null },
-    summary: describe(a, e, first),
+    summary: summarize(a, e, first),
   };
 }
 
-function describe(a: string[], e: string[], first: number): string {
+function summarize(a: string[], e: string[], first: number): string {
   if (a.length === 0) return 'No output.';
   if (first >= a.length) {
     const missing = e.length - a.length;

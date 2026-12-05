@@ -10,13 +10,13 @@ import { getContent, onDocumentEdit } from '../state/documents';
 import { gitStore } from '../state/git';
 import { openFile } from '../state/tabs';
 import {
-  type DiffLine,
-  type Fold,
-  type SplitRow,
   changedSpan,
   countChanges,
+  type DiffLine,
   diffLines,
+  type Fold,
   foldLines,
+  type SplitRow,
   splitLines,
   splitRows,
 } from '../util/diff';
@@ -46,7 +46,12 @@ export function mountDiffView(editorArea: HTMLElement): void {
       on: { click: () => setLayout(l) },
     }),
   );
-  const close = h('button', { class: 'diff-close', title: 'Back to the editor (Esc)', attrs: { type: 'button', 'aria-label': 'Close' }, on: { click: () => hide() } });
+  const close = h('button', {
+    class: 'diff-close',
+    title: 'Back to the editor (Esc)',
+    attrs: { type: 'button', 'aria-label': 'Close' },
+    on: { click: () => hide() },
+  });
   close.append(icon('close', 14));
   const header = h('div', { class: 'diff-header' }, [
     h('div', { class: 'diff-heading' }, [title, h('span', { class: 'diff-sub', text: 'changes since the last commit' }), stats]),
@@ -135,13 +140,22 @@ export function mountDiffView(editorArea: HTMLElement): void {
     view.classList.toggle('narrow', shown !== layout);
     const scroll = body.scrollTop;
     body.replaceChildren();
-    if (original.binary) return message('A binary file: its changes can’t be shown.');
-    if (original.tooLarge) return message('Too large to compare (over 2 MB in the last commit).');
+    if (original.binary) {
+      message('A binary file: its changes can’t be shown.');
+      return;
+    }
+    if (original.tooLarge) {
+      message('Too large to compare (over 2 MB in the last commit).');
+      return;
+    }
     const current = getContent(path) ?? '';
     const lines = diffLines(original.exists ? splitLines(original.content) : [], splitLines(current));
     const { added, removed } = countChanges(lines);
     stats.replaceChildren(h('span', { class: 'diff-added', text: `+${added}` }), h('span', { class: 'diff-removed', text: `−${removed}` }));
-    if (added === 0 && removed === 0) return message('No changes since the last commit.');
+    if (added === 0 && removed === 0) {
+      message('No changes since the last commit.');
+      return;
+    }
     const items = foldLines(lines, open);
     body.append(shown === 'split' ? renderSplit(splitRows(items)) : renderInline(items));
     body.scrollTop = scroll;

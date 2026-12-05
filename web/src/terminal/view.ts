@@ -52,7 +52,7 @@ const CLOSE_TAKEN = 4001;
  * Group 1 is the path, 2 the line, 3 the column.
  */
 const PATH_PATTERN =
-  /(?:^|[\s'"(\[])((?:~|\.{1,2})?\/?(?:[\w.@+-]+\/)*[\w@+-][\w.@+-]*\.(?:cpp|cxx|cc|c|hpp|hxx|hh|h|pyi|py|mjs|cjs|js|ts|java|kt|go|rs|rb|sh|txt|md|json|toml|yaml|yml|in|out)(?![\w.+-]))(?::(\d+))?(?::(\d+))?/g;
+  /(?:^|[\s'"([])((?:~|\.{1,2})?\/?(?:[\w.@+-]+\/)*[\w@+-][\w.@+-]*\.(?:cpp|cxx|cc|c|hpp|hxx|hh|h|pyi|py|mjs|cjs|js|ts|java|kt|go|rs|rb|sh|txt|md|json|toml|yaml|yml|in|out)(?![\w.+-]))(?::(\d+))?(?::(\d+))?/g;
 
 export function createTerminalView(sessionId: string, options: ViewOptions, events: ViewEvents): TerminalView {
   const element = document.createElement('div');
@@ -242,7 +242,14 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
       this.fit();
     },
     find(text, previous) {
-      const opts = { decorations: { matchOverviewRuler: '#888', activeMatchColorOverviewRuler: '#fff', matchBackground: '#7a5d00', activeMatchBackground: '#c08000' } };
+      const opts = {
+        decorations: {
+          matchOverviewRuler: '#888',
+          activeMatchColorOverviewRuler: '#fff',
+          matchBackground: '#7a5d00',
+          activeMatchBackground: '#c08000',
+        },
+      };
       return previous ? search.findPrevious(text, opts) : search.findNext(text, opts);
     },
     clearFind() {

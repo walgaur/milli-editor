@@ -8,8 +8,8 @@ import { clearChildren, h, isMac } from '../util/dom';
 import { icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
-import { timerButton } from './timer';
 import { type MenuItem, togglePopupMenu } from './popupMenu';
+import { timerButton } from './timer';
 
 const AUTO_VALUE = '__auto__';
 
@@ -26,28 +26,36 @@ export function mountTopbar(parent: HTMLElement): void {
   });
   // The version the language runs with: the latest found, or the one picked here.
   const versionLabel = h('span', { class: 'version-label' });
-  const versionBtn = h('button', {
-    class: 'version-btn',
-    attrs: { type: 'button', 'aria-haspopup': 'menu' },
-    on: { click: () => openVersions() },
-  }, [versionLabel, icon('chevronDown', 10)]);
+  const versionBtn = h(
+    'button',
+    {
+      class: 'version-btn',
+      attrs: { type: 'button', 'aria-haspopup': 'menu' },
+      on: { click: () => openVersions() },
+    },
+    [versionLabel, icon('chevronDown', 10)],
+  );
   let refreshing = false;
-  const refreshBtn = h('button', {
-    class: 'icon-btn version-refresh',
-    title: 'Look for installed versions again',
-    attrs: { type: 'button', 'aria-label': 'Look for installed versions again' },
-    on: {
-      click: () => {
-        if (refreshing) return;
-        refreshing = true;
-        refreshBtn.classList.add('spinning');
-        void refreshLanguages(true).finally(() => {
-          refreshing = false;
-          refreshBtn.classList.remove('spinning');
-        });
+  const refreshBtn = h(
+    'button',
+    {
+      class: 'icon-btn version-refresh',
+      title: 'Look for installed versions again',
+      attrs: { type: 'button', 'aria-label': 'Look for installed versions again' },
+      on: {
+        click: () => {
+          if (refreshing) return;
+          refreshing = true;
+          refreshBtn.classList.add('spinning');
+          void refreshLanguages(true).finally(() => {
+            refreshing = false;
+            refreshBtn.classList.remove('spinning');
+          });
+        },
       },
     },
-  }, [icon('reset', 13)]);
+    [icon('reset', 13)],
+  );
   const runLabel = h('span', { text: 'Run' });
   const runIcon = h('span', { class: 'run-icon' });
   const runBtn = h('button', { class: 'btn btn-run', on: { click: toggleRun } }, [runIcon, runLabel]);
@@ -132,7 +140,12 @@ export function mountTopbar(parent: HTMLElement): void {
     const pinned = isPinned(lang);
     const latest = lang.versions[0];
     const items: MenuItem[] = [
-      { label: `Latest (${latest.label})`, hint: 'Moves on when a newer one is installed', checked: !pinned, onSelect: () => pickVersion(lang, null) },
+      {
+        label: `Latest (${latest.label})`,
+        hint: 'Moves on when a newer one is installed',
+        checked: !pinned,
+        onSelect: () => pickVersion(lang, null),
+      },
       ...lang.versions.map((v) => ({
         label: v.label,
         hint: v.added ? `${v.program} · added` : v.program,

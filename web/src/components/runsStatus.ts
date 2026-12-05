@@ -5,7 +5,7 @@ import * as api from '../api/client';
 import { MAX_RUNS_PER_TAB, type RunInfo } from '../api/types';
 import { getTab, runOf, showToast, store } from '../state/appState';
 import { stopRun } from '../state/run';
-import { type RunsState, elapsedMs, onRuns } from '../state/runsFeed';
+import { elapsedMs, onRuns, type RunsState } from '../state/runsFeed';
 import { activateTab } from '../state/tabs';
 import { h } from '../util/dom';
 import { formatBytes } from '../util/format';
@@ -133,15 +133,19 @@ export function runsStatus(): HTMLElement {
           ? `CPU ${Math.round(run.cpuPercent)}% · ${formatBytes(run.memoryBytes)}${run.memoryLimitBytes > 0 ? ` / ${formatBytes(run.memoryLimitBytes)}` : ''}`
           : '';
       const pct = run.memoryLimitBytes > 0 ? (run.memoryBytes / run.memoryLimitBytes) * 100 : 0;
-      const name = h(
-        open ? 'button' : 'span',
-        {
-          class: `runs-file${open ? ' link' : ''}`,
-          text: run.file || basename(run.path),
-          title: open ? `Show ${run.path}` : run.path || run.file,
-          on: open ? { click: () => (closePanel(), activateTab(run.path)) } : {},
-        },
-      );
+      const name = h(open ? 'button' : 'span', {
+        class: `runs-file${open ? ' link' : ''}`,
+        text: run.file || basename(run.path),
+        title: open ? `Show ${run.path}` : run.path || run.file,
+        on: open
+          ? {
+              click: () => {
+                closePanel();
+                activateTab(run.path);
+              },
+            }
+          : {},
+      });
       panel.append(
         h('div', { class: 'runs-row', dataset: { level: level(pct) } }, [
           h('div', { class: 'runs-row-main' }, [

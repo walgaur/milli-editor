@@ -176,3 +176,20 @@ func TestTracker(t *testing.T) {
 		t.Fatalf("a renamed file's original is its old one: %q", o.Content)
 	}
 }
+
+// A folder that becomes a repository while it's open (git init in a terminal) gets its
+// status without being opened again.
+func TestTrackerGitInit(t *testing.T) {
+	needGit(t)
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	write(t, filepath.Join(dir, "a.c"), "int a;\n")
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tr := NewTracker(func() string { return dir }, func() bool { return true }, func() (<-chan api.FSEvent, func()) { return nil, func() {} }, log)
+	if st := tr.Refresh(); st.Repo {
+		t.Fatalf("a plain folder: %+v", st)
+	}
+	gitIn(t, dir, "init", "-q")
+	if st := tr.Refresh(); !st.Repo || st.Files["a.c"] != Untracked {
+		t.Fatalf("after git init: %+v", st)
+	}
+}

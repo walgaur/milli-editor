@@ -22,6 +22,11 @@ const persist = debounce((layout: Layout) => {
     });
 }, 400);
 
+/** Sends a pending save now (the page is going away). */
+export function flushLayout(): void {
+  persist.flush();
+}
+
 /** Updates sizes or collapse states immediately and schedules a save. */
 export function resizeLayout(patch: Partial<Layout>): void {
   setLayout(patch);
@@ -46,7 +51,9 @@ export function applyServerState(state: State): void {
   });
   store.set({
     overrides: { ...(state.languageOverrides ?? {}) },
-    timer: state.timer?.mode ? { ...DEFAULT_TIMER, ...state.timer, duration: state.timer.duration || DEFAULT_TIMER.duration } : { ...DEFAULT_TIMER },
+    timer: state.timer?.mode
+      ? { ...DEFAULT_TIMER, ...state.timer, duration: state.timer.duration || DEFAULT_TIMER.duration }
+      : { ...DEFAULT_TIMER },
   });
   applyTerminalLayout(state.terminal);
 }

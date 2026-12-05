@@ -372,7 +372,6 @@ export interface SystemStats {
   folder: { path: string; bytes: number; files: number; partial: boolean } | null;
 }
 
-
 export interface StdinRequest {
   data: string;
   eof?: boolean;

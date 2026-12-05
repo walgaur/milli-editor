@@ -28,19 +28,27 @@ const modeIcon = (mode: Timer['mode']): SVGElement => icon(mode === 'countdown' 
 export function timerButton(): HTMLElement {
   const iconSlot = h('span', { class: 'timer-icon' });
   const time = h('span', { class: 'timer-time' });
-  const button = h('button', {
-    class: 'timer-btn',
-    attrs: { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
-    on: { click: () => (panel ? closePanel() : openPanel()) },
-  }, [iconSlot, time]);
+  const button = h(
+    'button',
+    {
+      class: 'timer-btn',
+      attrs: { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
+      on: { click: () => (panel ? closePanel() : openPanel()) },
+    },
+    [iconSlot, time],
+  );
 
   // --- The panel (built once, opened and closed) ---
   const modeTabs = (['stopwatch', 'countdown'] as const).map((mode) =>
-    h('button', {
-      class: 'timer-mode',
-      attrs: { type: 'button', role: 'tab' },
-      on: { click: () => setTimerMode(mode) },
-    }, [modeIcon(mode), h('span', { text: mode === 'stopwatch' ? 'Stopwatch' : 'Countdown' })]),
+    h(
+      'button',
+      {
+        class: 'timer-mode',
+        attrs: { type: 'button', role: 'tab' },
+        on: { click: () => setTimerMode(mode) },
+      },
+      [modeIcon(mode), h('span', { text: mode === 'stopwatch' ? 'Stopwatch' : 'Countdown' })],
+    ),
   );
   const faceText = h('span', { class: 'timer-face-text' });
 

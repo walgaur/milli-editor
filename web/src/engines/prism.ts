@@ -29,7 +29,7 @@ import 'prism-code-editor/search.css';
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
 import type { EditorEngine, EditorSession, EngineFactory } from './engine';
-import { DEFAULT_COLOR_THEME, colorThemeId } from './themes';
+import { colorThemeId, DEFAULT_COLOR_THEME } from './themes';
 import './prism.css';
 
 function languageFor(id: string): string {

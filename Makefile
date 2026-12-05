@@ -8,7 +8,7 @@ GORELEASER ?= $(or $(shell command -v goreleaser),$(shell go env GOPATH)/bin/gor
 
 export CGO_ENABLED := 0
 
-.PHONY: all build web go dev test test-short lint fmt release snapshot clean
+.PHONY: all build web go dev test test-short e2e lint fmt release snapshot clean
 
 all: build
 
@@ -30,22 +30,30 @@ dev:
 	scripts/dev-server.sh $(PORT) & \
 	cd web && npm run dev
 
-## test: all Go tests (runner integration tests skip missing toolchains) + frontend typecheck
+## test: all Go tests (runner integration tests skip missing toolchains), frontend typecheck
+## and unit tests
 test:
 	CGO_ENABLED=1 go test -race ./...
-	cd web && npm run typecheck
+	cd web && npm run typecheck && npm test
+
+## e2e: build, then drive the real milli in Chrome (web/e2e). Needs Google Chrome installed,
+## or MILLI_E2E_BROWSER=/path/to/chromium. Report: web/e2e/.report
+e2e: build
+	cd web && npm run e2e
 
 test-short:
 	go test ./...
 
-## lint: gofmt, go vet, golangci-lint (if installed)
+## lint: gofmt, go vet, golangci-lint (if installed), Biome for the frontend
 lint:
 	@test -z "$$(gofmt -l cmd internal web/embed.go)" || (gofmt -l cmd internal web/embed.go; exit 1)
 	go vet ./...
 	@if command -v golangci-lint >/dev/null; then golangci-lint run ./...; else echo "golangci-lint not installed; skipped"; fi
+	cd web && npm run lint
 
 fmt:
 	gofmt -w cmd internal web/embed.go
+	cd web && npm run fmt
 
 ## release: build every Linux target into bin/ (run `make web` first)
 release:

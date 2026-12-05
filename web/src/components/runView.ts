@@ -3,7 +3,7 @@
 // Streamed output is appended as it arrives (plain text nodes); run-state changes only touch
 // the chrome.
 import type { IOMode, RunResult, RunStatus } from '../api/types';
-import { type AppState, type RunState, idleRun, runOf, store } from '../state/appState';
+import { type AppState, idleRun, type RunState, runOf, store } from '../state/appState';
 import { type OutputChunk, onConsole, outputOf, sendEOF, sendInput } from '../state/run';
 import { clearChildren, h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';

@@ -75,7 +75,11 @@ export function workspaceHeader(): { switcher: HTMLButtonElement; info: HTMLElem
     if (ws.recent.length > 0) {
       entries.push(null, { heading: 'Recent' });
       for (const folder of ws.recent) {
-        entries.push({ label: `${absBasename(folder, ws.sep)} — ${shortPath(folder, ws)}`, title: folder, action: () => void switchTo(folder) });
+        entries.push({
+          label: `${absBasename(folder, ws.sep)} — ${shortPath(folder, ws)}`,
+          title: folder,
+          action: () => void switchTo(folder),
+        });
       }
     }
     entries.push(null);

@@ -19,8 +19,8 @@ import 'monaco-editor/features/wordOperations/register';
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
-import { DEFAULT_COLOR_THEME, colorThemeId } from './themes';
-import { type LoadedTheme, applyVSCodeTheme, registerTextMateLanguages } from './vscode/textmate';
+import { colorThemeId, DEFAULT_COLOR_THEME } from './themes';
+import { applyVSCodeTheme, type LoadedTheme, registerTextMateLanguages } from './vscode/textmate';
 
 let environmentReady = false;
 

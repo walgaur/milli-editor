@@ -16,19 +16,11 @@ import {
   type RunResult,
 } from '../api/types';
 import { basename, isWithin, replacePrefix } from '../util/paths';
-import { type RunState, activeTab, runOf, runningCount, setRun, showToast, stdinOf, store } from './appState';
+import { activeTab, type RunState, runningCount, runOf, setRun, showToast, stdinOf, store } from './appState';
 import { getContent } from './documents';
 import { effectiveLanguage, refreshLanguages } from './languages';
 import { isUnsaved, saveFile } from './tabs';
-import {
-  caseCompileOutput,
-  caseFinished,
-  caseOutput,
-  caseRunFinished,
-  caseRunStarted,
-  caseStarted,
-  ensureCases,
-} from './testcases';
+import { caseCompileOutput, caseFinished, caseOutput, caseRunFinished, caseRunStarted, caseStarted, ensureCases } from './testcases';
 
 export type OutputChunk = { stream: OutputStream | 'input'; data: string };
 
@@ -214,7 +206,7 @@ function failure(err: unknown): RunResult {
  */
 export async function runActive(): Promise<void> {
   const tab = activeTab();
-  if (!tab || tab.status !== 'ready' || runOf(tab.path).running) return;
+  if (tab?.status !== 'ready' || runOf(tab.path).running) return;
   if (isUnsaved(tab)) void saveFile(tab.path);
 
   const mode = store.get().layout.ioMode;
@@ -300,7 +292,7 @@ export async function runActive(): Promise<void> {
 /** Runs one test case of the active file (the ▶ on a case). */
 export async function runOneCase(id: string): Promise<void> {
   const tab = activeTab();
-  if (!tab || tab.status !== 'ready' || runOf(tab.path).running) return;
+  if (tab?.status !== 'ready' || runOf(tab.path).running) return;
   if (isUnsaved(tab)) void saveFile(tab.path);
   const language = effectiveLanguage(tab.path);
   if (!language) {

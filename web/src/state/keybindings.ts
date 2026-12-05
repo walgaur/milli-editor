@@ -6,9 +6,9 @@ import { isMac } from '../util/dom';
 import { isLineAction, textareaLineAction } from '../util/textareaLines';
 import { store } from './appState';
 import { updateSettings } from './settings';
+import { defaultSettings, FONT_SIZE_MAX, FONT_SIZE_MIN } from './settingsDefaults';
 import { isInTerminal, newTab, splitPane, toggleTerminal } from './terminal';
 import { toggleTimer } from './timer';
-import { FONT_SIZE_MAX, FONT_SIZE_MIN, defaultSettings } from './settingsDefaults';
 
 /** Actions implemented by the editor engines. */
 export type EditorActionId =
@@ -367,7 +367,15 @@ export function installKeybindings(app: AppActionHandlers): void {
 }
 
 /** App actions that work while the terminal has focus (the rest of the keys go to the shell). */
-const TERMINAL_KEYS = new Set<ActionId>(['toggleTerminal', 'newTerminal', 'splitTerminal', 'quickSettings', 'openSettings', 'toggleTimer', 'run']);
+const TERMINAL_KEYS = new Set<ActionId>([
+  'toggleTerminal',
+  'newTerminal',
+  'splitTerminal',
+  'quickSettings',
+  'openSettings',
+  'toggleTimer',
+  'run',
+]);
 
 /** Changes the terminal's font size by `delta` (0 = back to the editor's size). */
 function changeTerminalFontSize(delta: number): void {

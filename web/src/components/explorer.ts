@@ -2,17 +2,19 @@
 import * as api from '../api/client';
 import { ErrorCode, type TreeEntry } from '../api/types';
 import { showToast, store } from '../state/appState';
+import { canShowChanges, GIT_LABELS, gitCode, gitFolderChanged, gitStore } from '../state/git';
 import { detectLanguage, effectiveLanguage } from '../state/languages';
 import { resizeLayout } from '../state/layout';
 import { openFile } from '../state/tabs';
+import { newTab, terminalFolder, terminalStore } from '../state/terminal';
 import {
   absoluteFilePath,
   copyText,
   createFile,
-  fileLocation,
   createFolder,
   deleteEntry,
   duplicateEntry,
+  fileLocation,
   renameEntry,
   revealInFileManager,
   toggleDir,
@@ -23,19 +25,15 @@ import { basename, isWithin, validateName } from '../util/paths';
 import { clamp, makeResizable } from '../util/resize';
 import { confirmDialog } from './confirmDialog';
 import { type MenuEntry, showContextMenu } from './contextMenu';
-import { workspaceHeader } from './workspaceHeader';
-import { newTab, terminalFolder, terminalStore } from '../state/terminal';
-import { GIT_LABELS, canShowChanges, gitCode, gitFolderChanged, gitStore } from '../state/git';
 import { showChanges } from './diffView';
+import { workspaceHeader } from './workspaceHeader';
 
 const MIN_WIDTH = 160;
 const MAX_WIDTH = 640;
 const INDENT_PX = 12;
 
 /** What the inline name input is doing, if anything. */
-type InlineEdit =
-  | { kind: 'newFile' | 'newFolder'; dir: string }
-  | { kind: 'rename'; path: string; type: TreeEntry['type'] };
+type InlineEdit = { kind: 'newFile' | 'newFolder'; dir: string } | { kind: 'rename'; path: string; type: TreeEntry['type'] };
 
 export function mountExplorer(parent: HTMLElement): void {
   const { switcher, info } = workspaceHeader();
@@ -158,7 +156,7 @@ export function mountExplorer(parent: HTMLElement): void {
     const git = !showGit ? '' : isDir ? (gitFolderNew ? 'U' : gitFolderChanged(entry.path) ? 'dir' : '') : gitCode(entry.path);
     const chevron = h('span', { class: 'tree-chevron' });
     if (isDir) chevron.append(icon(expanded ? 'chevronDown' : 'chevronRight', 12));
-    const langId = isDir ? undefined : effectiveLanguage(entry.path)?.id ?? detectLanguage(entry.path)?.id;
+    const langId = isDir ? undefined : (effectiveLanguage(entry.path)?.id ?? detectLanguage(entry.path)?.id);
 
     const row = h(
       'div',
@@ -183,7 +181,11 @@ export function mountExplorer(parent: HTMLElement): void {
               h('span', {
                 class: 'git-badge',
                 text: isDir ? '' : git,
-                title: isDir ? (git === 'U' ? 'New folder (not in git yet)' : 'Has changes since the last commit') : (GIT_LABELS[git] ?? ''),
+                title: isDir
+                  ? git === 'U'
+                    ? 'New folder (not in git yet)'
+                    : 'Has changes since the last commit'
+                  : (GIT_LABELS[git] ?? ''),
               }),
             ]
           : []),
@@ -299,9 +301,7 @@ export function mountExplorer(parent: HTMLElement): void {
       endEdit();
     } catch (err) {
       committing = false;
-      setInputError(
-        api.isApiError(err, ErrorCode.Exists) ? `"${name}" already exists here.` : api.errorMessage(err),
-      );
+      setInputError(api.isApiError(err, ErrorCode.Exists) ? `"${name}" already exists here.` : api.errorMessage(err));
       input.focus();
     }
   }
@@ -392,8 +392,7 @@ export function mountExplorer(parent: HTMLElement): void {
       message:
         (isDir
           ? 'This folder and everything in it will be permanently deleted from disk.'
-          : 'This file will be permanently deleted from disk.') +
-        (openTabs > 0 ? ' Open tabs for it will be closed.' : ''),
+          : 'This file will be permanently deleted from disk.') + (openTabs > 0 ? ' Open tabs for it will be closed.' : ''),
       buttons: [
         { label: 'Delete', value: 'delete', kind: 'danger' },
         { label: 'Cancel', value: 'cancel' },

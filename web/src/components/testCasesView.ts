@@ -7,14 +7,14 @@ import { MAX_TEST_CASE_BYTES, MAX_TEST_CASES } from '../api/types';
 import { activeTab, runOf, store } from '../state/appState';
 import { runOneCase } from '../state/run';
 import {
-  type CaseOutcome,
-  type FileCases,
-  type OutputSegment,
   addCase,
+  type CaseOutcome,
   caseTooLarge,
   deleteCase,
   ensureCases,
+  type FileCases,
   fileCases,
+  type OutputSegment,
   onCasesChange,
   selectCase,
   updateCase,
@@ -24,7 +24,7 @@ import { h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { icon } from '../util/icons';
 import { type MenuEntry, showContextMenu } from './contextMenu';
-import { type Tone, statusLabel } from './runView';
+import { statusLabel, type Tone } from './runView';
 
 /** Output longer than this many lines is shown as plain text (the summary still says where it differs). */
 const MAX_LINES_VIEW = 5000;
@@ -81,34 +81,46 @@ export function verdictOf(c: TestCase, o: CaseOutcome | undefined): Verdict {
 export function createCasesView(): CasesView {
   // --- Case tabs ---
   const tabs = h('div', { class: 'case-tabs', attrs: { role: 'tablist', 'aria-label': 'Test cases' } });
-  const addBtn = h('button', {
-    class: 'case-add',
-    title: 'Add a test case',
-    attrs: { type: 'button', 'aria-label': 'Add a test case' },
-    on: { click: () => path && addCase(path) },
-  }, [icon('plus', 13)]);
+  const addBtn = h(
+    'button',
+    {
+      class: 'case-add',
+      title: 'Add a test case',
+      attrs: { type: 'button', 'aria-label': 'Add a test case' },
+      on: { click: () => path && addCase(path) },
+    },
+    [icon('plus', 13)],
+  );
   const summary = h('span', { class: 'case-summary' });
   const bar = h('div', { class: 'case-bar' }, [tabs, summary]);
 
   // --- Input ---
-  const runBtn = h('button', {
-    class: 'icon-btn case-run',
-    title: 'Run only this case',
-    attrs: { type: 'button', 'aria-label': 'Run only this case' },
-    on: { click: () => selected() && void runOneCase(selected()!.id) },
-  }, [icon('play', 12)]);
-  const moreBtn = h('button', {
-    class: 'icon-btn case-more',
-    title: 'More',
-    attrs: { type: 'button', 'aria-label': 'Case actions', 'aria-haspopup': 'menu' },
-    on: {
-      click: () => {
-        const c = selected();
-        const r = moreBtn.getBoundingClientRect();
-        if (c) showContextMenu(r.left, r.bottom + 2, caseMenu(c.id));
+  const runBtn = h(
+    'button',
+    {
+      class: 'icon-btn case-run',
+      title: 'Run only this case',
+      attrs: { type: 'button', 'aria-label': 'Run only this case' },
+      on: { click: () => selected() && void runOneCase(selected()!.id) },
+    },
+    [icon('play', 12)],
+  );
+  const moreBtn = h(
+    'button',
+    {
+      class: 'icon-btn case-more',
+      title: 'More',
+      attrs: { type: 'button', 'aria-label': 'Case actions', 'aria-haspopup': 'menu' },
+      on: {
+        click: () => {
+          const c = selected();
+          const r = moreBtn.getBoundingClientRect();
+          if (c) showContextMenu(r.left, r.bottom + 2, caseMenu(c.id));
+        },
       },
     },
-  }, [icon('more', 14)]);
+    [icon('more', 14)],
+  );
   const inputActions = h('div', { class: 'case-actions' }, [runBtn, moreBtn]);
   const inputBox = h('textarea', {
     class: 'stdin-input case-input',
@@ -203,15 +215,24 @@ export function createCasesView(): CasesView {
     // Rebuild only when something shown changed (keeps hover and open menus intact).
     const key =
       e?.status === 'ready'
-        ? [path, e.selected, summaryText(e), summaryTone(e), ...e.cases.map((c) => `${c.id}:${verdictOf(c, e.outcomes.get(c.id)).kind}:${e.outcomes.get(c.id)?.result?.runTimeMs ?? ''}:${e.outcomes.get(c.id)?.result?.peakMemoryBytes ?? ''}`)].join('|')
+        ? [
+            path,
+            e.selected,
+            summaryText(e),
+            summaryTone(e),
+            ...e.cases.map(
+              (c) =>
+                `${c.id}:${verdictOf(c, e.outcomes.get(c.id)).kind}:${e.outcomes.get(c.id)?.result?.runTimeMs ?? ''}:${e.outcomes.get(c.id)?.result?.peakMemoryBytes ?? ''}`,
+            ),
+          ].join('|')
         : `${path}|${e?.status}`;
     if (key === barKey) return;
     barKey = key;
     tabs.replaceChildren(addBtn);
-    addBtn.disabled = !e || e.status !== 'ready' || e.cases.length >= MAX_TEST_CASES;
+    addBtn.disabled = e?.status !== 'ready' || e.cases.length >= MAX_TEST_CASES;
     addBtn.title = e && e.cases.length >= MAX_TEST_CASES ? `At most ${MAX_TEST_CASES} cases per file` : 'Add a test case';
     summary.textContent = '';
-    if (!e || e.status !== 'ready') return;
+    if (e?.status !== 'ready') return;
     e.cases.forEach((c, i) => {
       const v = verdictOf(c, e.outcomes.get(c.id));
       const active = c.id === e.selected;
@@ -398,11 +419,17 @@ export function createCasesView(): CasesView {
       diffSummary.hidden = false;
       diffSummary.textContent = v.cmp.summary + (v.cmp.differing > 1 ? ` ${v.cmp.differing} lines differ in all.` : '');
     }
-    const stderr = o.segments.filter((s) => s.stream === 'stderr').map((s) => s.data).join('');
+    const stderr = o.segments
+      .filter((s) => s.stream === 'stderr')
+      .map((s) => s.data)
+      .join('');
     if (v.cmp && !v.cmp.pass && lineCount(o.stdout) <= MAX_LINES_VIEW) {
       outputArea.append(linesView(o.stdout, v.cmp, 'actual'));
       if (stderr) {
-        outputArea.append(h('div', { class: 'output-label case-stderr-label', text: 'stderr' }), h('pre', { class: 'output-pre console case-stderr', text: stderr }));
+        outputArea.append(
+          h('div', { class: 'output-label case-stderr-label', text: 'stderr' }),
+          h('pre', { class: 'output-pre console case-stderr', text: stderr }),
+        );
       }
     } else {
       const pre = h('pre', { class: 'output-pre console' });
@@ -540,7 +567,11 @@ function linesView(text: string, cmp: Comparison, side: 'actual' | 'expected'): 
     const content = h('span', { class: 'case-line-text' });
     const span = cmp.first?.line === i ? (side === 'actual' ? cmp.first.actual : cmp.first.expected) : null;
     if (span && span.end > span.start) {
-      content.append(line.slice(0, span.start), h('span', { class: 'case-char-diff', text: line.slice(span.start, span.end) }), line.slice(span.end));
+      content.append(
+        line.slice(0, span.start),
+        h('span', { class: 'case-char-diff', text: line.slice(span.start, span.end) }),
+        line.slice(span.end),
+      );
     } else if (span) {
       // Same text up to here, but one line is longer: mark where the shorter one ends.
       content.append(line.slice(0, span.start), h('span', { class: 'case-char-gap' }), line.slice(span.start));

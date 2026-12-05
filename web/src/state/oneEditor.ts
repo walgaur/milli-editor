@@ -9,12 +9,14 @@ import { ErrorCode } from '../api/types';
 import { h } from '../util/dom';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
-import { activateTab, closeTab, isUnsaved, openFile, openWithEdits } from './tabs';
 import { getTab, showToast, store } from './appState';
 import { getContent } from './documents';
-import { flushSettings } from './settings';
-import { flushCaseSaves } from './testcases';
+import { flushLayout } from './layout';
 import { stopPageEvents } from './pageEvents';
+import { flushSettings } from './settings';
+import { activateTab, closeTab, isUnsaved, openFile, openWithEdits } from './tabs';
+import { flushTerminalLayout } from './terminal';
+import { flushCaseSaves } from './testcases';
 
 /** What a page that lost the editor leaves for the one that took it. */
 interface Handoff {
@@ -100,6 +102,8 @@ export async function leaveEditor(): Promise<void> {
   stopPageEvents();
   // Save what was pending (the server allows it for a moment after losing the editor).
   flushSettings();
+  flushLayout();
+  flushTerminalLayout();
   await flushCaseSaves().catch(() => {});
 
   const s = store.get();

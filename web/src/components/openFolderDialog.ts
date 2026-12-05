@@ -4,9 +4,9 @@ import * as api from '../api/client';
 import type { BrowseResult } from '../api/types';
 import { store } from '../state/appState';
 import { openFolder, saveTemporaryTo } from '../state/workspace';
-import { validateName } from '../util/paths';
 import { clearChildren, h } from '../util/dom';
 import { folderIcon, icon } from '../util/icons';
+import { validateName } from '../util/paths';
 
 type PickerMode = 'open' | 'saveTemporary';
 
@@ -86,10 +86,11 @@ class OpenFolderView {
     ]);
     const homeBtn = h('button', { class: 'btn btn-small', text: 'Home', on: { click: () => void this.browse('') } });
     this.openBtn = h('button', { class: 'btn btn-primary', text: text.button, on: { click: () => void this.select() } });
-    this.newFolderBtn = h('button', { class: 'btn btn-small', title: 'Create a folder here', on: { click: () => this.showNewFolder(true) } }, [
-      icon('newFolder', 14),
-      h('span', { text: 'New Folder' }),
-    ]);
+    this.newFolderBtn = h(
+      'button',
+      { class: 'btn btn-small', title: 'Create a folder here', on: { click: () => this.showNewFolder(true) } },
+      [icon('newFolder', 14), h('span', { text: 'New Folder' })],
+    );
     const createBtn = h('button', { class: 'btn btn-small btn-primary', text: 'Create', on: { click: () => void this.createFolder() } });
     const cancelNew = h('button', { class: 'btn btn-small', text: 'Cancel', on: { click: () => this.showNewFolder(false) } });
     this.newFolderRow = h('div', { class: 'new-folder-row' }, [folderIcon(), this.newFolderInput, createBtn, cancelNew]);

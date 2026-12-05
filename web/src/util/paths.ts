@@ -23,7 +23,7 @@ export function extname(path: string): string {
 
 /** True when `path` is `dir` itself or lies inside it. */
 export function isWithin(path: string, dir: string): boolean {
-  return dir === '' || path === dir || path.startsWith(dir + '/');
+  return dir === '' || path === dir || path.startsWith(`${dir}/`);
 }
 
 /** Rewrites the `from` prefix of `path` to `to` (for renames of files or folders). */
@@ -37,6 +37,7 @@ export function validateName(name: string): string | null {
   if (name.trim() === '') return 'A name is required.';
   if (name === '.' || name === '..') return 'This name is not allowed.';
   if (/[\\/]/.test(name)) return 'Names cannot contain slashes.';
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this rejects
   if (/[\u0000-\u001f<>:"|?*]/.test(name)) return 'Name contains invalid characters.';
   return null;
 }

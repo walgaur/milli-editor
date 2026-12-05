@@ -15,21 +15,21 @@ import {
   hideTerminal,
   leaves,
   newTab,
+  sessionsOf,
   setActiveTab,
   setDropdownHeight,
   setInfo,
   setPanelHeight,
   setSplitSizes,
   setTerminalRoot,
-  sessionsOf,
   splitPane,
   terminalEnded,
   terminalHasFocus,
   terminalStore,
   toggleMaximize,
 } from '../state/terminal';
-import type { TerminalView, ViewOptions } from '../terminal/view';
 import { terminalTheme } from '../terminal/themes';
+import type { TerminalView, ViewOptions } from '../terminal/view';
 import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
 import { makeResizable } from '../util/resize';

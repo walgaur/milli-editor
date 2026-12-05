@@ -52,7 +52,6 @@ export function moveLanguageOverrides(fromRel: string, toRel: string): void {
   persist(patch);
 }
 
-
 /** Gives a duplicated file (or the files of a duplicated folder) the overrides of the original. */
 export function copyLanguageOverrides(fromRel: string, toRel: string): void {
   const from = absolutePath(fromRel);

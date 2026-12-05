@@ -2,10 +2,14 @@
 // Keyboard, General) and a search box that finds settings across all tabs. Changes apply instantly.
 import * as api from '../api/client';
 import type { EditorEngineId, Language, Settings } from '../api/types';
+import { colorThemeId } from '../engines/themes';
 import { store } from '../state/appState';
+import { isCapturingShortcut } from '../state/keybindings';
 import { effectiveLanguage, pickVersion, refreshLanguages } from '../state/languages';
+import { resizeLayout } from '../state/layout';
 import { resetSettings, updateSettings } from '../state/settings';
 import {
+  defaultSettings,
   EDITOR_ENGINES,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
@@ -15,17 +19,13 @@ import {
   SCROLLBACK_MIN,
   TAB_SIZES,
   TERMINAL_THEMES,
-  defaultSettings,
 } from '../state/settingsDefaults';
 import { clearChildren, h } from '../util/dom';
 import { icon } from '../util/icons';
-import { confirmDialog } from './confirmDialog';
-import { isCapturingShortcut } from '../state/keybindings';
-import { shortcutsEditor } from './shortcutsEditor';
-import { fontPicker } from './fontPicker';
-import { resizeLayout } from '../state/layout';
 import { colorThemeOptions, setColorTheme } from './colorThemes';
-import { colorThemeId } from '../engines/themes';
+import { confirmDialog } from './confirmDialog';
+import { fontPicker } from './fontPicker';
+import { shortcutsEditor } from './shortcutsEditor';
 
 export type SettingsTab = 'appearance' | 'editor' | 'running' | 'languages' | 'terminal' | 'keyboard' | 'general';
 
@@ -97,7 +97,10 @@ class SettingsView {
   private readonly modal: HTMLElement;
   private readonly syncers: (() => void)[] = [];
   // Languages: the list on the left, the chosen language's settings on the right.
-  private readonly languageNav = h('div', { class: 'language-nav', attrs: { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': 'Languages' } });
+  private readonly languageNav = h('div', {
+    class: 'language-nav',
+    attrs: { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': 'Languages' },
+  });
   private readonly languageList = h('div', { class: 'settings-languages' });
   private languageId = '';
   private readonly shortcuts = shortcutsEditor();
@@ -136,7 +139,9 @@ class SettingsView {
       });
       this.tabButtons.set(t.id, b);
     }
-    this.tabBar = h('div', { class: 'settings-tabs', attrs: { role: 'tablist', 'aria-label': 'Settings sections' } }, [...this.tabButtons.values()]);
+    this.tabBar = h('div', { class: 'settings-tabs', attrs: { role: 'tablist', 'aria-label': 'Settings sections' } }, [
+      ...this.tabButtons.values(),
+    ]);
     this.tabBar.addEventListener('keydown', (e) => this.onTabKey(e));
     this.tabBar.addEventListener('scroll', () => this.updateTabFade(), { passive: true });
     this.resizeObserver = new ResizeObserver(() => this.updateTabFade());
@@ -146,11 +151,21 @@ class SettingsView {
     this.addPane('appearance', [
       this.row(
         'Theme',
-        this.segmented(['light', 'dark'], ['Light', 'Dark'], (s) => s.editor.theme, (d, v) => (d.editor.theme = v)),
+        this.segmented(
+          ['light', 'dark'],
+          ['Light', 'Dark'],
+          (s) => s.editor.theme,
+          (d, v) => (d.editor.theme = v),
+        ),
         undefined,
         'dark light mode',
       ),
-      this.row('Color theme', this.colorThemeSelect(), 'Each editor engine has its own themes and remembers its choice.', 'colour scheme syntax highlighting'),
+      this.row(
+        'Color theme',
+        this.colorThemeSelect(),
+        'Each editor engine has its own themes and remembers its choice.',
+        'colour scheme syntax highlighting',
+      ),
       this.row('Font size', this.fontSizeStepper(), undefined, 'zoom text bigger smaller'),
       h('div', { class: 'settings-block', dataset: { keywords: 'typeface family monospace' } }, [
         h('div', { class: 'settings-label' }, [
@@ -161,7 +176,12 @@ class SettingsView {
       ]),
     ]);
     this.addPane('editor', [
-      this.row('Editor engine', this.engineSelect(), 'Open files carry over; undo history restarts.', 'monaco codemirror ace prism lightweight'),
+      this.row(
+        'Editor engine',
+        this.engineSelect(),
+        'Open files carry over; undo history restarts.',
+        'monaco codemirror ace prism lightweight',
+      ),
       this.row(
         'Tab size',
         this.segmented(
@@ -173,9 +193,33 @@ class SettingsView {
         undefined,
         'indent indentation spaces',
       ),
-      this.row('Word wrap', this.toggle((s) => s.editor.wordWrap, (d, v) => (d.editor.wordWrap = v)), 'Long lines wrap instead of scrolling sideways.', 'line wrapping'),
-      this.row('Minimap', this.toggle((s) => s.editor.minimap, (d, v) => (d.editor.minimap = v)), 'Code overview on the right edge. Click or drag it to scroll.', 'overview'),
-      this.row('Smooth caret', this.toggle((s) => s.editor.smoothCaret, (d, v) => (d.editor.smoothCaret = v)), 'Animated cursor movement (Monaco, CodeMirror, Ace).', 'cursor animation'),
+      this.row(
+        'Word wrap',
+        this.toggle(
+          (s) => s.editor.wordWrap,
+          (d, v) => (d.editor.wordWrap = v),
+        ),
+        'Long lines wrap instead of scrolling sideways.',
+        'line wrapping',
+      ),
+      this.row(
+        'Minimap',
+        this.toggle(
+          (s) => s.editor.minimap,
+          (d, v) => (d.editor.minimap = v),
+        ),
+        'Code overview on the right edge. Click or drag it to scroll.',
+        'overview',
+      ),
+      this.row(
+        'Smooth caret',
+        this.toggle(
+          (s) => s.editor.smoothCaret,
+          (d, v) => (d.editor.smoothCaret = v),
+        ),
+        'Animated cursor movement (Monaco, CodeMirror, Ace).',
+        'cursor animation',
+      ),
     ]);
     this.addPane('running', [
       this.row(
@@ -186,13 +230,21 @@ class SettingsView {
       ),
       this.row(
         'Memory limit (MB)',
-        this.numberInput(MEMORY_LIMIT_MIN_MB, (s) => s.limits.memoryLimitMB, (d, v) => (d.limits.memoryLimitMB = v)),
+        this.numberInput(
+          MEMORY_LIMIT_MIN_MB,
+          (s) => s.limits.memoryLimitMB,
+          (d, v) => (d.limits.memoryLimitMB = v),
+        ),
         'Applies to the running program, not the compiler.',
         'ram limits',
       ),
       this.row(
         'Output limit (MB)',
-        this.numberInput(OUTPUT_LIMIT_MIN_MB, (s) => s.limits.outputLimitMB, (d, v) => (d.limits.outputLimitMB = v)),
+        this.numberInput(
+          OUTPUT_LIMIT_MIN_MB,
+          (s) => s.limits.outputLimitMB,
+          (d, v) => (d.limits.outputLimitMB = v),
+        ),
         'stdout and stderr combined.',
         'limits stdout stderr',
       ),
@@ -201,13 +253,21 @@ class SettingsView {
     this.addPane('terminal', [
       this.row(
         'Terminal',
-        this.toggle((s) => s.terminal.enabled, (d, v) => (d.terminal.enabled = v)),
+        this.toggle(
+          (s) => s.terminal.enabled,
+          (d, v) => (d.terminal.enabled = v),
+        ),
         'Ctrl+` shows and hides it. Turning it off closes the terminals that are open.',
         'shell console bash zsh enable',
       ),
       this.row(
         'Mode',
-        this.segmented(['dropdown', 'panel'], ['Drop-down', 'Bottom panel'], (s) => s.terminal.mode, (d, v) => (d.terminal.mode = v)),
+        this.segmented(
+          ['dropdown', 'panel'],
+          ['Drop-down', 'Bottom panel'],
+          (s) => s.terminal.mode,
+          (d, v) => (d.terminal.mode = v),
+        ),
         'Drop-down slides down over the editor and hides again; Bottom panel sits below the editor.',
         'quake dropdown panel dock position',
       ),
@@ -216,27 +276,55 @@ class SettingsView {
       this.row('Font', this.terminalFontSelect(), undefined, 'typeface family monospace'),
       this.row(
         'Cursor',
-        this.segmented(['block', 'bar', 'underline'], ['Block', 'Bar', 'Underline'], (s) => s.terminal.cursorStyle, (d, v) => (d.terminal.cursorStyle = v)),
+        this.segmented(
+          ['block', 'bar', 'underline'],
+          ['Block', 'Bar', 'Underline'],
+          (s) => s.terminal.cursorStyle,
+          (d, v) => (d.terminal.cursorStyle = v),
+        ),
         undefined,
         'caret',
       ),
-      this.row('Cursor blinks', this.toggle((s) => s.terminal.cursorBlink, (d, v) => (d.terminal.cursorBlink = v)), undefined, 'caret blink'),
+      this.row(
+        'Cursor blinks',
+        this.toggle(
+          (s) => s.terminal.cursorBlink,
+          (d, v) => (d.terminal.cursorBlink = v),
+        ),
+        undefined,
+        'caret blink',
+      ),
       this.row(
         'Copy on select',
-        this.toggle((s) => s.terminal.copyOnSelect, (d, v) => (d.terminal.copyOnSelect = v)),
+        this.toggle(
+          (s) => s.terminal.copyOnSelect,
+          (d, v) => (d.terminal.copyOnSelect = v),
+        ),
         'Selected text is copied right away. Ctrl+Shift+C copies and Ctrl+Shift+V pastes either way.',
         'clipboard',
       ),
       this.row(
         'Scrollback (lines)',
-        this.numberInput(SCROLLBACK_MIN, (s) => s.terminal.scrollback, (d, v) => (d.terminal.scrollback = Math.min(v, SCROLLBACK_MAX))),
+        this.numberInput(
+          SCROLLBACK_MIN,
+          (s) => s.terminal.scrollback,
+          (d, v) => (d.terminal.scrollback = Math.min(v, SCROLLBACK_MAX)),
+        ),
         `How much output each terminal keeps (${SCROLLBACK_MIN.toLocaleString()} to ${SCROLLBACK_MAX.toLocaleString()}).`,
         'history buffer lines',
       ),
-      this.row('Shell', this.shellInput(), 'A program and its arguments, like /usr/bin/fish or bash --login. Used by new terminals.', 'bash zsh fish program'),
+      this.row(
+        'Shell',
+        this.shellInput(),
+        'A program and its arguments, like /usr/bin/fish or bash --login. Used by new terminals.',
+        'bash zsh fish program',
+      ),
       this.row(
         'Allow over remote access',
-        this.toggle((s) => s.terminal.allowRemote, (d, v) => (d.terminal.allowRemote = v)),
+        this.toggle(
+          (s) => s.terminal.allowRemote,
+          (d, v) => (d.terminal.allowRemote = v),
+        ),
         'While Milli can be reached from other machines, the terminal stays off unless this is on: anyone with the link gets a shell on this computer.',
         'remote security network host',
       ),
@@ -245,26 +333,42 @@ class SettingsView {
     this.addPane('general', [
       this.row(
         'System usage',
-        this.toggle((s) => s.editor.showSystemUsage, (d, v) => (d.editor.showSystemUsage = v)),
+        this.toggle(
+          (s) => s.editor.showSystemUsage,
+          (d, v) => (d.editor.showSystemUsage = v),
+        ),
         'Live CPU and memory use and the open folder’s size in the status bar, and the running program’s CPU and memory.',
         'status bar cpu memory disk folder size',
       ),
       this.row(
         'Git changes',
-        this.toggle((s) => s.editor.gitChanges, (d, v) => (d.editor.gitChanges = v)),
+        this.toggle(
+          (s) => s.editor.gitChanges,
+          (d, v) => (d.editor.gitChanges = v),
+        ),
         'In a git repository, files changed since the last commit are marked in the explorer, and right-clicking one offers Show Changes.',
         'git diff modified version control',
       ),
       this.row(
         'Reset all settings',
-        h('button', { class: 'btn btn-danger-outline', text: 'Reset All…', attrs: { type: 'button' }, on: { click: () => void this.confirmResetAll() } }),
+        h('button', {
+          class: 'btn btn-danger-outline',
+          text: 'Reset All…',
+          attrs: { type: 'button' },
+          on: { click: () => void this.confirmResetAll() },
+        }),
         'Every tab back to its defaults: appearance, editor, limits, language flags, terminal and shortcuts.',
         'defaults restore',
       ),
     ]);
 
     this.body = h('div', { class: 'modal-body settings-body' }, [...this.panes.values(), this.noResults]);
-    this.resetTabBtn = h('button', { class: 'btn', text: 'Reset this tab', attrs: { type: 'button' }, on: { click: () => void this.confirmResetTab() } });
+    this.resetTabBtn = h('button', {
+      class: 'btn',
+      text: 'Reset this tab',
+      attrs: { type: 'button' },
+      on: { click: () => void this.confirmResetTab() },
+    });
 
     this.modal = h('div', { class: 'modal settings-modal', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Settings' } }, [
       h('div', { class: 'settings-header' }, [
@@ -273,7 +377,11 @@ class SettingsView {
         this.results,
       ]),
       this.body,
-      h('div', { class: 'modal-footer' }, [this.resetTabBtn, h('div', { class: 'spacer' }), h('button', { class: 'btn btn-primary', text: 'Done', on: { click: close } })]),
+      h('div', { class: 'modal-footer' }, [
+        this.resetTabBtn,
+        h('div', { class: 'spacer' }),
+        h('button', { class: 'btn btn-primary', text: 'Done', on: { click: close } }),
+      ]),
     ]);
 
     this.search.addEventListener('input', () => this.applySearch());
@@ -334,10 +442,15 @@ class SettingsView {
     const label = TABS.find((t) => t.id === tab)?.label ?? tab;
     this.panes.set(
       tab,
-      h('section', { class: 'settings-pane', dataset: { tab }, attrs: { role: 'tabpanel', id: `settings-pane-${tab}`, 'aria-labelledby': `settings-tab-${tab}` } }, [
-        h('h3', { class: 'settings-pane-title', text: label }),
-        ...children,
-      ]),
+      h(
+        'section',
+        {
+          class: 'settings-pane',
+          dataset: { tab },
+          attrs: { role: 'tabpanel', id: `settings-pane-${tab}`, 'aria-labelledby': `settings-tab-${tab}` },
+        },
+        [h('h3', { class: 'settings-pane-title', text: label }), ...children],
+      ),
     );
   }
 
@@ -399,7 +512,8 @@ class SettingsView {
     this.resetTabBtn.hidden = searching;
     if (!searching) {
       for (const pane of this.panes.values()) {
-        for (const el of pane.querySelectorAll<HTMLElement>(`${ITEM_SELECTOR}, .shortcut-group, .settings-hint, .shortcuts-footer`)) el.hidden = false;
+        for (const el of pane.querySelectorAll<HTMLElement>(`${ITEM_SELECTOR}, .shortcut-group, .settings-hint, .shortcuts-footer`))
+          el.hidden = false;
       }
       for (const [id, pane] of this.panes) pane.hidden = id !== this.tab;
       this.noResults.hidden = true;
@@ -591,7 +705,9 @@ class SettingsView {
 
   /** Test case mode is panel state (not a setting), shared with the switch in the I/O tab. */
   private testCasesToggle(): HTMLElement {
-    const sw = h('button', { class: 'switch', attrs: { role: 'switch', 'aria-label': 'Test cases' } }, [h('span', { class: 'switch-knob' })]);
+    const sw = h('button', { class: 'switch', attrs: { role: 'switch', 'aria-label': 'Test cases' } }, [
+      h('span', { class: 'switch-knob' }),
+    ]);
     sw.addEventListener('click', () => resizeLayout({ testCases: !store.get().layout.testCases }));
     this.syncers.push(() => {
       const on = store.get().layout.testCases;
@@ -755,30 +871,35 @@ class SettingsView {
       b.setAttribute('aria-selected', String(on));
       b.tabIndex = on ? 0 : -1;
     }
-    for (const row of this.languageList.querySelectorAll<HTMLElement>('.language-row')) row.classList.toggle('current', row.dataset.id === id);
+    for (const row of this.languageList.querySelectorAll<HTMLElement>('.language-row'))
+      row.classList.toggle('current', row.dataset.id === id);
   }
 
   private languageNavItem(lang: Language): HTMLElement {
-    const b = h('button', {
-      class: 'language-nav-item',
-      dataset: { id: lang.id },
-      attrs: { type: 'button', role: 'tab', 'aria-controls': `language-${lang.id}` },
-      on: {
-        click: () => this.showLanguage(lang.id),
-        keydown: (e) => {
-          const items = [...this.languageNav.querySelectorAll<HTMLButtonElement>('.language-nav-item')];
-          let i = items.indexOf(b);
-          if (e.key === 'ArrowDown') i = (i + 1) % items.length;
-          else if (e.key === 'ArrowUp') i = (i - 1 + items.length) % items.length;
-          else if (e.key === 'Home') i = 0;
-          else if (e.key === 'End') i = items.length - 1;
-          else return;
-          e.preventDefault();
-          items[i].focus();
-          this.showLanguage(items[i].dataset.id ?? '');
+    const b = h(
+      'button',
+      {
+        class: 'language-nav-item',
+        dataset: { id: lang.id },
+        attrs: { type: 'button', role: 'tab', 'aria-controls': `language-${lang.id}` },
+        on: {
+          click: () => this.showLanguage(lang.id),
+          keydown: (e) => {
+            const items = [...this.languageNav.querySelectorAll<HTMLButtonElement>('.language-nav-item')];
+            let i = items.indexOf(b);
+            if (e.key === 'ArrowDown') i = (i + 1) % items.length;
+            else if (e.key === 'ArrowUp') i = (i - 1 + items.length) % items.length;
+            else if (e.key === 'Home') i = 0;
+            else if (e.key === 'End') i = items.length - 1;
+            else return;
+            e.preventDefault();
+            items[i].focus();
+            this.showLanguage(items[i].dataset.id ?? '');
+          },
         },
       },
-    }, [h('span', { class: 'language-nav-name', text: lang.name })]);
+      [h('span', { class: 'language-nav-name', text: lang.name })],
+    );
     return b;
   }
 
@@ -790,18 +911,22 @@ class SettingsView {
     const status = h('p', { class: 'language-status' });
     const versionSelect = h('select', { class: 'input language-version-select', attrs: { 'aria-label': `${lang.name} version` } });
     versionSelect.addEventListener('change', () => pickVersion(current(), versionSelect.value || null));
-    const refresh = h('button', {
-      class: 'icon-btn version-refresh',
-      title: 'Look for installed versions again',
-      attrs: { type: 'button', 'aria-label': 'Look for installed versions again' },
-      on: {
-        click: () => {
-          if (refresh.classList.contains('spinning')) return;
-          refresh.classList.add('spinning');
-          void refreshLanguages(true).finally(() => refresh.classList.remove('spinning'));
+    const refresh = h(
+      'button',
+      {
+        class: 'icon-btn version-refresh',
+        title: 'Look for installed versions again',
+        attrs: { type: 'button', 'aria-label': 'Look for installed versions again' },
+        on: {
+          click: () => {
+            if (refresh.classList.contains('spinning')) return;
+            refresh.classList.add('spinning');
+            void refreshLanguages(true).finally(() => refresh.classList.remove('spinning'));
+          },
         },
       },
-    }, [icon('reset', 14)]);
+      [icon('reset', 14)],
+    );
 
     // --- Found: everything listed, the user's paths included ---
     const found = h('div', { class: 'language-found' });
@@ -810,7 +935,12 @@ class SettingsView {
     const added = h('div', { class: 'language-added' });
     const pathInput = h('input', {
       class: 'input',
-      attrs: { type: 'text', spellcheck: 'false', placeholder: `~/…/bin/${lang.defaultProgram}`, 'aria-label': `Add a ${lang.name} program` },
+      attrs: {
+        type: 'text',
+        spellcheck: 'false',
+        placeholder: `~/…/bin/${lang.defaultProgram}`,
+        'aria-label': `Add a ${lang.name} program`,
+      },
     });
     const pathError = h('small', { class: 'language-path-error' });
     const addPath = (): void => {
@@ -848,7 +978,12 @@ class SettingsView {
     const skipList = h('div', { class: 'language-added' });
     const skipInput = h('input', {
       class: 'input',
-      attrs: { type: 'text', spellcheck: 'false', placeholder: '~/.local/share/uv or */uv/*', 'aria-label': `A folder or pattern to skip for ${lang.name}` },
+      attrs: {
+        type: 'text',
+        spellcheck: 'false',
+        placeholder: '~/.local/share/uv or */uv/*',
+        'aria-label': `A folder or pattern to skip for ${lang.name}`,
+      },
     });
     const skipError = h('small', { class: 'language-path-error' });
     const addSkip = (): void => {
@@ -922,7 +1057,13 @@ class SettingsView {
       versionSelect.value = pinned && used ? used.id : '';
 
       clearChildren(found);
-      if (l.versions.length === 0) found.append(h('p', { class: 'muted', text: `None on this machine (looked for ${l.defaultProgram} and similar names on PATH and in the usual install folders).` }));
+      if (l.versions.length === 0)
+        found.append(
+          h('p', {
+            class: 'muted',
+            text: `None on this machine (looked for ${l.defaultProgram} and similar names on PATH and in the usual install folders).`,
+          }),
+        );
       for (const v of l.versions) {
         found.append(
           h('div', { class: `language-found-row${v.id === l.selected ? ' used' : ''}`, title: v.line }, [
@@ -945,7 +1086,9 @@ class SettingsView {
             ? h('span', { class: 'language-added-state ok', text: version.label })
             : h('span', { class: 'language-added-state', text: known ? 'same program as another path' : 'checking…' });
         const remove = this.iconButton('close', `Remove ${p}`, () => removePath(p));
-        added.append(h('div', { class: 'language-added-row' }, [h('span', { class: 'language-added-path', text: p, title: p }), state, remove]));
+        added.append(
+          h('div', { class: 'language-added-row' }, [h('span', { class: 'language-added-path', text: p, title: p }), state, remove]),
+        );
       }
 
       clearChildren(skipList);
@@ -956,7 +1099,11 @@ class SettingsView {
         skipList.append(
           h('div', { class: 'language-added-row' }, [
             h('span', { class: 'language-added-path', text: p, title: p }),
-            h('span', { class: `language-added-state${f && f.hidden === 0 ? ' warn' : ''}`, text, title: f && f.hidden === 0 ? 'Nothing found there: check the folder' : '' }),
+            h('span', {
+              class: `language-added-state${f && f.hidden === 0 ? ' warn' : ''}`,
+              text,
+              title: f && f.hidden === 0 ? 'Nothing found there: check the folder' : '',
+            }),
             remove,
           ]),
         );
@@ -964,37 +1111,54 @@ class SettingsView {
     });
 
     const section = (label: string, ...content: (HTMLElement | null)[]): HTMLElement =>
-      h('div', { class: 'language-section' }, [h('span', { class: 'language-section-label', text: label }), h('div', { class: 'language-section-body' }, content)]);
+      h('div', { class: 'language-section' }, [
+        h('span', { class: 'language-section-label', text: label }),
+        h('div', { class: 'language-section-body' }, content),
+      ]);
 
-    return h('div', { class: 'language-row', dataset: { id: lang.id, keywords: 'version compiler interpreter program path flags latest' }, attrs: { id: `language-${lang.id}`, role: 'tabpanel' } }, [
-      h('div', { class: 'language-head' }, [h('h4', { class: 'language-name', text: lang.name }), status]),
-      section('Version', h('div', { class: 'language-inline' }, [versionSelect, refresh])),
-      section('Found', found),
-      section(
-        'Your paths',
-        added,
-        h('div', { class: 'language-inline' }, [pathInput, addBtn]),
-        pathError,
-        h('small', { class: 'language-hint', text: `One program each: a full path (~/venvs/ml/bin/${lang.defaultProgram}) or a name on your PATH. It's listed with the ones found, and replaces a found one with the same version.` }),
-      ),
-      section(
-        'Skip folders',
-        skipList,
-        h('div', { class: 'language-inline' }, [skipInput, skipBtn]),
-        skipError,
-        h('small', { class: 'language-hint', text: 'A folder, or a pattern: * matches part of a name, ** any folders. Without a leading / or ~/ it matches anywhere: uv or */uv/* skips every uv folder. Versions in them (or linking into them) aren’t listed. Your paths always are.' }),
-      ),
-      section('Flags', h('div', { class: 'language-inline' }, [flags, resetFlags])),
-    ]);
+    return h(
+      'div',
+      {
+        class: 'language-row',
+        dataset: { id: lang.id, keywords: 'version compiler interpreter program path flags latest' },
+        attrs: { id: `language-${lang.id}`, role: 'tabpanel' },
+      },
+      [
+        h('div', { class: 'language-head' }, [h('h4', { class: 'language-name', text: lang.name }), status]),
+        section('Version', h('div', { class: 'language-inline' }, [versionSelect, refresh])),
+        section('Found', found),
+        section(
+          'Your paths',
+          added,
+          h('div', { class: 'language-inline' }, [pathInput, addBtn]),
+          pathError,
+          h('small', {
+            class: 'language-hint',
+            text: `One program each: a full path (~/venvs/ml/bin/${lang.defaultProgram}) or a name on your PATH. It's listed with the ones found, and replaces a found one with the same version.`,
+          }),
+        ),
+        section(
+          'Skip folders',
+          skipList,
+          h('div', { class: 'language-inline' }, [skipInput, skipBtn]),
+          skipError,
+          h('small', {
+            class: 'language-hint',
+            text: 'A folder, or a pattern: * matches part of a name, ** any folders. Without a leading / or ~/ it matches anywhere: uv or */uv/* skips every uv folder. Versions in them (or linking into them) aren’t listed. Your paths always are.',
+          }),
+        ),
+        section('Flags', h('div', { class: 'language-inline' }, [flags, resetFlags])),
+      ],
+    );
   }
-
 }
 
 /** Why a path can't be added ("" if it can): the same rules as the server's. */
 function toolPathProblem(p: string, existing: string[]): string {
   if (p === '') return 'Type a path first.';
   if (/[\n\r\0]/.test(p)) return 'One line only.';
-  if (p.includes('/') && !p.startsWith('/') && !p.startsWith('~/')) return 'Use a full path (/usr/bin/python3, ~/bin/python) or a program name (python3.12).';
+  if (p.includes('/') && !p.startsWith('/') && !p.startsWith('~/'))
+    return 'Use a full path (/usr/bin/python3, ~/bin/python) or a program name (python3.12).';
   if (existing.includes(p)) return 'Already added.';
   if (existing.length >= 16) return 'At most 16 paths.';
   return '';

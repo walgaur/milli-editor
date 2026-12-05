@@ -4,7 +4,7 @@
 import type { SystemStats } from '../api/types';
 import { store } from '../state/appState';
 import { updateSettings } from '../state/settings';
-import { type SystemState, onSystem } from '../state/system';
+import { onSystem, type SystemState } from '../state/system';
 import { h } from '../util/dom';
 import { formatBytes } from '../util/format';
 import { displayPath } from '../util/paths';
@@ -29,7 +29,9 @@ function sparkline(values: number[], width: number, height: number, slots: numbe
   if (values.length > 0) {
     const step = width / Math.max(1, slots - 1);
     const x0 = width - (values.length - 1) * step;
-    const pts = values.map((v, i) => `${(x0 + i * step).toFixed(1)},${(height - 1 - (Math.min(100, Math.max(0, v)) / 100) * (height - 2)).toFixed(1)}`);
+    const pts = values.map(
+      (v, i) => `${(x0 + i * step).toFixed(1)},${(height - 1 - (Math.min(100, Math.max(0, v)) / 100) * (height - 2)).toFixed(1)}`,
+    );
     const area = document.createElementNS(SVG, 'polygon');
     area.setAttribute('points', `${x0.toFixed(1)},${height} ${pts.join(' ')} ${width},${height}`);
     area.setAttribute('class', 'sys-spark-area');
@@ -191,7 +193,15 @@ export function systemStatus(): HTMLElement {
         h('span', { class: 'sys-row-detail', text: detail }),
       ]);
     const load = st.cpu.load1 !== null ? ` · load ${st.cpu.load1.toFixed(2)}` : '';
-    rows.push(row('CPU', `${Math.round(st.cpu.percent)}%`, sparkline(history, 120, 22, 30), `${st.cpu.cores} cores${load} · last minute`, level(st.cpu.percent)));
+    rows.push(
+      row(
+        'CPU',
+        `${Math.round(st.cpu.percent)}%`,
+        sparkline(history, 120, 22, 30),
+        `${st.cpu.cores} cores${load} · last minute`,
+        level(st.cpu.percent),
+      ),
+    );
     rows.push(
       row(
         'Memory',

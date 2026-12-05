@@ -6,9 +6,9 @@
 // style ("c<color index>[.f<font style>][.comment|.string|.regex]") and the Monaco theme gets
 // one rule per color/style from the TextMate registry's color map (the approach Shiki uses).
 import * as monaco from 'monaco-editor/editor/editor.api';
-import { OnigScanner, OnigString, loadWASM } from 'vscode-oniguruma';
+import { loadWASM, OnigScanner, OnigString } from 'vscode-oniguruma';
 import onigWasmUrl from 'vscode-oniguruma/release/onig.wasm?url';
-import { INITIAL, type IGrammar, type IRawTheme, Registry, type StateStack, parseRawGrammar } from 'vscode-textmate';
+import { type IGrammar, INITIAL, type IRawTheme, parseRawGrammar, Registry, type StateStack } from 'vscode-textmate';
 
 type IRawThemeSetting = IRawTheme['settings'][number];
 
@@ -134,10 +134,7 @@ export function loadVSCodeTheme(id: string): Promise<LoadedTheme> {
       const background = opaqueHex(colors['editor.background'] ?? defaults.background, defaults.background);
       const foreground = opaqueHex(colors['editor.foreground'] ?? defaults.foreground, background);
       // Like VS Code: a default rule from the editor colors, then every rule that has a scope.
-      const settings: IRawThemeSetting[] = [
-        { settings: { foreground, background } },
-        ...tokenColors.filter((r) => r.scope && r.settings),
-      ];
+      const settings: IRawThemeSetting[] = [{ settings: { foreground, background } }, ...tokenColors.filter((r) => r.scope && r.settings)];
       return { kind: meta.kind, colors, background, foreground, raw: { name: id, settings } };
     })();
     loadedThemes.set(id, promise);

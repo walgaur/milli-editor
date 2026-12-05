@@ -4,7 +4,7 @@
 // The tab you are on when you press Run decides the mode. The panel folds into a thin rail
 // (horizontal), and in I/O each section folds to its header (vertical). Layout persists.
 import type { IOMode } from '../api/types';
-import { type Layout, activeRun, stdinOf, store } from '../state/appState';
+import { activeRun, type Layout, stdinOf, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
@@ -60,7 +60,10 @@ export function mountIOPanel(parent: HTMLElement): void {
       attrs: { type: 'button', role: 'switch', 'aria-checked': 'false' },
       on: { click: () => resizeLayout({ testCases: !store.get().layout.testCases }) },
     },
-    [h('span', { class: 'io-switch-label', text: 'Test cases' }), h('span', { class: 'io-switch-track', attrs: { 'aria-hidden': 'true' } })],
+    [
+      h('span', { class: 'io-switch-label', text: 'Test cases' }),
+      h('span', { class: 'io-switch-track', attrs: { 'aria-hidden': 'true' } }),
+    ],
   );
   const tabBar = h('div', { class: 'io-tabs', attrs: { role: 'tablist' } }, [
     ...tabButtons,

@@ -4,30 +4,31 @@ import './theme/app.css';
 
 import * as api from './api/client';
 import { mountActivityBar } from './components/activitybar';
-import { mountEditor } from './components/editor';
 import { mountDiffView } from './components/diffView';
+import { mountEditor } from './components/editor';
 import { mountExplorer } from './components/explorer';
 import { mountIOPanel } from './components/iopanel';
 import { mountOpenFolderDialog } from './components/openFolderDialog';
-import { mountSettingsModal, openSettings } from './components/settingsModal';
-import { toggleQuickSettings } from './components/quickSettings';
 import { initQuickOpen, toggleQuickOpen } from './components/quickOpen';
+import { toggleQuickSettings } from './components/quickSettings';
+import { mountSettingsModal, openSettings } from './components/settingsModal';
+import { mountStatusbar } from './components/statusbar';
 import { mountTabs } from './components/tabs';
 import { mountTerminal } from './components/terminalPanel';
 import { mountToast } from './components/toast';
-import { mountStatusbar } from './components/statusbar';
 import { mountTopbar } from './components/topbar';
 import { activeRun, showToast, store } from './state/appState';
+import { watchGit } from './state/git';
 import { installKeybindings } from './state/keybindings';
-import { applyServerState } from './state/layout';
+import { applyLanguages } from './state/languages';
+import { applyServerState, flushLayout } from './state/layout';
+import { claimEditor, collectHandoffs, leaveEditor, leftEditor, showOpenElsewhere } from './state/oneEditor';
+import { startPageEvents } from './state/pageEvents';
 import { runActive } from './state/run';
 import { applyLocalSettings, flushSettings, syncSettingsFromDisk } from './state/settings';
 import { hasUnsavedTabs, saveActive } from './state/tabs';
-import { startPageEvents } from './state/pageEvents';
-import { claimEditor, collectHandoffs, leaveEditor, leftEditor, showOpenElsewhere } from './state/oneEditor';
+import { flushTerminalLayout } from './state/terminal';
 import { setWorkspace } from './state/workspace';
-import { applyLanguages } from './state/languages';
-import { watchGit } from './state/git';
 import { h } from './util/dom';
 import { APP_NAME, logo } from './util/logo';
 
@@ -73,6 +74,8 @@ function bindGlobalShortcuts(): void {
 
   window.addEventListener('beforeunload', (e) => {
     flushSettings();
+    flushLayout();
+    flushTerminalLayout();
     if (hasUnsavedTabs() && !leftEditor()) {
       e.preventDefault();
       e.returnValue = '';
@@ -108,11 +111,7 @@ function showUnauthorized(): void {
   const page = h('div', { class: 'unauthorized' }, [
     h('div', { class: 'unauthorized-card' }, [
       logo('hero'),
-      h('p', {}, [
-        'Open Milli editor using the link printed in your terminal (',
-        h('code', { text: 'milli url' }),
-        ').',
-      ]),
+      h('p', {}, ['Open Milli editor using the link printed in your terminal (', h('code', { text: 'milli url' }), ').']),
     ]),
   ]);
   document.body.replaceChildren(page);

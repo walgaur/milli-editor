@@ -79,7 +79,19 @@ function normalizeTerminal(raw: unknown): TerminalSettings {
 
 export function defaultSettings(): Settings {
   return {
-    editor: { fontSize: 14, theme: 'dark', colorThemes: {}, wordWrap: false, tabSize: 4, engine: 'monaco', smoothCaret: false, minimap: false, fontFamily: '', showSystemUsage: true, gitChanges: true },
+    editor: {
+      fontSize: 14,
+      theme: 'dark',
+      colorThemes: {},
+      wordWrap: false,
+      tabSize: 4,
+      engine: 'monaco',
+      smoothCaret: false,
+      minimap: false,
+      fontFamily: '',
+      showSystemUsage: true,
+      gitChanges: true,
+    },
     languages: {},
     limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
     terminal: defaultTerminal(),
@@ -110,7 +122,8 @@ export function normalizeSettings(raw: unknown): Settings {
         // An older settings file's single path: added, and picked (the server does the same).
         if (typeof value.path === 'string' && value.path !== '' && !paths.includes(value.path)) paths.push(value.path);
         if (paths.length > 0) languages[id].paths = paths;
-        const program = typeof value.program === 'string' && value.program !== '' ? value.program : typeof value.path === 'string' ? value.path : '';
+        const program =
+          typeof value.program === 'string' && value.program !== '' ? value.program : typeof value.path === 'string' ? value.path : '';
         if (program !== '') languages[id].program = program;
         const skip = Array.isArray(value.skip) ? value.skip.filter((p): p is string => typeof p === 'string' && p !== '') : [];
         if (skip.length > 0) languages[id].skip = skip;
