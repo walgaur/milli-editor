@@ -389,8 +389,14 @@ type RunResult struct {
 	ExitCode      *int   `json:"exitCode"`
 	CompileTimeMs *int64 `json:"compileTimeMs"`
 	RunTimeMs     *int64 `json:"runTimeMs"`
-	Truncated     bool   `json:"truncated"`
-	Message       string `json:"message"`
+	// PeakMemoryBytes is the most memory the program held at once; nil when not known
+	// (the program was stopped or killed, or didn't get to run).
+	PeakMemoryBytes *int64 `json:"peakMemoryBytes"`
+	// PeakMemoryAtMost means the program used PeakMemoryBytes or less (it used less than
+	// the few MB that can be measured).
+	PeakMemoryAtMost bool   `json:"peakMemoryAtMost"`
+	Truncated        bool   `json:"truncated"`
+	Message          string `json:"message"`
 }
 
 // Workspace is returned by GET/PUT /workspace.

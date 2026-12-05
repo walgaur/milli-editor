@@ -17,8 +17,8 @@ var pageSize = int64(os.Getpagesize())
 const clockTicks = 100
 
 // groupUsage sums resident memory and CPU time of every process whose process group is
-// pgid, read from /proc/<pid>/stat.
-func groupUsage(pgid int) (Usage, error) {
+// pgid, except the process skip (0: none), read from /proc/<pid>/stat.
+func groupUsage(pgid, skip int) (Usage, error) {
 	dir, err := os.Open("/proc")
 	if err != nil {
 		return Usage{}, fmt.Errorf("open /proc: %w", err)
@@ -30,8 +30,9 @@ func groupUsage(pgid int) (Usage, error) {
 	}
 	var u Usage
 	var ticks int64
+	skipName := strconv.Itoa(skip)
 	for _, name := range names {
-		if name[0] < '0' || name[0] > '9' {
+		if name[0] < '0' || name[0] > '9' || name == skipName {
 			continue
 		}
 		data, err := os.ReadFile("/proc/" + name + "/stat")

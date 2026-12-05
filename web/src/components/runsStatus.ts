@@ -8,9 +8,10 @@ import { stopRun } from '../state/run';
 import { type RunsState, elapsedMs, onRuns } from '../state/runsFeed';
 import { activateTab } from '../state/tabs';
 import { h } from '../util/dom';
+import { formatBytes } from '../util/format';
 import { icon } from '../util/icons';
 import { basename, dirname, displayPath } from '../util/paths';
-import { formatBytes, level, meter } from './systemStatus';
+import { level, meter } from './systemStatus';
 
 /** "0:42", "12:05", "1:02:03". */
 export function formatDuration(ms: number): string {

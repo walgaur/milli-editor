@@ -282,6 +282,30 @@ func TestOutputLimit(t *testing.T) {
 	}
 }
 
+func TestPeakMemory(t *testing.T) {
+	requireToolchain(t, "cpp")
+	r := newTestRunner(t, nil)
+	// 40 MB held, then freed before the program ends.
+	res := r.RunBuffered(context.Background(), Request{
+		FileName: "peak.cpp",
+		Stdin:    "40",
+		Content:  "#include <vector>\n#include <cstdio>\nint main(){ int n; std::scanf(\"%d\", &n); long s = 0; { std::vector<char> v(n << 20, 1); for (char c : v) s += c; } std::printf(\"%ld\\n\", s); }\n",
+	})
+	if res.Status != api.StatusSuccess || res.PeakMemoryBytes == nil {
+		t.Fatalf("status %s, peak %v (%s)", res.Status, res.PeakMemoryBytes, res.Message)
+	}
+	if mb := *res.PeakMemoryBytes >> 20; mb < 40 || mb > 50 || res.PeakMemoryAtMost {
+		t.Errorf("peak %d MB (at most: %v), want about 40 MB", mb, res.PeakMemoryAtMost)
+	}
+	// A stopped program has no peak.
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	res = r.RunBuffered(ctx, Request{FileName: "loop.cpp", Content: "int main(){ for(;;){} }\n"})
+	if res.Status != api.StatusStopped || res.PeakMemoryBytes != nil {
+		t.Errorf("stopped: status %s, peak %v", res.Status, res.PeakMemoryBytes)
+	}
+}
+
 func TestMemoryLimit(t *testing.T) {
 	requireToolchain(t, "python")
 	r := newTestRunner(t, func(s *api.Settings) { s.Limits.MemoryLimitMB = 64 })

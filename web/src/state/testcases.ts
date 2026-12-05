@@ -298,7 +298,7 @@ export function caseRunFinished(path: string, result: RunResult): void {
     if (o.state === 'queued') entry.outcomes.delete(id);
     else if (o.state === 'running') {
       o.state = 'done';
-      o.result = { ...result, status: 'stopped', exitCode: null, runTimeMs: null, compileTimeMs: null, message: '' };
+      o.result = { ...result, status: 'stopped', exitCode: null, runTimeMs: null, peakMemoryBytes: null, peakMemoryAtMost: false, compileTimeMs: null, message: '' };
     }
   }
   changed(path);

@@ -309,6 +309,10 @@ export interface RunResult {
   exitCode: number | null;
   compileTimeMs: number | null;
   runTimeMs: number | null;
+  /** The most memory the program held at once; null if not known (stopped, killed, didn't run). */
+  peakMemoryBytes: number | null;
+  /** The program used peakMemoryBytes or less (too little to measure exactly). */
+  peakMemoryAtMost: boolean;
   truncated: boolean;
   message: string;
 }

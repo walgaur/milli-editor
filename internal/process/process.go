@@ -33,6 +33,8 @@ type Spec struct {
 	// Watch, if set, is called once the tree has started with a probe for its current
 	// resource use. The probe must not be called after Run returns.
 	Watch func(probe func() (Usage, error))
+	// MeasurePeak reports the program's peak memory in Result.PeakMemoryBytes.
+	MeasurePeak bool
 }
 
 // Usage is a running process tree's resource use.
@@ -51,6 +53,13 @@ type Result struct {
 	Killed         bool   // killed because the context was cancelled
 	MemoryExceeded bool   // killed (or failed) because the memory limit was exceeded
 	Duration       time.Duration
+	// PeakMemoryBytes is the most memory the program held at once (its largest process,
+	// like a judge measures it). 0 if not measured: MeasurePeak unset, or the program
+	// didn't end by itself.
+	PeakMemoryBytes int64
+	// PeakMemoryAtMost means the program used PeakMemoryBytes or less: it used less than
+	// the few MB that measuring it can see.
+	PeakMemoryAtMost bool
 }
 
 // ProcessRunner runs a process tree to completion.
@@ -87,13 +96,25 @@ func (osRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 	if len(spec.Args) == 0 {
 		return Result{}, errors.New("process: empty command")
 	}
-	cmd := exec.Command(spec.Args[0], spec.Args[1:]...)
+	var cmd *exec.Cmd
+	var reportR, reportW *os.File
+	if spec.MeasurePeak {
+		var err error
+		if cmd, reportR, reportW, err = helperCommand(spec.Args); err != nil {
+			return Result{}, fmt.Errorf("start %s: %w", spec.Args[0], err)
+		}
+	}
+	measured := cmd != nil
+	if !measured {
+		cmd = exec.Command(spec.Args[0], spec.Args[1:]...)
+	}
 	cmd.Dir = spec.Dir
 	cmd.Env = spec.Env
 	configureCmd(cmd)
 
 	p, err := newPipes()
 	if err != nil {
+		closeFiles(reportR, reportW)
 		return Result{}, err
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = p.stdinR, p.stdoutW, p.stderrW
@@ -101,11 +122,18 @@ func (osRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
 		p.closeAll()
+		closeFiles(reportR, reportW)
 		return Result{}, fmt.Errorf("start %s: %w", spec.Args[0], err)
 	}
 	p.closeChildEnds()
+	closeFiles(reportW)
+	defer closeFiles(reportR)
 
-	group, err := attachGroup(cmd, spec.MemoryLimitBytes)
+	skip := 0
+	if measured {
+		skip = cmd.Process.Pid // the helper's own memory and CPU aren't the program's
+	}
+	group, err := attachGroup(cmd, spec.MemoryLimitBytes, skip)
 	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
@@ -169,6 +197,18 @@ func (osRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 	p.closeParentEnds()
 
 	res.ExitCode, res.Signal = exitStatus(cmd.ProcessState)
+	if measured && !res.Killed && !res.MemoryExceeded {
+		// The helper is gone, so its report (if any) is complete.
+		if rep, ok := parseReport(reportR); ok {
+			if rep.startErr != "" {
+				return Result{}, fmt.Errorf("start %s: %s", spec.Args[0], rep.startErr)
+			}
+			res.ExitCode, res.Signal = rep.exitCode, rep.signal
+			res.Duration = rep.duration // without the helper's own start-up
+			res.PeakMemoryBytes = rep.peakBytes
+			res.PeakMemoryAtMost = rep.peakBytes <= rep.floorBytes
+		}
+	}
 	return res, nil
 }
 

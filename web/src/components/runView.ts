@@ -6,6 +6,7 @@ import type { IOMode, RunResult, RunStatus } from '../api/types';
 import { type AppState, type RunState, idleRun, runOf, store } from '../state/appState';
 import { type OutputChunk, onConsole, outputOf, sendEOF, sendInput } from '../state/run';
 import { clearChildren, h } from '../util/dom';
+import { formatMs, formatPeak } from '../util/format';
 import { basename } from '../util/paths';
 
 export type Tone = 'ok' | 'error' | 'warn' | 'muted' | 'running';
@@ -231,6 +232,8 @@ export function createRunView(mode: IOMode): RunView {
     const parts: string[] = [];
     if (r.compileTimeMs !== null) parts.push(`compiled ${formatMs(r.compileTimeMs)}`);
     if (r.runTimeMs !== null) parts.push(`ran ${formatMs(r.runTimeMs)}`);
+    const peak = formatPeak(r);
+    if (peak) parts.push(`memory ${peak}`);
     if (r.exitCode !== null) parts.push(`exit code ${r.exitCode}`);
     meta.textContent = parts.join(' · ');
 
@@ -256,8 +259,4 @@ export function createRunView(mode: IOMode): RunView {
 
 function isScrolledToBottom(el: HTMLElement): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-}
-
-function formatMs(ms: number): string {
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`;
 }

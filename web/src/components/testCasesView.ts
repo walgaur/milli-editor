@@ -21,6 +21,7 @@ import {
 } from '../state/testcases';
 import { type Comparison, compareOutput, normalizedLines } from '../util/compare';
 import { h } from '../util/dom';
+import { formatMs, formatPeak } from '../util/format';
 import { icon } from '../util/icons';
 import { type MenuEntry, showContextMenu } from './contextMenu';
 import { type Tone, statusLabel } from './runView';
@@ -202,7 +203,7 @@ export function createCasesView(): CasesView {
     // Rebuild only when something shown changed (keeps hover and open menus intact).
     const key =
       e?.status === 'ready'
-        ? [path, e.selected, summaryText(e), summaryTone(e), ...e.cases.map((c) => `${c.id}:${verdictOf(c, e.outcomes.get(c.id)).kind}:${e.outcomes.get(c.id)?.result?.runTimeMs ?? ''}`)].join('|')
+        ? [path, e.selected, summaryText(e), summaryTone(e), ...e.cases.map((c) => `${c.id}:${verdictOf(c, e.outcomes.get(c.id)).kind}:${e.outcomes.get(c.id)?.result?.runTimeMs ?? ''}:${e.outcomes.get(c.id)?.result?.peakMemoryBytes ?? ''}`)].join('|')
         : `${path}|${e?.status}`;
     if (key === barKey) return;
     barKey = key;
@@ -214,12 +215,14 @@ export function createCasesView(): CasesView {
     e.cases.forEach((c, i) => {
       const v = verdictOf(c, e.outcomes.get(c.id));
       const active = c.id === e.selected;
-      const time = e.outcomes.get(c.id)?.result?.runTimeMs;
+      const result = e.outcomes.get(c.id)?.result;
+      const time = result?.runTimeMs;
+      const peak = result ? formatPeak(result) : null;
       const tab = h(
         'button',
         {
           class: `case-tab${active ? ' active' : ''}`,
-          title: `Case ${i + 1}: ${v.label}${time != null ? ` · ${formatMs(time)}` : ''}`,
+          title: `Case ${i + 1}: ${v.label}${time != null ? ` · ${formatMs(time)}` : ''}${peak ? ` · ${peak}` : ''}`,
           dataset: { verdict: v.kind },
           attrs: { type: 'button', role: 'tab', 'aria-selected': String(active) },
           on: {
@@ -260,16 +263,20 @@ export function createCasesView(): CasesView {
     let checked = 0;
     let passed = 0;
     let maxMs = -1;
+    let maxPeak: RunResult | null = null;
     for (const c of e.cases) {
       const o = e.outcomes.get(c.id);
       const v = verdictOf(c, o);
       if (v.kind === 'pass' || v.kind === 'fail' || v.kind === 'error') checked++;
       if (v.kind === 'pass') passed++;
       if (o?.result?.runTimeMs != null) maxMs = Math.max(maxMs, o.result.runTimeMs);
+      const r = o?.result;
+      if (r?.peakMemoryBytes != null && (maxPeak?.peakMemoryBytes == null || r.peakMemoryBytes > maxPeak.peakMemoryBytes)) maxPeak = r;
     }
     const parts: string[] = [];
     if (checked > 0) parts.push(`${passed}/${checked} passed`);
-    if (maxMs >= 0) parts.push(`max ${formatMs(maxMs)}`);
+    const peak = maxPeak ? formatPeak(maxPeak) : null;
+    if (maxMs >= 0) parts.push(`max ${formatMs(maxMs)}${peak ? `, ${peak}` : ''}`);
     return parts.join(' · ');
   }
 
@@ -581,12 +588,10 @@ function metaText(r: RunResult | null): string {
   if (!r) return '';
   const parts: string[] = [];
   if (r.runTimeMs !== null) parts.push(formatMs(r.runTimeMs));
+  const peak = formatPeak(r);
+  if (peak) parts.push(peak);
   if (r.exitCode !== null && r.exitCode !== 0) parts.push(`exit code ${r.exitCode}`);
   return parts.join(' · ');
-}
-
-function formatMs(ms: number): string {
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`;
 }
 
 function isScrolledToBottom(el: HTMLElement): boolean {

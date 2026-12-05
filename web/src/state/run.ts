@@ -95,6 +95,8 @@ function localResult(status: RunResult['status'], message: string): RunResult {
     exitCode: null,
     compileTimeMs: null,
     runTimeMs: null,
+    peakMemoryBytes: null,
+    peakMemoryAtMost: false,
     truncated: false,
     message,
   };

@@ -16,14 +16,15 @@ func configureCmd(cmd *exec.Cmd) {
 
 type unixGroup struct {
 	pgid    int
+	skip    int // a process of the group not counted in its usage (0: none)
 	limiter MemoryLimiter
 	stop    func()
 }
 
-func attachGroup(cmd *exec.Cmd, memLimit int64) (ProcessGroup, error) {
-	g := &unixGroup{pgid: cmd.Process.Pid, limiter: noLimit{}, stop: func() {}}
+func attachGroup(cmd *exec.Cmd, memLimit int64, skip int) (ProcessGroup, error) {
+	g := &unixGroup{pgid: cmd.Process.Pid, skip: skip, limiter: noLimit{}, stop: func() {}}
 	if memLimit > 0 {
-		l := newPollingLimiter(g.pgid, memLimit)
+		l := newPollingLimiter(g.pgid, skip, memLimit)
 		g.limiter, g.stop = l, l.stopPolling
 	}
 	return g, nil
@@ -38,7 +39,7 @@ func (g *unixGroup) Kill() {
 
 func (g *unixGroup) Limiter() MemoryLimiter { return g.limiter }
 
-func (g *unixGroup) Usage() (Usage, error) { return groupUsage(g.pgid) }
+func (g *unixGroup) Usage() (Usage, error) { return groupUsage(g.pgid, g.skip) }
 
 func (g *unixGroup) Close() {
 	g.stop()
@@ -64,17 +65,17 @@ type pollingLimiter struct {
 	stopOnce sync.Once
 }
 
-func newPollingLimiter(pgid int, limit int64) *pollingLimiter {
+func newPollingLimiter(pgid, skip int, limit int64) *pollingLimiter {
 	l := &pollingLimiter{exceeded: make(chan struct{}), done: make(chan struct{})}
-	go l.poll(pgid, limit)
+	go l.poll(pgid, skip, limit)
 	return l
 }
 
-func (l *pollingLimiter) poll(pgid int, limit int64) {
+func (l *pollingLimiter) poll(pgid, skip int, limit int64) {
 	ticker := time.NewTicker(memoryPollInterval)
 	defer ticker.Stop()
 	for {
-		u, err := groupUsage(pgid)
+		u, err := groupUsage(pgid, skip)
 		if err == nil && u.MemoryBytes > limit {
 			close(l.exceeded)
 			return

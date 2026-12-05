@@ -285,12 +285,17 @@ func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string
 		Stderr:           stderr,
 		MemoryLimitBytes: limit,
 		Watch:            watch,
+		MeasurePeak:      true,
 	})
 	if err != nil {
 		res.Status, res.Message = api.StatusInternalError, fmt.Sprintf("start program: %v", err)
 		return res
 	}
 	res.RunTimeMs = ptr(pr.Duration.Milliseconds())
+	if pr.PeakMemoryBytes > 0 {
+		res.PeakMemoryBytes = ptr(pr.PeakMemoryBytes)
+		res.PeakMemoryAtMost = pr.PeakMemoryAtMost
+	}
 	res.Truncated = out.Exceeded()
 
 	switch {

@@ -6,6 +6,7 @@ import { store } from '../state/appState';
 import { updateSettings } from '../state/settings';
 import { type SystemState, onSystem } from '../state/system';
 import { h } from '../util/dom';
+import { formatBytes } from '../util/format';
 import { displayPath } from '../util/paths';
 import { openSettings } from './settingsModal';
 
@@ -44,17 +45,6 @@ export function meter(percent: number, cls = ''): HTMLElement {
   const fill = h('span', { class: 'sys-meter-fill' });
   fill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
   return h('span', { class: `sys-meter ${cls}`, dataset: { level: level(percent) }, attrs: { 'aria-hidden': 'true' } }, [fill]);
-}
-
-export function formatBytes(bytes: number): string {
-  const gb = bytes / 1024 ** 3;
-  if (gb >= 100) return `${Math.round(gb)} GB`;
-  if (gb >= 1) return `${gb.toFixed(1)} GB`;
-  const mb = bytes / 1024 ** 2;
-  if (mb >= 1) return mb >= 10 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
-  const kb = bytes / 1024;
-  if (kb >= 1) return kb >= 10 ? `${Math.round(kb)} KB` : `${kb.toFixed(1)} KB`;
-  return `${bytes} B`;
 }
 
 /** "6.1/16 GB": both in the total's unit. */

@@ -55,6 +55,7 @@ Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles a
 - **JavaScript** runs with Node.js. Read all of STDIN with `require('fs').readFileSync(0, 'utf8')`, or use `readline` in the console. `.js` files may use `import`; `.mjs` files are always modules.
 - **Java** runs as a single file (`java File.java`, Java 11 or newer with the JDK): the file name doesn't have to match the class, nothing is left behind, and Java 25's short `void main() { … }` works. It compiles as it starts, so each run (and each test case) takes about half a second longer.
 - **Output streams live,** with stderr in red. C/C++ output appears line by line; in the console, prompts without a newline (`printf("n: ")`) appear before the program waits. C++ that calls `sync_with_stdio(false)` keeps its fast buffer in I/O runs: print `std::endl` or `std::flush` to see output immediately.
+- **Time and memory:** when a program ends, the output header shows how long it ran and its peak memory: the most it held at once, like a judge measures it (`ran 41 ms · memory 64 MB`). Python, Node and Java include their runtime (Python starts at about 10 MB). A program using only a few MB shows `≤ 3 MB`: that's as small as Milli can measure. A stopped program shows no memory.
 - **Running programs** show in the status bar (`▶ solve.py 0:12`). Click for every program running on this Milli, with CPU, memory and a Stop button.
 - **Timer** (the clock in the top bar): a stopwatch, or a countdown (type its length as hh:mm:ss; arrow keys step each part). Once started it shows the time; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> starts and pauses it. When a countdown ends it says **Time's up** and keeps counting how far over, in red. It carries on across reloads and restarts.
 
@@ -63,7 +64,7 @@ Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles a
 Turn on **Test cases** (the switch at the top of the I/O tab, or Settings → Running) to give a file several inputs, like LeetCode. Each case has an input and an optional **expected output**.
 
 - **Run** compiles once and runs every case in order; ▶ in the INPUT header runs only the shown case. A failing case doesn't stop the others.
-- Case tabs show the result: passed (green), wrong answer or error (red), no expected output (green ring). The summary reads e.g. `2/3 passed · max 41 ms`.
+- Case tabs show the result: passed (green), wrong answer or error (red), no expected output (green ring). Each case shows its time and peak memory; the summary reads e.g. `2/3 passed · max 41 ms, 12 MB`.
 - **Checked like a judge:** line by line, ignoring `\r`, trailing spaces and empty lines at the end. A wrong answer says where (`Line 3 differs: expected "5", got "4".`) and marks the differing lines. Editing the expected output re-checks without running again.
 - Cases belong to the file, not your project. They survive restarts, follow renames and moves, and are deleted with the file.
 - Up to 50 cases per file, 500 KB each. Right-click a case tab (or ⋯) to run, duplicate or delete it.
