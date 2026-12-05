@@ -40,11 +40,11 @@ type serveOptions struct {
 }
 
 func (o *serveOptions) bind(cmd *cobra.Command) {
-	cmd.Flags().IntVar(&o.port, "port", 0, "port to listen on (default from config.json, else 7070)")
+	cmd.Flags().IntVar(&o.port, "port", 0, "port to listen on (default from config.toml, else 7070)")
 	cmd.Flags().StringVar(&o.host, "host", "",
-		"address to listen on: 0.0.0.0 makes milli reachable from other machines (default from config.json, else 127.0.0.1)")
+		"address to listen on: 0.0.0.0 makes milli reachable from other machines (default from config.toml, else 127.0.0.1)")
 	cmd.Flags().StringVar(&o.publicURL, "public-url", "",
-		"address users open when milli is behind a domain or reverse proxy, e.g. https://milli.example.com (default from config.json)")
+		"address users open when milli is behind a domain or reverse proxy, e.g. https://milli.example.com (default from config.toml)")
 	cmd.Flags().StringVar(&o.webDir, "web-dir", os.Getenv("MILLI_WEB_DIR"),
 		"serve the frontend from this folder instead of the embedded copy (env MILLI_WEB_DIR)")
 }
@@ -216,7 +216,7 @@ func printStartup(host string, port int, public *url.URL, token string) {
 }
 
 // address is where this user's milli listens and how to reach it: the running one's, else
-// config.json's.
+// config.toml's.
 type address struct {
 	host    string
 	port    int
@@ -298,7 +298,7 @@ func (a *app) urlCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().IntVar(&port, "port", 0, "port to put in the link (default: the running milli's, else config.json's)")
+	cmd.Flags().IntVar(&port, "port", 0, "port to put in the link (default: the running milli's, else config.toml's)")
 	return cmd
 }
 

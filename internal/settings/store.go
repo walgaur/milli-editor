@@ -11,32 +11,35 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/pelletier/go-toml/v2"
 
 	"milli/internal/api"
 )
 
 const (
-	configFile   = "config.json"
+	configFile   = "config.toml"
 	tokenFile    = "token"
-	settingsFile = "settings.json"
-	stateFile    = "state.json"
+	settingsFile = "settings.toml"
+	stateFile    = "state.toml"
 
-	// DefaultPort is the port used when neither config.json nor --port set one.
+	// DefaultPort is the port used when neither config.toml nor --port set one.
 	DefaultPort = 7070
 )
 
-// Config is the server configuration stored in config.json.
+// Config is the server configuration stored in config.toml.
 type Config struct {
-	Port int `json:"port"`
+	Port int `json:"port" toml:"port"`
 	// Host is where milli listens: "" or 127.0.0.1 = this machine only; "0.0.0.0" = every
 	// network interface (reachable from other machines).
-	Host string `json:"host,omitempty"`
+	Host string `json:"host,omitempty" toml:"host,omitempty"`
 	// PublicURL is the address users open when milli is behind a domain or a reverse
 	// proxy, e.g. "https://milli.example.com".
-	PublicURL string `json:"publicURL,omitempty"`
+	PublicURL string `json:"publicURL,omitempty" toml:"public_url,omitempty"`
 }
 
 // DefaultDir returns the OS config directory for milli (e.g. ~/.config/milli on Linux).
@@ -72,12 +75,12 @@ func NewStore(dir string, langDefaults map[string]string) (*Store, error) {
 // Dir returns the config directory path.
 func (s *Store) Dir() string { return s.dir }
 
-// Config loads config.json, filling defaults for missing values.
+// Config loads config.toml, filling defaults for missing values.
 func (s *Store) Config() (Config, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cfg := Config{Port: DefaultPort}
-	if err := s.readJSON(configFile, &cfg); err != nil {
+	if err := s.read(configFile, &cfg); err != nil {
 		return Config{}, err
 	}
 	if cfg.Port <= 0 || cfg.Port > 65535 {
@@ -86,22 +89,22 @@ func (s *Store) Config() (Config, error) {
 	return cfg, nil
 }
 
-// ConfigPath is the full path of config.json.
+// ConfigPath is the full path of config.toml.
 func (s *Store) ConfigPath() string { return s.path(configFile) }
 
-// UpdateConfig changes config.json through fn (which sees it with defaults filled in) and
+// UpdateConfig changes config.toml through fn (which sees it with defaults filled in) and
 // saves it. fn's error leaves the file untouched.
 func (s *Store) UpdateConfig(fn func(*Config) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cfg := Config{Port: DefaultPort}
-	if err := s.readJSON(configFile, &cfg); err != nil {
+	if err := s.read(configFile, &cfg); err != nil {
 		return err
 	}
 	if err := fn(&cfg); err != nil {
 		return err
 	}
-	return s.writeJSON(configFile, cfg)
+	return s.write(configFile, cfg)
 }
 
 // Token returns the persisted access token, generating and saving one on first use.
@@ -159,7 +162,7 @@ func (s *Store) writeNewTokenLocked() (string, error) {
 	return tok, nil
 }
 
-// Settings loads settings.json merged over the defaults.
+// Settings loads settings.toml merged over the defaults.
 func (s *Store) Settings() (api.Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -168,7 +171,7 @@ func (s *Store) Settings() (api.Settings, error) {
 
 func (s *Store) settingsLocked() (api.Settings, error) {
 	st := Defaults(s.langDefaults)
-	if err := s.readJSON(settingsFile, &st); err != nil {
+	if err := s.read(settingsFile, &st); err != nil {
 		return api.Settings{}, err
 	}
 	return Normalize(st, s.langDefaults), nil
@@ -182,13 +185,17 @@ func (s *Store) SaveSettings(st api.Settings) (api.Settings, error) {
 	st = Normalize(st, s.langDefaults)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.writeJSON(settingsFile, st); err != nil {
+	// A hand-edited file with a mistake isn't overwritten: that would lose the edit.
+	if _, err := s.settingsLocked(); err != nil {
+		return api.Settings{}, fmt.Errorf("fix it first: %w", err)
+	}
+	if err := s.write(settingsFile, st); err != nil {
 		return api.Settings{}, err
 	}
 	return st, nil
 }
 
-// State loads state.json.
+// State loads state.toml.
 func (s *Store) State() (api.State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -197,7 +204,7 @@ func (s *Store) State() (api.State, error) {
 
 func (s *Store) stateLocked() (api.State, error) {
 	st := api.State{}
-	if err := s.readJSON(stateFile, &st); err != nil {
+	if err := s.read(stateFile, &st); err != nil {
 		return api.State{}, err
 	}
 	if st.LanguageOverrides == nil {
@@ -243,7 +250,7 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	if p.Timer != nil {
 		st.Timer = cleanTimer(*p.Timer)
 	}
-	if err := s.writeJSON(stateFile, st); err != nil {
+	if err := s.write(stateFile, st); err != nil {
 		return api.State{}, err
 	}
 	return st, nil
@@ -285,35 +292,104 @@ func (s *Store) SetLastFolder(path string) error {
 		}
 		st.RecentFolders = recent
 	}
-	return s.writeJSON(stateFile, st)
+	return s.write(stateFile, st)
 }
 
 func (s *Store) path(name string) string { return filepath.Join(s.dir, name) }
 
-// readJSON decodes a file over v; a missing file leaves v untouched.
-func (s *Store) readJSON(name string, v any) error {
+// headers start each file: what it is and how it's changed (Milli rewrites the files,
+// so these are the only comments that stay).
+var headers = map[string]string{
+	configFile: "# Milli's server: where it listens and how it's reached.\n" +
+		"# Change it with `milli config set <setting> <value>` (or here), then restart Milli.\n",
+	settingsFile: "# Milli editor settings. Change them in Settings (Ctrl+,) or here: Milli picks\n" +
+		"# up changes when the page is reloaded. Milli rewrites this file when a setting\n" +
+		"# changes, so comments of your own aren't kept.\n" +
+		"# Copy it to another computer to set Milli up the same way there.\n",
+	stateFile: "# What Milli remembers between sessions: the last folder, panel sizes, the timer.\n" +
+		"# Milli rewrites this file as you work; settings are in settings.toml.\n",
+}
+
+// read decodes a file over v; a missing file leaves v untouched. A file from an older
+// Milli (the same name, .json) is read instead and moved to TOML.
+func (s *Store) read(name string, v any) error {
 	data, err := os.ReadFile(s.path(name))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return s.migrate(name, v)
 	}
 	if err != nil {
 		return fmt.Errorf("read %s: %w", name, err)
 	}
-	if len(strings.TrimSpace(string(data))) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(data, v); err != nil {
-		return fmt.Errorf("parse %s: %w", name, err)
+	if err := toml.Unmarshal(data, v); err != nil {
+		where := s.shownPath(name)
+		var de *toml.DecodeError
+		if errors.As(err, &de) {
+			line, col := de.Position()
+			return fmt.Errorf("%s, line %d column %d: %s%s", where, line, col, strings.TrimPrefix(de.Error(), "toml: "), quoteHint(data, line))
+		}
+		return fmt.Errorf("%s: %s", where, strings.TrimPrefix(err.Error(), "toml: "))
 	}
 	return nil
 }
 
-func (s *Store) writeJSON(name string, v any) error {
-	data, err := json.MarshalIndent(v, "", "  ")
+// unquoted is a line setting a key to text without quotes ("theme = dark").
+var unquoted = regexp.MustCompile(`^\s*([A-Za-z0-9_-]+)\s*=\s*([A-Za-z][^#]*?)\s*(#.*)?$`)
+
+// quoteHint suggests quotes when the line with the mistake is text without them: TOML
+// reports that as a bad number or value, which doesn't say what to do.
+func quoteHint(data []byte, line int) string {
+	lines := strings.Split(string(data), "\n")
+	if line < 1 || line > len(lines) {
+		return ""
+	}
+	m := unquoted.FindStringSubmatch(lines[line-1])
+	if m == nil || m[2] == "true" || m[2] == "false" || m[2] == "inf" || m[2] == "nan" {
+		return ""
+	}
+	return fmt.Sprintf(" (text needs quotes: %s = '%s')", m[1], m[2])
+}
+
+// shownPath is a file's path for messages, with the home folder as ~.
+func (s *Store) shownPath(name string) string {
+	p := s.path(name)
+	if home, err := os.UserHomeDir(); err == nil && home != "/" {
+		if rest, ok := strings.CutPrefix(p, home+"/"); ok {
+			return "~/" + rest
+		}
+	}
+	return p
+}
+
+// migrate reads name's older JSON file (config.json for config.toml) over v, writes it
+// as TOML and removes the JSON file. No JSON file: v is left untouched.
+func (s *Store) migrate(name string, v any) error {
+	old := strings.TrimSuffix(name, ".toml") + ".json"
+	data, err := os.ReadFile(s.path(old))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read %s: %w", old, err)
+	}
+	if len(strings.TrimSpace(string(data))) > 0 {
+		if err := json.Unmarshal(data, v); err != nil {
+			return fmt.Errorf("parse %s: %w", s.path(old), err)
+		}
+	}
+	if err := s.write(name, v); err != nil {
+		return err
+	}
+	_ = os.Remove(s.path(old))
+	return nil
+}
+
+func (s *Store) write(name string, v any) error {
+	data, err := toml.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", name, err)
 	}
-	if err := writeFileAtomic(s.path(name), append(data, '\n'), 0o600); err != nil {
+	data = append([]byte(headers[name]+"\n"), data...)
+	if err := writeFileAtomic(s.path(name), data, 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", name, err)
 	}
 	return nil

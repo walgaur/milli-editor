@@ -213,11 +213,13 @@ In `~/.config/milli/`:
 
 | File | Contents |
 |---|---|
-| `config.json` | Port, host and public URL (change them with `milli config`) |
+| `config.toml` | Port, host and public URL (change them with `milli config`) |
 | `token` | Access token (mode `0600`) |
 | `milli.lock` | Held while Milli runs; records its PID and port |
-| `settings.json` | Editor, per-language flags, limits |
-| `state.json` | Last folder, recent folders, language overrides, panel sizes |
+| `settings.toml` | Every setting: editor, languages (flags, your paths, skip folders), limits, shortcuts |
+| `state.toml` | Last folder, recent folders, language overrides, panel sizes, the timer |
+
+The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped. Files from older versions (`settings.json`, …) are converted the first time Milli starts.
 
 ## Limits
 

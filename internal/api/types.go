@@ -108,90 +108,90 @@ type AddedPath struct {
 
 // Settings is the global settings document (GET/PUT /settings).
 type Settings struct {
-	Editor    EditorSettings              `json:"editor"`
-	Languages map[string]LanguageSettings `json:"languages"`
-	Limits    LimitSettings               `json:"limits"`
+	Editor    EditorSettings              `json:"editor" toml:"editor"`
+	Languages map[string]LanguageSettings `json:"languages" toml:"languages" comment:"Per language: flags; paths (programs you added); program (the version picked, \"\" = the latest);\nskip (folders or patterns, like */uv/*, whose versions aren't listed)."`
+	Limits    LimitSettings               `json:"limits" toml:"limits"`
 	// Keybindings overrides default shortcuts: action id → key combo such as "Mod+Shift+K".
 	// "Mod" is Ctrl (Cmd in a browser on a Mac); an empty combo unbinds the action. Defaults live with
 	// the action list in the frontend.
-	Keybindings map[string]string `json:"keybindings"`
+	Keybindings map[string]string `json:"keybindings" toml:"keybindings" comment:"Shortcuts you changed: action = \"Mod+Shift+K\" (Mod is Ctrl, ⌘ on a Mac; \"\" removes the shortcut)."`
 }
 
 // EditorSettings configure the Monaco editor and the UI theme.
 type EditorSettings struct {
-	FontSize int    `json:"fontSize"` // 8–32
-	Theme    string `json:"theme"`    // "light" | "dark"
+	FontSize int    `json:"fontSize" toml:"font_size" comment:"8 to 32"`        // 8–32
+	Theme    string `json:"theme" toml:"theme" comment:"\"dark\" or \"light\""` // "light" | "dark"
 	// ColorThemes holds the color theme picked for each engine: engine id → theme id. Each
 	// engine has its own themes (the frontend owns the catalogs); a missing entry or
 	// "default" follows the light/dark Theme.
-	ColorThemes map[string]string `json:"colorThemes"`
-	WordWrap    bool              `json:"wordWrap"`
-	TabSize     int               `json:"tabSize"` // 2 | 4 | 8
-	Engine      string            `json:"engine"`  // "monaco" | "codemirror" | "ace" | "prism"
+	ColorThemes map[string]string `json:"colorThemes" toml:"color_themes" comment:"Colour theme for each editor engine; \"default\" follows the theme."`
+	WordWrap    bool              `json:"wordWrap" toml:"word_wrap"`
+	TabSize     int               `json:"tabSize" toml:"tab_size" comment:"2, 4 or 8"`                                                   // 2 | 4 | 8
+	Engine      string            `json:"engine" toml:"engine" comment:"\"monaco\", \"codemirror\", \"ace\" or \"prism\" (Lightweight)"` // "monaco" | "codemirror" | "ace" | "prism"
 	// SmoothCaret animates cursor movement (engines with a custom-drawn caret only).
-	SmoothCaret bool `json:"smoothCaret"`
-	Minimap     bool `json:"minimap"`
+	SmoothCaret bool `json:"smoothCaret" toml:"smooth_caret"`
+	Minimap     bool `json:"minimap" toml:"minimap"`
 	// FontFamily is an installed font family (from GET /fonts); "" = the system monospace font.
-	FontFamily string `json:"fontFamily"`
+	FontFamily string `json:"fontFamily" toml:"font_family" comment:"An installed font; \"\" = the system's monospace font"`
 	// ShowSystemUsage shows the machine's CPU and memory use, the open folder's size and
 	// the running program's usage in the status bar.
-	ShowSystemUsage bool `json:"showSystemUsage"`
+	ShowSystemUsage bool `json:"showSystemUsage" toml:"show_system_usage"`
 }
 
 // LanguageSettings hold per-language user settings.
 type LanguageSettings struct {
-	Flags string `json:"flags"`
+	Flags string `json:"flags" toml:"flags"`
 	// Paths are compilers or interpreters the user added, listed with the ones milli finds:
 	// each one program, a full path ("/opt/jdk-25/bin/java", "~/venvs/ml/bin/python") or a
 	// name on PATH ("python3.12").
-	Paths []string `json:"paths,omitempty"`
+	Paths []string `json:"paths,omitempty" toml:"paths,omitempty"`
 	// Program is the version picked in the top bar (a version's id); "" uses the latest.
-	Program string `json:"program,omitempty"`
+	Program string `json:"program,omitempty" toml:"program,omitempty"`
 	// Skip are folders not to look in: programs found inside them (or linking into them)
 	// aren't listed ("~/.local/share/uv"). The user's own paths are always listed.
-	Skip []string `json:"skip,omitempty"`
+	Skip []string `json:"skip,omitempty" toml:"skip,omitempty"`
 	// Path is the single path of older settings; it moves into Paths and Program on load.
-	Path string `json:"path,omitempty"`
+	Path string `json:"path,omitempty" toml:"path,omitempty"`
 }
 
 // LimitSettings hold run limits.
 type LimitSettings struct {
-	MemoryLimitMB int `json:"memoryLimitMB"` // >= 16
-	OutputLimitMB int `json:"outputLimitMB"` // >= 1
+	MemoryLimitMB int `json:"memoryLimitMB" toml:"memory_limit_mb" comment:"16 or more"`                 // >= 16
+	OutputLimitMB int `json:"outputLimitMB" toml:"output_limit_mb" comment:"stdout and stderr together"` // >= 1
 }
 
 // State is UI/session state (GET /state).
 type State struct {
-	LastFolder string `json:"lastFolder"` // "" = temporary files
+	LastFolder string `json:"lastFolder" toml:"last_folder"` // "" = temporary files
 	// RecentFolders are opened folders, most recent first.
-	RecentFolders []string `json:"recentFolders"`
+	RecentFolders []string `json:"recentFolders" toml:"recent_folders"`
 	// LanguageOverrides maps an absolute file path to a language id.
-	LanguageOverrides map[string]string `json:"languageOverrides"`
-	ExplorerWidth     int               `json:"explorerWidth"`
-	IOPanelWidth      int               `json:"ioPanelWidth"`
-	StdinHeight       int               `json:"stdinHeight"`
-	IOPanelCollapsed  bool              `json:"ioPanelCollapsed"` // right panel folded to a rail
-	StdinCollapsed    bool              `json:"stdinCollapsed"`
-	OutputCollapsed   bool              `json:"outputCollapsed"`
+	LanguageOverrides map[string]string `json:"languageOverrides" toml:"language_overrides"`
+	ExplorerWidth     int               `json:"explorerWidth" toml:"explorer_width"`
+	IOPanelWidth      int               `json:"ioPanelWidth" toml:"io_panel_width"`
+	StdinHeight       int               `json:"stdinHeight" toml:"stdin_height"`
+	IOPanelCollapsed  bool              `json:"ioPanelCollapsed" toml:"io_panel_collapsed"` // right panel folded to a rail
+	StdinCollapsed    bool              `json:"stdinCollapsed" toml:"stdin_collapsed"`
+	OutputCollapsed   bool              `json:"outputCollapsed" toml:"output_collapsed"`
 	// IOMode is the right panel's tab: "io" (STDIN up front, read-only output) or
 	// "console" (type input while the program runs). "" means the default ("io").
-	IOMode string `json:"ioMode"`
+	IOMode string `json:"ioMode" toml:"io_mode"`
 	// TestCases switches the I/O tab from one STDIN box to per-file test cases.
-	TestCases bool `json:"testCases"`
+	TestCases bool `json:"testCases" toml:"test_cases"`
 	// Timer is the top bar's stopwatch or countdown.
-	Timer Timer `json:"timer"`
+	Timer Timer `json:"timer" toml:"timer"`
 }
 
 // Timer is the top bar's stopwatch or countdown. It keeps when it was started, not a
 // running count, so it carries on across reloads and restarts. Times are milliseconds.
 type Timer struct {
-	Mode string `json:"mode"` // "stopwatch" or "countdown"
+	Mode string `json:"mode" toml:"mode"` // "stopwatch" or "countdown"
 	// Duration is the countdown's length.
-	Duration int64 `json:"duration"`
+	Duration int64 `json:"duration" toml:"duration"`
 	// Elapsed is the time counted before StartedAt (kept while paused).
-	Elapsed int64 `json:"elapsed"`
+	Elapsed int64 `json:"elapsed" toml:"elapsed"`
 	// StartedAt is when it was last started (Unix milliseconds); 0 while stopped.
-	StartedAt int64 `json:"startedAt"`
+	StartedAt int64 `json:"startedAt" toml:"started_at"`
 }
 
 // StatePatch is the body of PATCH /state. Nil fields are left unchanged.

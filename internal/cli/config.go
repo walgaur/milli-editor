@@ -17,7 +17,7 @@ import (
 	"milli/internal/settings"
 )
 
-// configKey is one setting in config.json that `milli config` can show, set and unset.
+// configKey is one setting in config.toml that `milli config` can show, set and unset.
 type configKey struct {
 	name  string
 	about string
@@ -84,7 +84,7 @@ var configKeys = []configKey{
 	},
 }
 
-// findConfigKey accepts the key as shown, or as written in config.json (publicURL).
+// findConfigKey accepts the key as shown, or as written in config.toml (public_url).
 func findConfigKey(name string) (configKey, error) {
 	n := strings.NewReplacer("_", "-", "publicurl", "public-url").Replace(strings.ToLower(name))
 	i := slices.IndexFunc(configKeys, func(k configKey) bool { return k.name == n })
@@ -102,7 +102,7 @@ func (a *app) configCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Show or change milli's settings (port, host, public-url)",
-		Long: "Show or change the settings in config.json: where milli listens and how it's reached.\n" +
+		Long: "Show or change the settings in config.toml: where milli listens and how it's reached.\n" +
 			"They apply the next time milli starts, including as a service. Flags given to\n" +
 			"`milli serve` override them for that run.",
 		Args: cobra.NoArgs,

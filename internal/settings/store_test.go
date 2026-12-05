@@ -1,10 +1,13 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -26,7 +29,7 @@ func newTestStore(t *testing.T) *Store {
 func TestSettingsLoadMerge(t *testing.T) {
 	tests := []struct {
 		name  string
-		file  string // settings.json content; "" = missing
+		file  string // an older Milli's settings.json content (moved to TOML on load); "" = missing
 		check func(t *testing.T, s api.Settings)
 	}{
 		{
@@ -121,7 +124,7 @@ func TestSettingsLoadMerge(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			st := newTestStore(t)
 			if tt.file != "" {
-				if err := os.WriteFile(filepath.Join(st.Dir(), settingsFile), []byte(tt.file), 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(st.Dir(), "settings.json"), []byte(tt.file), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -136,11 +139,139 @@ func TestSettingsLoadMerge(t *testing.T) {
 
 func TestSettingsCorruptFile(t *testing.T) {
 	st := newTestStore(t)
-	if err := os.WriteFile(filepath.Join(st.Dir(), settingsFile), []byte("{not json"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(st.Dir(), settingsFile), []byte("[editor]\nfont_size = 12\ntheme = dark\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Settings(); err == nil {
-		t.Fatal("expected parse error")
+	_, err := st.Settings()
+	if err == nil || !strings.Contains(err.Error(), "settings.toml, line 3 column 9") || !strings.HasSuffix(err.Error(), "(text needs quotes: theme = 'dark')") {
+		t.Fatalf("want the place of the mistake: %v", err)
+	}
+	// Saving from the page doesn't overwrite the hand edit: it says what to fix.
+	if _, err := st.SaveSettings(Defaults(testLangs)); err == nil || !strings.Contains(err.Error(), "line 3") {
+		t.Fatalf("save over a broken file: %v", err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(st.Dir(), settingsFile)); !strings.Contains(string(data), "theme = dark") {
+		t.Fatalf("the hand edit was overwritten:\n%s", data)
+	}
+	// An older Milli's broken settings.json is reported too (and left alone).
+	st = newTestStore(t)
+	if err := os.WriteFile(filepath.Join(st.Dir(), "settings.json"), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Settings(); err == nil || !strings.Contains(err.Error(), "settings.json") {
+		t.Fatalf("expected a parse error: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(st.Dir(), "settings.json")); err != nil {
+		t.Fatal("a settings.json that can't be read must be kept")
+	}
+}
+
+// Settings are saved as TOML that reads well and loads back the same.
+func TestQuoteHint(t *testing.T) {
+	for line, want := range map[string]string{
+		"theme = dark":               " (text needs quotes: theme = 'dark')",
+		"engine = ace # mine":        " (text needs quotes: engine = 'ace')",
+		"font_family = Adwaita Mono": " (text needs quotes: font_family = 'Adwaita Mono')",
+		"word_wrap = true":           "",
+		"font_size = 1x":             "",
+		"[editor":                    "",
+	} {
+		if got := quoteHint([]byte("a = 1\n"+line+"\n"), 2); got != want {
+			t.Errorf("%q: %q, want %q", line, got, want)
+		}
+	}
+}
+
+func TestSettingsTOML(t *testing.T) {
+	st := newTestStore(t)
+	want := Defaults(testLangs)
+	want.Editor.FontSize = 9
+	want.Editor.FontFamily = "Adwaita Mono"
+	want.Editor.ColorThemes = map[string]string{"monaco": "dark-2026"}
+	want.Keybindings = map[string]string{"toggleTimer": "Alt+Shift+T"}
+	ls := want.Languages["c"]
+	ls.Skip = []string{"*/uv/*"}
+	ls.Paths = []string{"/opt/gcc/bin/gcc"}
+	want.Languages["c"] = ls
+	saved, err := st.SaveSettings(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(st.Dir(), "settings.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, part := range []string{"# Milli editor settings.", "[editor]\n# 8 to 32\nfont_size = 9\n", "font_family = 'Adwaita Mono'", "[editor.color_themes]\nmonaco = 'dark-2026'", "[languages.c]", "skip = ['*/uv/*']", "[limits]\n# 16 or more\nmemory_limit_mb = 1024", "[keybindings]\ntoggleTimer = 'Alt+Shift+T'"} {
+		if !strings.Contains(text, part) {
+			t.Errorf("settings.toml lacks %q:\n%s", part, text)
+		}
+	}
+	got, err := st.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, saved) {
+		t.Errorf("loaded back:\n%+v\nsaved:\n%+v", got, saved)
+	}
+
+	// Hand-edited, with double quotes and comments: read as written.
+	edited := "# mine\n[editor]\nfont_size = 20 # bigger\ntheme = \"light\"\n\n[languages.python]\nflags = \"-X dev\"\nskip = [\"uv\", \".venv\"]\n"
+	if err := os.WriteFile(filepath.Join(st.Dir(), "settings.toml"), []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err = st.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Editor.FontSize != 20 || got.Editor.Theme != "light" || got.Editor.TabSize != 4 || got.Languages["python"].Flags != "-X dev" || !slices.Equal(got.Languages["python"].Skip, []string{"uv", ".venv"}) || got.Languages["c"].Flags != "-O2" {
+		t.Errorf("hand-edited settings: %+v %+v", got.Editor, got.Languages)
+	}
+}
+
+// An older Milli's JSON files are moved to TOML the first time they're read.
+func TestJSONFilesMoveToTOML(t *testing.T) {
+	st := newTestStore(t)
+	files := map[string]string{
+		"settings.json": `{"editor":{"fontSize":11,"engine":"ace"},"languages":{"python":{"flags":"-X dev","skip":["*/uv/*"]}}}`,
+		"state.json":    `{"lastFolder":"/home/a/code","recentFolders":["/home/a/code"],"ioMode":"console","timer":{"mode":"countdown","duration":60000}}`,
+		"config.json":   `{"port":8081,"publicURL":"https://milli.example.com"}`,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(st.Dir(), name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := st.Settings()
+	if err != nil || s.Editor.FontSize != 11 || s.Editor.Engine != "ace" || s.Languages["python"].Flags != "-X dev" || s.Languages["python"].Skip[0] != "*/uv/*" {
+		t.Fatalf("settings: %v %+v", err, s)
+	}
+	state, err := st.State()
+	if err != nil || state.LastFolder != "/home/a/code" || state.IOMode != "console" || state.Timer.Duration != 60000 {
+		t.Fatalf("state: %v %+v", err, state)
+	}
+	cfg, err := st.Config()
+	if err != nil || cfg.Port != 8081 || cfg.PublicURL != "https://milli.example.com" {
+		t.Fatalf("config: %v %+v", err, cfg)
+	}
+	for name := range files {
+		if _, err := os.Stat(filepath.Join(st.Dir(), name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s should be gone", name)
+		}
+		toml := strings.TrimSuffix(name, ".json") + ".toml"
+		if _, err := os.Stat(filepath.Join(st.Dir(), toml)); err != nil {
+			t.Errorf("%s missing", toml)
+		}
+	}
+	// And they read the same from TOML.
+	if s2, _ := st.Settings(); !reflect.DeepEqual(s, s2) {
+		t.Errorf("settings changed after the move:\n%+v\n%+v", s, s2)
+	}
+	if state2, _ := st.State(); !reflect.DeepEqual(state, state2) {
+		t.Errorf("state changed after the move:\n%+v\n%+v", state, state2)
+	}
+	if data, _ := os.ReadFile(filepath.Join(st.Dir(), "config.toml")); !strings.Contains(string(data), "port = 8081\npublic_url = 'https://milli.example.com'") {
+		t.Errorf("config.toml:\n%s", data)
 	}
 }
 
@@ -309,7 +440,7 @@ func TestConfigDefaults(t *testing.T) {
 	if cfg.Port != DefaultPort {
 		t.Fatalf("port = %d", cfg.Port)
 	}
-	if err := os.WriteFile(filepath.Join(st.Dir(), configFile), []byte(`{"port":8080}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(st.Dir(), configFile), []byte("port = 8080\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, _ = st.Config()

@@ -2,11 +2,12 @@ package cli
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/pelletier/go-toml/v2"
 
 	"milli/internal/language"
 )
@@ -26,12 +27,12 @@ func runCLI(t *testing.T, args ...string) (string, error) {
 
 func readConfigFile(t *testing.T, dir string) map[string]any {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(dir, "milli", "config.json"))
+	data, err := os.ReadFile(filepath.Join(dir, "milli", "config.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var m map[string]any
-	if err := json.Unmarshal(data, &m); err != nil {
+	if err := toml.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
 	}
 	return m
@@ -59,8 +60,8 @@ func TestConfigSetShowUnset(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := readConfigFile(t, dir)
-	if m["host"] != "0.0.0.0" || m["port"] != float64(8080) || m["publicURL"] != "https://milli.example.com" {
-		t.Fatalf("config.json = %v", m)
+	if m["host"] != "0.0.0.0" || m["port"] != int64(8080) || m["public_url"] != "https://milli.example.com" {
+		t.Fatalf("config.toml = %v", m)
 	}
 
 	if _, err := runCLI(t, "config", "unset", "host"); err != nil {
@@ -73,10 +74,10 @@ func TestConfigSetShowUnset(t *testing.T) {
 	if _, ok := m["host"]; ok {
 		t.Errorf("host should be gone after unset: %v", m)
 	}
-	if _, ok := m["publicURL"]; ok {
-		t.Errorf("publicURL should be gone after unset: %v", m)
+	if _, ok := m["public_url"]; ok {
+		t.Errorf("public_url should be gone after unset: %v", m)
 	}
-	if m["port"] != float64(8080) {
+	if m["port"] != int64(8080) {
 		t.Errorf("port should be kept: %v", m)
 	}
 }
@@ -101,8 +102,8 @@ func TestConfigRejectsBadValues(t *testing.T) {
 		}
 	}
 	// A refused value leaves the file as it was.
-	if m := readConfigFile(t, dir); m["port"] != float64(8080) || len(m) != 1 {
-		t.Errorf("config.json changed by a bad value: %v", m)
+	if m := readConfigFile(t, dir); m["port"] != int64(8080) || len(m) != 1 {
+		t.Errorf("config.toml changed by a bad value: %v", m)
 	}
 }
 
