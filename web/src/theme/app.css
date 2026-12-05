@@ -2532,75 +2532,319 @@ body.resizing-y * {
   min-width: 150px;
 }
 
-.language-row {
+/* Languages: the list on the left, the chosen language's settings on the right (full height). */
+.settings-pane[data-tab='languages']:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 0;
+  min-height: 100%;
 }
 
-.language-row + .language-row {
+.languages-split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: 18px;
+}
+
+.language-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 10px;
+  border-right: 1px solid var(--border);
+}
+
+.language-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.language-nav-item:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.language-nav-item.selected {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.language-nav-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.language-nav-version {
+  color: var(--text-faint);
+  font: 11px var(--font-mono);
+  white-space: nowrap;
+}
+
+.language-nav-version.missing {
+  color: var(--danger);
+  font-family: var(--font-ui);
+}
+
+.settings-modal:not(.searching) .language-row:not(.current) {
+  display: none;
+}
+
+.settings-modal.searching .language-nav {
+  display: none;
+}
+
+.settings-modal.searching .languages-split {
+  display: block;
+}
+
+.settings-modal.searching .language-row + .language-row {
+  margin-top: 12px;
+  padding-top: 12px;
   border-top: 1px dashed var(--border);
 }
 
-.language-info {
+.language-row {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+.language-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .language-name {
+  margin: 0;
+  font-size: 15px;
   font-weight: 600;
 }
 
-.language-version {
-  flex-basis: 100%;
-  color: var(--text-faint);
-  font: 11.5px/1.4 var(--font-mono);
+.language-status {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.language-status.missing {
+  color: var(--danger);
+}
+
+.language-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.language-section-label {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.language-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.language-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.language-inline > .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.language-version-select {
+  height: 30px;
+}
+
+.language-found,
+.language-added {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   overflow: hidden;
+}
+
+.language-added:empty {
+  display: none;
+}
+
+.language-found-row,
+.language-added-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+.language-found-row + .language-found-row,
+.language-added-row + .language-added-row {
+  border-top: 1px solid var(--border);
+}
+
+.language-found-row.used {
+  background: var(--accent-soft);
+}
+
+.language-found-label {
+  flex: none;
+  min-width: 92px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.language-found-path,
+.language-added-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.language-field {
-  display: grid;
-  grid-template-columns: 64px 1fr;
-  align-items: center;
-  gap: 8px;
+.language-added-path {
+  color: var(--text);
 }
 
-.language-field > span {
+.language-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--bg-hover);
   color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.language-tag.used {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.language-added-state {
+  flex: none;
+  max-width: 50%;
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.language-added-state.ok {
+  color: var(--success);
+  font-family: var(--font-mono);
+}
+
+.language-added-state.bad {
+  color: var(--danger);
+}
+
+.language-path-error {
+  color: var(--danger);
   font-size: 12px;
 }
 
-.language-flags {
-  display: flex;
-  gap: 4px;
+.language-path-error:empty {
+  display: none;
+}
+
+.language-hint {
+  color: var(--text-faint);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+@media (max-width: 560px) {
+  .languages-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .language-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 0 0 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .language-nav-item {
+    flex: none;
+  }
+}
+
+/* The version beside the language in the top bar, and its refresh button. */
+.version-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text);
+  font: 12.5px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.version-btn:hover:not(:disabled) {
+  border-color: var(--text-faint);
+}
+
+.version-btn:disabled {
+  opacity: 0.55;
+}
+
+.version-btn .icon {
+  color: var(--text-muted);
+}
+
+.version-refresh.spinning .icon {
+  animation: version-spin 0.8s linear infinite;
+}
+
+@keyframes version-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .flags-input {
   flex: 1;
   font-family: var(--font-mono);
   font-size: 12.5px;
-}
-
-.badge {
-  padding: 1px 7px;
-  border-radius: 10px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.badge.ok {
-  background: color-mix(in srgb, var(--success) 15%, transparent);
-  color: var(--success);
-}
-
-.badge.missing {
-  background: var(--warning-soft);
-  color: var(--warning);
 }
 
 /* Open folder */
@@ -2812,7 +3056,8 @@ body.resizing-y * {
 
 /* Phone width: the mark alone, and a narrower language box, so the timer and Run fit. */
 @media (max-width: 560px) {
-  .logo-bar .logo-word {
+  .logo-bar .logo-word,
+  .topbar .version-refresh {
     display: none;
   }
 

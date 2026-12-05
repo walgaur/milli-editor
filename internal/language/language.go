@@ -13,7 +13,7 @@ const (
 
 // Template placeholders. Command templates are argument arrays, never shell strings.
 const (
-	// PlaceholderTool expands to the detected toolchain command (e.g. "g++" or "py", "-3").
+	// PlaceholderTool expands to the compiler or interpreter chosen (e.g. "/usr/bin/g++").
 	PlaceholderTool = "{tool}"
 	// PlaceholderFlags expands to zero or more arguments parsed from the user's flags string.
 	PlaceholderFlags = "{flags}"
@@ -44,12 +44,32 @@ func (h HelperFile) For(interactive bool) string {
 	return h.Content
 }
 
-// Candidate is one way of invoking a toolchain, tried in order during detection.
-type Candidate struct {
-	// Command is the base invocation, e.g. ["python3"].
-	Command []string
-	// VersionArgs are appended to Command to print the version, e.g. ["--version"].
+// Toolchain says how to find a language's compilers or interpreters. Milli lists every one
+// it finds (several Pythons, GCC and Clang, …): on PATH by program name, and in the usual
+// install folders of version managers.
+type Toolchain struct {
+	// Usual is the program named when none is found ("g++").
+	Usual string
+	// Programs are the program names to look for, in order of preference.
+	Programs []Program
+	// Dirs are more folders to look in, as globs ("/usr/lib/jvm/*/bin"); "~/" is home.
+	Dirs []string
+	// VersionArgs make a program print its version (["--version"]).
 	VersionArgs []string
+	// MinMajor skips older versions (Python 2, Java before 11); 0 accepts any.
+	MinMajor int
+	// Needs is a program that must sit next to it ("javac": a Java runtime alone can't run
+	// .java files).
+	Needs string
+}
+
+// Program is a program name a toolchain may have.
+type Program struct {
+	// Name is a regular expression for the whole file name (`python3\.\d+`).
+	Name string
+	// Family names the implementation ("GCC", "Clang", "PyPy"), shown before the version;
+	// "" for a language's own interpreter (Python, Node.js, Java show just the version).
+	Family string
 }
 
 // Definition declaratively describes one language. Adding a language means adding one
@@ -73,8 +93,8 @@ type Definition struct {
 	// `java File.java`): a failed run whose stderr ends with this line is reported as a
 	// compile error rather than a runtime error. "" for the others.
 	CompileFailedMarker string
-	// Detect lists toolchain candidates in priority order.
-	Detect []Candidate
+	// Toolchain says how to find its compilers or interpreters.
+	Toolchain Toolchain
 	// ToolNoun names what's missing when no toolchain is found, e.g. "JDK"; "" means
 	// "<Name> compiler" or "<Name> interpreter".
 	ToolNoun string

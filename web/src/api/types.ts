@@ -48,11 +48,39 @@ export interface Language {
   kind: LanguageKind;
   defaultFlags: string;
   available: boolean;
+  /** First line of the version output of the one a run uses. */
   version: string;
-  /** The compiler/interpreter used or looked for: the path set in Settings, or the usual one. */
+  /** The compiler/interpreter a run uses, or the usual one ("g++") when none was found. */
   program: string;
-  /** The usual program ("g++"), used when no path is set. */
+  /** The usual program ("g++"). */
   defaultProgram: string;
+  /** Every compiler/interpreter found plus the added paths: usual family first, newest first. The first is "Latest". */
+  versions: LanguageVersion[];
+  /** Id of the version a run uses ("" when none was found). */
+  selected: string;
+  /** The version picked in the top bar isn't there any more; Latest is used. */
+  pinMissing: boolean;
+  /** The added paths in order, each with why it isn't listed ("" if it is). */
+  addedPaths: AddedPath[];
+}
+
+export interface LanguageVersion {
+  /** The program's path; settings' `program` pins it. */
+  id: string;
+  /** The path for display ("~/…"). */
+  program: string;
+  /** "3.14.0", or "GCC 14.2.0" / "Clang 19.1.7" / "PyPy 3.10.14". */
+  label: string;
+  /** First line of its version output. */
+  line: string;
+  added: boolean;
+  /** The user's path as typed in Settings, when added. */
+  addedAs?: string;
+}
+
+export interface AddedPath {
+  path: string;
+  problem?: string;
 }
 
 export interface Settings {
@@ -98,8 +126,10 @@ export interface FontList {
 
 export interface LanguageSettings {
   flags: string;
-  /** Compiler/interpreter: a program name or full path; "" or absent = the usual one. */
-  path?: string;
+  /** Compilers/interpreters added by the user (each one program), listed with the ones found. */
+  paths?: string[];
+  /** The version picked in the top bar (a version's id); absent = Latest. */
+  program?: string;
 }
 
 export interface LimitSettings {

@@ -1,7 +1,7 @@
-// Top bar: logo, timer, language dropdown, Run/Stop. (Save state and the theme live in the status bar.)
+// Top bar: logo, timer, language dropdown with the version it runs with, Run/Stop. (Save state and the theme live in the status bar.)
 import type { Language } from '../api/types';
 import { type AppState, activeRun, activeTab, store } from '../state/appState';
-import { detectLanguage, overrideFor } from '../state/languages';
+import { detectLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
 import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
 import { clearChildren, h, isMac } from '../util/dom';
@@ -9,6 +9,7 @@ import { icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
 import { timerButton } from './timer';
+import { type MenuItem, togglePopupMenu } from './popupMenu';
 
 const AUTO_VALUE = '__auto__';
 
@@ -23,6 +24,30 @@ export function mountTopbar(parent: HTMLElement): void {
     text: 'override',
     title: 'Language chosen manually for this file. Pick "Auto" to reset.',
   });
+  // The version the language runs with: the latest found, or the one picked here.
+  const versionLabel = h('span', { class: 'version-label' });
+  const versionBtn = h('button', {
+    class: 'version-btn',
+    attrs: { type: 'button', 'aria-haspopup': 'menu' },
+    on: { click: () => openVersions() },
+  }, [versionLabel, icon('chevronDown', 10)]);
+  let refreshing = false;
+  const refreshBtn = h('button', {
+    class: 'icon-btn version-refresh',
+    title: 'Look for installed versions again',
+    attrs: { type: 'button', 'aria-label': 'Look for installed versions again' },
+    on: {
+      click: () => {
+        if (refreshing) return;
+        refreshing = true;
+        refreshBtn.classList.add('spinning');
+        void refreshLanguages(true).finally(() => {
+          refreshing = false;
+          refreshBtn.classList.remove('spinning');
+        });
+      },
+    },
+  }, [icon('reset', 13)]);
   const runLabel = h('span', { text: 'Run' });
   const runIcon = h('span', { class: 'run-icon' });
   const runBtn = h('button', { class: 'btn btn-run', on: { click: toggleRun } }, [runIcon, runLabel]);
@@ -39,7 +64,7 @@ export function mountTopbar(parent: HTMLElement): void {
       logo('bar'),
       h('div', { class: 'spacer' }),
       timerButton(),
-      h('div', { class: 'language-picker' }, [languageSelect, overrideMarker]),
+      h('div', { class: 'language-picker' }, [languageSelect, overrideMarker, versionBtn, refreshBtn]),
       runBtn,
     ]),
   );
@@ -70,6 +95,7 @@ export function mountTopbar(parent: HTMLElement): void {
       languageSelect.disabled = !ready;
       overrideMarker.hidden = !override;
     }
+    renderVersion(effective && s.languages.find((l) => l.id === effective.id), ready);
     // Run/Stop is about the active file; other files may be running too.
     const run = activeRun(s);
     languageSelect.classList.toggle('attention', run.needsLanguage);
@@ -84,6 +110,37 @@ export function mountTopbar(parent: HTMLElement): void {
       clearChildren(runIcon);
       runIcon.append(icon(running ? 'stop' : 'play', 14));
     }
+  }
+
+  function renderVersion(lang: Language | undefined, ready: boolean): void {
+    const version = lang?.versions.find((v) => v.id === lang.selected);
+    versionBtn.hidden = !lang || !version;
+    refreshBtn.hidden = !lang;
+    if (!lang || !version) return;
+    const pinned = isPinned(lang);
+    versionLabel.textContent = version.label;
+    versionBtn.disabled = !ready;
+    versionBtn.classList.toggle('pinned', pinned);
+    versionBtn.title = `${lang.name} ${version.label}${pinned ? ' (picked)' : ' (latest)'}: ${version.program}`;
+  }
+
+  function openVersions(): void {
+    const tab = activeTab();
+    const effective = tab ? (overrideFor(tab.path) ?? detectLanguage(tab.path)) : undefined;
+    const lang = effective && store.get().languages.find((l) => l.id === effective.id);
+    if (!lang || lang.versions.length === 0) return;
+    const pinned = isPinned(lang);
+    const latest = lang.versions[0];
+    const items: MenuItem[] = [
+      { label: `Latest (${latest.label})`, hint: 'Moves on when a newer one is installed', checked: !pinned, onSelect: () => pickVersion(lang, null) },
+      ...lang.versions.map((v) => ({
+        label: v.label,
+        hint: v.added ? `${v.program} · added` : v.program,
+        checked: pinned && v.id === lang.selected,
+        onSelect: () => pickVersion(lang, v.id),
+      })),
+    ];
+    togglePopupMenu(versionBtn, `${lang.name} version`, items, 'below');
   }
 
   store.select(

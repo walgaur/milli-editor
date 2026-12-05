@@ -2,8 +2,8 @@
 import * as api from '../api/client';
 import type { Language } from '../api/types';
 import { extname } from '../util/paths';
-import { store } from './appState';
-import { settingsSaved } from './settings';
+import { showToast, store } from './appState';
+import { settingsSaved, updateSettings } from './settings';
 
 /** Absolute path used to key per-file overrides in server state. */
 export function absolutePath(relPath: string): string | null {
@@ -41,12 +41,55 @@ export function highlightLanguageId(relPath: string): string {
   return effectiveLanguage(relPath)?.monacoId ?? 'plaintext';
 }
 
-/** Asks the server again which compilers/interpreters it finds (after a path setting changed). */
-export async function refreshLanguages(): Promise<void> {
+/**
+ * Asks the server again which compilers/interpreters it finds (after a setting changed).
+ * `rescan` makes it look on disk again instead of reusing its last look (the ↻ button).
+ */
+export async function refreshLanguages(rescan = false): Promise<void> {
   await settingsSaved();
   try {
-    store.set({ languages: await api.getLanguages() });
+    applyLanguages(await api.getLanguages(rescan));
   } catch {
     // Keep the old list; the next change or reload tries again.
   }
+}
+
+/** Takes a language list from the server. A picked version that's gone: back to Latest, said once. */
+export function applyLanguages(languages: Language[]): void {
+  store.set({ languages });
+  const gone = languages.filter((l) => l.pinMissing && store.get().settings.languages[l.id]?.program);
+  if (gone.length === 0) return;
+  updateSettings((d) => {
+    for (const l of gone) {
+      const ls = d.languages[l.id];
+      if (ls) delete ls.program;
+    }
+  });
+  for (const l of gone) {
+    const latest = l.versions[0];
+    showToast(
+      latest
+        ? `The ${l.name} version you picked isn't there any more: using ${latest.label}, the latest.`
+        : `The ${l.name} version you picked isn't there any more.`,
+      'info',
+    );
+  }
+  void refreshLanguages();
+}
+
+/** Picks the version a language runs with (null = Latest). Shown at once; the server confirms. */
+export function pickVersion(lang: Language, versionId: string | null): void {
+  updateSettings((d) => {
+    const ls = (d.languages[lang.id] ??= { flags: lang.defaultFlags });
+    if (versionId === null) delete ls.program;
+    else ls.program = versionId;
+  });
+  const id = versionId ?? lang.versions[0]?.id ?? '';
+  store.update((s) => ({ languages: s.languages.map((l) => (l.id === lang.id ? { ...l, selected: id } : l)) }));
+  void refreshLanguages();
+}
+
+/** Whether a version was picked for the language (else it follows Latest). */
+export function isPinned(lang: Language): boolean {
+  return !!store.get().settings.languages[lang.id]?.program;
 }

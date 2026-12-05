@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -361,5 +362,33 @@ func TestToolPathRules(t *testing.T) {
 		if err := checkToolPath(p); (err == nil) != ok {
 			t.Errorf("checkToolPath(%q) = %v, want ok=%v", p, err, ok)
 		}
+	}
+}
+
+func TestLanguagePathsAndPin(t *testing.T) {
+	// An older settings file's single path becomes an added path, pinned.
+	got := Normalize(api.Settings{Languages: map[string]api.LanguageSettings{
+		"python": {Flags: "-u", Path: "~/venv/bin/python"},
+		"java":   {Paths: []string{" /opt/jdk/bin/java ", "/opt/jdk/bin/java", "", "bad/relative"}, Program: "/opt/jdk/bin/java"},
+	}}, nil).Languages
+	py := got["python"]
+	if !slices.Equal(py.Paths, []string{"~/venv/bin/python"}) || py.Program != "~/venv/bin/python" || py.Path != "" || py.Flags != "-u" {
+		t.Fatalf("python = %+v", py)
+	}
+	if java := got["java"]; !slices.Equal(java.Paths, []string{"/opt/jdk/bin/java"}) || java.Program != "/opt/jdk/bin/java" {
+		t.Fatalf("java = %+v (paths cleaned and deduplicated)", java)
+	}
+
+	st := Defaults(map[string]string{"python": ""})
+	st.Languages["python"] = api.LanguageSettings{Paths: []string{"relative/python"}}
+	if err := Validate(st); err == nil || !strings.Contains(err.Error(), "languages.python.paths[0]") {
+		t.Fatalf("relative added path: %v", err)
+	}
+	st.Languages["python"] = api.LanguageSettings{Paths: make([]string, MaxToolPaths+1)}
+	for i := range st.Languages["python"].Paths {
+		st.Languages["python"].Paths[i] = "/p"
+	}
+	if err := Validate(st); err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Fatalf("too many paths: %v", err)
 	}
 }

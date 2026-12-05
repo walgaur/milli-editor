@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"milli/internal/api"
 	"milli/internal/toolchain"
 )
 
@@ -22,29 +23,44 @@ func (a *app) langCmd() *cobra.Command {
 func (a *app) langListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
-		Short: "Show every language with the program it uses and its version",
-		Long: "Show every language with the compiler or interpreter milli uses and its version.\n" +
-			"Milli finds the usual program (g++, python3, node, java…) on your PATH; to use another\n" +
-			"one, set its path in the editor: Settings → Languages.",
+		Short: "Show every compiler and interpreter milli found, and which one runs",
+		Long: "Show every compiler and interpreter milli found for each language; * marks the one\n" +
+			"Run uses (the newest, or the one picked in the editor's top bar). Milli looks on your\n" +
+			"PATH and in the usual install folders (pyenv, nvm, SDKMAN, /usr/lib/jvm, …); add others\n" +
+			"in the editor: Settings → Languages.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			paths := map[string]string{}
+			var langs map[string]api.LanguageSettings
 			if store, err := a.store(); err == nil {
 				if st, err := store.Settings(); err == nil {
-					for id, ls := range st.Languages {
-						paths[id] = ls.Path
-					}
+					langs = st.Languages
 				}
 			}
-			catalog := toolchain.NewCatalog(a.langs, toolchain.NewDetector(time.Minute), func() map[string]string { return paths })
+			catalog := toolchain.NewCatalog(a.langs, toolchain.NewDetector(time.Minute), func() map[string]api.LanguageSettings { return langs })
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-			fmt.Fprintln(tw, "ID\tNAME\tPROGRAM\tSTATUS\tVERSION")
+			fmt.Fprintln(tw, "LANGUAGE\tVERSION\tPROGRAM")
 			for _, l := range catalog.List(cmd.Context()) {
-				status, version := "not found", "-"
-				if l.Available {
-					status, version = "ok", l.Version
+				if len(l.Versions) == 0 {
+					fmt.Fprintf(tw, "%s\t  not found\t%s\n", l.Name, l.DefaultProgram)
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", l.ID, l.Name, l.Program, status, version)
+				for i, v := range l.Versions {
+					name, mark, note := "", " ", ""
+					if i == 0 {
+						name = l.Name
+					}
+					if v.ID == l.Selected {
+						mark = "*"
+					}
+					if v.Added {
+						note = "  (added)"
+					}
+					fmt.Fprintf(tw, "%s\t%s %s\t%s%s\n", name, mark, v.Label, v.Program, note)
+				}
+				for _, p := range l.AddedPaths {
+					if p.Problem != "" {
+						fmt.Fprintf(tw, "\t  ✗ not used\t%s: %s\n", p.Path, p.Problem)
+					}
+				}
 			}
 			return tw.Flush()
 		},

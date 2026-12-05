@@ -61,11 +61,41 @@ type Language struct {
 	DefaultFlags string   `json:"defaultFlags"`
 	Available    bool     `json:"available"`
 	Version      string   `json:"version"` // first line of the version output; "" when unavailable
-	// Program is the compiler/interpreter used or looked for: the path set in Settings, or
-	// the usual program ("g++").
+	// Program is the compiler/interpreter a run uses, or the usual one ("g++") when none
+	// was found.
 	Program string `json:"program"`
-	// DefaultProgram is the usual program for the language, used when no path is set.
+	// DefaultProgram is the usual program for the language ("g++").
 	DefaultProgram string `json:"defaultProgram"`
+	// Versions are the compilers/interpreters found, with the user's added paths: the
+	// usual family first (GCC before Clang), newest first. The first is "Latest".
+	Versions []LanguageVersion `json:"versions"`
+	// Selected is the id of the version a run uses ("" when none was found).
+	Selected string `json:"selected"`
+	// PinMissing: the version picked in the top bar isn't there any more; Latest is used.
+	PinMissing bool `json:"pinMissing"`
+	// AddedPaths are the user's paths in the order set, each with why it isn't listed ("" if it is).
+	AddedPaths []AddedPath `json:"addedPaths"`
+}
+
+// LanguageVersion is one compiler or interpreter found for a language.
+type LanguageVersion struct {
+	// ID is the program's path; settings' program pins it.
+	ID string `json:"id"`
+	// Program is the path for display, with the home folder as "~".
+	Program string `json:"program"`
+	// Label is how it is shown: "3.14.0", or "GCC 14.2.0" / "Clang 19.1.7" / "PyPy 3.10.14".
+	Label string `json:"label"`
+	// Line is the first line of its version output.
+	Line  string `json:"line"`
+	Added bool   `json:"added"` // one of the user's paths
+	// AddedAs is the user's path as typed in Settings, when Added.
+	AddedAs string `json:"addedAs,omitempty"`
+}
+
+// AddedPath is one of the user's paths for a language, with why it isn't listed.
+type AddedPath struct {
+	Path    string `json:"path"`
+	Problem string `json:"problem,omitempty"` // "" when it is listed
 }
 
 // Settings is the global settings document (GET/PUT /settings).
@@ -103,8 +133,13 @@ type EditorSettings struct {
 // LanguageSettings hold per-language user settings.
 type LanguageSettings struct {
 	Flags string `json:"flags"`
-	// Path is the compiler or interpreter to use: a program name ("python3.12") or a full
-	// path ("/opt/jdk-25/bin/java", "~/venvs/ml/bin/python"). "" finds the usual one.
+	// Paths are compilers or interpreters the user added, listed with the ones milli finds:
+	// each one program, a full path ("/opt/jdk-25/bin/java", "~/venvs/ml/bin/python") or a
+	// name on PATH ("python3.12").
+	Paths []string `json:"paths,omitempty"`
+	// Program is the version picked in the top bar (a version's id); "" uses the latest.
+	Program string `json:"program,omitempty"`
+	// Path is the single path of older settings; it moves into Paths and Program on load.
 	Path string `json:"path,omitempty"`
 }
 

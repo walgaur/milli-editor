@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"milli/internal/api"
 	"milli/internal/fonts"
 	"milli/internal/instance"
 	"milli/internal/process"
@@ -174,7 +175,7 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 			Token:     store.CurrentToken,
 			Version:   a.version,
 			OS:        runtime.GOOS,
-			Languages: toolchain.NewCatalog(a.langs, detector, languagePaths(store)),
+			Languages: toolchain.NewCatalog(a.langs, detector, languageSettings(store)),
 			Settings:  store,
 			Runner:    run,
 			System:    sysinfo.NewSampler(ws.Root),
@@ -332,16 +333,12 @@ func (a *app) tokenCmd() *cobra.Command {
 }
 
 // languagePaths reads the compiler/interpreter paths set in Settings → Languages.
-func languagePaths(store *settings.Store) func() map[string]string {
-	return func() map[string]string {
+func languageSettings(store *settings.Store) func() map[string]api.LanguageSettings {
+	return func() map[string]api.LanguageSettings {
 		st, err := store.Settings()
 		if err != nil {
 			return nil
 		}
-		paths := make(map[string]string, len(st.Languages))
-		for id, ls := range st.Languages {
-			paths[id] = ls.Path
-		}
-		return paths
+		return st.Languages
 	}
 }

@@ -47,8 +47,15 @@ func Definitions() []Definition {
 			Compile:      []string{PlaceholderTool, PlaceholderFlags, "-x", "c", PlaceholderSrc, PlaceholderHelper, "-o", PlaceholderOut},
 			Run:          []string{PlaceholderOut},
 			Helper:       outputHelper,
-			Detect: []Candidate{
-				{Command: []string{"gcc"}, VersionArgs: versionFlag},
+			Toolchain: Toolchain{
+				Usual: "gcc",
+				Programs: []Program{
+					{Name: `gcc`, Family: "GCC"},
+					{Name: `gcc-\d+`, Family: "GCC"},
+					{Name: `clang`, Family: "Clang"},
+					{Name: `clang-\d+`, Family: "Clang"},
+				},
+				VersionArgs: versionFlag,
 			},
 		},
 		{
@@ -61,8 +68,15 @@ func Definitions() []Definition {
 			Compile:      []string{PlaceholderTool, PlaceholderFlags, "-x", "c++", PlaceholderSrc, PlaceholderHelper, "-o", PlaceholderOut},
 			Run:          []string{PlaceholderOut},
 			Helper:       outputHelper,
-			Detect: []Candidate{
-				{Command: []string{"g++"}, VersionArgs: versionFlag},
+			Toolchain: Toolchain{
+				Usual: "g++",
+				Programs: []Program{
+					{Name: `g\+\+`, Family: "GCC"},
+					{Name: `g\+\+-\d+`, Family: "GCC"},
+					{Name: `clang\+\+`, Family: "Clang"},
+					{Name: `clang\+\+-\d+`, Family: "Clang"},
+				},
+				VersionArgs: versionFlag,
 			},
 		},
 		{
@@ -75,9 +89,22 @@ func Definitions() []Definition {
 			Run:          []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
 			// Unbuffered output so a stopped or killed program still shows what it printed.
 			Env: []string{"PYTHONUNBUFFERED=1", "PYTHONDONTWRITEBYTECODE=1"},
-			Detect: []Candidate{
-				{Command: []string{"python3"}, VersionArgs: versionFlag},
-				{Command: []string{"python"}, VersionArgs: versionFlag},
+			Toolchain: Toolchain{
+				Usual: "python3",
+				Programs: []Program{
+					{Name: `python3\.\d+`},
+					{Name: `python3`},
+					{Name: `python`},
+					{Name: `pypy3(\.\d+)?`, Family: "PyPy"},
+				},
+				Dirs: []string{
+					"~/.pyenv/versions/*/bin",
+					"~/.local/share/uv/python/*/bin",
+					"~/.local/share/mise/installs/python/*/bin",
+					"~/.asdf/installs/python/*/bin",
+				},
+				VersionArgs: versionFlag,
+				MinMajor:    3,
 			},
 		},
 		{
@@ -90,9 +117,20 @@ func Definitions() []Definition {
 			Run:          []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
 			// Debian and Ubuntu used to name the binary nodejs.
 			ToolNoun: "Node.js",
-			Detect: []Candidate{
-				{Command: []string{"node"}, VersionArgs: versionFlag},
-				{Command: []string{"nodejs"}, VersionArgs: versionFlag},
+			Toolchain: Toolchain{
+				Usual: "node",
+				Programs: []Program{
+					{Name: `node`},
+					{Name: `nodejs`},
+				},
+				Dirs: []string{
+					"~/.nvm/versions/node/*/bin",
+					"~/.local/share/fnm/node-versions/*/installation/bin",
+					"~/.volta/tools/image/node/*/bin",
+					"~/.local/share/mise/installs/node/*/bin",
+					"~/.asdf/installs/nodejs/*/bin",
+				},
+				VersionArgs: versionFlag,
 			},
 		},
 		{
@@ -107,8 +145,22 @@ func Definitions() []Definition {
 			Run:                 []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
 			CompileFailedMarker: "error: compilation failed",
 			ToolNoun:            "JDK", // single-file mode needs the compiler, which a bare Java runtime lacks
-			Detect: []Candidate{
-				{Command: []string{"java"}, VersionArgs: versionFlag},
+			Toolchain: Toolchain{
+				Usual: "java",
+				Programs: []Program{
+					{Name: `java`},
+				},
+				Dirs: []string{
+					"/usr/lib/jvm/*/bin",
+					"/opt/*/bin",
+					"~/.sdkman/candidates/java/*/bin",
+					"~/.jdks/*/bin",
+					"~/.local/share/mise/installs/java/*/bin",
+					"~/.asdf/installs/java/*/bin",
+				},
+				VersionArgs: versionFlag,
+				MinMajor:    11, // single-file source mode
+				Needs:       "javac",
 			},
 		},
 	}

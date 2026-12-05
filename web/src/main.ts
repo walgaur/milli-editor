@@ -24,6 +24,7 @@ import { hasUnsavedTabs, saveActive } from './state/tabs';
 import { startPageEvents } from './state/pageEvents';
 import { claimEditor, collectHandoffs, leaveEditor, leftEditor, showOpenElsewhere } from './state/oneEditor';
 import { setWorkspace } from './state/workspace';
+import { applyLanguages } from './state/languages';
 import { h } from './util/dom';
 import { APP_NAME, logo } from './util/logo';
 
@@ -120,6 +121,7 @@ async function loadInitialData(): Promise<void> {
     api.getWorkspace().then(setWorkspace),
   ]);
   if (store.get().unauthorized) return;
+  applyLanguages(store.get().languages); // now that settings are in: a picked version that's gone
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed) showToast(`Couldn't load everything from the server: ${api.errorMessage(failed.reason)}`);
 }

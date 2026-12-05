@@ -119,6 +119,8 @@ func (fakeLanguages) List(context.Context) []api.Language {
 	return []api.Language{{ID: "c", Name: "C", Available: true}}
 }
 
+func (fakeLanguages) Refresh() {}
+
 type fakeFonts struct{}
 
 func (fakeFonts) List(refresh bool) []api.Font {

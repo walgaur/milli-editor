@@ -111,6 +111,19 @@ func Validate(s api.Settings) error {
 		if err := checkToolPath(ls.Path); err != nil {
 			errs = append(errs, fmt.Errorf("languages.%s.path: %w", id, err))
 		}
+		if err := checkToolPath(ls.Program); err != nil {
+			errs = append(errs, fmt.Errorf("languages.%s.program: %w", id, err))
+		}
+		if len(ls.Paths) > MaxToolPaths {
+			errs = append(errs, fmt.Errorf("languages.%s.paths: at most %d", id, MaxToolPaths))
+		}
+		for i, p := range ls.Paths {
+			if p == "" {
+				errs = append(errs, fmt.Errorf("languages.%s.paths[%d]: empty", id, i))
+			} else if err := checkToolPath(p); err != nil {
+				errs = append(errs, fmt.Errorf("languages.%s.paths[%d]: %w", id, i, err))
+			}
+		}
 	}
 	if len(s.Keybindings) > maxKeybindings {
 		errs = append(errs, fmt.Errorf("at most %d keybindings", maxKeybindings))
@@ -170,11 +183,7 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 		langs[id] = ls
 	}
 	for id, ls := range s.Languages {
-		ls.Path = strings.TrimSpace(ls.Path)
-		if checkToolPath(ls.Path) != nil {
-			ls.Path = ""
-		}
-		langs[id] = ls
+		langs[id] = normalizeLanguage(ls)
 	}
 	s.Languages = langs
 	if s.Keybindings == nil {
@@ -184,6 +193,35 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 }
 
 const maxToolPathLen = 4096
+
+// MaxToolPaths is how many compilers or interpreters can be added per language.
+const MaxToolPaths = 16
+
+// normalizeLanguage cleans a language's paths and moves an older single path into the
+// added paths, pinned (it was chosen on purpose, so runs keep using it).
+func normalizeLanguage(ls api.LanguageSettings) api.LanguageSettings {
+	var paths []string
+	for _, p := range ls.Paths {
+		p = strings.TrimSpace(p)
+		if p != "" && checkToolPath(p) == nil && !slices.Contains(paths, p) && len(paths) < MaxToolPaths {
+			paths = append(paths, p)
+		}
+	}
+	if old := strings.TrimSpace(ls.Path); old != "" && checkToolPath(old) == nil {
+		if !slices.Contains(paths, old) && len(paths) < MaxToolPaths {
+			paths = append(paths, old)
+		}
+		if ls.Program == "" {
+			ls.Program = old
+		}
+	}
+	ls.Paths, ls.Path = paths, ""
+	ls.Program = strings.TrimSpace(ls.Program)
+	if checkToolPath(ls.Program) != nil {
+		ls.Program = ""
+	}
+	return ls
+}
 
 // checkToolPath accepts "" (find the usual program), a program name on PATH ("python3.12"),
 // or a full path ("/opt/jdk/bin/java", "~/venvs/ml/bin/python"). Relative paths are refused:

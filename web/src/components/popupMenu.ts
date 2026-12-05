@@ -1,4 +1,4 @@
-// A small menu that opens above an anchor (status bar items). Arrow keys move, Enter picks,
+// A small menu that opens above an anchor (status bar items), or below it (top bar). Arrow keys move, Enter picks,
 // Escape or any outside click closes it. One menu is open at a time. Items with a preview
 // (color themes) are shown live while moving through them; closing without picking puts the
 // saved choice back.
@@ -24,7 +24,7 @@ export function closePopupMenu(): void {
 }
 
 /** Opens a menu for `anchor` (or closes it if it is already open for that anchor). */
-export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuItem[]): void {
+export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuItem[], placement: 'above' | 'below' = 'above'): void {
   const wasOpenHere = anchor.getAttribute('aria-expanded') === 'true';
   closePopupMenu();
   if (wasOpenHere) return;
@@ -68,12 +68,17 @@ export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuI
   ]);
   document.body.append(menu);
 
-  // Above the anchor, kept inside the window.
+  // Above (or below) the anchor, kept inside the window.
   const a = anchor.getBoundingClientRect();
   const m = menu.getBoundingClientRect();
   const left = Math.max(8, Math.min(a.left, window.innerWidth - m.width - 8));
   menu.style.left = `${left}px`;
-  menu.style.bottom = `${window.innerHeight - a.top + 6}px`;
+  if (placement === 'below') {
+    menu.style.top = `${a.bottom + 6}px`;
+    menu.style.maxHeight = `${window.innerHeight - a.bottom - 18}px`;
+  } else {
+    menu.style.bottom = `${window.innerHeight - a.top + 6}px`;
+  }
 
   anchor.setAttribute('aria-expanded', 'true');
   (buttons.find((b) => b.classList.contains('checked')) ?? buttons[0])?.focus({ preventScroll: true });

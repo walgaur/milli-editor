@@ -49,7 +49,7 @@ On a server? `milli serve --host 0.0.0.0` makes it reachable from other machines
 
 **C, C++, Python, JavaScript** (Node.js) **and Java**, using what's installed on your machine. More are planned.
 
-Install them the usual way for your system; Milli finds them on your PATH, and `milli lang list` shows what it found. To use a different one (another version, a JDK in `/opt`, a virtualenv's Python), set its path in **Settings → Languages**.
+Install them the usual way for your system. Milli finds every version you have (on your PATH, and in pyenv, nvm, SDKMAN, `/usr/lib/jvm` and the like), runs the newest, and lets you pick another next to the language in the top bar. `milli lang list` shows what it found; add others (a virtualenv's Python, a JDK in `/opt`) in **Settings → Languages**.
 
 ## Features
 

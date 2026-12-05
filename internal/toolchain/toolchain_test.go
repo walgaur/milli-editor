@@ -4,105 +4,252 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"milli/internal/api"
 	"milli/internal/language"
 )
 
-var missingDef = language.Definition{ID: "nope", Name: "Nope", Kind: language.Compiled, Detect: []language.Candidate{
-	{Command: []string{"milli-definitely-not-installed-xyz"}, VersionArgs: []string{"--version"}},
-	{Command: []string{"milli-also-not-installed-xyz"}},
-}}
-
-func TestDetectMissingAndCache(t *testing.T) {
-	d := NewDetector(time.Minute)
-	st := d.Detect(context.Background(), missingDef, "")
-	if st.Available {
-		t.Fatalf("expected unavailable, got %+v", st)
-	}
-	if st.Program != "milli-definitely-not-installed-xyz" || st.Custom {
-		t.Errorf("Program = %q (custom %v), want the usual program's name", st.Program, st.Custom)
-	}
-	if _, ok := d.cache["nope\x00"]; !ok {
-		t.Fatal("result not cached")
-	}
-}
-
-// fakeCompiler writes an executable script that prints a version.
-func fakeCompiler(t *testing.T, dir, name string) string {
+// fake writes an executable script that prints a version line.
+func fake(t *testing.T, dir, name, line string) string {
 	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, []byte("#!/bin/sh\necho 'fake compiler 9.9'\n"), 0o755); err != nil {
+	if err := os.WriteFile(p, []byte("#!/bin/sh\necho '"+line+"'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return p
 }
 
-func TestDetectCustomPath(t *testing.T) {
-	d := NewDetector(time.Minute)
-	tool := fakeCompiler(t, t.TempDir(), "my-g++")
+// pyDef looks for python3.N and python3 on PATH and in <home>/pythons/*/bin.
+var pyDef = language.Definition{ID: "py", Name: "Python", Kind: language.Interpreted, Toolchain: language.Toolchain{
+	Usual:       "python3",
+	Programs:    []language.Program{{Name: `python3\.\d+`}, {Name: `python3`}, {Name: `python`}, {Name: `pypy3`, Family: "PyPy"}},
+	Dirs:        []string{"~/pythons/*/bin"},
+	VersionArgs: []string{"--version"},
+	MinMajor:    3,
+}}
 
-	st := d.Detect(context.Background(), missingDef, tool)
-	if !st.Available || st.Version != "fake compiler 9.9" || !st.Custom || st.Program != tool {
-		t.Fatalf("custom path: %+v", st)
-	}
-	if len(st.Command) != 1 || st.Command[0] != tool {
-		t.Errorf("Command = %q, want the custom path", st.Command)
-	}
-
-	// Each path is detected (and cached) on its own: changing it takes effect at once.
-	if st := d.Detect(context.Background(), missingDef, "/nowhere/g++"); st.Available || !st.Custom || st.Program != "/nowhere/g++" {
-		t.Errorf("missing custom path: %+v", st)
-	}
-	if st := d.Detect(context.Background(), missingDef, ""); st.Available {
-		t.Errorf("no path: %+v", st)
-	}
-}
-
-func TestDetectCustomPathNotExecutable(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "plain-file")
-	if err := os.WriteFile(p, []byte("not a program"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if st := NewDetector(time.Minute).Detect(context.Background(), missingDef, p); st.Available {
-		t.Fatalf("a non-executable file was accepted: %+v", st)
-	}
-}
-
-func TestDetectCustomPathFromHome(t *testing.T) {
-	home := t.TempDir()
+// isolate gives the test its own PATH and home folder.
+func isolate(t *testing.T) (bin, home string) {
+	t.Helper()
+	bin, home = t.TempDir(), t.TempDir()
+	t.Setenv("PATH", bin)
 	t.Setenv("HOME", home)
-	if err := os.MkdirAll(filepath.Join(home, "bin"), 0o755); err != nil {
+	return bin, home
+}
+
+func labels(f Found) []string {
+	var out []string
+	for _, v := range f.Versions {
+		out = append(out, v.Label())
+	}
+	return out
+}
+
+func TestFindListsNewestFirstAndMergesLinks(t *testing.T) {
+	bin, home := isolate(t)
+	py312 := fake(t, bin, "python3.12", "Python 3.12.4")
+	fake(t, bin, "python3.15", "Python 3.15.0a2") // a pre-release still counts as newest
+	if err := os.Symlink(py312, filepath.Join(bin, "python3")); err != nil {
 		t.Fatal(err)
 	}
-	fakeCompiler(t, filepath.Join(home, "bin"), "py")
-	st := NewDetector(time.Minute).Detect(context.Background(), missingDef, "~/bin/py")
-	if !st.Available || st.Command[0] != filepath.Join(home, "bin", "py") || st.Program != "~/bin/py" {
-		t.Fatalf("~ path: %+v", st)
+	fake(t, bin, "python", "Python 2.7.18")              // too old
+	fake(t, bin, "python3-config", "not an interpreter") // name doesn't fit
+	fake(t, filepath.Join(home, "pythons", "3.13.1", "bin"), "python3.13", "Python 3.13.1")
+	fake(t, filepath.Join(home, ".pyenv", "shims"), "python3.9", "Python 3.9.0") // shims are skipped
+	t.Setenv("PATH", bin+":"+filepath.Join(home, ".pyenv", "shims"))
+	fake(t, bin, "pypy3", "Python 3.10.14 (abc) [PyPy 7.3.17]")
+
+	f := NewDetector(time.Minute).Find(context.Background(), pyDef, nil)
+	if got, want := labels(f), []string{"3.15.0a2", "3.13.1", "3.12.4", "PyPy 3.10.14"}; !slices.Equal(got, want) {
+		t.Fatalf("versions = %q, want %q", got, want)
+	}
+	// python3 → python3.12 is listed once, by its real name.
+	if v := f.Versions[2]; v.Path != py312 {
+		t.Errorf("3.12 listed as %s", v.Path)
+	}
+}
+
+func TestAddedPathsReplaceFoundAndReportProblems(t *testing.T) {
+	bin, home := isolate(t)
+	fake(t, bin, "python3.12", "Python 3.12.4")
+	fake(t, bin, "python3.11", "Python 3.11.9")
+	mine := fake(t, filepath.Join(home, "venv", "bin"), "python", "Python 3.12.4")
+	newer := fake(t, filepath.Join(home, "build"), "py-dev", "Python 3.16.0a1")
+	old := fake(t, filepath.Join(home, "old"), "python", "Python 2.7.18")
+	notExec := filepath.Join(home, "plain")
+	if err := os.WriteFile(notExec, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	added := []string{"~/venv/bin/python", newer, old, notExec, "/nowhere/python", home}
+	f := NewDetector(time.Minute).Find(context.Background(), pyDef, added)
+	if got, want := labels(f), []string{"3.16.0a1", "3.12.4", "3.11.9"}; !slices.Equal(got, want) {
+		t.Fatalf("versions = %q, want %q", got, want)
+	}
+	if v := f.Versions[1]; v.Path != mine || !v.Added {
+		t.Errorf("3.12.4 should be the added one: %+v", v)
+	}
+	problems := map[string]string{}
+	for _, p := range f.Problems {
+		problems[p.Path] = p.Problem
+	}
+	for path, want := range map[string]string{
+		"~/venv/bin/python": "",
+		newer:               "",
+		old:                 "too old",
+		notExec:             "not executable",
+		"/nowhere/python":   "not found",
+		home:                "folder",
+	} {
+		if got := problems[path]; (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("problem for %s = %q, want %q", path, got, want)
+		}
+	}
+	if len(f.Problems) != len(added) {
+		t.Errorf("problems listed %d paths, want each of the %d added", len(f.Problems), len(added))
+	}
+}
+
+func TestResolvePinAndFallback(t *testing.T) {
+	bin, _ := isolate(t)
+	fake(t, bin, "python3.13", "Python 3.13.1")
+	py312 := fake(t, bin, "python3.12", "Python 3.12.4")
+	d := NewDetector(time.Minute)
+	ctx := context.Background()
+
+	st := d.Resolve(ctx, pyDef, api.LanguageSettings{})
+	if !st.Available || st.Command[0] != filepath.Join(bin, "python3.13") || st.Pinned || st.Version != "Python 3.13.1" {
+		t.Fatalf("latest: %+v", st)
+	}
+	st = d.Resolve(ctx, pyDef, api.LanguageSettings{Program: py312})
+	if st.Command[0] != py312 || !st.Pinned {
+		t.Fatalf("pinned by path: %+v", st)
+	}
+	// An older setting names the program on PATH.
+	if st = d.Resolve(ctx, pyDef, api.LanguageSettings{Program: "python3.12"}); st.Command[0] != py312 || !st.Pinned {
+		t.Fatalf("pinned by name: %+v", st)
+	}
+	// Gone: the latest is used, and it says so.
+	st = d.Resolve(ctx, pyDef, api.LanguageSettings{Program: "/gone/python3.9"})
+	if st.Command[0] != filepath.Join(bin, "python3.13") || !st.PinMissing || st.Pinned {
+		t.Fatalf("missing pin: %+v", st)
+	}
+}
+
+func TestFamiliesAndNeeds(t *testing.T) {
+	bin, home := isolate(t)
+	fake(t, bin, "g++", "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)")
+	fake(t, bin, "clang++", "clang version 19.1.7 (Fedora 19.1.7-2.fc41)")
+	cpp := language.Definition{ID: "cpp", Name: "C++", Kind: language.Compiled, Toolchain: language.Toolchain{
+		Usual:       "g++",
+		Programs:    []language.Program{{Name: `g\+\+`, Family: "GCC"}, {Name: `clang\+\+`, Family: "Clang"}},
+		VersionArgs: []string{"--version"},
+	}}
+	d := NewDetector(time.Minute)
+	// GCC first although Clang's number is bigger: they're different compilers.
+	if got, want := labels(d.Find(context.Background(), cpp, nil)), []string{"GCC 14.2.1", "Clang 19.1.7"}; !slices.Equal(got, want) {
+		t.Fatalf("C++ = %q, want %q", got, want)
+	}
+
+	java := language.Definition{ID: "java", Name: "Java", Toolchain: language.Toolchain{
+		Usual: "java", Programs: []language.Program{{Name: `java`}}, Dirs: []string{"~/jvm/*/bin"},
+		VersionArgs: []string{"--version"}, MinMajor: 11, Needs: "javac",
+	}}
+	jdk := filepath.Join(home, "jvm", "jdk-21", "bin")
+	fake(t, jdk, "java", "openjdk 21.0.5 2024-10-15 LTS")
+	fake(t, jdk, "javac", "javac 21.0.5")
+	fake(t, filepath.Join(home, "jvm", "jre-25", "bin"), "java", "openjdk 25 2025-09-16") // no javac
+	got := d.Find(context.Background(), java, []string{filepath.Join(home, "jvm", "jre-25", "bin", "java")})
+	if l := labels(got); !slices.Equal(l, []string{"21.0.5"}) {
+		t.Fatalf("Java = %q, want only the JDK", l)
+	}
+	if p := got.Problems[0].Problem; !strings.Contains(p, "no javac next to it") {
+		t.Errorf("JRE problem = %q", p)
+	}
+}
+
+func TestScanIsCachedAndRefreshed(t *testing.T) {
+	bin, _ := isolate(t)
+	fake(t, bin, "python3.12", "Python 3.12.4")
+	d := NewDetector(time.Hour)
+	if n := len(d.Find(context.Background(), pyDef, nil).Versions); n != 1 {
+		t.Fatalf("found %d", n)
+	}
+	fake(t, bin, "python3.13", "Python 3.13.1")
+	if n := len(d.Find(context.Background(), pyDef, nil).Versions); n != 1 {
+		t.Fatalf("scan not reused: found %d", n)
+	}
+	d.Refresh()
+	if n := len(d.Find(context.Background(), pyDef, nil).Versions); n != 2 {
+		t.Fatalf("after Refresh: found %d", n)
+	}
+}
+
+func TestParseAndCompareVersions(t *testing.T) {
+	for line, want := range map[string]string{
+		"Python 3.14.0":    "3.14.0",
+		"Python 3.15.0a2":  "3.15.0a2",
+		"Python 3.14.0rc1": "3.14.0rc1",
+		"v24.1.0":          "24.1.0",
+		"gcc (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)":  "14.2.1",
+		"gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0":       "13.2.0",
+		"Debian clang version 19.1.7 (3+b1)":            "19.1.7",
+		"openjdk 25 2025-09-16":                         "25",
+		"openjdk 17.0.17 2025-10-21 LTS":                "17.0.17",
+		"openjdk 26-ea 2026-03-17":                      "26-ea",
+		"Python 3.10.14 (39dc8d3c85a7) [PyPy 7.3.17 …]": "3.10.14",
+	} {
+		got, _, ok := parseVersion(line)
+		if !ok || got != want {
+			t.Errorf("parseVersion(%q) = %q, %v; want %q", line, got, ok, want)
+		}
+	}
+	if _, _, ok := parseVersion("no digits here"); ok {
+		t.Error("parsed a version from a line without one")
+	}
+	order := []string{"Python 3.8.20", "Python 3.12.4", "Python 3.15.0a1", "Python 3.15.0a2", "Python 3.15.0b1", "Python 3.15.0rc1", "Python 3.15.0", "Python 3.15.1", "openjdk 26-ea", "openjdk 26"}
+	for i := 1; i < len(order); i++ {
+		_, a, _ := parseVersion(order[i-1])
+		_, b, _ := parseVersion(order[i])
+		if compareVersions(a, b) >= 0 || compareVersions(b, a) <= 0 {
+			t.Errorf("%q should be older than %q", order[i-1], order[i])
+		}
 	}
 }
 
 func TestMissingMessage(t *testing.T) {
 	cpp := language.Definition{Name: "C++", Kind: language.Compiled}
-	py := language.Definition{Name: "Python", Kind: language.Interpreted}
 	java := language.Definition{Name: "Java", Kind: language.Interpreted, ToolNoun: "JDK"}
-	for _, c := range []struct {
-		def  language.Definition
-		st   Status
-		want []string
-	}{
-		{cpp, Status{Program: "g++"}, []string{"C++ compiler not found (g++)", "Install it, or set its path in Settings → Languages"}},
-		{py, Status{Program: "python3"}, []string{"Python interpreter not found (python3)"}},
-		{java, Status{Program: "java"}, []string{"JDK not found (java)"}},
-		{cpp, Status{Program: "/opt/gcc/bin/g++", Custom: true}, []string{"C++ compiler not found at /opt/gcc/bin/g++", "clear it to use the usual one"}},
-	} {
-		got := MissingMessage(c.def, c.st)
-		for _, w := range c.want {
-			if !strings.Contains(got, w) {
-				t.Errorf("MissingMessage = %q, want it to contain %q", got, w)
+	if got := MissingMessage(cpp, Status{Program: "g++"}); !strings.Contains(got, "C++ compiler not found (g++)") || !strings.Contains(got, "add its path in Settings → Languages") {
+		t.Errorf("MissingMessage = %q", got)
+	}
+	st := Status{Program: "java", Found: Found{Problems: []api.AddedPath{{Path: "/opt/jre/bin/java", Problem: "no javac next to it"}}}}
+	if got := MissingMessage(java, st); !strings.Contains(got, "JDK not found (java)") || !strings.Contains(got, "/opt/jre/bin/java, no javac next to it") {
+		t.Errorf("MissingMessage = %q", got)
+	}
+}
+
+// Every built-in language's program names are valid patterns.
+func TestDefinitionPatterns(t *testing.T) {
+	for _, def := range language.Definitions() {
+		if def.Toolchain.Usual == "" || len(def.Toolchain.Programs) == 0 {
+			t.Errorf("%s: no programs to look for", def.ID)
+		}
+		for _, p := range def.Toolchain.Programs {
+			if _, err := regexp.Compile(`^(?:` + p.Name + `)$`); err != nil {
+				t.Errorf("%s: bad program pattern %q: %v", def.ID, p.Name, err)
 			}
+		}
+		if _, ok := NewDetector(0).match(def.Toolchain, def.Toolchain.Usual); !ok {
+			t.Errorf("%s: the usual program %q doesn't match its patterns", def.ID, def.Toolchain.Usual)
 		}
 	}
 }

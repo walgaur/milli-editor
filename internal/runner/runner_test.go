@@ -44,7 +44,7 @@ func newTestRunner(t *testing.T, mutate func(*api.Settings)) *Runner {
 func requireToolchain(t *testing.T, id string) {
 	t.Helper()
 	def, _ := language.MustDefault().Get(id)
-	if !toolchain.NewDetector(time.Minute).Detect(context.Background(), def, "").Available {
+	if !toolchain.NewDetector(time.Minute).Resolve(context.Background(), def, api.LanguageSettings{}).Available {
 		t.Skipf("%s toolchain not installed", id)
 	}
 }
@@ -353,7 +353,7 @@ func assertTempEmpty(t *testing.T, r *Runner) {
 
 func pyQuote(s string) string { return "r'" + s + "'" }
 
-func TestRunUsesTheToolPathFromSettings(t *testing.T) {
+func TestRunUsesTheVersionPickedInSettings(t *testing.T) {
 	requireToolchain(t, "python")
 	python, err := exec.LookPath("python3")
 	if err != nil {
@@ -362,23 +362,31 @@ func TestRunUsesTheToolPathFromSettings(t *testing.T) {
 	// A wrapper that marks its output, so the test can tell it ran instead of python3.
 	dir := t.TempDir()
 	wrapper := filepath.Join(dir, "my-python")
-	script := "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'My Python 1.0'; exit; fi\necho via-wrapper\nexec " + python + " \"$@\"\n"
+	script := "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'Python 3.99.0'; exit; fi\necho via-wrapper\nexec " + python + " \"$@\"\n"
 	if err := os.WriteFile(wrapper, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	r := newTestRunner(t, func(s *api.Settings) {
-		s.Languages["python"] = api.LanguageSettings{Path: wrapper}
-	})
-	res := r.RunBuffered(context.Background(), Request{FileName: "w.py", Content: "print('hi')\n"})
-	if res.Status != api.StatusSuccess || res.Stdout != "via-wrapper\nhi\n" {
-		t.Fatalf("custom path not used: %+v", res)
+	run := func(ls api.LanguageSettings) api.RunResult {
+		r := newTestRunner(t, func(s *api.Settings) {
+			s.Languages["python"] = settings.Normalize(api.Settings{Languages: map[string]api.LanguageSettings{"python": ls}}, nil).Languages["python"]
+		})
+		return r.RunBuffered(context.Background(), Request{FileName: "w.py", Content: "print('hi')\n"})
 	}
 
-	r = newTestRunner(t, func(s *api.Settings) {
-		s.Languages["python"] = api.LanguageSettings{Path: "/nowhere/python9"}
-	})
-	res = r.RunBuffered(context.Background(), Request{FileName: "w.py", Content: "print('hi')\n"})
-	if res.Status != api.StatusToolchainMissing || !strings.Contains(res.Message, "not found at /nowhere/python9") {
-		t.Fatalf("missing custom path: %+v", res)
+	// Added and pinned.
+	if res := run(api.LanguageSettings{Paths: []string{wrapper}, Program: wrapper}); res.Status != api.StatusSuccess || res.Stdout != "via-wrapper\nhi\n" {
+		t.Fatalf("pinned added path not used: %+v", res)
+	}
+	// Added only: it is the newest (3.99), so Latest picks it.
+	if res := run(api.LanguageSettings{Paths: []string{wrapper}}); res.Stdout != "via-wrapper\nhi\n" {
+		t.Fatalf("newest added path not used: %+v", res)
+	}
+	// An older settings file's single path keeps working.
+	if res := run(api.LanguageSettings{Path: wrapper}); res.Stdout != "via-wrapper\nhi\n" {
+		t.Fatalf("old path setting not used: %+v", res)
+	}
+	// Pinned but gone: the latest found runs instead.
+	if res := run(api.LanguageSettings{Program: "/nowhere/python9"}); res.Status != api.StatusSuccess || res.Stdout != "hi\n" {
+		t.Fatalf("missing pin didn't fall back: %+v", res)
 	}
 }

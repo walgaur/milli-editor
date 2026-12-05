@@ -137,8 +137,9 @@ export function getInfo(): Promise<Info> {
 
 // Languages
 
-export function getLanguages(): Promise<Language[]> {
-  return request('GET', '/languages');
+/** The languages with the compilers/interpreters found; `refresh` looks for them again. */
+export function getLanguages(refresh = false): Promise<Language[]> {
+  return request('GET', refresh ? '/languages?refresh=1' : '/languages');
 }
 
 // Test cases

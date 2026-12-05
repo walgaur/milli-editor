@@ -2,38 +2,50 @@ package toolchain
 
 import (
 	"context"
+	"os"
 	"slices"
 	"strings"
+	"sync"
 
 	"milli/internal/api"
 	"milli/internal/language"
 )
 
-// Catalog combines language definitions with toolchain availability.
+// Catalog combines language definitions with the toolchains found for them.
 type Catalog struct {
 	langs    *language.Registry
 	detector *Detector
-	paths    func() map[string]string
+	settings func() map[string]api.LanguageSettings
 }
 
-// NewCatalog returns a Catalog over a registry and detector. paths returns the user's
-// compiler/interpreter settings by language id (nil: none).
-func NewCatalog(langs *language.Registry, detector *Detector, paths func() map[string]string) *Catalog {
-	return &Catalog{langs: langs, detector: detector, paths: paths}
+// NewCatalog returns a Catalog over a registry and detector. settings returns the user's
+// language settings by id (nil: none).
+func NewCatalog(langs *language.Registry, detector *Detector, settings func() map[string]api.LanguageSettings) *Catalog {
+	return &Catalog{langs: langs, detector: detector, settings: settings}
 }
 
-// List returns every language with its availability, in definition order.
+// Refresh makes the next List look for toolchains again.
+func (c *Catalog) Refresh() { c.detector.Refresh() }
+
+// List returns every language with its toolchains, in definition order.
 func (c *Catalog) List(ctx context.Context) []api.Language {
 	defs := c.langs.All()
-	var paths map[string]string
-	if c.paths != nil {
-		paths = c.paths()
+	var all map[string]api.LanguageSettings
+	if c.settings != nil {
+		all = c.settings()
 	}
-	statuses := c.detector.DetectAll(ctx, defs, paths)
+	statuses := make([]Status, len(defs))
+	var wg sync.WaitGroup
+	for i, d := range defs {
+		wg.Go(func() { statuses[i] = c.detector.Resolve(ctx, d, all[d.ID]) })
+	}
+	wg.Wait()
+
+	home, _ := os.UserHomeDir()
 	out := make([]api.Language, 0, len(defs))
-	for _, d := range defs {
-		st := statuses[d.ID]
-		out = append(out, api.Language{
+	for i, d := range defs {
+		st := statuses[i]
+		lang := api.Language{
 			ID:             d.ID,
 			Name:           d.Name,
 			Extensions:     slices.Clone(d.Extensions),
@@ -42,17 +54,39 @@ func (c *Catalog) List(ctx context.Context) []api.Language {
 			DefaultFlags:   d.DefaultFlags,
 			Available:      st.Available,
 			Version:        st.Version,
-			Program:        st.Program,
-			DefaultProgram: defaultProgram(d),
-		})
+			Program:        tildePath(st.Program, home),
+			DefaultProgram: d.Toolchain.Usual,
+			Versions:       []api.LanguageVersion{},
+			PinMissing:     st.PinMissing,
+			AddedPaths:     st.Found.Problems,
+		}
+		if lang.AddedPaths == nil {
+			lang.AddedPaths = []api.AddedPath{}
+		}
+		for _, v := range st.Found.Versions {
+			lang.Versions = append(lang.Versions, api.LanguageVersion{
+				ID:      v.Path,
+				Program: tildePath(v.Path, home),
+				Label:   v.Label(),
+				Line:    v.Line,
+				Added:   v.Added,
+				AddedAs: v.AddedAs,
+			})
+		}
+		if st.Available {
+			lang.Selected = st.Command[0]
+		}
+		out = append(out, lang)
 	}
 	return out
 }
 
-// defaultProgram is the language's first candidate, e.g. "g++".
-func defaultProgram(d language.Definition) string {
-	if len(d.Detect) == 0 || len(d.Detect[0].Command) == 0 {
-		return ""
+// tildePath shows a path in the home folder as "~/…".
+func tildePath(p, home string) string {
+	if home != "" && home != "/" {
+		if rest, ok := strings.CutPrefix(p, home+"/"); ok {
+			return "~/" + rest
+		}
 	}
-	return strings.Join(d.Detect[0].Command, " ")
+	return p
 }

@@ -27,7 +27,12 @@ func (h *handlers) info(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, api.Info{Name: "milli", Version: h.cfg.Version, APIVersion: api.APIVersion, OS: h.cfg.OS})
 }
 
+// languages lists the languages with their compilers/interpreters; ?refresh=1 looks for
+// them again (the refresh button by the version).
 func (h *handlers) languages(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("refresh") == "1" {
+		h.cfg.Languages.Refresh()
+	}
 	writeJSON(w, http.StatusOK, h.cfg.Languages.List(r.Context()))
 }
 

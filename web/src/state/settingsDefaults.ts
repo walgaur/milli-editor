@@ -52,7 +52,12 @@ export function normalizeSettings(raw: unknown): Settings {
     for (const [id, value] of Object.entries(raw.languages)) {
       if (isObject(value) && typeof value.flags === 'string') {
         languages[id] = { flags: value.flags };
-        if (typeof value.path === 'string' && value.path !== '') languages[id].path = value.path;
+        const paths = Array.isArray(value.paths) ? value.paths.filter((p): p is string => typeof p === 'string' && p !== '') : [];
+        // An older settings file's single path: added, and picked (the server does the same).
+        if (typeof value.path === 'string' && value.path !== '' && !paths.includes(value.path)) paths.push(value.path);
+        if (paths.length > 0) languages[id].paths = paths;
+        const program = typeof value.program === 'string' && value.program !== '' ? value.program : typeof value.path === 'string' ? value.path : '';
+        if (program !== '') languages[id].program = program;
       }
     }
   }

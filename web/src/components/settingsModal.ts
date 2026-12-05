@@ -2,7 +2,7 @@
 // General) and a search box that finds settings across all tabs. Changes apply instantly.
 import type { EditorEngineId, Language, Settings } from '../api/types';
 import { store } from '../state/appState';
-import { refreshLanguages } from '../state/languages';
+import { effectiveLanguage, pickVersion, refreshLanguages } from '../state/languages';
 import { resetSettings, updateSettings } from '../state/settings';
 import {
   EDITOR_ENGINES,
@@ -13,9 +13,8 @@ import {
   TAB_SIZES,
   defaultSettings,
 } from '../state/settingsDefaults';
-import { debounce } from '../util/debounce';
 import { clearChildren, h } from '../util/dom';
-import { icon } from '../util/icons';
+import { fileIcon, icon } from '../util/icons';
 import { confirmDialog } from './confirmDialog';
 import { isCapturingShortcut } from '../state/keybindings';
 import { shortcutsEditor } from './shortcutsEditor';
@@ -92,7 +91,10 @@ class SettingsView {
   private readonly backdrop: HTMLElement;
   private readonly modal: HTMLElement;
   private readonly syncers: (() => void)[] = [];
+  // Languages: the list on the left, the chosen language's settings on the right.
+  private readonly languageNav = h('div', { class: 'language-nav', attrs: { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': 'Languages' } });
   private readonly languageList = h('div', { class: 'settings-languages' });
+  private languageId = '';
   private readonly shortcuts = shortcutsEditor();
   private readonly fonts = fontPicker();
   private languagesKey = '';
@@ -190,10 +192,7 @@ class SettingsView {
         'limits stdout stderr',
       ),
     ]);
-    this.addPane('languages', [
-      h('p', { class: 'settings-hint', text: 'Flags for each compiler or interpreter, and which program to use: leave Program empty to use the usual one on your PATH, or give a name or full path (/opt/jdk-25/bin/java, ~/venvs/ml/bin/python).' }),
-      this.languageList,
-    ]);
+    this.addPane('languages', [h('div', { class: 'languages-split' }, [this.languageNav, this.languageList])]);
     this.addPane('keyboard', [this.shortcuts.element]);
     this.addPane('general', [
       this.row(
@@ -384,7 +383,7 @@ class SettingsView {
       appearance: 'Theme, color theme, font and font size',
       editor: 'Editor engine, tab size, word wrap, minimap and smooth caret',
       running: 'Test cases (off) and the memory and output limits',
-      languages: 'Every language’s compiler flags',
+      languages: 'Every language’s flags, and versions back to Latest (your added paths stay)',
       keyboard: 'Every keyboard shortcut',
       general: 'System usage in the status bar',
     };
@@ -425,8 +424,15 @@ class SettingsView {
         break;
       case 'languages':
         updateSettings((s) => {
-          s.languages = {};
+          // Flags back to default and versions back to Latest; added paths stay.
+          const kept: Settings['languages'] = {};
+          for (const lang of store.get().languages) {
+            const paths = s.languages[lang.id]?.paths;
+            kept[lang.id] = paths?.length ? { flags: lang.defaultFlags, paths } : { flags: lang.defaultFlags };
+          }
+          s.languages = kept;
         });
+        void refreshLanguages();
         break;
       case 'keyboard':
         updateSettings((s) => {
@@ -589,83 +595,224 @@ class SettingsView {
   }
 
   private renderLanguages(languages: Language[]): void {
+    clearChildren(this.languageNav);
     clearChildren(this.languageList);
     if (languages.length === 0) {
       this.languageList.append(h('p', { class: 'muted', text: 'Loading languages…' }));
       return;
     }
-    for (const lang of languages) this.languageList.append(this.languageRow(lang));
+    if (!languages.some((l) => l.id === this.languageId)) {
+      // Open on the active file's language.
+      const path = store.get().activePath;
+      this.languageId = (path && effectiveLanguage(path)?.id) || languages[0].id;
+    }
+    for (const lang of languages) {
+      this.languageNav.append(this.languageNavItem(lang));
+      this.languageList.append(this.languageRow(lang));
+    }
+    this.showLanguage(this.languageId);
+  }
+
+  private showLanguage(id: string): void {
+    this.languageId = id;
+    for (const b of this.languageNav.querySelectorAll<HTMLButtonElement>('.language-nav-item')) {
+      const on = b.dataset.id === id;
+      b.classList.toggle('selected', on);
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+    for (const row of this.languageList.querySelectorAll<HTMLElement>('.language-row')) row.classList.toggle('current', row.dataset.id === id);
+  }
+
+  private languageNavItem(lang: Language): HTMLElement {
+    const version = h('span', { class: 'language-nav-version' });
+    const b = h('button', {
+      class: 'language-nav-item',
+      dataset: { id: lang.id },
+      attrs: { type: 'button', role: 'tab', 'aria-controls': `language-${lang.id}` },
+      on: {
+        click: () => this.showLanguage(lang.id),
+        keydown: (e) => {
+          const items = [...this.languageNav.querySelectorAll<HTMLButtonElement>('.language-nav-item')];
+          let i = items.indexOf(b);
+          if (e.key === 'ArrowDown') i = (i + 1) % items.length;
+          else if (e.key === 'ArrowUp') i = (i - 1 + items.length) % items.length;
+          else if (e.key === 'Home') i = 0;
+          else if (e.key === 'End') i = items.length - 1;
+          else return;
+          e.preventDefault();
+          items[i].focus();
+          this.showLanguage(items[i].dataset.id ?? '');
+        },
+      },
+    }, [fileIcon(lang.id), h('span', { class: 'language-nav-name', text: lang.name }), version]);
+    this.syncers.push(() => {
+      const l = store.get().languages.find((x) => x.id === lang.id) ?? lang;
+      const v = l.versions.find((x) => x.id === l.selected);
+      version.textContent = v ? v.label : 'not found';
+      version.classList.toggle('missing', !v);
+    });
+    return b;
   }
 
   private languageRow(lang: Language): HTMLElement {
     const current = (): Language => store.get().languages.find((l) => l.id === lang.id) ?? lang;
     const settingsOf = (s: Settings) => s.languages[lang.id] ?? { flags: lang.defaultFlags };
 
-    // Flags
-    const input = h('input', {
+    // --- Version: Latest or a picked one (the same choice as the top bar) ---
+    const status = h('p', { class: 'language-status' });
+    const versionSelect = h('select', { class: 'input language-version-select', attrs: { 'aria-label': `${lang.name} version` } });
+    versionSelect.addEventListener('change', () => pickVersion(current(), versionSelect.value || null));
+    const refresh = h('button', {
+      class: 'icon-btn version-refresh',
+      title: 'Look for installed versions again',
+      attrs: { type: 'button', 'aria-label': 'Look for installed versions again' },
+      on: {
+        click: () => {
+          if (refresh.classList.contains('spinning')) return;
+          refresh.classList.add('spinning');
+          void refreshLanguages(true).finally(() => refresh.classList.remove('spinning'));
+        },
+      },
+    }, [icon('reset', 14)]);
+
+    // --- Found: everything listed, the user's paths included ---
+    const found = h('div', { class: 'language-found' });
+
+    // --- Your paths: programs added by hand ---
+    const added = h('div', { class: 'language-added' });
+    const pathInput = h('input', {
+      class: 'input',
+      attrs: { type: 'text', spellcheck: 'false', placeholder: `~/…/bin/${lang.defaultProgram}`, 'aria-label': `Add a ${lang.name} program` },
+    });
+    const pathError = h('small', { class: 'language-path-error' });
+    const addPath = (): void => {
+      const p = pathInput.value.trim();
+      const problem = toolPathProblem(p, settingsOf(store.get().settings).paths ?? []);
+      pathError.textContent = problem;
+      if (problem) return;
+      updateSettings((d) => {
+        const ls = (d.languages[lang.id] ??= { flags: lang.defaultFlags });
+        ls.paths = [...(ls.paths ?? []), p];
+      });
+      pathInput.value = '';
+      void refreshLanguages();
+    };
+    pathInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addPath();
+      }
+    });
+    pathInput.addEventListener('input', () => (pathError.textContent = ''));
+    const addBtn = h('button', { class: 'btn btn-small', text: 'Add', attrs: { type: 'button' }, on: { click: addPath } });
+    const removePath = (p: string): void => {
+      const version = current().versions.find((v) => v.addedAs === p);
+      updateSettings((d) => {
+        const ls = d.languages[lang.id];
+        if (!ls) return;
+        ls.paths = (ls.paths ?? []).filter((x) => x !== p);
+        if (ls.program && (ls.program === p || ls.program === version?.id)) delete ls.program; // it was picked: back to Latest
+      });
+      void refreshLanguages();
+    };
+
+    // --- Flags ---
+    const flags = h('input', {
       class: 'input flags-input',
       attrs: { type: 'text', spellcheck: 'false', placeholder: 'no flags', 'aria-label': `${lang.name} flags` },
     });
-    input.addEventListener('input', () =>
+    flags.addEventListener('input', () =>
       updateSettings((d) => {
-        d.languages[lang.id] = { ...settingsOf(d), flags: input.value };
+        d.languages[lang.id] = { ...settingsOf(d), flags: flags.value };
       }),
     );
-    const reset = this.iconButton('reset', 'Reset to default flags', () => {
+    const resetFlags = this.iconButton('reset', 'Reset to default flags', () => {
       updateSettings((d) => {
         d.languages[lang.id] = { ...settingsOf(d), flags: lang.defaultFlags };
       });
-      input.value = lang.defaultFlags;
+      flags.value = lang.defaultFlags;
     });
 
-    // Program: the compiler/interpreter to use ("" = the usual one, found on PATH).
-    const pathInput = h('input', {
-      class: 'input flags-input',
-      attrs: {
-        type: 'text',
-        spellcheck: 'false',
-        placeholder: `${lang.defaultProgram}, found automatically`,
-        'aria-label': `${lang.name} compiler or interpreter`,
-      },
-    });
-    const recheck = debounce(() => void refreshLanguages(), 600);
-    const setPath = (value: string): void => {
-      updateSettings((d) => {
-        d.languages[lang.id] = { ...settingsOf(d), path: value.trim() };
-      });
-      recheck();
-    };
-    pathInput.addEventListener('input', () => setPath(pathInput.value));
-    const clearPath = this.iconButton('reset', 'Use the usual program, found automatically', () => {
-      pathInput.value = '';
-      setPath('');
-    });
-
-    const badge = h('span', { class: 'badge' });
-    const detail = h('small', { class: 'language-version' });
+    let listKey = '';
     this.syncers.push(() => {
       const st = settingsOf(store.get().settings);
-      if (document.activeElement !== input) input.value = st.flags;
-      reset.disabled = st.flags === lang.defaultFlags;
-      if (document.activeElement !== pathInput) pathInput.value = st.path ?? '';
-      clearPath.disabled = !st.path;
+      if (document.activeElement !== flags) flags.value = st.flags;
+      resetFlags.disabled = st.flags === lang.defaultFlags;
 
       const l = current();
-      badge.className = `badge ${l.available ? 'ok' : 'missing'}`;
-      badge.textContent = l.available ? 'Found' : 'Not found';
-      detail.textContent = l.available
-        ? l.version || l.program
-        : st.path
-          ? `Nothing runnable at ${st.path}. Check the path, or clear it.`
-          : `Install ${l.defaultProgram}, or set its path below.`;
-      detail.title = l.available ? `${l.program}: ${l.version}` : '';
+      const pinned = !!st.program;
+      const key = JSON.stringify([l.versions, l.selected, l.addedPaths, st.paths, pinned]);
+      if (key === listKey) return;
+      listKey = key;
+
+      const used = l.versions.find((v) => v.id === l.selected);
+      status.textContent = used
+        ? `Runs with ${lang.name} ${used.label} (${pinned ? 'picked' : 'the latest'}): ${used.program}`
+        : `Nothing found. Install ${l.defaultProgram}, or add its path below.`;
+      status.classList.toggle('missing', !used);
+
+      clearChildren(versionSelect);
+      versionSelect.disabled = l.versions.length === 0;
+      if (l.versions.length === 0) versionSelect.append(h('option', { text: 'None found', attrs: { value: '' } }));
+      else versionSelect.append(h('option', { text: `Latest (${l.versions[0].label})`, attrs: { value: '' } }));
+      for (const v of l.versions) versionSelect.append(h('option', { text: `${v.label} — ${v.program}`, attrs: { value: v.id } }));
+      versionSelect.value = pinned && used ? used.id : '';
+
+      clearChildren(found);
+      if (l.versions.length === 0) found.append(h('p', { class: 'muted', text: `None on this machine (looked for ${l.defaultProgram} and similar names on PATH and in the usual install folders).` }));
+      for (const v of l.versions) {
+        found.append(
+          h('div', { class: `language-found-row${v.id === l.selected ? ' used' : ''}`, title: v.line }, [
+            h('span', { class: 'language-found-label', text: v.label }),
+            h('span', { class: 'language-found-path', text: v.program, title: v.program }),
+            v.added ? h('span', { class: 'language-tag', text: 'added' }) : null,
+            v.id === l.selected ? h('span', { class: 'language-tag used', text: 'runs' }) : null,
+          ]),
+        );
+      }
+
+      clearChildren(added);
+      for (const p of st.paths ?? []) {
+        const problem = l.addedPaths.find((a) => a.path === p)?.problem;
+        const version = l.versions.find((v) => v.addedAs === p);
+        const known = l.addedPaths.some((a) => a.path === p);
+        const state = problem
+          ? h('span', { class: 'language-added-state bad', text: problem })
+          : version
+            ? h('span', { class: 'language-added-state ok', text: version.label })
+            : h('span', { class: 'language-added-state', text: known ? 'same program as another path' : 'checking…' });
+        const remove = this.iconButton('close', `Remove ${p}`, () => removePath(p));
+        added.append(h('div', { class: 'language-added-row' }, [h('span', { class: 'language-added-path', text: p, title: p }), state, remove]));
+      }
     });
 
-    return h('div', { class: 'language-row' }, [
-      h('div', { class: 'language-info' }, [h('span', { class: 'language-name', text: lang.name }), badge, detail]),
-      h('label', { class: 'language-field' }, [h('span', { text: 'Flags' }), h('div', { class: 'language-flags' }, [input, reset])]),
-      h('label', { class: 'language-field' }, [h('span', { text: 'Program' }), h('div', { class: 'language-flags' }, [pathInput, clearPath])]),
+    const section = (label: string, ...content: (HTMLElement | null)[]): HTMLElement =>
+      h('div', { class: 'language-section' }, [h('span', { class: 'language-section-label', text: label }), h('div', { class: 'language-section-body' }, content)]);
+
+    return h('div', { class: 'language-row', dataset: { id: lang.id, keywords: 'version compiler interpreter program path flags latest' }, attrs: { id: `language-${lang.id}`, role: 'tabpanel' } }, [
+      h('div', { class: 'language-head' }, [h('h4', { class: 'language-name', text: lang.name }), status]),
+      section('Version', h('div', { class: 'language-inline' }, [versionSelect, refresh])),
+      section('Found', found),
+      section(
+        'Your paths',
+        added,
+        h('div', { class: 'language-inline' }, [pathInput, addBtn]),
+        pathError,
+        h('small', { class: 'language-hint', text: `One program each: a full path (~/venvs/ml/bin/${lang.defaultProgram}) or a name on your PATH. It's listed with the ones found, and replaces a found one with the same version.` }),
+      ),
+      section('Flags', h('div', { class: 'language-inline' }, [flags, resetFlags])),
     ]);
   }
 
+}
+
+/** Why a path can't be added ("" if it can): the same rules as the server's. */
+function toolPathProblem(p: string, existing: string[]): string {
+  if (p === '') return 'Type a path first.';
+  if (/[\n\r\0]/.test(p)) return 'One line only.';
+  if (p.includes('/') && !p.startsWith('/') && !p.startsWith('~/')) return 'Use a full path (/usr/bin/python3, ~/bin/python) or a program name (python3.12).';
+  if (existing.includes(p)) return 'Already added.';
+  if (existing.length >= 16) return 'At most 16 paths.';
+  return '';
 }

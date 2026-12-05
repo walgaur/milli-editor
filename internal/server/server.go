@@ -24,6 +24,7 @@ type (
 	// LanguageService lists languages with toolchain availability.
 	LanguageService interface {
 		List(ctx context.Context) []api.Language
+		Refresh()
 	}
 	// SettingsService reads and writes settings and UI state.
 	SettingsService interface {
