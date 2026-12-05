@@ -1,5 +1,5 @@
 // The central application state and the single store instance.
-import type { IOMode, Language, RunPhase, RunResult, Settings, TreeEntry, Workspace } from '../api/types';
+import type { IOMode, Language, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
 import { Store } from './store';
 import { defaultSettings } from './settingsDefaults';
 
@@ -98,7 +98,11 @@ export interface AppState {
   stdin: Record<string, string>;
   modal: ModalKind;
   toast: Toast | null;
+  /** The top bar's stopwatch or countdown. */
+  timer: Timer;
 }
+
+export const DEFAULT_TIMER: Timer = { mode: 'stopwatch', duration: 30 * 60_000, elapsed: 0, startedAt: 0 };
 
 export const DEFAULT_LAYOUT: Layout = {
   explorerVisible: true,
@@ -126,6 +130,7 @@ export const store = new Store<AppState>({
   stdin: {},
   modal: null,
   toast: null,
+  timer: { ...DEFAULT_TIMER },
 });
 
 // Small typed helpers shared by actions and components.

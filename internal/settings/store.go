@@ -240,10 +240,27 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 		st.IOMode = *p.IOMode
 	}
 	setIf(&st.TestCases, p.TestCases)
+	if p.Timer != nil {
+		st.Timer = cleanTimer(*p.Timer)
+	}
 	if err := s.writeJSON(stateFile, st); err != nil {
 		return api.State{}, err
 	}
 	return st, nil
+}
+
+// maxTimer bounds the timer's times (100 hours).
+const maxTimer = 100 * 60 * 60 * 1000
+
+// cleanTimer keeps a timer's values in range.
+func cleanTimer(t api.Timer) api.Timer {
+	if t.Mode != "countdown" {
+		t.Mode = "stopwatch"
+	}
+	t.Duration = min(max(t.Duration, 0), maxTimer)
+	t.Elapsed = min(max(t.Elapsed, 0), maxTimer)
+	t.StartedAt = max(t.StartedAt, 0)
+	return t
 }
 
 // MaxRecentFolders is how many recently opened folders are remembered.

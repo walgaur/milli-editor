@@ -278,6 +278,27 @@ func TestPatchState(t *testing.T) {
 	}
 }
 
+func TestPatchStateTimer(t *testing.T) {
+	st := newTestStore(t)
+	got, err := st.PatchState(api.StatePatch{Timer: &api.Timer{Mode: "countdown", Duration: 30 * 60 * 1000, Elapsed: 5000, StartedAt: 1700000000000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := api.Timer{Mode: "countdown", Duration: 30 * 60 * 1000, Elapsed: 5000, StartedAt: 1700000000000}
+	if got.Timer != want {
+		t.Fatalf("timer = %+v", got.Timer)
+	}
+	// Other changes keep it; nonsense is put back in range.
+	w := 200
+	if got, _ = st.PatchState(api.StatePatch{ExplorerWidth: &w}); got.Timer != want {
+		t.Fatalf("timer lost: %+v", got.Timer)
+	}
+	got, _ = st.PatchState(api.StatePatch{Timer: &api.Timer{Mode: "bogus", Duration: -1, Elapsed: 1 << 50, StartedAt: -5}})
+	if got.Timer != (api.Timer{Mode: "stopwatch", Elapsed: maxTimer}) {
+		t.Fatalf("timer not cleaned: %+v", got.Timer)
+	}
+}
+
 func TestConfigDefaults(t *testing.T) {
 	st := newTestStore(t)
 	cfg, err := st.Config()

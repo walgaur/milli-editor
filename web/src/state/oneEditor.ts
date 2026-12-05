@@ -29,9 +29,12 @@ interface Handoff {
 
 /** "?here" in the address: this page was opened with "Use here" and takes the editor. */
 const HERE = 'here';
-/** A reload's old page may still hold the editor for a moment: retry this often. */
-const CLAIM_RETRIES = 4;
-const CLAIM_RETRY_MS = 350;
+/**
+ * A reload's old page, or a browser that was killed, may still hold the editor for a moment
+ * (the server waits 1.5 s for a dropped connection to come back): retry for a little longer.
+ */
+const CLAIM_RETRIES = 5;
+const CLAIM_RETRY_MS = 400;
 
 let left = false;
 
@@ -144,6 +147,7 @@ async function apply(data: Handoff): Promise<void> {
     if (edited.length > 0) showToast(`Unsaved changes from the other tab are for another folder and couldn't be brought over.`);
     return;
   }
+  store.update((s) => ({ stdin: { ...data.stdin, ...Object.fromEntries(Object.entries(s.stdin).filter(([, v]) => v !== '')) } }));
   const lost: string[] = [];
   for (const tab of data.tabs) {
     if (tab.edits) {
@@ -153,7 +157,6 @@ async function apply(data: Handoff): Promise<void> {
       if (getTab(tab.path)?.status === 'error') await closeTab(tab.path); // gone since
     }
   }
-  store.update((s) => ({ stdin: { ...data.stdin, ...Object.fromEntries(Object.entries(s.stdin).filter(([, v]) => v !== '')) } }));
   if (data.active && getTab(data.active)) activateTab(data.active);
   if (lost.length > 0) showToast(`Couldn't bring over unsaved changes in ${lost.join(', ')}.`);
 }

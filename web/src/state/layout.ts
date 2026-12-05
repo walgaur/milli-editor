@@ -2,7 +2,7 @@
 import * as api from '../api/client';
 import type { State } from '../api/types';
 import { debounce } from '../util/debounce';
-import { DEFAULT_LAYOUT, type Layout, setLayout, store } from './appState';
+import { DEFAULT_LAYOUT, DEFAULT_TIMER, type Layout, setLayout, store } from './appState';
 
 const persist = debounce((layout: Layout) => {
   api
@@ -43,5 +43,8 @@ export function applyServerState(state: State): void {
     ioMode: state.ioMode === 'console' ? 'console' : 'io',
     testCases: state.testCases === true,
   });
-  store.set({ overrides: { ...(state.languageOverrides ?? {}) } });
+  store.set({
+    overrides: { ...(state.languageOverrides ?? {}) },
+    timer: state.timer?.mode ? { ...DEFAULT_TIMER, ...state.timer, duration: state.timer.duration || DEFAULT_TIMER.duration } : { ...DEFAULT_TIMER },
+  });
 }

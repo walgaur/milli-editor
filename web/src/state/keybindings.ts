@@ -6,6 +6,7 @@ import { isMac } from '../util/dom';
 import { isLineAction, textareaLineAction } from '../util/textareaLines';
 import { store } from './appState';
 import { updateSettings } from './settings';
+import { toggleTimer } from './timer';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, defaultSettings } from './settingsDefaults';
 
 /** Actions implemented by the editor engines. */
@@ -34,7 +35,8 @@ export type AppActionId =
   | 'fontIncrease'
   | 'fontDecrease'
   | 'fontReset'
-  | 'toggleMinimap';
+  | 'toggleMinimap'
+  | 'toggleTimer';
 
 export type ActionId = AppActionId | EditorActionId;
 
@@ -62,6 +64,7 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'fontDecrease', label: 'Decrease font size', group: 'General', scope: 'app', defaultKey: 'Mod+-' },
   { id: 'fontReset', label: 'Reset font size', group: 'General', scope: 'app', defaultKey: 'Mod+0' },
   { id: 'toggleMinimap', label: 'Toggle minimap', group: 'General', scope: 'app', defaultKey: '' },
+  { id: 'toggleTimer', label: 'Start or pause the timer', group: 'General', scope: 'app', defaultKey: 'Alt+Shift+T' },
   { id: 'moveLineUp', label: 'Move line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowUp' },
   { id: 'moveLineDown', label: 'Move line down', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowDown' },
   { id: 'copyLineUp', label: 'Copy line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+Shift+ArrowUp' },
@@ -290,6 +293,7 @@ export function installKeybindings(app: AppActionHandlers): void {
     fontDecrease: () => changeFontSize(-1),
     fontReset: () => changeFontSize(0),
     toggleMinimap: () => updateSettings((d) => (d.editor.minimap = !d.editor.minimap)),
+    toggleTimer: () => toggleTimer(),
   };
 
   window.addEventListener(

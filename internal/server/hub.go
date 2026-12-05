@@ -13,8 +13,12 @@ const (
 	// maxPageQueue bounds events waiting for a page that is slow or reconnecting.
 	maxPageQueue = 128 << 20
 	// claimWait: a page that claimed the editor holds it this long before its event stream
-	// connects (it loads its data first); after that, only while connected.
+	// connects (it loads its data first); after that, while connected.
 	claimWait = 10 * time.Second
+	// dropWait: the editor's page keeps it this long after its event stream drops, so a
+	// quick reconnect doesn't lose it. A closed page lets go at once (POST /pages/…/close);
+	// one that was killed is free after this.
+	dropWait = 1500 * time.Millisecond
 	// leaveGrace: a page that lost the editor to another may still write this long, to
 	// save what it had pending (test cases, settings) before it hands over.
 	leaveGrace = 5 * time.Second
@@ -46,11 +50,13 @@ type pageHub struct {
 }
 
 type page struct {
-	queue  []queuedEvent
-	bytes  int
-	notify chan struct{}
-	conns  int
-	gone   *time.Timer
+	queue     []queuedEvent
+	bytes     int
+	notify    chan struct{}
+	conns     int
+	gone      *time.Timer
+	connected bool      // its event stream has connected at least once
+	droppedAt time.Time // when its last event stream closed
 }
 
 type queuedEvent struct {
@@ -118,6 +124,7 @@ func (h *pageHub) attach(client string) (*page, func()) {
 	h.mu.Lock()
 	p := h.getLocked(client)
 	p.conns++
+	p.connected = true
 	if p.gone != nil {
 		p.gone.Stop()
 		p.gone = nil
@@ -132,6 +139,7 @@ func (h *pageHub) attach(client string) (*page, func()) {
 		once.Do(func() {
 			h.mu.Lock()
 			if p.conns--; p.conns == 0 && h.pages[client] == p {
+				p.droppedAt = time.Now()
 				h.armLocked(client, p)
 			}
 			h.mu.Unlock()
@@ -148,14 +156,14 @@ func (h *pageHub) drain(p *page) []queuedEvent {
 	return q
 }
 
-// ownerHereLocked reports whether the page with the editor is still there: connected, or
-// claimed recently and still loading.
+// ownerHereLocked reports whether the page with the editor is still there: connected (or
+// dropped a moment ago), or claimed recently and still loading.
 func (h *pageHub) ownerHereLocked(now time.Time) bool {
 	if h.owner == "" {
 		return false
 	}
-	if p, ok := h.pages[h.owner]; ok && p.conns > 0 {
-		return true
+	if p, ok := h.pages[h.owner]; ok && p.connected {
+		return p.conns > 0 || now.Sub(p.droppedAt) < dropWait
 	}
 	return now.Sub(h.claimedAt) < claimWait
 }

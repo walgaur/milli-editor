@@ -876,6 +876,21 @@ func TestEditorFreedWhenItsPageIsGone(t *testing.T) {
 		t.Fatal("claimed while the editor's page is connected")
 	}
 	release()
+	// Killed without closing: free once its connection has been gone a moment, well
+	// before the 10 s a page gets to load and connect.
+	if _, ok := hub.claim("b", false); ok {
+		t.Fatal("claimed the moment the editor's connection dropped (a reconnect would lose it)")
+	}
+	time.Sleep(dropWait + 100*time.Millisecond)
+	if _, ok := hub.claim("b", false); !ok {
+		t.Fatal("editor still held by a page whose connection dropped")
+	}
+	hub.release("b")
+	if _, ok := hub.claim("a", false); !ok {
+		t.Fatal("claim")
+	}
+	_, release = hub.attach("a")
+	release()
 	time.Sleep(80 * time.Millisecond) // past the grace period: a is gone
 	if _, ok := hub.claim("b", false); !ok {
 		t.Fatal("editor still held by a page that is gone")

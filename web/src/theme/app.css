@@ -339,6 +339,200 @@ body.resizing-y * {
   gap: 6px;
 }
 
+/* Timer: a stopwatch or hourglass icon; the time once started. */
+.timer-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  line-height: 1;
+  transition:
+    background-color var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
+}
+
+.timer-btn:hover,
+.timer-btn[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.timer-btn.active {
+  padding-right: 8px;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.timer-icon,
+.timer-icon .icon {
+  display: block;
+}
+
+.timer-time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-time:empty {
+  display: none;
+}
+
+.timer-btn.paused .timer-time {
+  color: var(--text-muted);
+}
+
+.timer-btn.over {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.timer-btn.ended {
+  animation: timer-ended 0.7s ease-in-out 4;
+}
+
+@keyframes timer-ended {
+  50% {
+    background: color-mix(in srgb, var(--danger) 30%, transparent);
+  }
+}
+
+.timer-panel {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 212px;
+  max-width: calc(100vw - 16px);
+  padding: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  animation: pop-in var(--dur) var(--ease-out);
+}
+
+.timer-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.timer-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.timer-mode .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.timer-mode:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.timer-mode.selected {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.timer-mode:disabled {
+  opacity: 0.45;
+}
+
+.timer-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--text);
+}
+
+.timer-face.paused {
+  color: var(--text-muted);
+}
+
+.timer-face.over {
+  color: var(--danger);
+}
+
+.timer-fields {
+  display: flex;
+  align-items: center;
+}
+
+.timer-field {
+  width: 1.45em;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  caret-color: var(--accent);
+}
+
+.timer-field:hover {
+  background: var(--bg-hover);
+}
+
+.timer-field:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg-input);
+}
+
+.timer-field::selection {
+  background: var(--accent-soft);
+}
+
+.timer-colon {
+  color: var(--text-faint);
+}
+
+.timer-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.timer-actions .btn {
+  height: 28px;
+  font-size: 12px;
+}
+
 .language-select {
   height: 30px;
   min-width: 150px;
@@ -2614,6 +2808,18 @@ body.resizing-y * {
   margin-inline: auto;
   font-size: 13px;
   color: var(--danger);
+}
+
+/* Phone width: the mark alone, and a narrower language box, so the timer and Run fit. */
+@media (max-width: 560px) {
+  .logo-bar .logo-word {
+    display: none;
+  }
+
+  .language-select {
+    min-width: 0;
+    max-width: 150px;
+  }
 }
 
 /* ---------- Motion ---------- */

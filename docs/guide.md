@@ -55,6 +55,7 @@ Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles a
 - **Java** runs as a single file (`java File.java`, Java 11 or newer with the JDK): the file name doesn't have to match the class, nothing is left behind, and Java 25's short `void main() { … }` works. It compiles as it starts, so each run (and each test case) takes about half a second longer.
 - **Output streams live,** with stderr in red. C/C++ output appears line by line; in the console, prompts without a newline (`printf("n: ")`) appear before the program waits. C++ that calls `sync_with_stdio(false)` keeps its fast buffer in I/O runs: print `std::endl` or `std::flush` to see output immediately.
 - **Running programs** show in the status bar (`▶ solve.py 0:12`). Click for every program running on this Milli, with CPU, memory and a Stop button.
+- **Timer** (the clock in the top bar): a stopwatch, or a countdown (type its length as hh:mm:ss; arrow keys step each part). Once started it shows the time; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> starts and pauses it. When a countdown ends it says **Time's up** and keeps counting how far over, in red. It carries on across reloads and restarts.
 
 ## Test cases
 

@@ -132,6 +132,20 @@ type State struct {
 	IOMode string `json:"ioMode"`
 	// TestCases switches the I/O tab from one STDIN box to per-file test cases.
 	TestCases bool `json:"testCases"`
+	// Timer is the top bar's stopwatch or countdown.
+	Timer Timer `json:"timer"`
+}
+
+// Timer is the top bar's stopwatch or countdown. It keeps when it was started, not a
+// running count, so it carries on across reloads and restarts. Times are milliseconds.
+type Timer struct {
+	Mode string `json:"mode"` // "stopwatch" or "countdown"
+	// Duration is the countdown's length.
+	Duration int64 `json:"duration"`
+	// Elapsed is the time counted before StartedAt (kept while paused).
+	Elapsed int64 `json:"elapsed"`
+	// StartedAt is when it was last started (Unix milliseconds); 0 while stopped.
+	StartedAt int64 `json:"startedAt"`
 }
 
 // StatePatch is the body of PATCH /state. Nil fields are left unchanged.
@@ -146,6 +160,7 @@ type StatePatch struct {
 	OutputCollapsed   *bool             `json:"outputCollapsed,omitempty"`
 	IOMode            *string           `json:"ioMode,omitempty"`
 	TestCases         *bool             `json:"testCases,omitempty"`
+	Timer             *Timer            `json:"timer,omitempty"`
 }
 
 // Font is an installed font family (GET /fonts).

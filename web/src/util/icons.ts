@@ -39,6 +39,8 @@ const ICONS = {
   reset: '<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2v3h3"/>',
   minus: '<path d="M3 8h10"/>',
   warning: '<path d="M8 2 14.5 13.5h-13z"/><path d="M8 6.5v3.5M8 12v.01"/>',
+  stopwatch: '<circle cx="8" cy="8.9" r="5.1"/><path d="M8 8.9V6.4M6.4 1.9h3.2M12 4.6l.9-.9"/>',
+  hourglass: '<path d="M4.2 1.9h7.6M4.2 14.1h7.6M5.3 1.9v1.8C5.3 6 10.7 6.4 10.7 8s-5.4 2-5.4 4.3v1.8M10.7 1.9v1.8C10.7 6 5.3 6.4 5.3 8s5.4 2 5.4 4.3v1.8"/>',
 } as const;
 
 export type IconName = keyof typeof ICONS;

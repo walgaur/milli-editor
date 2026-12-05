@@ -1,4 +1,4 @@
-// Top bar: logo, language dropdown, Run/Stop. (Save state and the theme live in the status bar.)
+// Top bar: logo, timer, language dropdown, Run/Stop. (Save state and the theme live in the status bar.)
 import type { Language } from '../api/types';
 import { type AppState, activeRun, activeTab, store } from '../state/appState';
 import { detectLanguage, overrideFor } from '../state/languages';
@@ -8,6 +8,7 @@ import { clearChildren, h, isMac } from '../util/dom';
 import { icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
+import { timerButton } from './timer';
 
 const AUTO_VALUE = '__auto__';
 
@@ -37,6 +38,7 @@ export function mountTopbar(parent: HTMLElement): void {
     h('header', { class: 'topbar' }, [
       logo('bar'),
       h('div', { class: 'spacer' }),
+      timerButton(),
       h('div', { class: 'language-picker' }, [languageSelect, overrideMarker]),
       runBtn,
     ]),

@@ -120,6 +120,21 @@ export interface State {
   ioMode: IOMode | '';
   /** The I/O tab shows per-file test cases instead of one STDIN box. */
   testCases: boolean;
+  timer: Timer;
+}
+
+/**
+ * The top bar's stopwatch or countdown: kept as time counted plus when it was started, so it
+ * carries on across reloads and restarts. Milliseconds.
+ */
+export interface Timer {
+  mode: 'stopwatch' | 'countdown';
+  /** The countdown's length. */
+  duration: number;
+  /** Time counted before startedAt (kept while paused). */
+  elapsed: number;
+  /** When it was last started (Unix ms); 0 while stopped. */
+  startedAt: number;
 }
 
 /** Right panel tab: STDIN given up front ("io") or typed while the program runs ("console"). */
@@ -136,6 +151,7 @@ export interface StatePatch {
   outputCollapsed?: boolean;
   ioMode?: IOMode;
   testCases?: boolean;
+  timer?: Timer;
 }
 
 export interface RunRequest {
