@@ -250,6 +250,12 @@ class SettingsView {
         'status bar cpu memory disk folder size',
       ),
       this.row(
+        'Git changes',
+        this.toggle((s) => s.editor.gitChanges, (d, v) => (d.editor.gitChanges = v)),
+        'In a git repository, files changed since the last commit are marked in the explorer, and right-clicking one offers Show Changes.',
+        'git diff modified version control',
+      ),
+      this.row(
         'Reset all settings',
         h('button', { class: 'btn btn-danger-outline', text: 'Reset All…', attrs: { type: 'button' }, on: { click: () => void this.confirmResetAll() } }),
         'Every tab back to its defaults: appearance, editor, limits, language flags, terminal and shortcuts.',
@@ -434,7 +440,7 @@ class SettingsView {
       languages: 'Every language’s flags, and versions back to Latest (your paths and skipped folders stay)',
       terminal: 'Every terminal setting (turned on, drop-down, Match editor colors)',
       keyboard: 'Every keyboard shortcut',
-      general: 'System usage in the status bar',
+      general: 'System usage in the status bar and git changes',
     };
     const choice = await confirmDialog({
       title: `Reset ${label} to its defaults?`,
@@ -491,6 +497,7 @@ class SettingsView {
       case 'general':
         updateSettings((s) => {
           s.editor.showSystemUsage = d.editor.showSystemUsage;
+          s.editor.gitChanges = d.editor.gitChanges;
         });
         break;
       case 'terminal':

@@ -57,6 +57,7 @@ Install them the usual way for your system. Milli finds every version you have (
 - **Test cases** with expected outputs, checked line by line like a judge
 - **Live output and a console** to type input while your program runs
 - **A terminal** that drops down over the editor (or sits below it), with tabs and splits
+- **Git changes** marked in the file tree, with a side-by-side diff of any changed file
 - **Real folders on disk,** or temporary files that clean up after themselves
 - **Four editors:** Monaco (VS Code's), CodeMirror, Ace or a lightweight one
 - **Dozens of themes and any installed font,** previewed live as you arrow through them

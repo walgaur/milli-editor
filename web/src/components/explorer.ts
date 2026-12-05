@@ -25,6 +25,8 @@ import { confirmDialog } from './confirmDialog';
 import { type MenuEntry, showContextMenu } from './contextMenu';
 import { workspaceHeader } from './workspaceHeader';
 import { newTab, terminalFolder, terminalStore } from '../state/terminal';
+import { GIT_LABELS, canShowChanges, gitCode, gitFolderChanged, gitStore } from '../state/git';
+import { showChanges } from './diffView';
 
 const MIN_WIDTH = 160;
 const MAX_WIDTH = 640;
@@ -102,6 +104,15 @@ export function mountExplorer(parent: HTMLElement): void {
     () => render(),
     (a, b) => a.every((v, i) => v === b[i]),
   );
+  // Changes since the last commit (git): coloured names, a letter, a dot on folders.
+  gitStore.select(
+    (g) => g,
+    () => render(),
+  );
+  store.select(
+    (s) => s.settings.editor.gitChanges,
+    () => render(),
+  );
   // The folder the terminal is in (when it's in the open folder) is marked.
   let terminalHere: string | null = null;
   terminalStore.select(
@@ -141,6 +152,10 @@ export function mountExplorer(parent: HTMLElement): void {
     const expanded = isDir && state.expanded[entry.path] === true;
     const renaming = edit?.kind === 'rename' && edit.path === entry.path;
 
+    // Git: a file's letter, or a dot on a folder with changes inside.
+    const showGit = store.get().settings.editor.gitChanges && gitStore.get().repo;
+    const gitFolderNew = isDir && showGit && gitCode(`${entry.path}/`) === 'U';
+    const git = !showGit ? '' : isDir ? (gitFolderNew ? 'U' : gitFolderChanged(entry.path) ? 'dir' : '') : gitCode(entry.path);
     const chevron = h('span', { class: 'tree-chevron' });
     if (isDir) chevron.append(icon(expanded ? 'chevronDown' : 'chevronRight', 12));
     const langId = isDir ? undefined : effectiveLanguage(entry.path)?.id ?? detectLanguage(entry.path)?.id;
@@ -148,8 +163,8 @@ export function mountExplorer(parent: HTMLElement): void {
     const row = h(
       'div',
       {
-        class: `tree-row${!isDir && entry.path === activePath ? ' active' : ''}${isDir && entry.path === terminalHere ? ' term-here' : ''}`,
-        title: fileLocation(entry.path),
+        class: `tree-row${!isDir && entry.path === activePath ? ' active' : ''}${isDir && entry.path === terminalHere ? ' term-here' : ''}${git ? ` git git-${git}` : ''}`,
+        title: git && !isDir ? `${fileLocation(entry.path)} · ${GIT_LABELS[git] ?? 'Changed'}` : fileLocation(entry.path),
         attrs: {
           role: 'treeitem',
           tabindex: '-1',
@@ -162,6 +177,15 @@ export function mountExplorer(parent: HTMLElement): void {
         renaming ? inputWithError() : h('span', { class: 'tree-name', text: entry.name }),
         ...(isDir && entry.path === terminalHere
           ? [h('span', { class: 'tree-term', title: 'The terminal is in this folder' }, [icon('terminal', 12)])]
+          : []),
+        ...(git
+          ? [
+              h('span', {
+                class: 'git-badge',
+                text: isDir ? '' : git,
+                title: isDir ? (git === 'U' ? 'New folder (not in git yet)' : 'Has changes since the last commit') : (GIT_LABELS[git] ?? ''),
+              }),
+            ]
           : []),
       ],
     );
@@ -313,7 +337,11 @@ export function mountExplorer(parent: HTMLElement): void {
       { label: 'Rename', action: () => void startEdit({ kind: 'rename', path: entry.path, type: entry.type }) },
       { label: 'Delete', danger: true, action: () => void confirmDelete(entry) },
     ];
-    if (entry.type !== 'dir') return [...where, null, ...common];
+    const changes: MenuEntry[] =
+      entry.type !== 'dir' && store.get().settings.editor.gitChanges && canShowChanges(entry.path)
+        ? [{ label: 'Show Changes', action: () => showChanges(entry.path) }, null]
+        : [];
+    if (entry.type !== 'dir') return [...changes, ...where, null, ...common];
     return [
       { label: 'New File', action: () => void startEdit({ kind: 'newFile', dir: entry.path }) },
       { label: 'New Folder', action: () => void startEdit({ kind: 'newFolder', dir: entry.path }) },

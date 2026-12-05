@@ -4,6 +4,7 @@
 import * as api from '../api/client';
 import { store } from './appState';
 import { handleFSEvent } from './events';
+import { applyGitStatus } from './git';
 import { dispatchRunEvent, reconcileRuns } from './run';
 import { applyRunList } from './runsFeed';
 import { applySystemSample, systemPaused, systemStreamError, systemWanted } from './system';
@@ -26,6 +27,7 @@ function connect(): void {
     fs: handleFSEvent,
     runs: applyRunList,
     system: applySystemSample,
+    git: applyGitStatus,
     run: dispatchRunEvent,
     taken: () => editor.taken(),
     handoff: () => editor.handoff(),

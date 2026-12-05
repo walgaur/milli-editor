@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"milli/internal/api"
+	"milli/internal/git"
 	"milli/internal/runner"
 	"milli/internal/terminal"
 )
@@ -104,10 +105,12 @@ type Config struct {
 	Fonts     FontService
 	// Terminals runs the built-in terminal (nil: no terminals).
 	Terminals *terminal.Manager
-	System    SystemService // nil: /system answers 404
-	Runs      RunsService   // nil: /runs answers 404
-	WebUI     http.Handler
-	Log       *slog.Logger
+	// Git tells which files changed since the last commit (nil: never any).
+	Git    *git.Tracker
+	System SystemService // nil: /system answers 404
+	Runs   RunsService   // nil: /runs answers 404
+	WebUI  http.Handler
+	Log    *slog.Logger
 }
 
 // Server is milli's HTTP server.
@@ -250,6 +253,8 @@ func (s *Server) routes() http.Handler {
 	apiMux.HandleFunc("GET "+p+"/cases", h.getCases)
 	apiMux.HandleFunc("PUT "+p+"/cases", h.putCases)
 	apiMux.HandleFunc("GET "+p+"/fs/events", h.events)
+	apiMux.HandleFunc("GET "+p+"/git/status", h.gitStatus)
+	apiMux.HandleFunc("GET "+p+"/git/original", h.gitOriginal)
 	apiMux.HandleFunc("GET "+p+"/terminals", h.terminals)
 	apiMux.HandleFunc("POST "+p+"/terminals", h.newTerminal)
 	apiMux.HandleFunc("DELETE "+p+"/terminals/{id}", h.closeTerminal)

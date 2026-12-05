@@ -17,6 +17,7 @@ import (
 
 	"milli/internal/api"
 	"milli/internal/fonts"
+	"milli/internal/git"
 	"milli/internal/instance"
 	"milli/internal/process"
 	"milli/internal/runner"
@@ -182,6 +183,10 @@ func (a *app) serve(_ context.Context, opts serveOptions) error {
 			System:    sysinfo.NewSampler(ws.Root),
 			Runs:      sysinfo.NewRunsFeed(run),
 			Terminals: terminal.NewManager(),
+			Git: git.NewTracker(ws.Root, func() bool {
+				st, err := store.Settings()
+				return err == nil && st.Editor.GitChanges
+			}, ws.Events, log),
 			Workspace: ws,
 			Fonts:     fonts.NewCatalog(),
 			WebUI:     ui,

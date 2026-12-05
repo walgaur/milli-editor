@@ -144,6 +144,8 @@ export interface EditorSettings {
   fontFamily: string;
   /** CPU and memory use, the open folder's size and the running program's usage in the status bar. */
   showSystemUsage: boolean;
+  /** Mark files changed since the last commit in the explorer (in a git repository). */
+  gitChanges: boolean;
 }
 
 /** An installed font family (GET /fonts). */
@@ -214,6 +216,25 @@ export interface TerminalPane {
   split?: 'row' | 'column';
   sizes?: number[];
   children?: TerminalPane[];
+}
+
+/** Changes since the last commit (GET /git/status, and the "git" page event). */
+export interface GitStatus {
+  /** The open folder is in a git repository. */
+  repo: boolean;
+  /**
+   * Changed paths → "M" modified, "A" added, "D" deleted, "R" renamed, "U" new (not in
+   * git), "C" conflicted. A folder that's new as a whole ends with "/".
+   */
+  files: Record<string, string>;
+}
+
+/** A file as it is in the last commit. */
+export interface GitOriginal {
+  exists: boolean;
+  content: string;
+  binary: boolean;
+  tooLarge: boolean;
 }
 
 export interface TerminalInfo {

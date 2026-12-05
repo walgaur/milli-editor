@@ -89,6 +89,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			Engine:      "monaco",
 			// Shown unless turned off; settings files without the field keep this default.
 			ShowSystemUsage: true,
+			GitChanges:      true,
 		},
 		Languages: langs,
 		Limits: api.LimitSettings{

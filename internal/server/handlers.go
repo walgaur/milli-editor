@@ -60,6 +60,9 @@ func (h *handlers) putSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	if h.cfg.Git != nil {
+		h.cfg.Git.Touch() // git changes may have been turned on or off
+	}
 	// Turning the terminal off (or remote use) ends the terminals that are open.
 	if _, disabled := h.terminalSettings(); disabled != "" && h.cfg.Terminals != nil {
 		h.cfg.Terminals.CloseAll()
@@ -216,6 +219,12 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 		defer unsub()
 		samples = ch
 	}
+	var gitStatus <-chan api.GitStatus
+	if h.cfg.Git != nil {
+		ch, unsub := h.cfg.Git.Subscribe()
+		defer unsub()
+		gitStatus = ch
+	}
 	var mine *page
 	var notify chan struct{}
 	client := q.Get("client")
@@ -243,6 +252,8 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 			return send("runs", l)
 		case st := <-samples:
 			return send("system", st)
+		case st := <-gitStatus:
+			return send("git", st)
 		case <-notify:
 			for _, e := range h.pages.drain(mine) {
 				if !send(e.name, e.data) {

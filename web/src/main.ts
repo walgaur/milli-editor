@@ -5,6 +5,7 @@ import './theme/app.css';
 import * as api from './api/client';
 import { mountActivityBar } from './components/activitybar';
 import { mountEditor } from './components/editor';
+import { mountDiffView } from './components/diffView';
 import { mountExplorer } from './components/explorer';
 import { mountIOPanel } from './components/iopanel';
 import { mountOpenFolderDialog } from './components/openFolderDialog';
@@ -26,6 +27,7 @@ import { startPageEvents } from './state/pageEvents';
 import { claimEditor, collectHandoffs, leaveEditor, leftEditor, showOpenElsewhere } from './state/oneEditor';
 import { setWorkspace } from './state/workspace';
 import { applyLanguages } from './state/languages';
+import { watchGit } from './state/git';
 import { h } from './util/dom';
 import { APP_NAME, logo } from './util/logo';
 
@@ -41,6 +43,7 @@ function buildShell(root: HTMLElement): void {
   main.append(editorArea);
   mountTabs(editorArea);
   mountEditor(editorArea);
+  mountDiffView(editorArea);
 
   mountIOPanel(main);
   mountTerminal(main, editorArea);
@@ -158,6 +161,7 @@ async function start(): Promise<void> {
     if (store.get().unauthorized) return;
     // After settings loaded: system usage may be turned off.
     startPageEvents({ taken: () => void leaveEditor(), handoff: () => void collectHandoffs() });
+    watchGit();
     void collectHandoffs(); // opened with "Use here": the session left by the other page
   });
 }

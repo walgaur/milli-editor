@@ -7,6 +7,8 @@ import type {
   FileVersion,
   FontList,
   FSEvent,
+  GitOriginal,
+  GitStatus,
   Info,
   Language,
   PageRunEvent,
@@ -181,6 +183,16 @@ export function patchState(patch: StatePatch): Promise<State> {
   return request('PATCH', '/state', patch);
 }
 
+// ---------------------------------------------------------------- git
+
+export function getGitStatus(): Promise<GitStatus> {
+  return request('GET', '/git/status');
+}
+
+export function getGitOriginal(path: string): Promise<GitOriginal> {
+  return request('GET', `/git/original?path=${encodeURIComponent(path)}`);
+}
+
 // ---------------------------------------------------------------- terminals
 
 export function getTerminals(): Promise<TerminalList> {
@@ -298,6 +310,7 @@ export interface PageEventHandlers {
   fs: (event: FSEvent) => void;
   runs: (list: RunList) => void;
   system: (stats: SystemStats) => void;
+  git: (status: GitStatus) => void;
   run: (event: PageRunEvent) => void;
   /** Another page took the editor over. */
   taken: () => void;
@@ -328,6 +341,7 @@ export function openPageEvents(system: boolean, on: PageEventHandlers): () => vo
   listen('fs', on.fs);
   listen('runs', on.runs);
   listen('system', on.system);
+  listen('git', on.git);
   listen('run', on.run);
   listen('taken', on.taken);
   listen('handoff', on.handoff);
