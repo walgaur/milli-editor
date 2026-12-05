@@ -124,6 +124,14 @@ func Validate(s api.Settings) error {
 				errs = append(errs, fmt.Errorf("languages.%s.paths[%d]: %w", id, i, err))
 			}
 		}
+		if len(ls.Skip) > MaxToolPaths {
+			errs = append(errs, fmt.Errorf("languages.%s.skip: at most %d", id, MaxToolPaths))
+		}
+		for i, p := range ls.Skip {
+			if err := checkFolder(p); err != nil {
+				errs = append(errs, fmt.Errorf("languages.%s.skip[%d]: %w", id, i, err))
+			}
+		}
 	}
 	if len(s.Keybindings) > maxKeybindings {
 		errs = append(errs, fmt.Errorf("at most %d keybindings", maxKeybindings))
@@ -194,7 +202,22 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 
 const maxToolPathLen = 4096
 
-// MaxToolPaths is how many compilers or interpreters can be added per language.
+// checkFolder checks a folder to skip: a full path or one in the home folder.
+func checkFolder(p string) error {
+	switch {
+	case p == "":
+		return errors.New("empty")
+	case len(p) > maxToolPathLen:
+		return errors.New("too long")
+	case strings.ContainsAny(p, "\x00\n\r"):
+		return errors.New("must be a single line")
+	case !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "~/"):
+		return errors.New("must be a full path (/opt/python) or start with ~/ (~/.local/share/uv)")
+	}
+	return nil
+}
+
+// MaxToolPaths is how many compilers or interpreters can be added (or folders skipped) per language.
 const MaxToolPaths = 16
 
 // normalizeLanguage cleans a language's paths and moves an older single path into the
@@ -216,6 +239,17 @@ func normalizeLanguage(ls api.LanguageSettings) api.LanguageSettings {
 		}
 	}
 	ls.Paths, ls.Path = paths, ""
+	var skip []string
+	for _, p := range ls.Skip {
+		p = strings.TrimSpace(p)
+		if len(p) > 1 {
+			p = strings.TrimRight(p, "/")
+		}
+		if checkFolder(p) == nil && !slices.Contains(skip, p) && len(skip) < MaxToolPaths {
+			skip = append(skip, p)
+		}
+	}
+	ls.Skip = skip
 	ls.Program = strings.TrimSpace(ls.Program)
 	if checkToolPath(ls.Program) != nil {
 		ls.Program = ""

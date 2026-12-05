@@ -379,7 +379,18 @@ func TestLanguagePathsAndPin(t *testing.T) {
 		t.Fatalf("java = %+v (paths cleaned and deduplicated)", java)
 	}
 
+	skip := Normalize(api.Settings{Languages: map[string]api.LanguageSettings{
+		"python": {Skip: []string{" ~/.local/share/uv/ ", "~/.local/share/uv", "relative", "~", "/opt/py"}},
+	}}, nil).Languages["python"].Skip
+	if !slices.Equal(skip, []string{"~/.local/share/uv", "/opt/py"}) {
+		t.Fatalf("skip = %q (cleaned, deduplicated, folders only)", skip)
+	}
+
 	st := Defaults(map[string]string{"python": ""})
+	st.Languages["python"] = api.LanguageSettings{Skip: []string{"relative/dir"}}
+	if err := Validate(st); err == nil || !strings.Contains(err.Error(), "languages.python.skip[0]") {
+		t.Fatalf("relative skip folder: %v", err)
+	}
 	st.Languages["python"] = api.LanguageSettings{Paths: []string{"relative/python"}}
 	if err := Validate(st); err == nil || !strings.Contains(err.Error(), "languages.python.paths[0]") {
 		t.Fatalf("relative added path: %v", err)

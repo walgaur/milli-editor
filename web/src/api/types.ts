@@ -62,6 +62,13 @@ export interface Language {
   pinMissing: boolean;
   /** The added paths in order, each with why it isn't listed ("" if it is). */
   addedPaths: AddedPath[];
+  /** The skipped folders in order, each with how many programs it hides. */
+  skipped: SkippedFolder[];
+}
+
+export interface SkippedFolder {
+  path: string;
+  hidden: number;
 }
 
 export interface LanguageVersion {
@@ -130,6 +137,8 @@ export interface LanguageSettings {
   paths?: string[];
   /** The version picked in the top bar (a version's id); absent = Latest. */
   program?: string;
+  /** Folders not to look in ("~/.local/share/uv"); the user's own paths are always listed. */
+  skip?: string[];
 }
 
 export interface LimitSettings {

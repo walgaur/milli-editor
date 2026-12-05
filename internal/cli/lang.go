@@ -61,6 +61,9 @@ func (a *app) langListCmd() *cobra.Command {
 						fmt.Fprintf(tw, "\t  ✗ not used\t%s: %s\n", p.Path, p.Problem)
 					}
 				}
+				for _, f := range l.Skipped {
+					fmt.Fprintf(tw, "\t  skipped\t%s (hides %d)\n", f.Path, f.Hidden)
+				}
 			}
 			return tw.Flush()
 		},

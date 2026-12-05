@@ -59,6 +59,8 @@ type Found struct {
 	Versions []Version
 	// Problems lists the user's paths that aren't in Versions, and why.
 	Problems []api.AddedPath
+	// Skipped lists the skipped folders with how many programs each hides.
+	Skipped []api.SkippedFolder
 }
 
 // latest is the version used unless one is pinned: the newest of the first family.
@@ -128,7 +130,7 @@ func (d *Detector) Refresh() {
 // Resolve returns what a run of the language uses: the pinned version if it's there, else
 // the latest.
 func (d *Detector) Resolve(ctx context.Context, def language.Definition, ls api.LanguageSettings) Status {
-	found := d.Find(ctx, def, ls.Paths)
+	found := d.Find(ctx, def, ls.Paths, ls.Skip)
 	st := Status{Program: def.Toolchain.Usual, Found: found}
 	v, ok := Version{}, false
 	if ls.Program != "" {
@@ -171,16 +173,17 @@ func (f Found) pinned(pin string) (Version, bool) {
 	return Version{}, false
 }
 
-// Find lists a language's compilers or interpreters, with the user's added paths.
-func (d *Detector) Find(ctx context.Context, def language.Definition, added []string) Found {
-	key := def.ID + "\x00" + strings.Join(added, "\x00")
+// Find lists a language's compilers or interpreters, with the user's added paths and
+// without what's in the skipped folders.
+func (d *Detector) Find(ctx context.Context, def language.Definition, added, skip []string) Found {
+	key := def.ID + "\x00" + strings.Join(added, "\x00") + "\x01" + strings.Join(skip, "\x00")
 	d.mu.Lock()
 	c, ok := d.scans[key]
 	d.mu.Unlock()
 	if ok && d.now().Sub(c.at) < d.ttl {
 		return c.found
 	}
-	found := d.scan(ctx, def, added)
+	found := d.scan(ctx, def, added, skip)
 	if ctx.Err() == nil { // don't keep a scan cut short by cancellation
 		d.mu.Lock()
 		d.scans[key] = cachedScan{found: found, at: d.now()}
@@ -196,9 +199,11 @@ type candidate struct {
 	addedAs            string
 }
 
-func (d *Detector) scan(ctx context.Context, def language.Definition, added []string) Found {
+func (d *Detector) scan(ctx context.Context, def language.Definition, added, skip []string) Found {
 	tc := def.Toolchain
 	var found Found
+	folders := skipFolders(skip)
+	hidden := make([]map[string]bool, len(skip)) // programs (real paths) each folder hides
 	var cands []candidate
 	seen := map[string]int{} // real path → index in cands
 
@@ -231,6 +236,15 @@ func (d *Detector) scan(ctx context.Context, def language.Definition, added []st
 		add(candidate{path: program, real: real, family: d.familyOf(tc, filepath.Base(program)), added: true, addedAs: p})
 	}
 	for _, c := range d.discover(tc) {
+		// Inside a skipped folder, or a link into one: not listed, and its version isn't
+		// asked for (the user's own paths always are listed).
+		if i := folders.match(c.path, c.real); i >= 0 {
+			if hidden[i] == nil {
+				hidden[i] = map[string]bool{}
+			}
+			hidden[i][c.real] = true
+			continue
+		}
 		add(c)
 	}
 
@@ -291,7 +305,35 @@ func (d *Detector) scan(ctx context.Context, def language.Definition, added []st
 	for _, p := range added {
 		found.Problems = append(found.Problems, api.AddedPath{Path: p, Problem: problem[p]})
 	}
+	for i, p := range skip {
+		found.Skipped = append(found.Skipped, api.SkippedFolder{Path: p, Hidden: len(hidden[i])})
+	}
 	return found
+}
+
+// skipped holds the skipped folders, expanded ("~/" is home, no trailing slash).
+type skipped []string
+
+func skipFolders(skip []string) skipped {
+	out := make(skipped, len(skip))
+	for i, p := range skip {
+		if dir, err := ExpandPath(p); err == nil && filepath.IsAbs(dir) {
+			out[i] = filepath.Clean(dir)
+		}
+	}
+	return out
+}
+
+// match returns the index of the skipped folder holding any of the paths, or -1.
+func (s skipped) match(paths ...string) int {
+	for i, dir := range s {
+		for _, p := range paths {
+			if dir != "" && (p == dir || strings.HasPrefix(p, dir+"/") || dir == "/") {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // discover lists the programs on PATH and in the language's install folders whose names fit.

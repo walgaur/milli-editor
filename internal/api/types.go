@@ -75,6 +75,14 @@ type Language struct {
 	PinMissing bool `json:"pinMissing"`
 	// AddedPaths are the user's paths in the order set, each with why it isn't listed ("" if it is).
 	AddedPaths []AddedPath `json:"addedPaths"`
+	// Skipped are the folders skipped, in the order set, each with how many it hides.
+	Skipped []SkippedFolder `json:"skipped"`
+}
+
+// SkippedFolder is one of the folders a language skips, with how many programs it hides.
+type SkippedFolder struct {
+	Path   string `json:"path"`
+	Hidden int    `json:"hidden"`
 }
 
 // LanguageVersion is one compiler or interpreter found for a language.
@@ -139,6 +147,9 @@ type LanguageSettings struct {
 	Paths []string `json:"paths,omitempty"`
 	// Program is the version picked in the top bar (a version's id); "" uses the latest.
 	Program string `json:"program,omitempty"`
+	// Skip are folders not to look in: programs found inside them (or linking into them)
+	// aren't listed ("~/.local/share/uv"). The user's own paths are always listed.
+	Skip []string `json:"skip,omitempty"`
 	// Path is the single path of older settings; it moves into Paths and Program on load.
 	Path string `json:"path,omitempty"`
 }

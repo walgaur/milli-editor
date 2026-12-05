@@ -67,7 +67,7 @@ func TestFindListsNewestFirstAndMergesLinks(t *testing.T) {
 	t.Setenv("PATH", bin+":"+filepath.Join(home, ".pyenv", "shims"))
 	fake(t, bin, "pypy3", "Python 3.10.14 (abc) [PyPy 7.3.17]")
 
-	f := NewDetector(time.Minute).Find(context.Background(), pyDef, nil)
+	f := NewDetector(time.Minute).Find(context.Background(), pyDef, nil, nil)
 	if got, want := labels(f), []string{"3.15.0a2", "3.13.1", "3.12.4", "PyPy 3.10.14"}; !slices.Equal(got, want) {
 		t.Fatalf("versions = %q, want %q", got, want)
 	}
@@ -90,7 +90,7 @@ func TestAddedPathsReplaceFoundAndReportProblems(t *testing.T) {
 	}
 
 	added := []string{"~/venv/bin/python", newer, old, notExec, "/nowhere/python", home}
-	f := NewDetector(time.Minute).Find(context.Background(), pyDef, added)
+	f := NewDetector(time.Minute).Find(context.Background(), pyDef, added, nil)
 	if got, want := labels(f), []string{"3.16.0a1", "3.12.4", "3.11.9"}; !slices.Equal(got, want) {
 		t.Fatalf("versions = %q, want %q", got, want)
 	}
@@ -155,7 +155,7 @@ func TestFamiliesAndNeeds(t *testing.T) {
 	}}
 	d := NewDetector(time.Minute)
 	// GCC first although Clang's number is bigger: they're different compilers.
-	if got, want := labels(d.Find(context.Background(), cpp, nil)), []string{"GCC 14.2.1", "Clang 19.1.7"}; !slices.Equal(got, want) {
+	if got, want := labels(d.Find(context.Background(), cpp, nil, nil)), []string{"GCC 14.2.1", "Clang 19.1.7"}; !slices.Equal(got, want) {
 		t.Fatalf("C++ = %q, want %q", got, want)
 	}
 
@@ -167,7 +167,7 @@ func TestFamiliesAndNeeds(t *testing.T) {
 	fake(t, jdk, "java", "openjdk 21.0.5 2024-10-15 LTS")
 	fake(t, jdk, "javac", "javac 21.0.5")
 	fake(t, filepath.Join(home, "jvm", "jre-25", "bin"), "java", "openjdk 25 2025-09-16") // no javac
-	got := d.Find(context.Background(), java, []string{filepath.Join(home, "jvm", "jre-25", "bin", "java")})
+	got := d.Find(context.Background(), java, []string{filepath.Join(home, "jvm", "jre-25", "bin", "java")}, nil)
 	if l := labels(got); !slices.Equal(l, []string{"21.0.5"}) {
 		t.Fatalf("Java = %q, want only the JDK", l)
 	}
@@ -180,15 +180,15 @@ func TestScanIsCachedAndRefreshed(t *testing.T) {
 	bin, _ := isolate(t)
 	fake(t, bin, "python3.12", "Python 3.12.4")
 	d := NewDetector(time.Hour)
-	if n := len(d.Find(context.Background(), pyDef, nil).Versions); n != 1 {
+	if n := len(d.Find(context.Background(), pyDef, nil, nil).Versions); n != 1 {
 		t.Fatalf("found %d", n)
 	}
 	fake(t, bin, "python3.13", "Python 3.13.1")
-	if n := len(d.Find(context.Background(), pyDef, nil).Versions); n != 1 {
+	if n := len(d.Find(context.Background(), pyDef, nil, nil).Versions); n != 1 {
 		t.Fatalf("scan not reused: found %d", n)
 	}
 	d.Refresh()
-	if n := len(d.Find(context.Background(), pyDef, nil).Versions); n != 2 {
+	if n := len(d.Find(context.Background(), pyDef, nil, nil).Versions); n != 2 {
 		t.Fatalf("after Refresh: found %d", n)
 	}
 }
@@ -251,5 +251,36 @@ func TestDefinitionPatterns(t *testing.T) {
 		if _, ok := NewDetector(0).match(def.Toolchain, def.Toolchain.Usual); !ok {
 			t.Errorf("%s: the usual program %q doesn't match its patterns", def.ID, def.Toolchain.Usual)
 		}
+	}
+}
+
+func TestSkippedFolders(t *testing.T) {
+	bin, home := isolate(t)
+	fake(t, bin, "python3.12", "Python 3.12.4")
+	uv := filepath.Join(home, ".local", "share", "uv", "python", "cpython-3.13.1", "bin")
+	py313 := fake(t, uv, "python3.13", "Python 3.13.1")
+	if err := os.Symlink(py313, filepath.Join(uv, "python3")); err != nil { // the same program twice
+		t.Fatal(err)
+	}
+	// A link on PATH into the skipped folder is skipped too.
+	if err := os.Symlink(py313, filepath.Join(bin, "python3.13")); err != nil {
+		t.Fatal(err)
+	}
+	def := pyDef
+	def.Toolchain.Dirs = []string{"~/.local/share/uv/python/*/bin"}
+	mine := fake(t, filepath.Join(home, ".local", "share", "uv", "mine", "bin"), "python3.11", "Python 3.11.9")
+
+	d := NewDetector(time.Minute)
+	if got := labels(d.Find(context.Background(), def, nil, nil)); !slices.Equal(got, []string{"3.13.1", "3.12.4"}) {
+		t.Fatalf("without skipping: %q", got)
+	}
+	f := d.Find(context.Background(), def, []string{mine}, []string{"~/.local/share/uv/", "/nowhere"})
+	// The user's own path inside the skipped folder is still listed.
+	if got := labels(f); !slices.Equal(got, []string{"3.12.4", "3.11.9"}) {
+		t.Fatalf("skipping uv: %q", got)
+	}
+	want := []api.SkippedFolder{{Path: "~/.local/share/uv/", Hidden: 1}, {Path: "/nowhere", Hidden: 0}}
+	if !slices.Equal(f.Skipped, want) {
+		t.Fatalf("skipped = %+v, want %+v", f.Skipped, want)
 	}
 }

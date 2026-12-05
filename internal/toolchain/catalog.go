@@ -63,6 +63,10 @@ func (c *Catalog) List(ctx context.Context) []api.Language {
 		if lang.AddedPaths == nil {
 			lang.AddedPaths = []api.AddedPath{}
 		}
+		lang.Skipped = st.Found.Skipped
+		if lang.Skipped == nil {
+			lang.Skipped = []api.SkippedFolder{}
+		}
 		for _, v := range st.Found.Versions {
 			lang.Versions = append(lang.Versions, api.LanguageVersion{
 				ID:      v.Path,

@@ -383,7 +383,7 @@ class SettingsView {
       appearance: 'Theme, color theme, font and font size',
       editor: 'Editor engine, tab size, word wrap, minimap and smooth caret',
       running: 'Test cases (off) and the memory and output limits',
-      languages: 'Every language’s flags, and versions back to Latest (your added paths stay)',
+      languages: 'Every language’s flags, and versions back to Latest (your paths and skipped folders stay)',
       keyboard: 'Every keyboard shortcut',
       general: 'System usage in the status bar',
     };
@@ -424,11 +424,11 @@ class SettingsView {
         break;
       case 'languages':
         updateSettings((s) => {
-          // Flags back to default and versions back to Latest; added paths stay.
+          // Flags back to default and versions back to Latest; added paths and skipped folders stay.
           const kept: Settings['languages'] = {};
           for (const lang of store.get().languages) {
-            const paths = s.languages[lang.id]?.paths;
-            kept[lang.id] = paths?.length ? { flags: lang.defaultFlags, paths } : { flags: lang.defaultFlags };
+            const { paths, skip } = s.languages[lang.id] ?? {};
+            kept[lang.id] = { flags: lang.defaultFlags, ...(paths?.length ? { paths } : {}), ...(skip?.length ? { skip } : {}) };
           }
           s.languages = kept;
         });
@@ -710,6 +710,41 @@ class SettingsView {
       void refreshLanguages();
     };
 
+    // --- Skip folders: places not to look in ---
+    const skipList = h('div', { class: 'language-added' });
+    const skipInput = h('input', {
+      class: 'input',
+      attrs: { type: 'text', spellcheck: 'false', placeholder: '~/.local/share/uv', 'aria-label': `A folder to skip for ${lang.name}` },
+    });
+    const skipError = h('small', { class: 'language-path-error' });
+    const addSkip = (): void => {
+      const p = skipInput.value.trim().replace(/(.)\/+$/, '$1');
+      const problem = folderProblem(p, settingsOf(store.get().settings).skip ?? []);
+      skipError.textContent = problem;
+      if (problem) return;
+      updateSettings((d) => {
+        const ls = (d.languages[lang.id] ??= { flags: lang.defaultFlags });
+        ls.skip = [...(ls.skip ?? []), p];
+      });
+      skipInput.value = '';
+      void refreshLanguages();
+    };
+    skipInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addSkip();
+      }
+    });
+    skipInput.addEventListener('input', () => (skipError.textContent = ''));
+    const skipBtn = h('button', { class: 'btn btn-small', text: 'Skip', attrs: { type: 'button' }, on: { click: addSkip } });
+    const removeSkip = (p: string): void => {
+      updateSettings((d) => {
+        const ls = d.languages[lang.id];
+        if (ls) ls.skip = (ls.skip ?? []).filter((x) => x !== p);
+      });
+      void refreshLanguages();
+    };
+
     // --- Flags ---
     const flags = h('input', {
       class: 'input flags-input',
@@ -735,7 +770,7 @@ class SettingsView {
 
       const l = current();
       const pinned = !!st.program;
-      const key = JSON.stringify([l.versions, l.selected, l.addedPaths, st.paths, pinned]);
+      const key = JSON.stringify([l.versions, l.selected, l.addedPaths, l.skipped, st.paths, st.skip, pinned]);
       if (key === listKey) return;
       listKey = key;
 
@@ -778,6 +813,20 @@ class SettingsView {
         const remove = this.iconButton('close', `Remove ${p}`, () => removePath(p));
         added.append(h('div', { class: 'language-added-row' }, [h('span', { class: 'language-added-path', text: p, title: p }), state, remove]));
       }
+
+      clearChildren(skipList);
+      for (const p of st.skip ?? []) {
+        const f = l.skipped.find((x) => x.path === p);
+        const text = !f ? 'checking…' : f.hidden === 0 ? 'hides nothing' : `hides ${f.hidden}`;
+        const remove = this.iconButton('close', `Look in ${p} again`, () => removeSkip(p));
+        skipList.append(
+          h('div', { class: 'language-added-row' }, [
+            h('span', { class: 'language-added-path', text: p, title: p }),
+            h('span', { class: `language-added-state${f && f.hidden === 0 ? ' warn' : ''}`, text, title: f && f.hidden === 0 ? 'Nothing found there: check the folder' : '' }),
+            remove,
+          ]),
+        );
+      }
     });
 
     const section = (label: string, ...content: (HTMLElement | null)[]): HTMLElement =>
@@ -794,6 +843,13 @@ class SettingsView {
         pathError,
         h('small', { class: 'language-hint', text: `One program each: a full path (~/venvs/ml/bin/${lang.defaultProgram}) or a name on your PATH. It's listed with the ones found, and replaces a found one with the same version.` }),
       ),
+      section(
+        'Skip folders',
+        skipList,
+        h('div', { class: 'language-inline' }, [skipInput, skipBtn]),
+        skipError,
+        h('small', { class: 'language-hint', text: 'Versions inside these folders (or linking into them) aren’t listed. Your paths always are.' }),
+      ),
       section('Flags', h('div', { class: 'language-inline' }, [flags, resetFlags])),
     ]);
   }
@@ -807,5 +863,15 @@ function toolPathProblem(p: string, existing: string[]): string {
   if (p.includes('/') && !p.startsWith('/') && !p.startsWith('~/')) return 'Use a full path (/usr/bin/python3, ~/bin/python) or a program name (python3.12).';
   if (existing.includes(p)) return 'Already added.';
   if (existing.length >= 16) return 'At most 16 paths.';
+  return '';
+}
+
+/** Why a folder can't be skipped ("" if it can). */
+function folderProblem(p: string, existing: string[]): string {
+  if (p === '') return 'Type a folder first.';
+  if (/[\n\r\0]/.test(p)) return 'One line only.';
+  if (!p.startsWith('/') && !p.startsWith('~/')) return 'Use a full path (/opt/python) or one starting with ~/ (~/.local/share/uv).';
+  if (existing.includes(p)) return 'Already skipped.';
+  if (existing.length >= 16) return 'At most 16 folders.';
   return '';
 }

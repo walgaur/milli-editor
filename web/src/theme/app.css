@@ -2758,6 +2758,10 @@ body.resizing-y * {
   color: var(--danger);
 }
 
+.language-added-state.warn {
+  color: var(--warning);
+}
+
 .language-path-error {
   color: var(--danger);
   font-size: 12px;
