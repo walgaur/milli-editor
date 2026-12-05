@@ -232,7 +232,7 @@ export function mountIOPanel(parent: HTMLElement): void {
     // Width taken by everything in the row except the editor and this panel.
     let w = 0;
     for (const child of Array.from(parent.children)) {
-      if (child === panel || child.classList.contains('editor-area')) continue;
+      if (child === panel || child.classList.contains('center')) continue;
       w += (child as HTMLElement).offsetWidth;
     }
     return w;

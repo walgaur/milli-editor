@@ -1,14 +1,18 @@
-// Quick settings (Ctrl+Shift+P): a small search box at the top, like VS Code's command
-// palette, for changing a setting without opening Settings. Type to filter; Enter toggles a
-// switch, or opens the setting's values (theme, engine, tab size, …) to pick one; a number
-// (font size, limits) is typed in. Escape goes back a step, then closes. Moving through the
-// values of light/dark, color theme or font shows each one live; leaving without choosing
-// puts the saved one back.
+// The command bar (Ctrl+K): one search for files, actions and settings. Type to filter;
+// Enter opens a file, runs an action, toggles a switch, or opens a setting's values (theme,
+// engine, tab size, …) to pick one; a number (font size, limits) is typed in. Escape goes
+// back a step, then closes. Moving through the values of light/dark, color theme or font
+// shows each one live; leaving without choosing puts the saved one back. Ctrl+Shift+P opens
+// it at the settings only.
 import * as api from '../api/client';
 import type { EditorEngineId, Settings } from '../api/types';
 import { colorThemeName } from '../engines/themes';
-import { showToast, store } from '../state/appState';
-import { resizeLayout } from '../state/layout';
+import { activeRun, showToast, store } from '../state/appState';
+import { canShowChanges } from '../state/git';
+import { effectiveLanguage } from '../state/languages';
+import { resizeLayout, toggleExplorer } from '../state/layout';
+import { toggleRun } from '../state/run';
+import { newScratch } from '../state/scratch';
 import { cancelPreview, previewSettings, updateSettings } from '../state/settings';
 import {
   EDITOR_ENGINES,
@@ -18,10 +22,15 @@ import {
   OUTPUT_LIMIT_MIN_MB,
   TAB_SIZES,
 } from '../state/settingsDefaults';
+import { openFile } from '../state/tabs';
+import { newTab, toggleTerminal } from '../state/terminal';
 import { h } from '../util/dom';
-import { icon } from '../util/icons';
+import { fileIcon, icon } from '../util/icons';
+import { basename, dirname } from '../util/paths';
 import { colorThemeMenu } from './colorThemes';
+import { showChanges } from './diffView';
 import { claimPalette, releasePalette } from './paletteSlot';
+import { toggleQuickOpen } from './quickOpen';
 import { openSettings, type SettingsTab } from './settingsModal';
 
 // ---------------------------------------------------------------- the settings offered
@@ -205,6 +214,41 @@ const ITEMS: Item[] = [
   ).map(([label, tab, keywords]): Item => ({ kind: 'action', label, tab: 'Settings', keywords, run: () => openSettings(tab) })),
 ];
 
+/** Things to do: run, new scratch files, the terminal, Files, Show Changes. */
+function actionItems(): Item[] {
+  const action = (label: string, keywords: string, run: () => void): Item => ({
+    kind: 'action',
+    label,
+    tab: '',
+    keywords,
+    run,
+  });
+  const path = store.get().activePath;
+  const items: Item[] = [];
+  if (path)
+    items.push(action(activeRun().running ? `Stop ${basename(path)}` : `Run ${basename(path)}`, 'run execute compile start', toggleRun));
+  for (const lang of store.get().languages) {
+    items.push(action(`New ${lang.name} file`, `scratch create ${lang.extensions.join(' ')}`, () => void newScratch(lang.id)));
+  }
+  items.push(
+    action('Go to a file…', 'open find search quick', toggleQuickOpen),
+    action('Show or hide the terminal', 'shell console', toggleTerminal),
+    action('New terminal', 'shell tab', () => void newTab()),
+    action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
+  );
+  if (path && canShowChanges(path))
+    items.push(action(`Show Changes of ${basename(path)}`, 'git diff compare commit', () => showChanges(path)));
+  return items;
+}
+
+/** Files of the open folder, as items that open them (only while searching). */
+function fileItems(files: string[]): Item[] {
+  return files.map((p) => ({ kind: 'action', label: basename(p), tab: dirname(p), keywords: p, run: () => void openFile(p) }));
+}
+
+/** At most this many files are listed while searching. */
+const MAX_FILES = 6;
+
 // ---------------------------------------------------------------- matching
 
 /**
@@ -272,16 +316,29 @@ interface Row {
 let open: (() => void) | null = null; // closes the open palette
 
 /** Opens quick settings, or closes it if it is open (the same shortcut). */
-export function toggleQuickSettings(): void {
+/** Opens the command bar (or closes it). `settings`: only the settings, as Ctrl+Shift+P. */
+export function toggleQuickSettings(only: 'all' | 'settings' = 'all'): void {
   if (open) {
     open();
     return;
   }
   if (store.get().modal !== null) return; // a dialog is open
-  showPalette();
+  showPalette(only);
 }
 
-function showPalette(): void {
+function showPalette(only: 'all' | 'settings'): void {
+  // The folder's files, fetched once per opening; searching lists the best few.
+  let files: string[] = [];
+  if (only === 'all' && store.get().workspace) {
+    api
+      .listFiles()
+      .then((list) => {
+        files = list.files;
+        if (open && step.kind === 'root' && input.value.trim()) render();
+      })
+      .catch(() => {});
+  }
+  const actions = only === 'all' ? actionItems() : [];
   const previousFocus = document.activeElement as HTMLElement | null;
   const input = h('input', {
     class: 'qs-input',
@@ -289,7 +346,7 @@ function showPalette(): void {
       type: 'text',
       spellcheck: 'false',
       autocomplete: 'off',
-      'aria-label': 'Search settings',
+      'aria-label': only === 'all' ? 'Search files, actions and settings' : 'Search settings',
       role: 'combobox',
       'aria-expanded': 'true',
       'aria-controls': 'qs-list',
@@ -298,7 +355,7 @@ function showPalette(): void {
   const crumb = h('span', { class: 'qs-crumb' });
   const list = h('div', { class: 'qs-list', attrs: { id: 'qs-list', role: 'listbox' } });
   const foot = h('div', { class: 'qs-foot' });
-  const box = h('div', { class: 'qs', attrs: { role: 'dialog', 'aria-label': 'Quick settings' } }, [
+  const box = h('div', { class: 'qs', attrs: { role: 'dialog', 'aria-label': only === 'all' ? 'Command bar' : 'Settings' } }, [
     h('div', { class: 'qs-field' }, [icon('search', 14), crumb, input]),
     list,
     foot,
@@ -428,25 +485,38 @@ function showPalette(): void {
     // While previewing, keep the box short so most of the editor stays visible below it.
     box.classList.toggle('previewing', step.kind === 'choice' && step.options.some((o) => o.preview));
     if (step.kind === 'root') {
-      input.placeholder = 'Search settings (word wrap, theme, font size…)';
-      const scored = ITEMS.map((item) => ({ item, m: match(item.label, `${item.keywords ?? ''} ${item.tab}`, q) }))
-        .filter((x) => x.m.score >= 0)
-        .sort((a, b) => b.m.score - a.m.score); // stable: list order within a score
-      scored.forEach(({ item, m }, i) =>
-        rows.push(
-          row(
-            `qs-${i}`,
+      input.placeholder = only === 'all' ? 'Search files, actions and settings…' : 'Search settings (word wrap, theme, font size…)';
+      const groups: [string, Item[], number][] = [
+        ['Files', q ? fileItems(files) : [], MAX_FILES],
+        ['Actions', actions, q ? 6 : actions.length],
+        ['Settings', ITEMS, ITEMS.length],
+      ];
+      let n = 0;
+      for (const [title, items, limit] of groups) {
+        const scored = items
+          .map((item) => ({ item, m: match(item.label, `${item.keywords ?? ''} ${item.tab}`, q) }))
+          .filter((x) => x.m.score >= 0)
+          .sort((a, b) => b.m.score - a.m.score) // stable: list order within a score
+          .slice(0, limit);
+        if (scored.length === 0) continue;
+        if (only === 'all') list.append(h('div', { class: 'qs-group', text: title }));
+        for (const { item, m } of scored) {
+          const r = row(
+            `qs-${n++}`,
             [
+              title === 'Files' ? fileIcon(effectiveLanguage(item.keywords ?? '')?.id) : null,
               h('span', { class: 'qs-label' }, highlighted(item.label, m.ranges)),
               h('span', { class: 'qs-tab', text: item.tab }),
               valueEl(item),
               item.kind === 'choice' ? icon('chevronRight', 12) : null,
             ],
             () => choose(item),
-          ),
-        ),
-      );
-      foot.textContent = rows.length ? 'Enter: toggle or choose · Esc: close' : `No settings match “${q}”.`;
+          );
+          list.append(r.el);
+          rows.push(r);
+        }
+      }
+      foot.textContent = rows.length ? '↑ ↓ move · Enter: open or choose · Esc: close' : `Nothing matches “${q}”.`;
     } else if (step.kind === 'choice') {
       const { item, options } = step;
       crumb.textContent = item.label;

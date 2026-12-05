@@ -18,6 +18,7 @@ import {
   OUTPUT_LIMIT_MIN_MB,
   SCROLLBACK_MAX,
   SCROLLBACK_MIN,
+  STATUS_ITEMS,
   TAB_SIZES,
   TERMINAL_THEMES,
 } from '../state/settingsDefaults';
@@ -348,6 +349,13 @@ class SettingsView {
         'Live CPU and memory use and the open folder’s size in the status bar, and the running program’s CPU and memory.',
         'status bar cpu memory disk folder size',
       ),
+      h('div', { class: 'settings-block', dataset: { keywords: 'status bar items show hide' } }, [
+        h('div', { class: 'settings-label' }, [
+          h('span', { text: 'Status bar' }),
+          h('small', { text: 'What shows along the bottom. Right-clicking the status bar changes this too.' }),
+        ]),
+        this.statusItems(),
+      ]),
       this.row(
         'Git changes',
         this.toggle(
@@ -562,7 +570,7 @@ class SettingsView {
       languages: 'Every language’s flags, and versions back to Latest (your paths and skipped folders stay)',
       terminal: 'Every terminal setting (turned on, drop-down, Match editor colors)',
       keyboard: 'Every keyboard shortcut',
-      general: 'System usage in the status bar and git changes',
+      general: 'The status bar’s items, system usage and git changes',
     };
     const choice = await confirmDialog({
       title: `Reset ${label} to its defaults?`,
@@ -621,6 +629,7 @@ class SettingsView {
       case 'general':
         updateSettings((s) => {
           s.editor.showSystemUsage = d.editor.showSystemUsage;
+          s.editor.statusBarHidden = [];
           s.editor.gitChanges = d.editor.gitChanges;
         });
         break;
@@ -822,6 +831,29 @@ class SettingsView {
       custom.value = accent;
     });
     return h('div', { class: 'accent-swatches', attrs: { role: 'group', 'aria-label': 'Accent colour' } }, [...swatches, customWrap]);
+  }
+
+  /** A tick for each status bar item. */
+  private statusItems(): HTMLElement {
+    const boxes = STATUS_ITEMS.map((item) => {
+      const box = h('input', { attrs: { type: 'checkbox' } });
+      box.addEventListener('change', () =>
+        updateSettings((d) => {
+          const rest = d.editor.statusBarHidden.filter((x) => x !== item.id);
+          d.editor.statusBarHidden = box.checked ? rest : [...rest, item.id];
+        }),
+      );
+      return { id: item.id, box, el: h('label', { class: 'status-choice' }, [box, h('span', { text: item.label })]) };
+    });
+    this.syncers.push(() => {
+      const hidden = store.get().settings.editor.statusBarHidden;
+      for (const b of boxes) b.box.checked = !hidden.includes(b.id);
+    });
+    return h(
+      'div',
+      { class: 'status-choices' },
+      boxes.map((b) => b.el),
+    );
   }
 
   /** Inter (built in), or an installed font. */

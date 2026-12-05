@@ -13,21 +13,38 @@
 }
 
 .menu-item {
+  position: relative;
   display: block;
   width: 100%;
-  height: 28px;
+  height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 7px;
   background: transparent;
   text-align: left;
 }
 
 .menu-item:hover,
 .menu-item:focus-visible {
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--accent-soft);
   outline: none;
+}
+
+/* A check box item: room for the tick on the left. */
+.menu-item.checkable {
+  padding-left: 30px;
+}
+
+.menu-item.checked::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  width: 9px;
+  height: 5px;
+  border-left: 1.5px solid var(--accent-fg);
+  border-bottom: 1.5px solid var(--accent-fg);
+  transform: translateY(-70%) rotate(-45deg);
 }
 
 .menu-item.danger {
@@ -36,8 +53,7 @@
 
 .menu-item.danger:hover,
 .menu-item.danger:focus-visible {
-  background: var(--danger);
-  color: #fff;
+  background: var(--bad-soft);
 }
 
 .menu-separator {

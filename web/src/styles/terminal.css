@@ -4,20 +4,26 @@
   position: relative; /* the drop-down terminal slides over it */
 }
 
-.terminal {
+/* The middle column: the editor's card, and the terminal's card below it. */
+.center {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-width: 0;
   min-height: 0;
-  background: var(--term-bg, var(--bg-editor));
 }
 
-/* Drop-down: slides down from under the top bar, over everything below it. */
+.terminal {
+  overflow: visible; /* the resize gap sits just above the card */
+  background: var(--term-bg, var(--surface));
+}
+
+/* Drop-down: slides down from under the top bar, over the cards. */
 .terminal.mode-dropdown {
   position: absolute;
-  inset: 0 0 auto 0;
+  inset: 0 10px auto;
   z-index: 40;
   max-height: 100%;
-  border-bottom: 1px solid var(--border-strong);
   box-shadow: var(--shadow-pop);
   transform: translateY(calc(-100% - 12px));
   visibility: hidden;
@@ -32,25 +38,30 @@
   transition: transform 0.16s ease;
 }
 
-/* Bottom panel: below the editor, its top edge drags. */
+/* Bottom panel: a card below the editor's; the gap above it drags. */
 .terminal.mode-panel {
+  position: relative;
   flex: none;
-  border-top: 1px solid var(--border);
-  order: 10;
+  margin-top: 8px;
 }
 
 .terminal.mode-panel .terminal-resize {
-  order: -1;
-  margin-bottom: -3px;
+  position: absolute;
+  top: -8px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  margin: 0;
 }
 
-.editor-area.terminal-maximized > :not(.terminal) {
+.center.terminal-maximized > :not(.terminal) {
   display: none;
 }
 
-.editor-area.terminal-maximized > .terminal {
+.center.terminal-maximized > .terminal {
   flex: 1;
   height: auto !important;
+  margin-top: 0;
 }
 
 .terminal-resize {
@@ -62,9 +73,22 @@
   cursor: row-resize;
 }
 
-.terminal-resize:hover,
-.terminal-resize.active {
-  background: var(--accent);
+/* Like the gaps between cards: a short line while hovering or dragging. */
+.terminal-resize::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 40px;
+  height: 2px;
+  border-radius: 2px;
+  transform: translateX(-50%);
+  transition: background-color var(--dur) var(--ease);
+}
+
+.terminal-resize:hover::after,
+.terminal-resize.active::after {
+  background: var(--accent-ring);
 }
 
 .terminal.maximized .terminal-resize {
@@ -75,11 +99,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: 38px;
   flex: none;
-  padding: 0 6px 0 4px;
-  background: var(--bg-panel);
-  border-bottom: 1px solid var(--border);
+  padding: 0 8px;
 }
 
 .terminal-tabs {

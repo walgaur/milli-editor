@@ -1,26 +1,30 @@
 /* ---------- Show Changes (diff) ---------- */
 
-.editor-area.showing-diff > .editor-body {
-  display: none;
+/* The editor's row: Show Changes (when open) beside the editor, as equals. */
+.editor-row {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor-row > .editor-area,
+.editor-row > .diff-view {
+  flex: 1 1 0;
 }
 
 .diff-view {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  background: var(--bg-editor);
+  background: var(--editor-bg, var(--surface));
 }
 
 .diff-header {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 36px;
+  height: 42px;
   flex: none;
   padding: 0 8px 0 14px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-panel);
 }
 
 .diff-heading {

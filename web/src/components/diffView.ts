@@ -1,7 +1,7 @@
 // Show Changes: a file next to what it was in the last commit, side by side (or in one
-// column on narrow windows, or when chosen). It shows what's in the editor, unsaved edits
-// included, and follows them as you type. It covers the editor until closed (Esc, ×, or
-// opening another file); clicking a line goes there in the editor.
+// column when narrow, or when chosen). A card beside the editor, never over it: it shows
+// what's in the editor, unsaved edits included, and follows them as you type. Closed by
+// Esc, ×, or opening another file; clicking a line goes there in the editor.
 import * as api from '../api/client';
 import type { GitOriginal } from '../api/types';
 import { activeTab, showToast, store } from '../state/appState';
@@ -35,7 +35,7 @@ export function showChanges(path: string): void {
   show(path);
 }
 
-export function mountDiffView(editorArea: HTMLElement): void {
+export function mountDiffView(row: HTMLElement, editorArea: HTMLElement): void {
   const title = h('span', { class: 'diff-title' });
   const stats = h('span', { class: 'diff-stats' });
   const layoutBtns = (['split', 'inline'] as const).map((l) =>
@@ -48,7 +48,7 @@ export function mountDiffView(editorArea: HTMLElement): void {
   );
   const close = h('button', {
     class: 'diff-close',
-    title: 'Back to the editor (Esc)',
+    title: 'Close (Esc)',
     attrs: { type: 'button', 'aria-label': 'Close' },
     on: { click: () => hide() },
   });
@@ -59,9 +59,9 @@ export function mountDiffView(editorArea: HTMLElement): void {
     close,
   ]);
   const body = h('div', { class: 'diff-body', attrs: { tabindex: '-1' } });
-  const view = h('section', { class: 'diff-view', attrs: { 'aria-label': 'Changes' } }, [header, body]);
+  const view = h('section', { class: 'diff-view card', attrs: { 'aria-label': 'Changes' } }, [header, body]);
   view.hidden = true;
-  editorArea.append(view);
+  row.insertBefore(view, editorArea);
 
   let path: string | null = null;
   let original: GitOriginal | null = null;
@@ -77,7 +77,6 @@ export function mountDiffView(editorArea: HTMLElement): void {
       open = new Set();
       title.textContent = p;
       view.hidden = false;
-      editorArea.classList.add('showing-diff');
       await loadOriginal();
       body.focus({ preventScroll: true });
     })();
@@ -100,7 +99,6 @@ export function mountDiffView(editorArea: HTMLElement): void {
   function hide(): void {
     if (view.hidden) return;
     view.hidden = true;
-    editorArea.classList.remove('showing-diff');
     path = null;
     original = null;
     token++;
@@ -206,11 +204,8 @@ export function mountDiffView(editorArea: HTMLElement): void {
   function goto(el: HTMLElement, line: number | undefined): void {
     if (!line) return;
     el.classList.add('goto');
-    el.title = `Line ${line}: click to edit it`;
-    el.addEventListener('click', () => {
-      hide();
-      requestAnimationFrame(() => goTo(line, 1));
-    });
+    el.title = `Line ${line}: click to go there in the editor`;
+    el.addEventListener('click', () => goTo(line, 1));
   }
 
   function renderSplit(rows: (SplitRow | Fold)[]): HTMLElement {

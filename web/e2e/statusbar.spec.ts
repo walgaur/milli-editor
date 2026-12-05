@@ -1,0 +1,30 @@
+// The status bar: right-click it to choose which items show; the choice is a setting, the
+// same one Settings → General shows.
+import type { Settings } from '../src/api/types';
+import { expect, test } from './fixtures';
+
+test('choose what the status bar shows', async ({ app: page, api }) => {
+  const engine = page.locator('.statusbar .status-engine');
+  await expect(engine).toBeVisible();
+
+  await page.locator('.statusbar').click({ button: 'right', position: { x: 600, y: 10 } });
+  const item = page.locator('.context-menu .menu-item', { hasText: /^Editor engine$/ });
+  await expect(item).toHaveAttribute('aria-checked', 'true');
+  await item.click();
+  await expect(engine).toBeHidden();
+  await expect.poll(async () => (await api.call<Settings>('GET', '/api/v1/settings')).editor.statusBarHidden).toEqual(['engine']);
+
+  // Settings → General shows the same choice, and turns it back on.
+  await page.keyboard.press('Control+Comma');
+  await page.locator('.settings-tab', { hasText: /^General$/ }).click();
+  const box = page.locator('.status-choice', { hasText: 'Editor engine' }).locator('input');
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await page.keyboard.press('Escape');
+  await expect(engine).toBeVisible();
+
+  // System usage is in the same menu.
+  await page.locator('.statusbar').click({ button: 'right', position: { x: 600, y: 10 } });
+  await page.locator('.context-menu .menu-item', { hasText: /^System usage$/ }).click();
+  await expect.poll(async () => (await api.call<Settings>('GET', '/api/v1/settings')).editor.showSystemUsage).toBe(false);
+});

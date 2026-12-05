@@ -77,10 +77,11 @@ function answeredPrompt(): void {
   if (ws?.prompt) store.set({ workspace: { ...ws, prompt: false, missing: '' } });
 }
 
-/** Creates an empty file in `dir` and opens it. Throws ApiError (e.g. already_exists). */
-export async function createFile(dir: string, name: string): Promise<void> {
+/** Creates a file in `dir` (empty, or with `content`) and opens it. Throws ApiError (e.g. already_exists). */
+export async function createFile(dir: string, name: string, content = ''): Promise<void> {
   const path = joinPath(dir, name);
-  await api.createFile(path);
+  const created = await api.createFile(path);
+  if (content) await api.saveFile({ path, content, baseVersion: created.version });
   answeredPrompt();
   await revealDir(dir);
   await openFile(path);

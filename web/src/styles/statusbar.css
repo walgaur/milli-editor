@@ -81,3 +81,8 @@
     display: none;
   }
 }
+
+/* An item turned off in the status bar's menu. */
+.statusbar .status-off {
+  display: none !important;
+}

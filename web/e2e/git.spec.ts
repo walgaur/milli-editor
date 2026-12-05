@@ -77,7 +77,8 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     expect(await menuFor(page, 'notes.txt')).not.toContain('Show Changes');
   });
 
-  await test.step('side by side, with counts, marks and folds', async () => {
+  await test.step('side by side (on a wide window), with counts, marks and folds', async () => {
+    await page.setViewportSize({ width: 1920, height: 900 });
     await showChanges(page, 'main.cpp');
     await expect(page.locator('.diff-grid.split')).toBeVisible();
     await expect(page.locator('.diff-stats')).toHaveText('+2−1');
@@ -91,18 +92,21 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     expect(await page.locator('.diff-text.same').count()).toBeGreaterThan(60);
   });
 
-  await test.step('inline; clicking a line goes there', async () => {
+  await test.step('inline; beside the editor; clicking a line goes there', async () => {
     await page.locator('.diff-layout-btn', { hasText: 'Inline' }).click();
     await expect(page.locator('.diff-grid.inline')).toBeVisible();
+    await expect(page.locator('.editor-area')).toBeVisible();
     await page.locator('.diff-text.add', { hasText: 'int x' }).click();
-    await expect(visibleDiff(page)).toHaveCount(0);
+    await expect(visibleDiff(page)).toHaveCount(1);
     await expect(page.locator('.status-cursor')).toHaveText(/^Ln 64,/);
   });
 
-  await test.step('unsaved edits are in the diff; inline is remembered; Esc closes', async () => {
+  await test.step('typing in the editor shows in the diff; inline is remembered; Esc closes', async () => {
     await page.keyboard.type('// typed, not saved\n');
-    await showChanges(page, 'main.cpp');
     await expect(page.locator('.diff-text.add', { hasText: 'typed, not saved' })).toHaveCount(1);
+    await page.locator('.diff-body').focus();
+    await page.keyboard.press('Escape');
+    await showChanges(page, 'main.cpp');
     await expect(page.locator('.diff-grid.inline')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(visibleDiff(page)).toHaveCount(0);
@@ -115,15 +119,14 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     await page.keyboard.press('Escape');
   });
 
-  await test.step('a narrow window shows one column', async () => {
+  await test.step('without room for two columns, one column', async () => {
     await showChanges(page, 'main.cpp');
     await page.locator('.diff-layout-btn', { hasText: 'Side by side' }).click();
     await page.keyboard.press('Escape');
-    await page.setViewportSize({ width: 900, height: 800 });
+    await page.setViewportSize({ width: 1280, height: 800 });
     await showChanges(page, 'main.cpp');
     await expect(page.locator('.diff-view.narrow .diff-grid.inline')).toBeVisible();
     await page.keyboard.press('Escape');
-    await page.setViewportSize({ width: 1280, height: 800 });
   });
 
   await test.step('a commit made outside Milli clears the markers; a change on disk marks again', async () => {

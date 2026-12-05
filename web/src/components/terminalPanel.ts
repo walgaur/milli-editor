@@ -36,7 +36,7 @@ import { makeResizable } from '../util/resize';
 
 type ViewModule = typeof import('../terminal/view');
 
-export function mountTerminal(main: HTMLElement, editorArea: HTMLElement): void {
+export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
   const tabsEl = h('div', { class: 'terminal-tabs', attrs: { role: 'tablist', 'aria-label': 'Terminals' } });
   const searchInput = h('input', {
     class: 'terminal-search-input',
@@ -74,7 +74,7 @@ export function mountTerminal(main: HTMLElement, editorArea: HTMLElement): void 
   ]);
   const body = h('div', { class: 'terminal-body' });
   const handle = h('div', { class: 'terminal-resize', attrs: { role: 'separator', 'aria-label': 'Resize the terminal' } });
-  const root = h('section', { class: 'terminal', attrs: { 'aria-label': 'Terminal' } }, [header, body, handle]);
+  const root = h('section', { class: 'terminal card', attrs: { 'aria-label': 'Terminal' } }, [header, body, handle]);
   setTerminalRoot(root);
 
   // ---------------------------------------------------------------- views
@@ -290,17 +290,17 @@ export function mountTerminal(main: HTMLElement, editorArea: HTMLElement): void 
 
   // ---------------------------------------------------------------- placement
 
-  /** Drop-down: over the editor area (and the panels beside it); panel: below the editor. */
+  /** Drop-down: over the desk (the cards); panel: its own card below the editor's. */
   function place(): void {
     const mode = settings().mode;
     const { layout } = terminalStore.get();
     root.classList.toggle('mode-dropdown', mode === 'dropdown');
     root.classList.toggle('mode-panel', mode === 'panel');
-    const parent = mode === 'dropdown' ? main : editorArea;
+    const parent = mode === 'dropdown' ? main : center;
     if (root.parentElement !== parent) parent.append(root);
     root.classList.toggle('open', layout.open && layout.tabs.length > 0);
     root.classList.toggle('maximized', layout.maximized);
-    editorArea.classList.toggle('terminal-maximized', mode === 'panel' && layout.open && layout.maximized);
+    center.classList.toggle('terminal-maximized', mode === 'panel' && layout.open && layout.maximized);
     if (mode === 'dropdown') root.style.height = layout.maximized ? '100%' : `${layout.dropdownHeight}%`;
     else root.style.height = layout.maximized ? '' : `${layout.panelHeight}px`;
     root.hidden = mode === 'panel' && !(layout.open && layout.tabs.length > 0);
@@ -323,7 +323,7 @@ export function mountTerminal(main: HTMLElement, editorArea: HTMLElement): void 
       if (settings().mode === 'dropdown') {
         setDropdownHeight(((startHeight + delta) / Math.max(main.clientHeight, 1)) * 100);
       } else {
-        setPanelHeight(Math.min(startHeight - delta, editorArea.clientHeight - 60));
+        setPanelHeight(Math.min(startHeight - delta, center.clientHeight - 120));
       }
     },
   });

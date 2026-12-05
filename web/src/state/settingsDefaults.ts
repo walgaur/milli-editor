@@ -24,6 +24,19 @@ const COLOR_THEME_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 const FONT_FAMILY_PATTERN = /^[\p{L}\p{N} ._\-+&'()!,]{0,100}$/u;
 
+/** Status bar items you can turn off (right-click the status bar). System usage has its own setting. */
+export const STATUS_ITEMS: { id: string; label: string }[] = [
+  { id: 'save', label: 'Saved or not' },
+  { id: 'cursor', label: 'Line and column' },
+  { id: 'indent', label: 'Tab size' },
+  { id: 'runs', label: 'Running programs' },
+  { id: 'engine', label: 'Editor engine' },
+  { id: 'colors', label: 'Color theme' },
+  { id: 'theme', label: 'Light or dark' },
+  { id: 'font-size', label: 'Font size' },
+];
+const STATUS_ITEM_ID = /^[a-z][a-z-]{0,31}$/;
+
 /** The accent until one is picked (same as the server's). */
 export const DEFAULT_ACCENT = '#7c8cff';
 const ACCENT_PATTERN = /^#[0-9a-f]{6}$/i;
@@ -109,6 +122,7 @@ export function defaultSettings(): Settings {
       gitChanges: true,
       accent: DEFAULT_ACCENT,
       uiFont: '',
+      statusBarHidden: [],
     },
     languages: {},
     limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
@@ -183,6 +197,9 @@ export function normalizeSettings(raw: unknown): Settings {
       gitChanges: typeof editor.gitChanges === 'boolean' ? editor.gitChanges : d.editor.gitChanges,
       accent: typeof editor.accent === 'string' && ACCENT_PATTERN.test(editor.accent) ? editor.accent.toLowerCase() : d.editor.accent,
       uiFont: typeof editor.uiFont === 'string' && FONT_FAMILY_PATTERN.test(editor.uiFont) ? editor.uiFont : '',
+      statusBarHidden: Array.isArray(editor.statusBarHidden)
+        ? [...new Set(editor.statusBarHidden.filter((id): id is string => typeof id === 'string' && STATUS_ITEM_ID.test(id)))].slice(0, 32)
+        : [],
       fontFamily:
         typeof editor.fontFamily === 'string' && FONT_FAMILY_PATTERN.test(editor.fontFamily) ? editor.fontFamily : d.editor.fontFamily,
     },

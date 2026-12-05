@@ -7,6 +7,8 @@ export interface MenuItem {
   danger?: boolean;
   /** Tooltip (e.g. the full path of a shortened label). */
   title?: string;
+  /** A check box item: ticked or not. */
+  checked?: boolean;
 }
 
 /** A non-clickable section title. */
@@ -33,11 +35,12 @@ export function showContextMenu(x: number, y: number, entries: MenuEntry[]): voi
   const items = entries.map((entry) => {
     if (entry === null) return h('div', { class: 'menu-separator', attrs: { role: 'separator' } });
     if ('heading' in entry) return h('div', { class: 'menu-heading', attrs: { role: 'presentation' }, text: entry.heading });
+    const checkable = entry.checked !== undefined;
     return h('button', {
-      class: `menu-item${entry.danger ? ' danger' : ''}`,
+      class: `menu-item${entry.danger ? ' danger' : ''}${checkable ? ' checkable' : ''}${entry.checked ? ' checked' : ''}`,
       text: entry.label,
       title: entry.title ?? '',
-      attrs: { role: 'menuitem' },
+      attrs: checkable ? { role: 'menuitemcheckbox', 'aria-checked': String(entry.checked) } : { role: 'menuitem' },
       on: {
         click: () => {
           closeContextMenu();

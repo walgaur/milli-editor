@@ -143,6 +143,9 @@ type EditorSettings struct {
 	// Accent colours Run, the active tab, selection and focus; lighter and darker shades
 	// are worked out from it for each theme.
 	Accent string `json:"accent" toml:"accent" comment:"Accent colour, as #rrggbb"`
+	// StatusBarHidden lists the status bar items turned off (right-click the status bar).
+	// Items not listed show, so new ones appear by default. System usage has its own switch.
+	StatusBarHidden []string `json:"statusBarHidden" toml:"status_bar_hidden" comment:"Status bar items to hide: save, cursor, indent, runs, engine, colors, theme, font-size"`
 	// UIFont is the font of the app itself (menus, panels, buttons); "" = Inter, built in.
 	UIFont string `json:"uiFont" toml:"ui_font" comment:"Font for the app itself; \"\" = Inter (built in)"`
 }

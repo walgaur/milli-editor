@@ -1,25 +1,37 @@
 /* ---------- Toast ---------- */
 
+/* Bottom right, above the status bar: away from the code. Click to dismiss. */
 .toast {
   position: fixed;
   z-index: 300;
-  left: 50%;
-  bottom: 20px;
-  max-width: min(560px, calc(100vw - 32px));
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-elevated);
+  right: 18px;
+  bottom: 40px;
+  max-width: min(420px, calc(100vw - 36px));
+  padding: 10px 14px 10px 30px;
+  border-radius: 10px;
+  background: var(--raised);
   box-shadow: var(--shadow-pop);
-  transform: translateX(-50%);
+  line-height: 1.45;
   cursor: pointer;
-  animation: toast-in var(--dur) var(--ease-out);
+  animation: toast-in var(--dur-slow) var(--ease);
 }
 
-.toast.error {
-  border-left: 3px solid var(--danger);
+/* A small dot says what kind of note it is. */
+.toast::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 16px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
 }
 
-.toast.info {
-  border-left: 3px solid var(--accent);
+.toast.error::before {
+  background: var(--bad);
+}
+
+.toast.info::before {
+  background: var(--accent);
 }

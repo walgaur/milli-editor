@@ -12,9 +12,9 @@ import { EDITOR_ENGINES } from '../state/settingsDefaults';
 import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/tabs';
 import { clearChildren, h, isMac } from '../util/dom';
 import { icon } from '../util/icons';
-import { logo } from '../util/logo';
 import { basename } from '../util/paths';
 import { createMinimap, MINIMAP_WIDTH } from './minimap';
+import { renderStart } from './start';
 import { renderWelcome } from './welcome';
 
 /** Wheel distance (px) per font-size step for Ctrl+wheel / pinch zoom. */
@@ -108,6 +108,14 @@ export function mountEditor(parent: HTMLElement): void {
       renderPlaceholder(placeholder, tab, engineStatus);
     }
   }
+
+  // The Start screen lists the languages, which arrive after the page.
+  store.select(
+    (s) => s.languages,
+    () => {
+      if (!activeTab() && !placeholder.hidden) renderPlaceholder(placeholder, undefined, engineStatus);
+    },
+  );
 
   // Engine selection (Settings → Editor engine).
   store.select(
@@ -262,28 +270,7 @@ function renderPlaceholder(el: HTMLElement, tab: Tab | undefined, engineStatus: 
     return;
   }
   if (!tab) {
-    const mod = isMac() ? '⌘' : 'Ctrl';
-    el.append(
-      h('div', { class: 'empty-state' }, [
-        logo('hero'),
-        h('p', { text: 'Open a file from the Explorer, or press + to create one.' }),
-        ws?.temporary
-          ? h('p', { class: 'empty-temporary' }, [
-              icon('warning', 14),
-              h('span', { text: 'Temporary files are deleted when milli stops. ' }),
-              h('button', { class: 'link-btn', text: 'Save to a folder…', on: { click: () => store.set({ modal: 'saveTemporary' }) } }),
-            ])
-          : null,
-        h('dl', { class: 'shortcuts' }, [
-          h('dt', { text: 'Run' }),
-          h('dd', {}, [h('kbd', { text: `${mod}+Enter` })]),
-          h('dt', { text: 'Save' }),
-          h('dd', {}, [h('kbd', { text: `${mod}+S` })]),
-          h('dt', { text: 'Find' }),
-          h('dd', {}, [h('kbd', { text: `${mod}+F` })]),
-        ]),
-      ]),
-    );
+    renderStart(el);
     return;
   }
   if (tab.status === 'loading') {

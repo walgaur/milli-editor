@@ -148,6 +148,8 @@ export interface EditorSettings {
   gitChanges: boolean;
   /** Accent colour (#rrggbb): Run, the active tab, selection, focus. */
   accent: string;
+  /** Status bar items turned off (ids from STATUS_ITEMS); the rest show. */
+  statusBarHidden: string[];
   /** Font of the app itself; "" = Inter (built in). */
   uiFont: string;
 }

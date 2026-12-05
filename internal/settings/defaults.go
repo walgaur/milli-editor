@@ -91,6 +91,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			ShowSystemUsage: true,
 			GitChanges:      true,
 			Accent:          DefaultAccent,
+			StatusBarHidden: []string{},
 		},
 		Languages: langs,
 		Limits: api.LimitSettings{
@@ -104,6 +105,12 @@ func Defaults(langDefaults map[string]string) api.Settings {
 
 // DefaultAccent is the accent colour until the user picks one: a soft periwinkle.
 const DefaultAccent = "#7c8cff"
+
+// statusItemPattern: status bar item ids are short lowercase words ("font-size").
+var statusItemPattern = regexp.MustCompile(`^[a-z][a-z-]{0,31}$`)
+
+// maxStatusHidden bounds the list of hidden status bar items.
+const maxStatusHidden = 32
 
 // accentPattern: the accent is a #rrggbb colour.
 var accentPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -133,6 +140,14 @@ func Validate(s api.Settings) error {
 	}
 	if !fontFamilyPattern.MatchString(s.Editor.UIFont) {
 		errs = append(errs, fmt.Errorf("editor.uiFont: invalid font name"))
+	}
+	if len(s.Editor.StatusBarHidden) > maxStatusHidden {
+		errs = append(errs, fmt.Errorf("editor.statusBarHidden: at most %d items", maxStatusHidden))
+	}
+	for _, id := range s.Editor.StatusBarHidden {
+		if !statusItemPattern.MatchString(id) {
+			errs = append(errs, fmt.Errorf("editor.statusBarHidden: invalid item %q", id))
+		}
 	}
 	if !slices.Contains(engines, s.Editor.Engine) {
 		errs = append(errs, fmt.Errorf("editor.engine must be one of %v", engines))
@@ -221,6 +236,13 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 	if !fontFamilyPattern.MatchString(s.Editor.UIFont) {
 		s.Editor.UIFont = ""
 	}
+	hidden := []string{}
+	for _, id := range s.Editor.StatusBarHidden {
+		if statusItemPattern.MatchString(id) && !slices.Contains(hidden, id) && len(hidden) < maxStatusHidden {
+			hidden = append(hidden, id)
+		}
+	}
+	s.Editor.StatusBarHidden = hidden
 	if renamed, ok := renamedEngines[s.Editor.Engine]; ok {
 		s.Editor.Engine = renamed
 	}

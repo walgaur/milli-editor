@@ -1,6 +1,13 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "types": ["vite/client"] },
-  "include": ["src/**/*.test.ts"],
+  "compilerOptions": {
+    "types": [
+      "vite/client"
+    ]
+  },
+  "include": [
+    "src/**/*.test.ts",
+    "src/**/*.d.ts"
+  ],
   "exclude": []
 }

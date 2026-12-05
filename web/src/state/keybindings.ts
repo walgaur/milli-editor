@@ -31,6 +31,7 @@ export type AppActionId =
   | 'run'
   | 'save'
   | 'quickOpen'
+  | 'commandBar'
   | 'quickSettings'
   | 'openSettings'
   | 'fontIncrease'
@@ -62,7 +63,8 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'run', label: 'Run file', group: 'General', scope: 'app', defaultKey: 'Mod+Enter' },
   { id: 'save', label: 'Save file', group: 'General', scope: 'app', defaultKey: 'Mod+S' },
   { id: 'quickOpen', label: 'Go to file (search files by name)', group: 'General', scope: 'app', defaultKey: 'Mod+P' },
-  { id: 'quickSettings', label: 'Quick settings (search and change a setting)', group: 'General', scope: 'app', defaultKey: 'Mod+Shift+P' },
+  { id: 'commandBar', label: 'Command bar (files, actions and settings)', group: 'General', scope: 'app', defaultKey: 'Mod+K' },
+  { id: 'quickSettings', label: 'Command bar, at the settings', group: 'General', scope: 'app', defaultKey: 'Mod+Shift+P' },
   { id: 'openSettings', label: 'Open settings', group: 'General', scope: 'app', defaultKey: 'Mod+,' },
   { id: 'fontIncrease', label: 'Increase font size', group: 'General', scope: 'app', defaultKey: 'Mod+=' },
   { id: 'fontDecrease', label: 'Decrease font size', group: 'General', scope: 'app', defaultKey: 'Mod+-' },
@@ -265,6 +267,7 @@ export interface AppActionHandlers {
   run(): void;
   save(): void;
   quickOpen(): void;
+  commandBar(): void;
   quickSettings(): void;
   openSettings(): void;
 }
@@ -294,6 +297,7 @@ export function installKeybindings(app: AppActionHandlers): void {
     run: app.run,
     save: app.save,
     quickOpen: app.quickOpen,
+    commandBar: app.commandBar,
     quickSettings: app.quickSettings,
     openSettings: app.openSettings,
     fontIncrease: () => changeFontSize(1),

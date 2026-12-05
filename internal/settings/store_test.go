@@ -311,6 +311,8 @@ func TestValidate(t *testing.T) {
 		{"accent css injection", func(s *api.Settings) { s.Editor.Accent = "#3fb8af; color: red" }, true},
 		{"app font ok", func(s *api.Settings) { s.Editor.UIFont = "IBM Plex Sans" }, false},
 		{"app font css injection", func(s *api.Settings) { s.Editor.UIFont = `x"; }` }, true},
+		{"status bar hidden ok", func(s *api.Settings) { s.Editor.StatusBarHidden = []string{"engine", "font-size"} }, false},
+		{"status bar hidden bad id", func(s *api.Settings) { s.Editor.StatusBarHidden = []string{"Engine!"} }, true},
 		{"memory too low", func(s *api.Settings) { s.Limits.MemoryLimitMB = 8 }, true},
 		{"output zero", func(s *api.Settings) { s.Limits.OutputLimitMB = 0 }, true},
 	}
@@ -556,5 +558,15 @@ func TestNormalizeAccent(t *testing.T) {
 	s.Editor.Accent = "#3FB8AF"
 	if got := Normalize(s, testLangs).Editor.Accent; got != "#3fb8af" {
 		t.Fatalf("good accent: %q", got)
+	}
+}
+
+// Hidden status bar items: duplicates and bad ids are dropped from a hand-edited file.
+func TestNormalizeStatusBarHidden(t *testing.T) {
+	s := Defaults(testLangs)
+	s.Editor.StatusBarHidden = []string{"engine", "engine", "Bad Id", "theme"}
+	got := Normalize(s, testLangs).Editor.StatusBarHidden
+	if strings.Join(got, ",") != "engine,theme" {
+		t.Fatalf("got %v", got)
 	}
 }

@@ -7,6 +7,7 @@ import './styles/controls.css';
 import './styles/topbar.css';
 import './styles/explorer.css';
 import './styles/editor.css';
+import './styles/start.css';
 import './styles/iopanel.css';
 import './styles/iotabs.css';
 import './styles/modals.css';
@@ -64,14 +65,19 @@ function buildShell(root: HTMLElement): void {
   root.append(main);
   mountExplorer(main);
 
+  // The middle column: the editor's card (with Show Changes beside it when open), and the
+  // terminal's card below.
+  const center = h('div', { class: 'center' });
   const editorArea = h('div', { class: 'editor-area card' });
-  main.append(editorArea);
+  const editorRow = h('div', { class: 'editor-row' }, [editorArea]);
+  center.append(editorRow);
+  main.append(center);
   mountTabs(editorArea);
   mountEditor(editorArea);
-  mountDiffView(editorArea);
+  mountDiffView(editorRow, editorArea);
 
   mountIOPanel(main);
-  mountTerminal(main, editorArea);
+  mountTerminal(main, center);
   mountStatusbar(root);
   mountSettingsModal();
   mountOpenFolderDialog();
@@ -83,7 +89,8 @@ function bindGlobalShortcuts(): void {
   installKeybindings({
     save: saveActive,
     quickOpen: toggleQuickOpen,
-    quickSettings: toggleQuickSettings,
+    commandBar: () => toggleQuickSettings(),
+    quickSettings: () => toggleQuickSettings('settings'),
     openSettings: () => openSettings(),
     run: () => {
       if (!activeRun().running) void runActive();

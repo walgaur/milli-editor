@@ -1,18 +1,19 @@
-// Status bar at the bottom. Left: about the file (save state, cursor, tab size).
-// Right: the machine's CPU / memory / disk use (and the running program's), then how the
-// editor looks (engine, color theme, light/dark, font size). Every control
-// here is also in Settings; both change the same settings.
+// Status bar along the bottom. Left: about the file (save state, cursor, tab size).
+// Right: running programs, the machine's CPU / memory / disk use, then how the editor looks
+// (engine, color theme, light/dark, font size). Every control here is also in Settings; both
+// change the same settings. Right-click it to choose which items show.
 
 import { colorThemeName } from '../engines/themes';
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
 import { changeFontSize, runEditorAction } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
-import { EDITOR_ENGINES, TAB_SIZES } from '../state/settingsDefaults';
+import { EDITOR_ENGINES, STATUS_ITEMS, TAB_SIZES } from '../state/settingsDefaults';
 import { saveActive } from '../state/tabs';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { colorThemeMenu } from './colorThemes';
+import { type MenuEntry, showContextMenu } from './contextMenu';
 import { type MenuItem, togglePopupMenu } from './popupMenu';
 import { runsStatus } from './runsStatus';
 import { systemStatus } from './systemStatus';
@@ -101,23 +102,43 @@ export function mountStatusbar(parent: HTMLElement): void {
   });
   fontUp.append(icon('plus', 10));
 
-  parent.append(
-    h('footer', { class: 'statusbar' }, [
-      h('div', { class: 'status-group' }, [save, cursor, tabSize]),
-      h('div', { class: 'status-group' }, [
-        runsStatus(),
-        systemStatus(),
-        engine,
-        colorTheme,
-        themeToggle,
-        h('div', { class: 'status-font', attrs: { role: 'group', 'aria-label': 'Font size' } }, [fontDown, fontSize, fontUp]),
-      ]),
-    ]),
-  );
+  const runs = runsStatus();
+  const font = h('div', { class: 'status-font', attrs: { role: 'group', 'aria-label': 'Font size' } }, [fontDown, fontSize, fontUp]);
+  const bar = h('footer', { class: 'statusbar' }, [
+    h('div', { class: 'status-group' }, [save, cursor, tabSize]),
+    h('div', { class: 'status-group' }, [runs, systemStatus(), engine, colorTheme, themeToggle, font]),
+  ]);
+  parent.append(bar);
 
-  // Save state of the active tab.
+  // Which items show: each can be turned off (right-click the bar, or Settings → General).
+  const items: Record<string, HTMLElement> = {
+    save,
+    cursor,
+    indent: tabSize,
+    runs,
+    engine,
+    colors: colorTheme,
+    theme: themeToggle,
+    'font-size': font,
+  };
+  store.select(
+    (s) => s.settings.editor.statusBarHidden,
+    (hidden) => {
+      for (const [id, el] of Object.entries(items)) el.classList.toggle('status-off', hidden.includes(id));
+    },
+  );
+  bar.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    showContextMenu(e.clientX, e.clientY, statusBarMenu());
+  });
+
+  // Save state of the active tab; the tab size only matters with a file open.
   store.subscribe(renderSave);
   renderSave();
+  store.select(
+    (s) => s.activePath !== null,
+    (open) => (tabSize.hidden = !open),
+  );
   function renderSave(): void {
     const tab = activeTab();
     let text = '';
@@ -156,4 +177,27 @@ export function mountStatusbar(parent: HTMLElement): void {
       fontSize.setAttribute('aria-label', `Font size ${e.fontSize} pixels. Reset to default`);
     },
   );
+}
+
+/** The status bar's items, ticked when shown: picking one turns it on or off. */
+export function statusBarMenu(): MenuEntry[] {
+  const editor = store.get().settings.editor;
+  const toggle = (id: string): void =>
+    updateSettings((d) => {
+      const hidden = d.editor.statusBarHidden;
+      d.editor.statusBarHidden = hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id];
+    });
+  return [
+    { heading: 'Show in the status bar' },
+    ...STATUS_ITEMS.map((item) => ({
+      label: item.label,
+      checked: !editor.statusBarHidden.includes(item.id),
+      action: () => toggle(item.id),
+    })),
+    {
+      label: 'System usage',
+      checked: editor.showSystemUsage,
+      action: () => updateSettings((d) => (d.editor.showSystemUsage = !d.editor.showSystemUsage)),
+    },
+  ];
 }

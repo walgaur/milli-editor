@@ -50,6 +50,8 @@ for (const theme of ['dark', 'light'] as const) {
     });
     const page = await launch();
     await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator('.start-lang').first()).toBeVisible();
+    await shot(page, `${theme}-start`);
     await page.locator('.tree-name', { hasText: /^dp$/ }).click();
     await openFile(page, 'lis.py');
     await openFile(page, 'kadane.cpp');
@@ -65,6 +67,34 @@ for (const theme of ['dark', 'light'] as const) {
     await shot(page, `${theme}-tests`);
     await ioMode(page, 'console');
     await shot(page, `${theme}-console`);
+    await ioMode(page, 'input');
+    await page.keyboard.press('Control+Backquote');
+    await expect(page.locator('.terminal.open .xterm')).toBeVisible();
+    await page.keyboard.type('ls\n');
+    await shot(page, `${theme}-terminal`);
+    await page.keyboard.press('Control+Backquote');
+    // Show Changes, beside the editor.
+    ws.git('init', '-q');
+    ws.git('add', '-A');
+    ws.git('commit', '-q', '-m', 'first');
+    ws.put(
+      'dp/lis.py',
+      ws.read('dp/lis.py').replace('bisect_left', 'bisect_right').replace('    tails = []', '    # longest non-decreasing\n    tails = []'),
+    );
+    await page.reload();
+    const lis = page.locator('.tree-row', { hasText: /^lis\.py/ });
+    await expect(page.locator('.tree-name', { hasText: /^dp$/ })).toBeVisible();
+    if ((await lis.count()) === 0) await page.locator('.tree-name', { hasText: /^dp$/ }).click();
+    await lis.click({ button: 'right' });
+    await page.locator('.menu-item', { hasText: 'Show Changes' }).click();
+    await expect(page.locator('.diff-view:not([hidden]) .diff-grid')).toBeVisible();
+    await shot(page, `${theme}-changes`);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+KeyK');
+    await page.keyboard.type('py');
+    await page.waitForTimeout(300);
+    await shot(page, `${theme}-command`);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Control+Comma');
     await expect(page.locator('.settings-modal')).toBeVisible();
     await page.locator('.settings-tab', { hasText: /^Appearance$/ }).click();
