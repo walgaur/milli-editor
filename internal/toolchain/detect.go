@@ -311,31 +311,6 @@ func (d *Detector) scan(ctx context.Context, def language.Definition, added, ski
 	return found
 }
 
-// skipped holds the skipped folders, expanded ("~/" is home, no trailing slash).
-type skipped []string
-
-func skipFolders(skip []string) skipped {
-	out := make(skipped, len(skip))
-	for i, p := range skip {
-		if dir, err := ExpandPath(p); err == nil && filepath.IsAbs(dir) {
-			out[i] = filepath.Clean(dir)
-		}
-	}
-	return out
-}
-
-// match returns the index of the skipped folder holding any of the paths, or -1.
-func (s skipped) match(paths ...string) int {
-	for i, dir := range s {
-		for _, p := range paths {
-			if dir != "" && (p == dir || strings.HasPrefix(p, dir+"/") || dir == "/") {
-				return i
-			}
-		}
-	}
-	return -1
-}
-
 // discover lists the programs on PATH and in the language's install folders whose names fit.
 func (d *Detector) discover(tc language.Toolchain) []candidate {
 	var dirs []string

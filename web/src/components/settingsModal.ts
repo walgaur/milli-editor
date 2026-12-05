@@ -714,7 +714,7 @@ class SettingsView {
     const skipList = h('div', { class: 'language-added' });
     const skipInput = h('input', {
       class: 'input',
-      attrs: { type: 'text', spellcheck: 'false', placeholder: '~/.local/share/uv', 'aria-label': `A folder to skip for ${lang.name}` },
+      attrs: { type: 'text', spellcheck: 'false', placeholder: '~/.local/share/uv or */uv/*', 'aria-label': `A folder or pattern to skip for ${lang.name}` },
     });
     const skipError = h('small', { class: 'language-path-error' });
     const addSkip = (): void => {
@@ -848,7 +848,7 @@ class SettingsView {
         skipList,
         h('div', { class: 'language-inline' }, [skipInput, skipBtn]),
         skipError,
-        h('small', { class: 'language-hint', text: 'Versions inside these folders (or linking into them) aren’t listed. Your paths always are.' }),
+        h('small', { class: 'language-hint', text: 'A folder, or a pattern: * matches part of a name, ** any folders. Without a leading / or ~/ it matches anywhere: uv or */uv/* skips every uv folder. Versions in them (or linking into them) aren’t listed. Your paths always are.' }),
       ),
       section('Flags', h('div', { class: 'language-inline' }, [flags, resetFlags])),
     ]);
@@ -868,9 +868,10 @@ function toolPathProblem(p: string, existing: string[]): string {
 
 /** Why a folder can't be skipped ("" if it can). */
 function folderProblem(p: string, existing: string[]): string {
-  if (p === '') return 'Type a folder first.';
+  if (p === '') return 'Type a folder or pattern first.';
   if (/[\n\r\0]/.test(p)) return 'One line only.';
-  if (!p.startsWith('/') && !p.startsWith('~/')) return 'Use a full path (/opt/python) or one starting with ~/ (~/.local/share/uv).';
+  if (p.replace(/[/*~]/g, '') === '') return 'That would skip everything.';
+  if (p.split('/').some((name) => /\[[^\]]*$/.test(name))) return 'A [ without its ].';
   if (existing.includes(p)) return 'Already skipped.';
   if (existing.length >= 16) return 'At most 16 folders.';
   return '';

@@ -3,6 +3,7 @@ package settings
 import (
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -202,7 +203,9 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 
 const maxToolPathLen = 4096
 
-// checkFolder checks a folder to skip: a full path or one in the home folder.
+// checkFolder checks a folder or pattern to skip: "/opt/python", "~/.local/share/uv",
+// "*/uv/*", "uv" ("*" within a name, "**" any folders; without a leading / it matches at
+// any depth).
 func checkFolder(p string) error {
 	switch {
 	case p == "":
@@ -211,8 +214,13 @@ func checkFolder(p string) error {
 		return errors.New("too long")
 	case strings.ContainsAny(p, "\x00\n\r"):
 		return errors.New("must be a single line")
-	case !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "~/"):
-		return errors.New("must be a full path (/opt/python) or start with ~/ (~/.local/share/uv)")
+	case strings.Trim(p, "/*~") == "":
+		return errors.New("would skip everything")
+	}
+	for name := range strings.SplitSeq(p, "/") {
+		if _, err := path.Match(name, ""); err != nil {
+			return fmt.Errorf("bad pattern %q", name)
+		}
 	}
 	return nil
 }

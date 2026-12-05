@@ -380,16 +380,22 @@ func TestLanguagePathsAndPin(t *testing.T) {
 	}
 
 	skip := Normalize(api.Settings{Languages: map[string]api.LanguageSettings{
-		"python": {Skip: []string{" ~/.local/share/uv/ ", "~/.local/share/uv", "relative", "~", "/opt/py"}},
+		"python": {Skip: []string{" ~/.local/share/uv/ ", "~/.local/share/uv", "*/uv/*", "uv", "~", "*", "/", "**/", "[x", "/opt/py"}},
 	}}, nil).Languages["python"].Skip
-	if !slices.Equal(skip, []string{"~/.local/share/uv", "/opt/py"}) {
-		t.Fatalf("skip = %q (cleaned, deduplicated, folders only)", skip)
+	if !slices.Equal(skip, []string{"~/.local/share/uv", "*/uv/*", "uv", "/opt/py"}) {
+		t.Fatalf("skip = %q (cleaned, deduplicated, no skip-everything or bad patterns)", skip)
 	}
 
 	st := Defaults(map[string]string{"python": ""})
-	st.Languages["python"] = api.LanguageSettings{Skip: []string{"relative/dir"}}
-	if err := Validate(st); err == nil || !strings.Contains(err.Error(), "languages.python.skip[0]") {
-		t.Fatalf("relative skip folder: %v", err)
+	for _, bad := range []string{"*", "/**", "~/", "a/[x/b"} {
+		st.Languages["python"] = api.LanguageSettings{Skip: []string{bad}}
+		if err := Validate(st); err == nil || !strings.Contains(err.Error(), "languages.python.skip[0]") {
+			t.Fatalf("skip %q: %v", bad, err)
+		}
+	}
+	st.Languages["python"] = api.LanguageSettings{Skip: []string{"relative/dir", "*/uv/*", "~/.pyenv/versions/3.9*"}}
+	if err := Validate(st); err != nil {
+		t.Fatalf("patterns: %v", err)
 	}
 	st.Languages["python"] = api.LanguageSettings{Paths: []string{"relative/python"}}
 	if err := Validate(st); err == nil || !strings.Contains(err.Error(), "languages.python.paths[0]") {

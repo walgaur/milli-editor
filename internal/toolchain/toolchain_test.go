@@ -283,4 +283,51 @@ func TestSkippedFolders(t *testing.T) {
 	if !slices.Equal(f.Skipped, want) {
 		t.Fatalf("skipped = %+v, want %+v", f.Skipped, want)
 	}
+
+	// Patterns: "*/uv/*" and plain "uv" match at any depth, like the folder itself.
+	for _, pat := range []string{"*/uv/*", "uv", "**/share/uv", "~/.local/*/uv", "cpython-3.13*", "python3.13"} {
+		f := d.Find(context.Background(), def, nil, []string{pat})
+		if got := labels(f); !slices.Equal(got, []string{"3.12.4"}) || f.Skipped[0].Hidden != 1 {
+			t.Errorf("skip %q: %q, hides %d", pat, got, f.Skipped[0].Hidden)
+		}
+	}
+	for _, pat := range []string{"/uv", "uvx", "~/uv", "*/uv/*/*/*/bin/python3.12"} {
+		f := d.Find(context.Background(), def, nil, []string{pat})
+		if got := labels(f); len(got) != 2 {
+			t.Errorf("skip %q should hide nothing: %q", pat, got)
+		}
+	}
+}
+
+func TestSkipPatterns(t *testing.T) {
+	tests := []struct {
+		pat, path string
+		want      bool
+	}{
+		{"/opt/py", "/opt/py/bin/python3", true},
+		{"/opt/py", "/opt/python/bin/python3", false},
+		{"/opt/py*", "/opt/python/bin/python3", true},
+		{"*/uv/*", "/home/a/.local/share/uv/python/bin/python3", true},
+		{"*/uv/*", "/uv/python3", false}, // "*" is a folder: there's none above /uv
+		{"*/uv", "/home/a/.local/share/uv/python/bin/python3", true},
+		{"*/uv/*", "/home/a/uv", false},
+		{"uv", "/home/a/.local/share/uv/python/bin/python3", true},
+		{"uv", "/home/a/uvx/bin/python3", false},
+		{".venv", "/home/a/proj/.venv/bin/python", true},
+		{"/usr/lib/jvm/java-1*", "/usr/lib/jvm/java-17-openjdk/bin/java", true},
+		{"/usr/lib/jvm/java-1*", "/usr/lib/jvm/java-21-openjdk/bin/java", false},
+		{"/usr/**/bin/java", "/usr/lib/jvm/x/bin/java", true},
+		{"/usr/**/java", "/usr/java", true},
+		{"python3.?", "/usr/bin/python3.9", true},
+		{"python3.?", "/usr/bin/python3.12", false},
+		{"bin/python3.[89]", "/usr/bin/python3.8", true},
+	}
+	for _, tt := range tests {
+		if got := skipFolders([]string{tt.pat}).match(tt.path) == 0; got != tt.want {
+			t.Errorf("%q on %q: %v, want %v", tt.pat, tt.path, got, tt.want)
+		}
+	}
+	if skipFolders([]string{"a/[x"}).match("/a/b") != -1 {
+		t.Error("a bad pattern matches nothing")
+	}
 }
