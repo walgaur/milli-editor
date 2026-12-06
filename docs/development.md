@@ -49,7 +49,8 @@ internal/webui/       serves web/dist (embedded or from a folder)
 web/                  TypeScript + Vite frontend (no framework)
 web/src/engines/      editor engines behind one interface: monaco, codemirror, ace, prism
 site/                 project page (GitHub Pages)
-assets/icons/         app icon (SVG, PNG sizes, symbolic): an m and a text cursor on a dark tile
+assets/icons/         app icon (SVG, PNG sizes, symbolic), tray icon SVG: an M held by a text cursor
+scripts/make-logo.py  draws the logo from Inter's letters: web/src/util/logoArt.ts, the favicon, the SVGs
 scripts/make-icons.sh renders the PNG icons (app and tray) from SVG: `make icons`
 ```
 

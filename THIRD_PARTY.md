@@ -7,6 +7,9 @@ Milli bundles these into its web interface (in the `milli` binary).
 The app's font, from [Inter](https://github.com/rsms/inter) (bundled through
 [Fontsource](https://fontsource.org)).
 
+Milli's logo is drawn from Inter's letters (M, l, i), turned into shapes by
+`scripts/make-logo.py`.
+
 ```
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 

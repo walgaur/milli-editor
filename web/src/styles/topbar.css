@@ -43,39 +43,37 @@
   background: var(--line-strong);
 }
 
-/* The logo: the m in the text colour, the cursor in the accent. */
+/* The logo: the letters in the text colour, the cursor in the accent. */
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
   color: var(--text);
 }
 
-.logo-m {
-  stroke: currentColor;
+.logo svg {
+  display: block;
+  flex: none;
+}
+
+.logo-letters {
+  fill: currentColor;
 }
 
 .logo-cursor {
-  stroke: var(--accent);
-}
-
-.logo-word {
-  font-family: var(--font-ui);
-  font-weight: 650;
-  letter-spacing: -0.015em;
-  line-height: 1;
-  white-space: nowrap;
+  fill: var(--accent);
 }
 
 .logo-bar {
-  padding: 0 10px 0 4px;
-  font-size: 15px;
+  padding: 0 10px 0 6px;
+}
+
+/* The short mark stands in for the wordmark in narrow windows. */
+.logo-bar .logo-mark {
+  display: none;
 }
 
 /* Empty screens: larger and quieter, so it doesn't compete with the content. */
 .logo-hero {
-  gap: 14px;
-  font-size: 30px;
   color: var(--muted);
 }
 

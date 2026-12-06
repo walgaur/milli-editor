@@ -40,6 +40,10 @@
   .ws-switcher {
     display: none;
   }
+
+  .logo-bar .logo-mark {
+    display: block;
+  }
 }
 
 @media (max-width: 560px) {
