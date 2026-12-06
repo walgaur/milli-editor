@@ -78,7 +78,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .tab-dot,
@@ -101,7 +101,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--text-muted);
+  background: var(--muted);
 }
 
 .tab-close {
@@ -112,9 +112,9 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   opacity: 0;
-  transition: opacity var(--dur) var(--ease-out);
+  transition: opacity var(--dur) var(--ease);
 }
 
 .tab:hover .tab-close,
@@ -123,7 +123,7 @@
 }
 
 .tab-close:hover {
-  background: var(--bg-active);
+  background: var(--press);
   color: var(--text);
 }
 
@@ -174,18 +174,18 @@
   padding: 0 6px;
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
-  background: var(--bg-input);
+  background: var(--surface-2);
   outline: none;
 }
 
 .tab-name-input.invalid {
-  border-color: var(--danger);
+  border-color: var(--bad);
 }
 
 .tab-input-wrap[data-error]:not([data-error=""])::after {
   content: attr(data-error);
   margin-left: 8px;
-  color: var(--danger);
+  color: var(--bad);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -196,14 +196,14 @@
   gap: 8px;
   padding: 6px 12px;
   flex: none;
-  background: var(--warning-soft);
-  border-bottom: 1px solid var(--border);
+  background: var(--warn-soft);
+  border-bottom: 1px solid var(--line);
   color: var(--text);
-  animation: fade-in var(--dur) var(--ease-out);
+  animation: fade-in var(--dur) var(--ease);
 }
 
 .notice-bar > .icon {
-  color: var(--warning);
+  color: var(--warn);
   flex: none;
 }
 
@@ -238,8 +238,8 @@
   bottom: 0;
   width: 90px;
   z-index: 2;
-  background: var(--editor-bg, var(--bg-editor));
-  box-shadow: -1px 0 0 var(--border);
+  background: var(--editor-bg, var(--surface));
+  box-shadow: -1px 0 0 var(--line);
   cursor: default;
 }
 
@@ -271,8 +271,8 @@
   overflow: auto;
   padding: 24px;
   text-align: center;
-  color: var(--text-muted);
-  animation: fade-in var(--dur) var(--ease-out);
+  color: var(--muted);
+  animation: fade-in var(--dur) var(--ease);
 }
 
 .placeholder-message strong {
@@ -319,7 +319,7 @@
   margin-bottom: 14px;
   padding: 8px 10px;
   border-radius: var(--radius);
-  background: var(--warning-soft);
+  background: var(--warn-soft);
   color: var(--text);
   font-size: 12.5px;
   line-height: 1.45;
@@ -328,7 +328,7 @@
 .welcome-missing > svg {
   flex: none;
   margin-top: 2px;
-  color: var(--warning);
+  color: var(--warn);
 }
 
 .welcome-missing code {
@@ -346,10 +346,10 @@
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--bg-panel);
-  color: var(--text-muted);
+  background: var(--surface);
+  color: var(--muted);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -361,7 +361,7 @@
 .welcome-choice:hover,
 .welcome-choice:focus-visible {
   border-color: var(--accent);
-  background: var(--bg-hover);
+  background: var(--hover);
   outline: none;
 }
 
@@ -420,7 +420,7 @@
 
 .welcome-recent-item:hover,
 .welcome-recent-item:focus-visible {
-  background: var(--bg-hover);
+  background: var(--hover);
   outline: none;
 }
 
@@ -431,7 +431,7 @@
 .welcome-recent-path {
   min-width: 0;
   overflow: hidden;
-  color: var(--text-muted);
+  color: var(--muted);
   font: 12px var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;

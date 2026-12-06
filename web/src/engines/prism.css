@@ -18,5 +18,5 @@
 
 /* Default color theme: VS Code Dark / Light on milli's editor background. */
 .pce-root.pce-default .prism-code-editor {
-  --pce-bg: var(--bg-editor);
+  --pce-bg: var(--surface);
 }

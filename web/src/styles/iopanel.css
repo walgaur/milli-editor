@@ -43,12 +43,12 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--text-muted);
+  color: var(--muted);
   cursor: pointer;
 }
 
 .io-toggle:hover {
-  background: var(--bg-hover);
+  background: var(--hover);
 }
 
 .io-toggle:hover .io-title {
@@ -57,7 +57,7 @@
 
 .io-chevron {
   display: inline-flex;
-  transition: transform var(--dur) var(--ease-out);
+  transition: transform var(--dur) var(--ease);
 }
 
 .io-toggle[aria-expanded="false"] .io-chevron {
@@ -80,7 +80,7 @@
 
 .output-collapsed .io-view[data-mode="io"] .output-section .io-header {
   border-bottom: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 
 .stdin-collapsed .case-input-wrap {
@@ -106,12 +106,12 @@
   padding: 10px 0;
   border: 0;
   background: none;
-  color: var(--text-muted);
+  color: var(--muted);
   cursor: pointer;
 }
 
 .io-rail:hover {
-  background: var(--bg-hover);
+  background: var(--hover);
   color: var(--text);
 }
 
@@ -126,19 +126,19 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--text-faint);
+  background: var(--faint);
 }
 
 .io-rail-dot.ok {
-  background: var(--success);
+  background: var(--ok);
 }
 
 .io-rail-dot.error {
-  background: var(--danger);
+  background: var(--bad);
 }
 
 .io-rail-dot.warn {
-  background: var(--warning);
+  background: var(--warn);
 }
 
 .io-rail-dot.running {
@@ -152,13 +152,13 @@
   padding: 8px 12px;
   border: 0;
   resize: none;
-  background: var(--bg-editor);
+  background: var(--surface);
   font: 13px / 1.5 var(--font-code, var(--font-mono));
   outline: none;
 }
 
 .stdin-input::placeholder {
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .run-status {
@@ -167,19 +167,19 @@
 }
 
 .run-status.ok {
-  color: var(--success);
+  color: var(--ok);
 }
 
 .run-status.error {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 .run-status.warn {
-  color: var(--warning);
+  color: var(--warn);
 }
 
 .run-status.muted {
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .run-status.running {
@@ -200,7 +200,7 @@
 .run-meta {
   margin-left: auto;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -209,5 +209,5 @@
   flex: 1;
   overflow: auto;
   padding: 10px 12px;
-  background: var(--bg-editor);
+  background: var(--surface);
 }

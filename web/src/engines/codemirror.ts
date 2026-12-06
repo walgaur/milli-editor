@@ -64,7 +64,7 @@ const layout = EditorView.theme({
 
 /** milli's default look: the app's editor colors with One Dark / CodeMirror's default highlighting. */
 function defaultTheme(dark: boolean): Extension {
-  const bg = 'var(--bg-editor)';
+  const bg = 'var(--surface)';
   const fg = 'var(--text)';
   const chrome = EditorView.theme(
     {

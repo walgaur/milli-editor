@@ -51,7 +51,7 @@
 }
 
 .console-stderr {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 .console-echo {
@@ -65,9 +65,9 @@
   gap: 6px;
   margin-top: 6px;
   padding: 4px 6px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  background: var(--bg-input);
+  background: var(--surface-2);
 }
 
 .console-input-row:focus-within {
@@ -91,7 +91,7 @@
 }
 
 .console-input::placeholder {
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .output-messages:empty {
@@ -99,7 +99,7 @@
 }
 
 .output-hint {
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .output-message {
@@ -109,23 +109,23 @@
   font: 12.5px / 1.5 var(--font-mono);
   white-space: pre-wrap;
   word-break: break-word;
-  animation: fade-in var(--dur) var(--ease-out);
+  animation: fade-in var(--dur) var(--ease);
 }
 
 .output-message.error {
-  background: var(--danger-soft);
-  color: var(--danger);
+  background: var(--bad-soft);
+  color: var(--bad);
 }
 
 .output-message.warn {
-  background: var(--warning-soft);
-  color: var(--warning);
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .output-message.ok,
 .output-message.muted {
-  background: var(--bg-hover);
-  color: var(--text-muted);
+  background: var(--hover);
+  color: var(--muted);
 }
 
 .output-block + .output-block {
@@ -138,7 +138,7 @@
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .output-pre {
@@ -150,16 +150,16 @@
 }
 
 .output-pre.error {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 .output-pre.warn {
   padding: 8px 10px;
-  border-left: 2px solid var(--warning);
-  background: var(--bg-panel);
+  border-left: 2px solid var(--warn);
+  background: var(--surface);
 }
 
 .output-block:has(.output-pre.warn) .output-label,
 .output-block:has(.output-pre.error) .output-label {
-  color: var(--text-muted);
+  color: var(--muted);
 }

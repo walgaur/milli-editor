@@ -9,7 +9,7 @@
   flex: none;
   min-height: 36px;
   padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
 }
 
 /* Case tabs wrap onto more rows rather than hiding behind a scrollbar. */
@@ -34,7 +34,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--text-muted);
+  color: var(--muted);
   font: inherit;
   font-size: 12.5px;
   white-space: nowrap;
@@ -42,13 +42,13 @@
 }
 
 .case-tab:hover {
-  background: var(--bg-hover);
+  background: var(--hover);
   color: var(--text);
 }
 
 .case-tab.active {
-  border-color: var(--border-strong);
-  background: var(--bg-editor);
+  border-color: var(--line-strong);
+  background: var(--surface);
   color: var(--text);
 }
 
@@ -56,21 +56,21 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--border-strong);
+  background: var(--line-strong);
 }
 
 .case-tab[data-verdict="pass"] .case-dot {
-  background: var(--success);
+  background: var(--ok);
 }
 
 .case-tab[data-verdict="ran"] .case-dot {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--success);
+  box-shadow: inset 0 0 0 1.5px var(--ok);
 }
 
 .case-tab[data-verdict="fail"] .case-dot,
 .case-tab[data-verdict="error"] .case-dot {
-  background: var(--danger);
+  background: var(--bad);
 }
 
 .case-tab[data-verdict="running"] .case-dot {
@@ -84,7 +84,7 @@
 }
 
 .case-tab[data-verdict="stopped"] .case-dot {
-  background: var(--text-faint);
+  background: var(--faint);
 }
 
 .case-add {
@@ -96,12 +96,12 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--text-muted);
+  color: var(--muted);
   cursor: pointer;
 }
 
 .case-add:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background: var(--hover);
   color: var(--text);
 }
 
@@ -113,18 +113,18 @@
 .case-summary {
   flex: none;
   margin-left: auto;
-  color: var(--text-muted);
+  color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .case-summary.ok {
-  color: var(--success);
+  color: var(--ok);
 }
 
 .case-summary.error {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 /* Input section. */
@@ -148,8 +148,8 @@
 .case-note {
   flex: none;
   padding: 6px 12px;
-  background: var(--warning-soft);
-  color: var(--warning);
+  background: var(--warn-soft);
+  color: var(--warn);
   font-size: 12px;
 }
 
@@ -158,8 +158,8 @@
   margin-bottom: 10px;
   padding: 8px 10px;
   border-radius: var(--radius);
-  background: var(--danger-soft);
-  color: var(--danger);
+  background: var(--bad-soft);
+  color: var(--bad);
   font: 12.5px / 1.5 var(--font-mono);
   white-space: pre-wrap;
   word-break: break-word;
@@ -170,7 +170,7 @@
 }
 
 .case-stderr {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 /* Numbered lines with differences marked (output: red, expected: green). */
@@ -189,7 +189,7 @@
   flex: none;
   width: 3.2em;
   padding-right: 10px;
-  color: var(--text-faint);
+  color: var(--faint);
   text-align: right;
   user-select: none;
   font-variant-numeric: tabular-nums;
@@ -202,17 +202,17 @@
 }
 
 .case-lines.actual .case-line.diff {
-  background: var(--danger-soft);
-  box-shadow: inset 2px 0 0 var(--danger);
+  background: var(--bad-soft);
+  box-shadow: inset 2px 0 0 var(--bad);
 }
 
 .case-lines.expected .case-line.diff {
-  background: var(--success-soft);
-  box-shadow: inset 2px 0 0 var(--success);
+  background: var(--ok-soft);
+  box-shadow: inset 2px 0 0 var(--ok);
 }
 
 .case-line.missing .case-line-text {
-  color: var(--text-faint);
+  color: var(--faint);
   font-style: italic;
 }
 
@@ -223,13 +223,13 @@
 }
 
 .case-lines.actual .case-char-diff {
-  background: var(--danger-soft);
-  text-decoration-color: var(--danger);
+  background: var(--bad-soft);
+  text-decoration-color: var(--bad);
 }
 
 .case-lines.expected .case-char-diff {
-  background: var(--success-soft);
-  text-decoration-color: var(--success);
+  background: var(--ok-soft);
+  text-decoration-color: var(--ok);
 }
 
 .case-char-gap {
@@ -259,11 +259,11 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--bg-editor);
+  background: var(--surface);
 }
 
 .case-col.expected {
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--line);
 }
 
 .case-col-label {
@@ -289,7 +289,7 @@
   }
 
   .case-col.expected {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     border-left: 0;
   }
 }

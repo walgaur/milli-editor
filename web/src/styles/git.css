@@ -2,17 +2,17 @@
 
 .tree-row.git-M .tree-name,
 .tree-row.git-C .tree-name {
-  color: var(--warning);
+  color: var(--warn);
 }
 
 .tree-row.git-U .tree-name,
 .tree-row.git-A .tree-name,
 .tree-row.git-R .tree-name {
-  color: var(--success);
+  color: var(--ok);
 }
 
 .tree-row.git-C .tree-name {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 .git-badge {
@@ -30,17 +30,17 @@
 }
 
 .git-M .git-badge {
-  color: var(--warning);
+  color: var(--warn);
 }
 
 .git-U .git-badge,
 .git-A .git-badge,
 .git-R .git-badge {
-  color: var(--success);
+  color: var(--ok);
 }
 
 .git-C .git-badge {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 /* A folder with changes inside: a dot. */
@@ -51,11 +51,11 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--warning);
+  background: var(--warn);
   opacity: 0.8;
   vertical-align: middle;
 }
 
 .tree-row.git-U .git-badge:empty::before {
-  background: var(--success);
+  background: var(--ok);
 }

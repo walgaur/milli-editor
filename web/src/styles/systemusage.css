@@ -3,7 +3,7 @@
 .status-system-group {
   display: flex;
   align-items: stretch;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--line);
 }
 
 .status-system {
@@ -22,14 +22,14 @@
 }
 
 .sys-label {
-  color: var(--text-faint);
+  color: var(--faint);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 .sys-value {
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .status-system:hover .sys-value {
@@ -37,11 +37,11 @@
 }
 
 .sys-seg[data-level="warn"] .sys-value {
-  color: var(--warning);
+  color: var(--warn);
 }
 
 .sys-seg[data-level="high"] .sys-value {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 .sys-spark-wrap,
@@ -67,11 +67,11 @@
 }
 
 .sys-cpu[data-level="warn"] .sys-spark-line {
-  stroke: var(--warning);
+  stroke: var(--warn);
 }
 
 .sys-cpu[data-level="high"] .sys-spark-line {
-  stroke: var(--danger);
+  stroke: var(--bad);
 }
 
 .sys-meter {
@@ -81,23 +81,23 @@
   height: 5px;
   overflow: hidden;
   border-radius: 3px;
-  background: var(--border-strong);
+  background: var(--line-strong);
 }
 
 .sys-meter-fill {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: 3px;
-  background: var(--text-muted);
-  transition: width 400ms var(--ease-out);
+  background: var(--muted);
+  transition: width 400ms var(--ease);
 }
 
 .sys-meter[data-level="warn"] .sys-meter-fill {
-  background: var(--warning);
+  background: var(--warn);
 }
 
 .sys-meter[data-level="high"] .sys-meter-fill {
-  background: var(--danger);
+  background: var(--bad);
 }
 
 /* Narrower windows: drop the charts, then the disk, then everything but the numbers. */
@@ -126,14 +126,14 @@
   z-index: 60;
   width: min(420px, calc(100vw - 16px));
   padding: 12px 14px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: var(--bg-elevated);
+  background: var(--raised);
   box-shadow: var(--shadow-pop);
   color: var(--text);
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-  animation: pop-in var(--dur) var(--ease-out);
+  animation: pop-in var(--dur) var(--ease);
 }
 
 .sys-panel-head {
@@ -144,7 +144,7 @@
 }
 
 .sys-panel-sub {
-  color: var(--text-faint);
+  color: var(--faint);
   font-size: 12px;
 }
 
@@ -157,14 +157,14 @@
 }
 
 .sys-row + .sys-row {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 
 .sys-row-label {
   grid-row: span 2;
   align-self: start;
   overflow: hidden;
-  color: var(--text-muted);
+  color: var(--muted);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -175,11 +175,11 @@
 }
 
 .sys-row[data-level="warn"] .sys-row-main {
-  color: var(--warning);
+  color: var(--warn);
 }
 
 .sys-row[data-level="high"] .sys-row-main {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 .sys-row-visual {
@@ -194,23 +194,13 @@
 
 .sys-row-detail {
   grid-column: 2 / span 2;
-  color: var(--text-faint);
+  color: var(--faint);
   font-size: 12px;
-}
-
-.sys-panel-section {
-  margin-top: 10px;
-  padding-bottom: 2px;
-  color: var(--text-faint);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 .sys-panel-empty {
   padding: 6px 0;
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .sys-panel-foot {
@@ -218,7 +208,7 @@
   align-items: center;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
   font-size: 12px;
 }
 

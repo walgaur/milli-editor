@@ -13,7 +13,7 @@ body {
 }
 
 body {
-  background: var(--bg);
+  background: var(--canvas);
   color: var(--text);
   font: 13px / 1.45 var(--font-ui);
   overflow: hidden;
@@ -57,11 +57,11 @@ code {
 
 kbd {
   padding: 1px 6px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
   border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--text-muted);
+  background: var(--raised);
+  color: var(--muted);
 }
 
 .spacer {
@@ -69,7 +69,7 @@ kbd {
 }
 
 .muted {
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .small {

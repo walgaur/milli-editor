@@ -125,19 +125,19 @@
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
 .terminal-tab:hover {
-  background: var(--bg-hover);
+  background: var(--hover);
   color: var(--text);
 }
 
 .terminal-tab.active {
-  background: var(--bg-active);
+  background: var(--press);
   color: var(--text);
 }
 
@@ -161,7 +161,7 @@
 
 .terminal-tab-close:hover {
   opacity: 1 !important;
-  background: var(--bg-hover);
+  background: var(--hover);
 }
 
 .terminal-actions {
@@ -181,13 +181,13 @@
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   cursor: pointer;
 }
 
 .terminal-btn:hover:not(:disabled),
 .terminal-btn.active {
-  background: var(--bg-hover);
+  background: var(--hover);
   color: var(--text);
 }
 
@@ -200,23 +200,23 @@
   width: 1px;
   height: 14px;
   margin: 0 4px;
-  background: var(--border-strong);
+  background: var(--line-strong);
 }
 
 .terminal-search-input {
   width: 160px;
   height: 22px;
   padding: 0 8px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--line-strong);
   border-radius: 5px;
-  background: var(--bg-input);
+  background: var(--surface-2);
   color: var(--text);
   font: inherit;
   font-size: 12px;
 }
 
 .terminal-search-input.missing {
-  border-color: var(--danger);
+  border-color: var(--bad);
 }
 
 .terminal-body {
@@ -228,7 +228,7 @@
 
 .terminal-loading {
   margin: auto;
-  color: var(--text-muted);
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -249,7 +249,7 @@
 
 .terminal-divider {
   flex: none;
-  background: var(--border);
+  background: var(--line);
   position: relative;
   z-index: 1;
 }
@@ -278,7 +278,7 @@
 
 .terminal-pane {
   position: relative;
-  background: var(--term-bg, var(--bg-editor));
+  background: var(--term-bg, var(--surface));
   display: flex;
   flex: 1;
   min-width: 0;
@@ -305,8 +305,8 @@
   padding: 3px;
   border: 0;
   border-radius: 4px;
-  background: var(--bg-elevated);
-  color: var(--text-muted);
+  background: var(--raised);
+  color: var(--muted);
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.12s;
@@ -336,7 +336,7 @@
 .term-view .xterm-viewport {
   scrollbar-width: thin;
   /* xterm.js leaves it black; it shows below the last row. */
-  background-color: var(--term-bg, var(--bg-editor)) !important;
+  background-color: var(--term-bg, var(--surface)) !important;
 }
 
 /* Explorer: the folder the terminal is in. */

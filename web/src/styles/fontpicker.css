@@ -43,7 +43,7 @@
   border: 0;
   border-radius: 0 var(--radius) var(--radius) 0;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   cursor: pointer;
 }
 
@@ -52,7 +52,7 @@
 }
 
 .font-toggle svg {
-  transition: transform var(--dur) var(--ease-out);
+  transition: transform var(--dur) var(--ease);
 }
 
 .font-combo.open .font-toggle svg {
@@ -63,7 +63,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--text-muted);
+  color: var(--muted);
   font-size: 12.5px;
   white-space: nowrap;
   cursor: pointer;
@@ -77,9 +77,9 @@
   z-index: 20;
   max-height: 232px;
   overflow-y: auto;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  background: var(--bg-elevated);
+  background: var(--raised);
   box-shadow: var(--shadow-pop);
 }
 
@@ -94,7 +94,7 @@
 }
 
 .font-option.active {
-  background: var(--bg-hover);
+  background: var(--hover);
 }
 
 .font-option.selected {
@@ -118,17 +118,17 @@
 
 .font-sample {
   flex: none;
-  color: var(--text-muted);
+  color: var(--muted);
   font-size: 12.5px;
 }
 
 .font-empty {
   padding: 10px 12px;
-  color: var(--text-muted);
+  color: var(--muted);
   font-size: 12.5px;
 }
 
 .font-count {
-  color: var(--text-faint);
+  color: var(--faint);
   font-size: 12px;
 }

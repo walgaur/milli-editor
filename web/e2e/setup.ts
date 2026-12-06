@@ -30,7 +30,8 @@ export default async function setup(): Promise<() => Promise<void>> {
     TMPDIR: path.join(dir, 'tmp'),
     SHELL: '/bin/sh', // terminal tests want a plain, quiet shell
   };
-  const server: ChildProcess = spawn(bin, ['serve', '--port', port, '--web-dir', path.join(root, 'web', 'dist')], {
+  const webDir = process.env.MILLI_E2E_WEB_DIR ?? path.join(root, 'web', 'dist');
+  const server: ChildProcess = spawn(bin, ['serve', '--port', port, '--web-dir', webDir], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });

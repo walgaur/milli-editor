@@ -270,22 +270,22 @@
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   line-height: 1;
   transition:
-    background-color var(--dur) var(--ease-out),
-    color var(--dur) var(--ease-out);
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
 }
 
 .timer-btn:hover,
 .timer-btn[aria-expanded="true"] {
-  background: var(--bg-hover);
+  background: var(--hover);
   color: var(--text);
 }
 
 .timer-btn.active {
   padding-right: 8px;
-  border-color: var(--border);
+  border-color: var(--line);
   color: var(--text);
 }
 
@@ -305,13 +305,13 @@
 }
 
 .timer-btn.paused .timer-time {
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .timer-btn.over {
-  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
-  background: var(--danger-soft);
-  color: var(--danger);
+  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+  background: var(--bad-soft);
+  color: var(--bad);
 }
 
 .timer-btn.ended {
@@ -320,7 +320,7 @@
 
 @keyframes timer-ended {
   50% {
-    background: color-mix(in srgb, var(--danger) 30%, transparent);
+    background: color-mix(in srgb, var(--bad) 30%, transparent);
   }
 }
 
@@ -333,11 +333,11 @@
   width: 212px;
   max-width: calc(100vw - 16px);
   padding: 8px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
   box-shadow: var(--shadow-pop);
-  animation: pop-in var(--dur) var(--ease-out);
+  animation: pop-in var(--dur) var(--ease);
 }
 
 .timer-modes {
@@ -346,8 +346,8 @@
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius);
-  background: var(--bg-input);
-  border: 1px solid var(--border);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
 }
 
 .timer-mode {
@@ -359,7 +359,7 @@
   border: 0;
   border-radius: calc(var(--radius) - 2px);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
@@ -375,7 +375,7 @@
 }
 
 .timer-mode.selected {
-  background: var(--bg-hover);
+  background: var(--hover);
   color: var(--text);
 }
 
@@ -397,11 +397,11 @@
 }
 
 .timer-face.paused {
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .timer-face.over {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 .timer-fields {
@@ -423,13 +423,13 @@
 }
 
 .timer-field:hover {
-  background: var(--bg-hover);
+  background: var(--hover);
 }
 
 .timer-field:focus {
   outline: none;
   border-color: var(--accent);
-  background: var(--bg-input);
+  background: var(--surface-2);
 }
 
 .timer-field::selection {
@@ -437,7 +437,7 @@
 }
 
 .timer-colon {
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .timer-actions {

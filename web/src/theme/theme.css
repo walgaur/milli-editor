@@ -76,33 +76,8 @@
   --radius: 6px;
   --radius-sm: 4px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --ease-out: var(--ease);
   --dur: 150ms;
   --dur-slow: 240ms;
-
-  --topbar-h: 46px;
-  --tabbar-h: 36px;
-
-  /* Older names, kept while each part of the UI moves to the tokens above. */
-  --bg: var(--canvas);
-  --bg-panel: var(--surface);
-  --bg-editor: var(--surface);
-  --bg-elevated: var(--raised);
-  --bg-hover: var(--hover);
-  --bg-active: var(--press);
-  --bg-input: var(--surface-2);
-  --border: var(--line);
-  --border-strong: var(--line-strong);
-  --text-muted: var(--muted);
-  --text-faint: var(--faint);
-  --accent-hover: var(--accent-strong);
-  --accent-text: var(--on-accent);
-  --success: var(--ok);
-  --success-soft: var(--ok-soft);
-  --danger: var(--bad);
-  --danger-soft: var(--bad-soft);
-  --warning: var(--warn);
-  --warning-soft: var(--warn-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {

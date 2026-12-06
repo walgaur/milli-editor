@@ -47,9 +47,9 @@
   gap: 8px;
   margin: 8px;
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
   border-radius: var(--radius);
-  background: var(--warning-soft);
+  background: var(--warn-soft);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -63,7 +63,7 @@
 .ws-temp-text > svg {
   flex: none;
   margin-top: 2px;
-  color: var(--warning);
+  color: var(--warn);
 }
 
 .ws-save {
@@ -120,7 +120,7 @@
   display: inline-flex;
   width: 12px;
   flex: none;
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .tree-name {
@@ -130,7 +130,7 @@
 
 .tree-empty {
   padding: 8px 14px;
-  color: var(--text-faint);
+  color: var(--faint);
   font-size: 12px;
 }
 
@@ -150,12 +150,12 @@
   padding: 0 4px;
   border: 1px solid var(--accent);
   border-radius: 3px;
-  background: var(--bg-input);
+  background: var(--surface-2);
   outline: none;
 }
 
 .tree-input.invalid {
-  border-color: var(--danger);
+  border-color: var(--bad);
 }
 
 .tree-input-error {
@@ -165,10 +165,10 @@
   left: 0;
   right: 0;
   padding: 4px 6px;
-  border: 1px solid var(--danger);
+  border: 1px solid var(--bad);
   border-radius: 0 0 3px 3px;
-  background: var(--bg-elevated);
-  color: var(--danger);
+  background: var(--raised);
+  color: var(--bad);
   font-size: 12px;
   white-space: normal;
 }
@@ -179,7 +179,7 @@
   justify-content: center;
   width: 18px;
   flex: none;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .file-icon.lang-badge {
@@ -194,5 +194,5 @@
 }
 
 .file-icon.folder {
-  color: var(--text-muted);
+  color: var(--muted);
 }

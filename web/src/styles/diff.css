@@ -44,7 +44,7 @@
 }
 
 .diff-sub {
-  color: var(--text-muted);
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -56,18 +56,18 @@
 }
 
 .diff-added {
-  color: var(--success);
+  color: var(--ok);
 }
 
 .diff-removed {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 .diff-layout {
   display: inline-flex;
   flex: none;
   padding: 2px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
 }
 
@@ -77,14 +77,14 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
 .diff-layout-btn.active {
-  background: var(--bg-active);
+  background: var(--press);
   color: var(--text);
 }
 
@@ -99,12 +99,12 @@
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   cursor: pointer;
 }
 
 .diff-close:hover {
-  background: var(--bg-hover);
+  background: var(--hover);
   color: var(--text);
 }
 
@@ -120,7 +120,7 @@
 
 .diff-message {
   margin: 48px auto;
-  color: var(--text-muted);
+  color: var(--muted);
   font-family: var(--font-ui, inherit);
   font-size: 13px;
   text-align: center;
@@ -142,14 +142,14 @@
 
 .diff-num {
   padding: 0 8px 0 12px;
-  color: var(--text-faint);
+  color: var(--faint);
   text-align: right;
   user-select: none;
   min-width: 3ch;
 }
 
 .diff-grid.split .diff-num.new {
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--line);
 }
 
 .diff-sign {
@@ -166,26 +166,26 @@
 .diff-text.del,
 .diff-num.del,
 .diff-sign.del {
-  background: var(--danger-soft);
+  background: var(--bad-soft);
 }
 
 .diff-text.add,
 .diff-num.add,
 .diff-sign.add {
-  background: var(--success-soft);
+  background: var(--ok-soft);
 }
 
 .diff-sign.del {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 .diff-sign.add {
-  color: var(--success);
+  color: var(--ok);
 }
 
 .diff-text.empty,
 .diff-num.empty {
-  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--bg-hover) 6px 7px);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--hover) 6px 7px);
 }
 
 .diff-text.del mark {
@@ -210,9 +210,9 @@
 
 .diff-fold {
   padding: 2px 14px;
-  background: var(--bg-panel);
-  border-block: 1px solid var(--border);
-  color: var(--text-muted);
+  background: var(--surface);
+  border-block: 1px solid var(--line);
+  color: var(--muted);
   font-family: var(--font-ui, inherit);
   font-size: 12px;
   cursor: pointer;
