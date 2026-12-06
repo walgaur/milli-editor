@@ -8,6 +8,7 @@ import { focusEditor, goTo } from '../state/cursor';
 import { editorColors, onEditorColors } from '../state/editorColors';
 import { changeTerminalFontSize } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
+import { shallowEqual } from '../state/store';
 import { openFile } from '../state/tabs';
 import {
   activeTabOf,
@@ -512,7 +513,8 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
   store.select(
     (s) => [s.settings.terminal, s.settings.editor.theme] as const,
     () => requestAnimationFrame(applyOptions),
-    (a, b) => a.every((v, i) => v === b[i]),
+    // By value: every settings change makes a new terminal object, even when it's unchanged.
+    (a, b) => shallowEqual(a[0], b[0]) && a[1] === b[1],
   );
   onEditorColors(() => applyOptions());
   // A chosen font: apply again once the browser has it, so the cell size is measured with it.
@@ -521,7 +523,11 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     (family) => {
       if (family)
         void document.fonts.load(`14px "${family.replace(/["\\]/g, '')}"`).then(
-          () => requestAnimationFrame(applyOptions),
+          () =>
+            requestAnimationFrame(() => {
+              applyOptions();
+              fitAll(); // same options, but the cells are measured with the real font now
+            }),
           () => {},
         );
     },

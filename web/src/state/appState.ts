@@ -94,8 +94,6 @@ export interface AppState {
   activePath: string | null;
   /** Per file (workspace-relative path): its current or last run. */
   runs: Record<string, RunState>;
-  /** Per file: the I/O tab's STDIN text (kept while the page is open). */
-  stdin: Record<string, string>;
   modal: ModalKind;
   toast: Toast | null;
   /** The top bar's stopwatch or countdown. */
@@ -127,7 +125,6 @@ export const store = new Store<AppState>({
   tabs: [],
   activePath: null,
   runs: {},
-  stdin: {},
   modal: null,
   toast: null,
   timer: { ...DEFAULT_TIMER },
@@ -186,11 +183,6 @@ export function setRun(path: string, patch: Partial<RunState>): void {
 /** Programs running from this page. */
 export function runningCount(): number {
   return Object.values(store.get().runs).filter((r) => r.running).length;
-}
-
-/** The active file's STDIN text. */
-export function stdinOf(path: string | null): string {
-  return (path !== null && store.get().stdin[path]) || '';
 }
 
 export function setLayout(patch: Partial<Layout>): void {

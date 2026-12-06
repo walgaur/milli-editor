@@ -13,6 +13,7 @@ import { getTab, showToast, store } from './appState';
 import { getContent } from './documents';
 import { stopPageEvents } from './pageEvents';
 import { flushPending } from './session';
+import { allStdin, takeStdin } from './stdin';
 import { activateTab, closeTab, isUnsaved, openFile, openWithEdits } from './tabs';
 
 /** What a page that lost the editor leaves for the one that took it. */
@@ -113,7 +114,7 @@ export async function leaveEditor(): Promise<void> {
             : { path: t.path },
         ),
       active: s.activePath,
-      stdin: Object.fromEntries(Object.entries(s.stdin).filter(([, v]) => v !== '')),
+      stdin: allStdin(),
     };
     try {
       await api.handOver(data);
@@ -145,7 +146,7 @@ async function apply(data: Handoff): Promise<void> {
     if (edited.length > 0) showToast(`Unsaved changes from the other tab are for another folder and couldn't be brought over.`);
     return;
   }
-  store.update((s) => ({ stdin: { ...data.stdin, ...Object.fromEntries(Object.entries(s.stdin).filter(([, v]) => v !== '')) } }));
+  takeStdin(data.stdin);
   const lost: string[] = [];
   for (const tab of data.tabs) {
     if (tab.edits) {

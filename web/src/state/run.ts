@@ -16,9 +16,10 @@ import {
   type RunResult,
 } from '../api/types';
 import { basename, isWithin, replacePrefix } from '../util/paths';
-import { activeTab, type RunState, runningCount, runOf, setRun, showToast, stdinOf, store } from './appState';
+import { activeTab, type RunState, runningCount, runOf, setRun, showToast, store } from './appState';
 import { getContent } from './documents';
 import { effectiveLanguage, refreshLanguages } from './languages';
+import { forgetStdin, renameStdin, stdinOf } from './stdin';
 import { isUnsaved, saveFile } from './tabs';
 import { caseCompileOutput, caseFinished, caseOutput, caseRunFinished, caseRunStarted, caseStarted, ensureCases } from './testcases';
 
@@ -240,8 +241,7 @@ export async function runActive(): Promise<void> {
     cases: false,
   });
 
-  // Output is streamed to the file's console; the final result carries the totals.
-  const collected: Record<OutputStream, string> = { compile: '', stdout: '', stderr: '' };
+  // Output is streamed to the file's console (kept there once); the result carries the totals.
   let result: RunResult | null = null;
   const finish = (final: RunResult): void => {
     setRun(run.ref.path, { running: false, result: final, runId: null, stdinOpen: false });
@@ -270,11 +270,10 @@ export async function runActive(): Promise<void> {
             setRun(path, { phase: event.phase });
             break;
           case 'output':
-            collected[event.stream] += event.data;
             emitConsole({ kind: 'output', path, mode, stream: event.stream, data: event.data });
             break;
           case 'result':
-            result = { ...event.result, compileOutput: collected.compile, stdout: collected.stdout, stderr: collected.stderr };
+            result = event.result;
             break;
         }
       },
@@ -431,9 +430,9 @@ export function toggleRun(): void {
 export function forgetRuns(path: string): void {
   for (const p of [...inFlight.keys()]) if (isWithin(p, path)) stopRun(p);
   for (const p of [...outputs.keys()]) if (isWithin(p, path)) outputs.delete(p);
+  forgetStdin(path);
   store.update((s) => ({
     runs: Object.fromEntries(Object.entries(s.runs).filter(([p]) => !isWithin(p, path))),
-    stdin: Object.fromEntries(Object.entries(s.stdin).filter(([p]) => !isWithin(p, path))),
   }));
 }
 
@@ -451,8 +450,8 @@ export function renameRuns(from: string, to: string): void {
     outputs.delete(p);
     outputs.set(moved(p), o);
   }
+  renameStdin(from, to);
   store.update((s) => ({
     runs: Object.fromEntries(Object.entries(s.runs).map(([p, r]) => [moved(p), { ...r, path: moved(p) }])),
-    stdin: Object.fromEntries(Object.entries(s.stdin).map(([p, v]) => [moved(p), v])),
   }));
 }

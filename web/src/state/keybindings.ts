@@ -135,45 +135,47 @@ export function bindingFor(id: ActionId, overrides = store.get().settings.keybin
 
 const MODIFIER_ORDER = ['Mod', 'Ctrl', 'Alt', 'Shift'] as const;
 
+/** Physical keys with a fixed label. */
+const NAMED_KEYS: Record<string, string> = {
+  Equal: '=',
+  Minus: '-',
+  NumpadAdd: '=',
+  NumpadSubtract: '-',
+  Slash: '/',
+  NumpadDivide: '/',
+  Backslash: '\\',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Semicolon: ';',
+  Quote: "'",
+  Comma: ',',
+  Period: '.',
+  Backquote: '`',
+  Enter: 'Enter',
+  NumpadEnter: 'Enter',
+  Space: 'Space',
+  Tab: 'Tab',
+  Escape: 'Escape',
+  Backspace: 'Backspace',
+  Delete: 'Delete',
+  Insert: 'Insert',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  ArrowUp: 'ArrowUp',
+  ArrowDown: 'ArrowDown',
+  ArrowLeft: 'ArrowLeft',
+  ArrowRight: 'ArrowRight',
+};
+
 /** Physical key → label, so shortcuts don't depend on Shift or keyboard layout. */
 function keyFromCode(code: string, key: string): string | null {
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
   if (/^Numpad[0-9]$/.test(code)) return code.slice(6);
   if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
-  const named: Record<string, string> = {
-    Equal: '=',
-    Minus: '-',
-    NumpadAdd: '=',
-    NumpadSubtract: '-',
-    Slash: '/',
-    NumpadDivide: '/',
-    Backslash: '\\',
-    BracketLeft: '[',
-    BracketRight: ']',
-    Semicolon: ';',
-    Quote: "'",
-    Comma: ',',
-    Period: '.',
-    Backquote: '`',
-    Enter: 'Enter',
-    NumpadEnter: 'Enter',
-    Space: 'Space',
-    Tab: 'Tab',
-    Escape: 'Escape',
-    Backspace: 'Backspace',
-    Delete: 'Delete',
-    Insert: 'Insert',
-    Home: 'Home',
-    End: 'End',
-    PageUp: 'PageUp',
-    PageDown: 'PageDown',
-    ArrowUp: 'ArrowUp',
-    ArrowDown: 'ArrowDown',
-    ArrowLeft: 'ArrowLeft',
-    ArrowRight: 'ArrowRight',
-  };
-  if (named[code]) return named[code];
+  if (NAMED_KEYS[code]) return NAMED_KEYS[code];
   // Unknown physical key: fall back to the produced character.
   if (key.length === 1) return key.toUpperCase();
   return null;
@@ -244,10 +246,33 @@ export function isBindableCombo(combo: string): boolean {
   return mods.length > 0 || /^F\d+$/.test(key);
 }
 
+interface ComboIndex {
+  overrides: Record<string, string>;
+  /** Combo → the action it runs. */
+  actions: Map<string, ActionDef>;
+  /** Default combos of editor actions moved to another key (they must do nothing now). */
+  rebound: Set<string>;
+}
+let comboIndex: ComboIndex | null = null;
+
+/** Every binding, normalised once per keybindings setting (not on every keystroke). */
+function indexFor(overrides: Record<string, string>): ComboIndex {
+  if (comboIndex?.overrides === overrides) return comboIndex;
+  const actions = new Map<string, ActionDef>();
+  const rebound = new Set<string>();
+  for (const a of ACTIONS) {
+    const combo = normalizeCombo(bindingFor(a.id, overrides));
+    if (combo !== '' && !actions.has(combo)) actions.set(combo, a);
+    if (a.scope === 'editor' && bindingFor(a.id, overrides) !== a.defaultKey) rebound.add(normalizeCombo(a.defaultKey));
+  }
+  comboIndex = { overrides, actions, rebound };
+  return comboIndex;
+}
+
 /** The action currently bound to a combo, if any. */
 export function actionForCombo(combo: string, overrides = store.get().settings.keybindings): ActionDef | undefined {
   const wanted = normalizeCombo(combo);
-  return ACTIONS.find((a) => normalizeCombo(bindingFor(a.id, overrides)) === wanted && wanted !== '');
+  return wanted === '' ? undefined : indexFor(overrides).actions.get(wanted);
 }
 
 // ---------------------------------------------------------------- dispatch
@@ -362,10 +387,7 @@ export function installKeybindings(app: AppActionHandlers): void {
       }
       // An editor action moved to another key: its old default key must stop doing it,
       // even though the engine has its own built-in binding for that key.
-      const rebound = ACTIONS.some(
-        (a) => a.scope === 'editor' && normalizeCombo(a.defaultKey) === combo && bindingFor(a.id, overrides) !== a.defaultKey,
-      );
-      if (rebound) {
+      if (indexFor(overrides).rebound.has(combo)) {
         e.preventDefault();
         e.stopPropagation();
       }

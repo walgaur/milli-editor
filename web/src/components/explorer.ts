@@ -97,10 +97,22 @@ export function mountExplorer(parent: HTMLElement): void {
       edit = null;
     },
   );
+  /** The file rows on screen, and the one marked as the active file. */
+  const fileRows = new Map<string, HTMLElement>();
+  let marked: string | null = null;
   store.select(
-    (s) => [s.tree, s.activePath, s.languages, s.overrides] as const,
+    (s) => [s.tree, s.languages, s.overrides] as const,
     () => render(),
     (a, b) => a.every((v, i) => v === b[i]),
+  );
+  // Switching tabs only moves the highlight: no need to build the tree again.
+  store.select(
+    (s) => s.activePath,
+    (path) => {
+      if (marked !== null) fileRows.get(marked)?.classList.remove('active');
+      if (path !== null) fileRows.get(path)?.classList.add('active');
+      marked = path;
+    },
   );
   // Changes since the last commit (git): coloured names, a letter, a dot on folders.
   gitStore.select(
@@ -126,6 +138,8 @@ export function mountExplorer(parent: HTMLElement): void {
     rendering = true;
     const { tree: state, workspace } = store.get();
     clearChildren(tree);
+    fileRows.clear();
+    marked = store.get().activePath;
     if (!workspace) {
       rendering = false;
       return;
@@ -192,6 +206,7 @@ export function mountExplorer(parent: HTMLElement): void {
       ],
     );
     row.style.paddingLeft = `${8 + depth * INDENT_PX}px`;
+    if (!isDir) fileRows.set(entry.path, row);
 
     if (!renaming) {
       row.addEventListener('click', () => {

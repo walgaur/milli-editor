@@ -62,8 +62,26 @@ const layout = EditorView.theme({
   '&.cm-focused': { outline: 'none' },
 });
 
+/**
+ * Each EditorView.theme() adds CSS rules to the page for good (style-mod never removes them),
+ * so a theme is made once per look and reused, not on every settings change or new file.
+ */
+const madeThemes = new Map<string, Extension>();
+function once(key: string, make: () => Extension): Extension {
+  let ext = madeThemes.get(key);
+  if (!ext) {
+    ext = make();
+    madeThemes.set(key, ext);
+  }
+  return ext;
+}
+
 /** milli's default look: the app's editor colors with One Dark / CodeMirror's default highlighting. */
 function defaultTheme(dark: boolean): Extension {
+  return once(`default:${dark}`, () => makeDefaultTheme(dark));
+}
+
+function makeDefaultTheme(dark: boolean): Extension {
   const bg = 'var(--surface)';
   const fg = 'var(--text)';
   const chrome = EditorView.theme(
@@ -102,9 +120,13 @@ const smoothCaret = EditorView.theme({
   '.cm-cursorLayer': { animationTimingFunction: 'ease-in-out' },
 });
 
+function fontTheme(size: number, family: string): Extension {
+  return once(`font:${size}:${family}`, () => EditorView.theme({ '&': { fontSize: `${size}px` }, '.cm-scroller': { fontFamily: family } }));
+}
+
 function optionsExtension(s: EditorSettings): Extension {
   return [
-    EditorView.theme({ '&': { fontSize: `${s.fontSize}px` }, '.cm-scroller': { fontFamily: editorFontFamily(s) } }),
+    fontTheme(s.fontSize, editorFontFamily(s)),
     s.smoothCaret ? smoothCaret : [],
     s.wordWrap ? EditorView.lineWrapping : [],
     EditorState.tabSize.of(s.tabSize),

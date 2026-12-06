@@ -232,14 +232,17 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
       });
     },
     setOptions(o) {
-      term.options.fontFamily = o.fontFamily;
-      term.options.fontSize = o.fontSize;
-      term.options.theme = o.theme;
-      term.options.cursorStyle = o.cursorStyle;
-      term.options.cursorBlink = o.cursorBlink;
-      term.options.scrollback = o.scrollback;
+      // Only what changed: xterm redraws its glyphs for any new theme object or font.
+      const opts = term.options;
+      const resize = opts.fontFamily !== o.fontFamily || opts.fontSize !== o.fontSize;
+      if (opts.fontFamily !== o.fontFamily) opts.fontFamily = o.fontFamily;
+      if (opts.fontSize !== o.fontSize) opts.fontSize = o.fontSize;
+      if (JSON.stringify(opts.theme) !== JSON.stringify(o.theme)) opts.theme = o.theme;
+      if (opts.cursorStyle !== o.cursorStyle) opts.cursorStyle = o.cursorStyle;
+      if (opts.cursorBlink !== o.cursorBlink) opts.cursorBlink = o.cursorBlink;
+      if (opts.scrollback !== o.scrollback) opts.scrollback = o.scrollback;
       copyOnSelect = o.copyOnSelect;
-      this.fit();
+      if (resize) this.fit();
     },
     find(text, previous) {
       const opts = {

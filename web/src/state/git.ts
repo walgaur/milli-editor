@@ -5,7 +5,7 @@
 import * as api from '../api/client';
 import type { GitStatus } from '../api/types';
 import { store } from './appState';
-import { Store } from './store';
+import { Store, shallowEqual } from './store';
 
 export interface GitState {
   repo: boolean;
@@ -19,6 +19,9 @@ export const gitStore = new Store<GitState>({ repo: false, files: {}, folders: n
 
 export function applyGitStatus(status: GitStatus): void {
   const files = status.files ?? {};
+  // The same status again (after a save, on window focus): nothing to redraw or fetch.
+  const now = gitStore.get();
+  if (now.repo === status.repo && shallowEqual(now.files, files)) return;
   const folders = new Set<string>();
   for (const path of Object.keys(files)) {
     const parts = path.replace(/\/$/, '').split('/');

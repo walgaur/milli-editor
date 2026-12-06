@@ -396,7 +396,7 @@ class SettingsView {
           attrs: { type: 'button' },
           on: { click: () => void this.confirmResetAll() },
         }),
-        'Every tab back to its defaults. Your compiler paths and skipped folders stay.',
+        'Every tab back to its defaults. Your compiler paths, skipped folders and picked versions stay.',
         'defaults restore',
       ),
     ]);
@@ -741,9 +741,10 @@ class SettingsView {
     const sizes: number[] = [];
     for (let n = FONT_SIZE_MIN; n <= FONT_SIZE_MAX; n++) sizes.push(n);
     select.addEventListener('change', () => updateSettings((d) => (d.terminal.fontSize = Number(select.value))));
+    select.replaceChildren(...sizes.map((n) => h('option', { text: String(n), attrs: { value: String(n) } })));
     this.syncers.push(() => {
-      select.replaceChildren(...sizes.map((n) => h('option', { text: String(n), attrs: { value: String(n) } })));
-      select.value = String(store.get().settings.terminal.fontSize);
+      const value = String(store.get().settings.terminal.fontSize);
+      if (select.value !== value) select.value = value;
     });
     return select;
   }
@@ -808,47 +809,55 @@ class SettingsView {
 
   /** Inter (built in), or an installed font. */
   private appFontSelect(): HTMLElement {
-    const select = h('select', { class: 'select', attrs: { 'aria-label': 'App font' } });
-    let families: string[] = [];
-    const fill = (): void => {
-      const current = store.get().settings.editor.uiFont;
-      const list = current && !families.includes(current) ? [current, ...families] : families;
-      select.replaceChildren(
-        h('option', { text: 'Inter (built in)', attrs: { value: '' } }),
-        ...list.map((f) => h('option', { text: f, attrs: { value: f } })),
-      );
-      select.value = current;
-    };
-    select.addEventListener('change', () => updateSettings((d) => (d.editor.uiFont = select.value)));
-    void api
-      .getFonts()
-      .then((list) => {
-        families = list.fonts.filter((f) => !f.monospace).map((f) => f.family);
-        fill();
-      })
-      .catch(() => {});
-    this.syncers.push(fill);
-    return select;
+    return this.fontSelect(
+      'Inter (built in)',
+      false,
+      (s) => s.editor.uiFont,
+      (d, f) => (d.editor.uiFont = f),
+      'App font',
+    );
   }
 
   /** The terminal's own font: the system monospace one, or an installed monospaced one. */
   private terminalFontSelect(): HTMLElement {
-    const select = h('select', { class: 'select' });
+    return this.fontSelect(
+      'System monospace (default)',
+      true,
+      (s) => s.terminal.fontFamily,
+      (d, f) => (d.terminal.fontFamily = f),
+    );
+  }
+
+  /** "" (the default, named `defaultLabel`) or an installed font (`monospace`: only those). */
+  private fontSelect(
+    defaultLabel: string,
+    monospace: boolean,
+    get: (s: Settings) => string,
+    set: (draft: Settings, family: string) => void,
+    label?: string,
+  ): HTMLElement {
+    const select = h('select', { class: 'select', attrs: label ? { 'aria-label': label } : {} });
     let families: string[] = [];
+    // What the options were built from: they're rebuilt only when that changes (there can be
+    // hundreds, and sync runs on every store change).
+    let built: { families: string[]; extra: string } | null = null;
     const fill = (): void => {
-      const current = store.get().settings.terminal.fontFamily;
-      const list = current && !families.includes(current) ? [current, ...families] : families;
-      select.replaceChildren(
-        h('option', { text: 'System monospace (default)', attrs: { value: '' } }),
-        ...list.map((f) => h('option', { text: f, attrs: { value: f } })),
-      );
-      select.value = current;
+      const current = get(store.get().settings);
+      const extra = current && !families.includes(current) ? current : ''; // chosen, not installed
+      if (built?.families !== families || built.extra !== extra) {
+        built = { families, extra };
+        select.replaceChildren(
+          h('option', { text: defaultLabel, attrs: { value: '' } }),
+          ...(extra ? [extra, ...families] : families).map((f) => h('option', { text: f, attrs: { value: f } })),
+        );
+      }
+      if (select.value !== current) select.value = current;
     };
-    select.addEventListener('change', () => updateSettings((d) => (d.terminal.fontFamily = select.value)));
+    select.addEventListener('change', () => updateSettings((d) => set(d, select.value)));
     void api
       .getFonts()
       .then((list) => {
-        families = list.fonts.filter((f) => f.monospace).map((f) => f.family);
+        families = list.fonts.filter((f) => f.monospace === monospace).map((f) => f.family);
         fill();
       })
       .catch(() => {});

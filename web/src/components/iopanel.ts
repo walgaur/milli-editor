@@ -4,8 +4,9 @@
 //   - Tests: several inputs per file, each with its own output and expected output.
 // The mode it is in when you press Run decides how the program runs. The panel folds into a thin rail
 // (horizontal), and in I/O each section folds to its header (vertical). Layout persists.
-import { activeRun, type Layout, stdinOf, store } from '../state/appState';
+import { activeRun, type Layout, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
+import { onStdinTaken, setStdin, stdinOf } from '../state/stdin';
 import { fileCases, onCasesChange } from '../state/testcases';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
@@ -134,15 +135,14 @@ export function mountIOPanel(parent: HTMLElement): void {
   // STDIN belongs to the active file (kept while the page is open).
   stdin.addEventListener('input', () => {
     const path = store.get().activePath;
-    if (path !== null) store.update((s) => ({ stdin: { ...s.stdin, [path]: stdin.value } }));
+    if (path !== null) setStdin(path, stdin.value);
   });
-  store.select(
-    (s) => s.activePath,
-    (path) => {
-      stdin.value = stdinOf(path);
-      stdin.disabled = path === null;
-    },
-  );
+  const showStdin = (path: string | null): void => {
+    stdin.value = stdinOf(path);
+    stdin.disabled = path === null;
+  };
+  store.select((s) => s.activePath, showStdin);
+  onStdinTaken(() => showStdin(store.get().activePath));
 
   let casesShown: boolean | null = null; // before the first applyLayout (select runs it at once)
   // --- Layout: tab, sizes and collapse states ---

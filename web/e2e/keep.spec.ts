@@ -2,17 +2,17 @@
 // terminal from a fresh page is one terminal, and test-case edits survive a quick reload.
 
 import type { Settings } from '../src/api/types';
-import { expect, test } from './fixtures';
+import { expect, extraPython, test } from './fixtures';
 import { ioMode, openFile } from './helpers';
 
-test('Reset All resets every tab, terminal included, and keeps compiler paths', async ({ api, launch }) => {
+test('Reset All resets every tab, terminal included, and keeps compiler paths and picked versions', async ({ api, launch }) => {
   const before = await api.call<Settings>('GET', '/api/v1/settings');
   await api.settings((s) => {
     s.editor.fontSize = before.editor.fontSize + 3;
     s.terminal.fontSize = before.terminal.fontSize + 5;
     s.terminal.scrollback = 1234;
     s.keybindings = { save: 'Mod+Alt+S' };
-    s.languages.python = { ...s.languages.python, flags: '-X dev', paths: ['/opt/python-here'], skip: ['/opt/skip-me'] };
+    s.languages.python = { ...s.languages.python, flags: '-X dev', paths: [extraPython()], skip: ['/opt/skip-me'], program: extraPython() };
   });
   const page = await launch();
   await page.keyboard.press('Control+Comma');
@@ -30,6 +30,7 @@ test('Reset All resets every tab, terminal included, and keeps compiler paths', 
         flags: s.languages.python?.flags,
         paths: s.languages.python?.paths,
         skip: s.languages.python?.skip,
+        program: s.languages.python?.program,
       };
     })
     .toEqual({
@@ -37,8 +38,9 @@ test('Reset All resets every tab, terminal included, and keeps compiler paths', 
       terminal: [before.terminal.fontSize, before.terminal.scrollback],
       keybindings: {},
       flags: expect.not.stringContaining('-X dev'),
-      paths: ['/opt/python-here'],
+      paths: [extraPython()],
       skip: ['/opt/skip-me'],
+      program: extraPython(),
     });
 });
 
@@ -85,3 +87,17 @@ for (const engine of ['monaco', 'codemirror', 'ace', 'prism'] as const) {
     expect(await editorBg()).not.toMatch(/rgba\(.*,\s*0\)$/);
   });
 }
+
+test('the file tree marks the active file as tabs change', async ({ workspace, app }) => {
+  workspace.put('a.py', 'print(1)\n');
+  workspace.put('b.py', 'print(2)\n');
+  await app.reload();
+  await openFile(app, 'a.py');
+  await openFile(app, 'b.py');
+  const active = app.locator('.tree-row.active .tree-name');
+  await expect(active).toHaveText('b.py');
+  await app.locator('.tab', { hasText: 'a.py' }).click();
+  await expect(active).toHaveText('a.py');
+  await app.locator('.tab', { hasText: 'a.py' }).locator('.tab-close').click();
+  await expect(active).toHaveText('b.py');
+});

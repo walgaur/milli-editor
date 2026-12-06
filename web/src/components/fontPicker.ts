@@ -326,7 +326,20 @@ export function fontPicker(): FontPicker {
   function sync(): void {
     if (!fonts) void load();
     if (!searching) showCurrent();
-    else if (!menu.hidden) render(); // keep the selected mark right
+    else if (!menu.hidden) markSelected();
+  }
+
+  /**
+   * Keeps the selected mark right without building the list again: sync runs on every store
+   * change, and each preview step is one (a few hundred rows, each in its own font).
+   */
+  function markSelected(): void {
+    const cur = current().toLowerCase();
+    menu.querySelectorAll<HTMLElement>('.font-option').forEach((row, i) => {
+      const selected = shown[i]?.family.toLowerCase() === cur;
+      row.classList.toggle('selected', selected);
+      row.setAttribute('aria-selected', String(selected));
+    });
   }
 
   function handlesEscape(): boolean {

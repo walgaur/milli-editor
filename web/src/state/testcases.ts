@@ -4,7 +4,8 @@
 import * as api from '../api/client';
 import { ErrorCode, MAX_TEST_CASE_BYTES, MAX_TEST_CASES, type OutputStream, type RunResult, type TestCase } from '../api/types';
 import { isWithin, replacePrefix } from '../util/paths';
-import { showToast, stdinOf } from './appState';
+import { showToast } from './appState';
+import { stdinOf } from './stdin';
 
 export type OutputSegment = { stream: Exclude<OutputStream, 'compile'>; data: string };
 

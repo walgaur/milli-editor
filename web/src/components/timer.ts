@@ -193,6 +193,13 @@ export function timerButton(): HTMLElement {
   // --- Drawing ---
   let lastShown: number | null = null;
   let iconMode: Timer['mode'] | null = null;
+  /** The time last drawn: a tick that doesn't change it draws nothing. */
+  let drawnText = '';
+
+  /** Every tick (4 a second, to turn over close to the second): drawn when the time shown changes. */
+  function onTick(): void {
+    if (timerText(timer(), Date.now()) !== drawnText) render();
+  }
 
   function render(): void {
     const t = timer();
@@ -212,6 +219,7 @@ export function timerButton(): HTMLElement {
       iconSlot.replaceChildren(modeIcon(t.mode));
     }
     const text = timerText(t, now);
+    drawnText = text;
     time.textContent = idle ? '' : text;
     button.classList.toggle('active', !idle);
     button.classList.toggle('paused', !idle && !running);
@@ -260,7 +268,7 @@ export function timerButton(): HTMLElement {
     (s) => s.timer,
     (t) => {
       clearInterval(tick);
-      tick = isRunning(t) ? setInterval(render, TICK_MS) : undefined;
+      tick = isRunning(t) ? setInterval(onTick, TICK_MS) : undefined;
       render();
     },
   );

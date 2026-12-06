@@ -36,6 +36,8 @@ let lastSave: Promise<void> = Promise.resolve();
 let unsaved: ((draft: Settings) => void)[] = [];
 
 const saveToDisk = debounce(() => {
+  // The browser copy is written here too, not on every change (a colour drag is many changes).
+  writeLocal(chosen());
   lastSave = lastSave
     .then(() => (unsaved.length > 0 ? save() : undefined))
     .catch((err: unknown) => {
@@ -139,7 +141,7 @@ export function cancelPreview(): void {
   store.set({ settings: base });
 }
 
-/** Applies a change immediately and persists it (browser now, disk debounced). */
+/** Applies a change immediately and persists it (browser copy and disk after a pause). */
 export function updateSettings(mutate: (draft: Settings) => void): void {
   // A preview in progress ends here: the change applies to the saved settings.
   clearTimeout(previewTimer);
@@ -147,9 +149,7 @@ export function updateSettings(mutate: (draft: Settings) => void): void {
   previewBase = null;
   const draft = structuredClone(base);
   mutate(draft);
-  const next = normalizeSettings(draft);
-  store.set({ settings: next });
-  writeLocal(next);
+  store.set({ settings: normalizeSettings(draft) });
   unsaved.push(mutate);
   saveToDisk();
 }

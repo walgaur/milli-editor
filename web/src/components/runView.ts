@@ -256,8 +256,9 @@ export function createRunView(mode: IOMode): RunView {
         }),
       );
     }
-    const noOutput = !r.stdout && !r.stderr && (r.status === 'success' || r.status === 'runtime_error');
-    setHint(noOutput && consoleEmpty ? 'The program produced no output.' : '');
+    // The console has every chunk of output: empty there means none at all.
+    const ended = r.status === 'success' || r.status === 'runtime_error';
+    setHint(ended && consoleEmpty ? 'The program produced no output.' : '');
   }
 
   return { body, status, meta };

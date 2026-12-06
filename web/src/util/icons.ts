@@ -66,8 +66,17 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
+/** Parsed once per name and size; each use gets a copy (the explorer draws hundreds). */
+const parsed = new Map<string, SVGElement>();
+
 export function icon(name: IconName, size = 16): SVGElement {
-  return svg(wrap(ICONS[name], size));
+  const key = `${name}|${size}`;
+  let el = parsed.get(key);
+  if (!el) {
+    el = svg(wrap(ICONS[name], size));
+    parsed.set(key, el);
+  }
+  return el.cloneNode(true) as SVGElement;
 }
 
 /**

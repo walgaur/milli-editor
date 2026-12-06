@@ -87,8 +87,17 @@ export function mountTopbar(parent: HTMLElement): void {
     (on) => settingsBtn.classList.toggle('on', on),
   );
 
-  store.subscribe(() => render(store.get()));
-  render(store.get());
+  // Drawn again only when something it shows changed (not on every store change: STDIN
+  // typing, panel dragging and run output change the store many times a second).
+  store.select(
+    (s) => {
+      const tab = activeTab();
+      const run = activeRun(s);
+      return [tab?.path, tab?.status, s.languages, s.overrides, s.settings.languages, run.running, run.needsLanguage] as const;
+    },
+    () => render(store.get()),
+    (a, b) => a.every((v, i) => v === b[i]),
+  );
 
   function effectiveOf(path: string | undefined): Language | undefined {
     if (!path) return undefined;

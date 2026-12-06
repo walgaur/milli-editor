@@ -45,7 +45,7 @@ function sparkline(values: number[], width: number, height: number, slots: numbe
 
 export function meter(percent: number, cls = ''): HTMLElement {
   const fill = h('span', { class: 'sys-meter-fill' });
-  fill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+  fill.style.setProperty('--p', String(Math.min(100, Math.max(0, percent)) / 100));
   return h('span', { class: `sys-meter ${cls}`, dataset: { level: level(percent) }, attrs: { 'aria-hidden': 'true' } }, [fill]);
 }
 

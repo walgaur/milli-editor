@@ -84,12 +84,15 @@
   background: var(--line-strong);
 }
 
+/* Scaled, not resized: a width transition would lay out the bar on every frame. */
 .sys-meter-fill {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
   border-radius: 3px;
   background: var(--muted);
-  transition: width 400ms var(--ease);
+  transform: scaleX(var(--p, 0));
+  transform-origin: left;
+  transition: transform 400ms var(--ease);
 }
 
 .sys-meter[data-level="warn"] .sys-meter-fill {

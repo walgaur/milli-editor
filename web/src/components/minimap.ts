@@ -2,7 +2,7 @@
 // overview of the document drawn as character blocks, with a viewport slider. Click to jump,
 // drag the slider to scroll, wheel to scroll. Drawing is batched per animation frame, and
 // re-reading the text after edits waits for a short typing pause, so it costs nothing per
-// keystroke.
+// keystroke. Detached (Monaco has its own; or turned off), it reads nothing.
 import type { EditorEngine } from '../engines/engine';
 import { h } from '../util/dom';
 
@@ -50,7 +50,8 @@ export function createMinimap(getText: () => string | null): Minimap {
   }
 
   function refreshText(): void {
-    const text = getText();
+    // Detached (minimap off, or an engine with its own): don't copy and split the document.
+    const text = engine ? getText() : null;
     lines = text === null ? [] : text.split('\n');
     schedule();
   }
@@ -185,11 +186,16 @@ export function createMinimap(getText: () => string | null): Minimap {
   return {
     element,
     setEngine(next) {
+      readColors();
+      // The same engine again (it's set on every editor-settings change): the text is current.
+      if (next === engine) {
+        schedule();
+        return;
+      }
       unsubscribeScroll?.();
       unsubscribeScroll = null;
       engine = next;
       if (engine) unsubscribeScroll = engine.onScroll(schedule);
-      readColors();
       refreshText();
     },
     textChanged(immediate = false) {

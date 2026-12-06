@@ -12,8 +12,8 @@ export type SettingsTab = 'appearance' | 'editor' | 'running' | 'languages' | 't
 interface TabReset {
   /** What the tab's reset changes, for its confirm dialog. */
   what: string;
-  /** Puts the tab's settings in `s` back to the defaults `d`. */
-  reset(s: Settings, d: Settings): void;
+  /** Puts the tab's settings in `s` back to the defaults `d` (`all`: part of Reset All). */
+  reset(s: Settings, d: Settings, all: boolean): void;
   /** What else changes with it, once saved. */
   after?(): void;
 }
@@ -49,11 +49,17 @@ const RESETS: Record<SettingsTab, TabReset> = {
   },
   languages: {
     what: 'Every language’s flags, and versions back to Latest (your paths and skipped folders stay)',
-    reset(s) {
+    reset(s, _d, all) {
+      // Paths and skipped folders always stay; Reset All also keeps the picked versions.
       const kept: Settings['languages'] = {};
       for (const lang of store.get().languages) {
-        const { paths, skip } = s.languages[lang.id] ?? {};
-        kept[lang.id] = { flags: lang.defaultFlags, ...(paths?.length ? { paths } : {}), ...(skip?.length ? { skip } : {}) };
+        const { paths, skip, program } = s.languages[lang.id] ?? {};
+        kept[lang.id] = {
+          flags: lang.defaultFlags,
+          ...(paths?.length ? { paths } : {}),
+          ...(skip?.length ? { skip } : {}),
+          ...(all && program ? { program } : {}),
+        };
       }
       s.languages = kept;
     },
@@ -90,13 +96,14 @@ export function resetText(tab: SettingsTab): string {
 
 /** What Reset All changes, for its confirm dialog. */
 export const RESET_ALL_TEXT =
-  'Every tab goes back to its defaults: appearance, editor, running, language flags and versions, the terminal, keyboard shortcuts and the status bar. Your compiler paths and skipped folders stay.';
+  'Every tab goes back to its defaults: appearance, editor, running, language flags, the terminal, keyboard shortcuts and the status bar. Your compiler paths, skipped folders and picked versions stay.';
 
 /** Resets the given tabs' settings to their defaults, in one save. */
 export function resetTabs(tabs: SettingsTab[] = TABS): void {
   const d = defaultSettings();
+  const all = tabs.length === TABS.length;
   updateSettings((s) => {
-    for (const t of tabs) RESETS[t].reset(s, d);
+    for (const t of tabs) RESETS[t].reset(s, d, all);
   });
   for (const t of tabs) RESETS[t].after?.();
 }

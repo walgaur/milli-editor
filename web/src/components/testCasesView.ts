@@ -340,7 +340,7 @@ export function createCasesView(): CasesView {
       c?.id,
       o?.state,
       o?.result?.status,
-      c?.expected,
+      editingExpected ? '' : c?.expected, // while it's typed the output isn't compared with it
       e?.compile ? `${!!e.compile.failure}` : '-',
       run.needsLanguage && run.cases,
       run.phase,
@@ -501,9 +501,19 @@ export function createCasesView(): CasesView {
     }
   });
 
+  /** Comparing again after a pause in typing an expected output (the output can be long). */
+  let recheck: ReturnType<typeof setTimeout> | undefined;
   onCasesChange((change) => {
     if (change.path !== path) return;
     if (change.kind === 'cases') {
+      clearTimeout(recheck);
+      if (document.activeElement === expectedBox) {
+        recheck = setTimeout(() => {
+          renderBar();
+          renderOutput(false);
+        }, 200);
+        return;
+      }
       renderBar();
       syncInput();
       renderOutput(false);
