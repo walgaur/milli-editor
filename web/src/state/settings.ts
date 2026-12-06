@@ -1,6 +1,6 @@
 // Settings persistence: browser localStorage + disk (via the API). Disk is the source of truth.
 import * as api from '../api/client';
-import type { Settings } from '../api/types';
+import { ErrorCode, type Settings } from '../api/types';
 import { debounce } from '../util/debounce';
 import { showToast, store } from './appState';
 import { defaultSettings, normalizeSettings } from './settingsDefaults';
@@ -27,11 +27,57 @@ function writeLocal(settings: Settings): void {
 
 let lastSave: Promise<unknown> = Promise.resolve();
 
-const saveToDisk = debounce((settings: Settings) => {
-  lastSave = api.putSettings(settings).catch((err: unknown) => {
+/**
+ * The changes made since the last save that reached the disk. If settings.toml changed
+ * meanwhile (edited by hand, or saved from another page) a save is refused; the changes are
+ * then applied again on top of what's on disk, so neither side is lost.
+ */
+let unsaved: ((draft: Settings) => void)[] = [];
+
+const saveToDisk = debounce(() => {
+  lastSave = save(store.get().settings).catch((err: unknown) => {
     showToast(`Couldn't save settings: ${api.errorMessage(err)}`);
   });
 }, SAVE_DELAY_MS);
+
+async function save(settings: Settings): Promise<void> {
+  const sent = unsaved.length;
+  try {
+    const saved = await api.putSettings(settings);
+    unsaved = unsaved.slice(sent);
+    keepVersion(saved.version);
+  } catch (err) {
+    if (!api.isApiError(err, ErrorCode.Conflict)) throw err;
+    // settings.toml changed on disk: start from it and apply this page's changes again.
+    const changes = unsaved.length;
+    const merged = withUnsaved(normalizeSettings(await api.getSettings()));
+    store.set({ settings: merged });
+    writeLocal(merged);
+    const saved = await api.putSettings(merged);
+    unsaved = unsaved.slice(changes);
+    keepVersion(saved.version);
+    showToast('settings.toml had changed on disk: your change was applied on top of it.', 'info');
+  }
+}
+
+/** The settings from disk with this page's changes that aren't saved yet applied on top. */
+function withUnsaved(disk: Settings): Settings {
+  if (unsaved.length === 0) return disk;
+  const next = structuredClone(disk);
+  for (const change of unsaved) change(next);
+  return normalizeSettings({ ...next, version: disk.version });
+}
+
+/** Takes the version of a save, so the next save isn't refused as out of date. */
+function keepVersion(version: string | undefined): void {
+  if (version === undefined) return;
+  if (previewBase) previewBase = { ...previewBase, version }; // what a cancelled preview goes back to
+  const current = store.get().settings;
+  if (current.version === version) return;
+  const next = { ...current, version };
+  store.set({ settings: next });
+  writeLocal(next);
+}
 
 /** Applies the browser copy instantly (call before first render). */
 export function applyLocalSettings(): void {
@@ -39,14 +85,17 @@ export function applyLocalSettings(): void {
   if (local) store.set({ settings: local });
 }
 
-/** Fetches the disk copy; disk wins over the browser copy when they differ. */
+/**
+ * Fetches the disk copy; disk wins over the browser copy when they differ, except for
+ * changes made on this page meanwhile (they are applied on top, and saved as usual).
+ */
 export async function syncSettingsFromDisk(): Promise<void> {
-  const disk = normalizeSettings(await api.getSettings());
+  const settings = withUnsaved(normalizeSettings(await api.getSettings()));
   const local = readLocal();
-  if (!local || JSON.stringify(local) !== JSON.stringify(disk)) {
-    writeLocal(disk);
+  if (!local || JSON.stringify(local) !== JSON.stringify(settings)) {
+    writeLocal(settings);
   }
-  store.set({ settings: disk });
+  store.set({ settings });
 }
 
 // ---------------------------------------------------------------- previews
@@ -93,7 +142,8 @@ export function updateSettings(mutate: (draft: Settings) => void): void {
   const next = normalizeSettings(draft);
   store.set({ settings: next });
   writeLocal(next);
-  saveToDisk(next);
+  unsaved.push(mutate);
+  saveToDisk();
 }
 
 /** Resets everything to defaults, with each language's flags set to its definition default. */

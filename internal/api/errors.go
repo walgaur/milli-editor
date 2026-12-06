@@ -1,0 +1,34 @@
+package api
+
+// ErrorBody is the body of every error response: { "error": { "code", "message" } }.
+type ErrorBody struct {
+	Error ErrorDetail `json:"error"`
+}
+
+// ErrorDetail carries a machine-readable code and a human-readable message.
+type ErrorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	// Paths lists the affected files where relevant (POST /workspace/move conflicts).
+	Paths []string `json:"paths,omitempty"`
+}
+
+// Error codes used across the API.
+const (
+	CodeBadRequest    = "bad_request"
+	CodeUnauthorized  = "unauthorized"
+	CodeForbidden     = "forbidden"
+	CodeNotFound      = "not_found"
+	CodeConflict      = "conflict"       // a file (or settings.toml) changed on disk since it was read (409)
+	CodeExists        = "already_exists" // create/rename target exists (409)
+	CodeRunNotFound   = "run_not_found"  // input for, or a stop of, a run that ended or never existed (404)
+	CodeStdinClosed   = "stdin_closed"   // stdin was already closed (EOF sent) (409)
+	CodeBinaryFile    = "binary_file"    // file is not text (422)
+	CodeFileTooLarge  = "file_too_large" // file exceeds 5 MB (422)
+	CodeCaseTooLarge  = "case_too_large" // a test case exceeds MaxTestCaseBytes (413)
+	CodeTooManyRuns   = "too_many_runs"  // too many programs running (in the tab or in total) (429)
+	CodeTooMany       = "too_many"       // too many of something else, e.g. terminals (429)
+	CodeInvalidPath   = "invalid_path"   // absolute, "..", or escapes the root (400)
+	CodeOpenElsewhere = "open_elsewhere" // the editor is open in another tab, browser or device (409)
+	CodeInternal      = "internal_error"
+)

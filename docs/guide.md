@@ -214,7 +214,8 @@ gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com   # then log out 
 |---|---|---|
 | Settings, token, state | `~/.config/milli/` | `XDG_CONFIG_HOME` |
 | Test cases | `~/.local/share/milli/cases/` | `XDG_DATA_HOME` |
-| Runs and temporary files | `/tmp/milli-runs/`, `/tmp/milli-temp-*/` | `TMPDIR` |
+| Runs and temporary files | `/tmp/milli-runs-<your user id>/`, `/tmp/milli-temp-*/` | `TMPDIR` |
+| Log of a Milli started from the top bar icon | `~/.local/state/milli/serve.log` | `XDG_STATE_HOME` |
 
 To move runs and temporary files (useful if `/tmp` is small; on Fedora it lives in RAM):
 
@@ -241,6 +242,6 @@ The `.toml` files are plain text, easy to read and edit. Change settings in Sett
 Set in Settings → Running.
 
 - **No timeout.** A program runs until it ends or you press **Stop**, which kills the whole process tree, even during compilation.
-- **Memory limit** (default 1024 MB) applies to the program, not the compiler.
+- **Memory limit** (default 1024 MB) applies to the program (with every process it starts), not the compiler; a compiler is stopped at 2 GB.
 - **Output limit** (default 2 MB, stdout and stderr together). Hitting it stops the program and keeps the output so far.
 - stdout and stderr are separate streams, so two lines written within about a millisecond of each other may show in either order.

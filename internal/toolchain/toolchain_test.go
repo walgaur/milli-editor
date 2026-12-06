@@ -239,7 +239,7 @@ func TestMissingMessage(t *testing.T) {
 
 // Every built-in language's program names are valid patterns.
 func TestDefinitionPatterns(t *testing.T) {
-	for _, def := range language.Definitions() {
+	for _, def := range language.MustDefault().All() {
 		if def.Toolchain.Usual == "" || len(def.Toolchain.Programs) == 0 {
 			t.Errorf("%s: no programs to look for", def.ID)
 		}
@@ -248,7 +248,7 @@ func TestDefinitionPatterns(t *testing.T) {
 				t.Errorf("%s: bad program pattern %q: %v", def.ID, p.Name, err)
 			}
 		}
-		if _, ok := NewDetector(0).match(def.Toolchain, def.Toolchain.Usual); !ok {
+		if _, ok := match(def.Toolchain, def.Toolchain.Usual); !ok {
 			t.Errorf("%s: the usual program %q doesn't match its patterns", def.ID, def.Toolchain.Usual)
 		}
 	}

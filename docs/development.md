@@ -1,5 +1,7 @@
 # Developing Milli
 
+How the backend fits together (packages, the life of a run, the event stream, files on disk, the security model) is in [architecture.md](architecture.md).
+
 ## Build from source
 
 Needs Go 1.27+ and Node 20+.
@@ -12,8 +14,10 @@ make build          # frontend + a self-contained binary at bin/milli
 | Command | What it does |
 |---|---|
 | `make dev` | Go API on :7070 (rebuilt on `.go` changes) + Vite on :5173 (hot reload). Open the link the Go server prints once (it sets the cookie), then use `http://localhost:5173` |
-| `make test` | `go test -race ./...` and the frontend typecheck. Runner tests skip languages whose compiler is missing |
-| `make lint` | `gofmt`, `go vet`, and `golangci-lint` if installed |
+| `make test` | `go test -race ./...`, the frontend typecheck and unit tests. Runner tests skip languages whose compiler is missing |
+| `make e2e` | Builds, then drives the real `milli` in Chrome with Playwright (`web/e2e`) |
+| `make lint` | `gofmt`, `go vet`, `golangci-lint` if installed, and Biome for the frontend |
+| `make rules` | Writes the page's copy of the settings rules (`web/src/state/settingsRules.gen.ts`) after a change in `internal/settings/rules.go`; a test fails when it's stale |
 | `make release` | Static linux/amd64 and linux/arm64 binaries (run `make web` first) |
 | `make snapshot` | Full local dry run of a GitHub release (binaries, `.tar.gz`, `.rpm`, `.deb`) into `dist/`. Needs [goreleaser](https://goreleaser.com/install/) |
 
@@ -31,23 +35,31 @@ git push origin v0.1.0
 ## Layout
 
 ```
-cmd/milli/            main: wires everything, nothing else
-internal/api/         JSON request/response shapes (mirrored in web/src/api/types.ts)
-internal/cli/         cobra commands
-internal/server/      HTTP server, routing, middleware, thin handlers
-internal/language/    language definitions, registry, command templates
-internal/toolchain/   compiler/interpreter detection (usual program or the user's path), language catalog
-internal/runner/      run pipeline, run modes, output sink, limits
-internal/process/     process trees and memory limiting (Linux)
-internal/workspace/   open folder, file operations, path safety, file watcher
-internal/settings/    config folder, settings/state/token
+cmd/milli/            main: calls cli.Execute
+internal/cli/         cobra commands; serve.go starts Milli, build.go wires the parts
+internal/server/      HTTP API and the page: routes, middleware, thin handlers, the event stream
+internal/api/         JSON request/response/event shapes (mirrored in web/src/api/types.ts)
+internal/runner/      a run from start to finish: work folder, compile, run, test cases, events
+internal/process/     process trees with memory limits: a cgroup per run, or /proc polling
+internal/toolchain/   finding compilers/interpreters and their versions; the language list
+internal/language/    language definitions and command templates
+internal/workspace/   the open folder: path checks, file operations, temporary files, watcher
 internal/testcases/   per-file test cases (data folder)
-internal/instance/    one Milli per user (lock file)
+internal/git/         changed files and committed versions (runs git, never changes the repo)
+internal/terminal/    shells on pseudo-terminals and their WebSocket protocol
+internal/settings/    ~/.config/milli: config, token, settings (+ rules), state
+internal/sysinfo/     CPU, memory and folder-size samples for the status bar
+internal/fonts/       installed fonts, for the font pickers
+internal/instance/    one Milli per user (lock file) and where it listens
 internal/service/     background service (systemd user unit)
 internal/tray/        top bar icon (StatusNotifierItem over D-Bus), `milli tray`
 internal/webui/       serves web/dist (embedded or from a folder)
+internal/address/     listening, local-address checks, printed links
+internal/pubsub/      latest-value broadcaster (status bar, runs, git)
+internal/fsutil/      atomic writes, copies, binary detection
 web/                  TypeScript + Vite frontend (no framework)
 web/src/engines/      editor engines behind one interface: monaco, codemirror, ace, prism
+web/e2e/              Playwright tests against the real binary
 site/                 project page (GitHub Pages)
 assets/icons/         app icon (SVG, PNG sizes, symbolic), tray icon SVG: an M held by a text cursor
 scripts/make-logo.py  draws the logo from Inter's letters: web/src/util/logoArt.ts, the favicon, the SVGs
@@ -72,26 +84,8 @@ Settings and the language picker pick up new languages automatically.
 Designed in, not built yet:
 
 - **Project / multi-file runs:** implement `runner.RunMode` (`SingleFileMode` is the only one today).
-- **More editor engines:** implement `EditorEngine` in `web/src/engines/<name>.ts`, add it to `loadEngine`, `EDITOR_ENGINES` and `engines` in `internal/settings/defaults.go`.
+- **More editor engines:** implement `EditorEngine` in `web/src/engines/<name>.ts`, add it to `loadEngine` and `EDITOR_ENGINES`, and to `Engines` in `internal/settings/rules.go` (then `make rules`).
 
-## Security model
+## How it works
 
-- Listens on `127.0.0.1` unless `--host` says otherwise ([remote access](guide.md#remote-access)); then it warns at startup when reachable over plain HTTP.
-- Every `/api/*` call needs the token cookie (`HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS). The token is 192 random bits.
-- On localhost, the `Host` header must be `localhost:<port>`, `127.0.0.1:<port>`, `[::1]:<port>` or the `--public-url` host (blocks DNS rebinding). Listening beyond localhost accepts any Host, since users reach it by IP or domain.
-- A request with an `Origin` must come from the page's own address (its `Host`, or the public URL).
-- File paths are relative to the open folder; absolute paths, `..` and symlinks that lead outside it are rejected.
-- The server never runs as root and never handles passwords; compiler installs happen only in the CLI.
-
-## How runs work
-
-- Each run copies the file alone into a fresh folder under `$TMPDIR/milli-runs/`, cleaned afterwards and at startup.
-- C/C++ are compiled with a tiny helper file that makes stdout line-buffered (unbuffered in the console), so your source is unchanged.
-- The memory limit is enforced by polling the process group's total RSS via `/proc` every 50 ms.
-
-## API notes
-
-- `POST /api/v1/run/start` (with the page's `client` id) starts a run and returns its `id`. Its events arrive on the page's single event stream, `GET /api/v1/events?client=…&system=0|1`, as `run` events next to `fs`, `runs` and `system`. One connection per page matters: browsers allow only 6 connections to an `http://` server, shared by all tabs.
-- `POST /api/v1/run/{id}/stop` stops a run from any tab; `POST /api/v1/pages/{client}/close` stops a page's runs as it unloads (a page whose stream stays disconnected for 5 s is treated the same). `GET /api/v1/runs` lists runs in progress.
-- `POST /api/v1/run/stream` answers with newline-delimited JSON events (`started`, `phase`, `output`, `result`; with `"cases"` also `caseStart` and `caseResult`). `POST /api/v1/run/{id}/stdin` with `{"data": "...", "eof": false}` sends console input. `POST /api/v1/run` returns everything at once.
-- `GET /api/v1/system` returns one system-usage sample; `GET /api/v1/system/events` streams them.
+See [architecture.md](architecture.md): the packages, starting and stopping, a request's path, the page's event stream, the life of a run, memory limits, terminals, files on disk, settings and the security model.

@@ -4,6 +4,8 @@ package webui
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,7 +20,6 @@ import (
 
 // New returns a handler serving the frontend. dir == "" uses the embedded copy.
 func New(dir string) (http.Handler, error) {
-	var fsys fs.FS
 	if dir != "" {
 		info, err := os.Stat(dir)
 		if err != nil {
@@ -27,19 +28,27 @@ func New(dir string) (http.Handler, error) {
 		if !info.IsDir() {
 			return nil, fmt.Errorf("web dir %s is not a directory", dir)
 		}
-		fsys = os.DirFS(dir)
-	} else {
-		sub, err := fs.Sub(web.Dist, "dist")
-		if err != nil {
-			return nil, fmt.Errorf("embedded web assets: %w", err)
-		}
-		fsys = sub
+		// A folder on disk may be rebuilt while Milli runs: index.html is read each time.
+		return &handler{fsys: os.DirFS(dir)}, nil
 	}
-	return &handler{fsys: fsys}, nil
+	sub, err := fs.Sub(web.Dist, "dist")
+	if err != nil {
+		return nil, fmt.Errorf("embedded web assets: %w", err)
+	}
+	h := &handler{fsys: sub}
+	// The embedded copy never changes: read index.html once.
+	data, etag, err := h.readIndex()
+	if err != nil {
+		return nil, err
+	}
+	h.index = func() ([]byte, string, error) { return data, etag, nil }
+	return h, nil
 }
 
 type handler struct {
 	fsys fs.FS
+	// index returns index.html and its ETag; nil reads it from fsys each time.
+	index func() ([]byte, string, error)
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +66,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, h.fsys, name)
 			return
 		}
-		if path.Ext(name) != "" {
+		if path.Ext(name) != "" { // a missing file, not one of the page's routes
 			http.NotFound(w, r)
 			return
 		}
@@ -65,17 +74,33 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.serveIndex(w, r)
 }
 
-// serveIndex serves index.html for the app's routes (SPA fallback).
+// serveIndex serves index.html for the page and its routes. Browsers check with the ETag
+// before using their copy (no-cache), so a new Milli is picked up on the next load.
 func (h *handler) serveIndex(w http.ResponseWriter, r *http.Request) {
+	read := h.index
+	if read == nil {
+		read = h.readIndex
+	}
+	data, etag, err := read()
+	if err != nil {
+		http.Error(w, "cannot read index.html", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", etag)
+	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(data))
+}
+
+// readIndex reads index.html (a placeholder page when the frontend hasn't been built).
+func (h *handler) readIndex() ([]byte, string, error) {
 	data, err := fs.ReadFile(h.fsys, "index.html")
 	if errors.Is(err, fs.ErrNotExist) {
 		data = []byte(placeholder)
 	} else if err != nil {
-		http.Error(w, "cannot read index.html", http.StatusInternalServerError)
-		return
+		return nil, "", err
 	}
-	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(data))
+	sum := sha256.Sum256(data)
+	return data, `"` + hex.EncodeToString(sum[:8]) + `"`, nil
 }
 
 const placeholder = `<!doctype html>

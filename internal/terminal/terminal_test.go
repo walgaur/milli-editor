@@ -8,9 +8,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -237,7 +240,7 @@ func TestExitAndClose(t *testing.T) {
 		return false
 	})
 	select {
-	case <-s.Done():
+	case <-s.done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("not done")
 	}
@@ -253,7 +256,7 @@ func TestExitAndClose(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	m.Close(s2.ID)
 	select {
-	case <-s2.Done():
+	case <-s2.done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("close didn't end the terminal")
 	}
@@ -288,7 +291,78 @@ func TestHistoryKeepsTheEnd(t *testing.T) {
 		s.remember(line)
 	}
 	s.remember([]byte("the end"))
-	if len(s.history) > historyBytes || !bytes.HasSuffix(s.history, []byte("the end")) || s.history[0] != 'x' || bytes.Count(s.history[:100], []byte("\n")) != 1 {
-		t.Fatalf("history: %d bytes, starts %q", len(s.history), s.history[:20])
+	got := s.replay()
+	if len(got) > historyBytes || !bytes.HasSuffix(got, []byte("the end")) || got[0] != 'x' || bytes.Count(got[:100], []byte("\n")) != 1 {
+		t.Fatalf("replay: %d bytes, starts %q", len(got), got[:20])
+	}
+	if len(s.history) > 2*historyBytes {
+		t.Fatalf("history grew to %d bytes", len(s.history))
+	}
+}
+
+// A shell that ends as soon as it starts (a wrong shell setting) is an error, and isn't
+// listed as a terminal.
+func TestShellThatEndsAtOnce(t *testing.T) {
+	m := NewManager()
+	sh, err := exec.LookPath("true")
+	if err != nil {
+		t.Skip("no true")
+	}
+	for range 20 { // it must end before Start returns, which takes a few tries at most
+		if _, err := m.Start(Spec{Shell: []string{sh}, Dir: t.TempDir(), Cols: 80, Rows: 24}); err != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(500 * time.Millisecond) // anything listed has ended by now and is removed
+	if got := m.List(); len(got) != 0 {
+		t.Fatalf("listed: %+v", got)
+	}
+}
+
+// Shutdown ends jobs that ignore the hang-up too (nohup), not just the shell.
+func TestShutdownKillsNohupJobs(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	p := connect(t, s, "c1", true)
+	p.send("nohup sleep 300 >/dev/null 2>&1 & echo $! > " + pidFile + "\r")
+	var pid int
+	for range 100 {
+		if data, _ := os.ReadFile(pidFile); len(data) > 1 {
+			pid, _ = strconv.Atoi(strings.TrimSpace(string(data)))
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if pid == 0 {
+		t.Fatal("the job didn't start")
+	}
+	m.Shutdown()
+	for range 100 {
+		if err := syscall.Kill(pid, 0); err != nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("the nohup job (pid %d) outlived the shutdown", pid)
+}
+
+func TestShellDirEnv(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for cwd, want := range map[string]string{"": root, "sub": filepath.Join(root, "sub"), "missing": root, root: root} {
+		if got := Dir(cwd, root); got != want {
+			t.Errorf("Dir(%q) = %q, want %q", cwd, got, want)
+		}
+	}
+	if _, err := Shell("no-such-shell-here"); err == nil {
+		t.Error("a missing shell was accepted")
+	}
+	env := strings.Join(Env([]string{"TERM=dumb", "COLUMNS=80", "HOME=/h"}), " ")
+	if !strings.Contains(env, "TERM=xterm-256color") || strings.Contains(env, "TERM=dumb") || strings.Contains(env, "COLUMNS") || !strings.Contains(env, "HOME=/h") {
+		t.Errorf("Env = %s", env)
 	}
 }

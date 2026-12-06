@@ -17,6 +17,22 @@ import (
 
 var testLangs = map[string]string{"c": "-O2", "python": ""}
 
+// newStoreWith opens a store whose folder already holds files (name → content), as left
+// by an older Milli or edited by hand.
+func newStoreWith(t *testing.T, files map[string]string) (*Store, error) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "milli")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return NewStore(dir, testLangs)
+}
+
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 	s, err := NewStore(filepath.Join(t.TempDir(), "milli"), testLangs)
@@ -29,7 +45,7 @@ func newTestStore(t *testing.T) *Store {
 func TestSettingsLoadMerge(t *testing.T) {
 	tests := []struct {
 		name  string
-		file  string // an older Milli's settings.json content (moved to TOML on load); "" = missing
+		file  string // an older Milli's settings.json content (moved to TOML when the store opens); "" = missing
 		check func(t *testing.T, s api.Settings)
 	}{
 		{
@@ -56,13 +72,13 @@ func TestSettingsLoadMerge(t *testing.T) {
 			},
 		},
 		{
-			name: "invalid values repaired",
+			name: "invalid values repaired: numbers clamped, the rest default",
 			file: `{"editor":{"fontSize":99,"theme":"purple","tabSize":3,"engine":"emacs"},"limits":{"memoryLimitMB":1,"outputLimitMB":0}}`,
 			check: func(t *testing.T, s api.Settings) {
-				if s.Editor.FontSize != 14 || s.Editor.Theme != "dark" || s.Editor.TabSize != 4 || s.Editor.Engine != "monaco" {
+				if s.Editor.FontSize != 32 || s.Editor.Theme != "dark" || s.Editor.TabSize != 4 || s.Editor.Engine != "monaco" {
 					t.Fatalf("not repaired: %+v", s.Editor)
 				}
-				if s.Limits.MemoryLimitMB != 1024 || s.Limits.OutputLimitMB != 2 {
+				if s.Limits.MemoryLimitMB != 16 || s.Limits.OutputLimitMB != 1 {
 					t.Fatalf("limits not repaired: %+v", s.Limits)
 				}
 			},
@@ -102,11 +118,11 @@ func TestSettingsLoadMerge(t *testing.T) {
 			},
 		},
 		{
-			name: "renamed engine migrated",
+			name: "an engine Milli doesn't know falls back to the default",
 			file: `{"editor":{"engine":"codejar","smoothCaret":true}}`,
 			check: func(t *testing.T, s api.Settings) {
-				if s.Editor.Engine != "prism" || !s.Editor.SmoothCaret {
-					t.Fatalf("engine not migrated: %+v", s.Editor)
+				if s.Editor.Engine != "monaco" || !s.Editor.SmoothCaret {
+					t.Fatalf("engine: %+v", s.Editor)
 				}
 			},
 		},
@@ -122,11 +138,13 @@ func TestSettingsLoadMerge(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			st := newTestStore(t)
+			files := map[string]string{}
 			if tt.file != "" {
-				if err := os.WriteFile(filepath.Join(st.Dir(), "settings.json"), []byte(tt.file), 0o600); err != nil {
-					t.Fatal(err)
-				}
+				files["settings.json"] = tt.file
+			}
+			st, err := newStoreWith(t, files)
+			if err != nil {
+				t.Fatal(err)
 			}
 			got, err := st.Settings()
 			if err != nil {
@@ -153,16 +171,9 @@ func TestSettingsCorruptFile(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(st.Dir(), settingsFile)); !strings.Contains(string(data), "theme = dark") {
 		t.Fatalf("the hand edit was overwritten:\n%s", data)
 	}
-	// An older Milli's broken settings.json is reported too (and left alone).
-	st = newTestStore(t)
-	if err := os.WriteFile(filepath.Join(st.Dir(), "settings.json"), []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.Settings(); err == nil || !strings.Contains(err.Error(), "settings.json") {
+	// An older Milli's broken settings.json is reported when the store opens (and kept).
+	if _, err := newStoreWith(t, map[string]string{"settings.json": "{not json"}); err == nil || !strings.Contains(err.Error(), "settings.json") {
 		t.Fatalf("expected a parse error: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(st.Dir(), "settings.json")); err != nil {
-		t.Fatal("a settings.json that can't be read must be kept")
 	}
 }
 
@@ -202,7 +213,7 @@ func TestSettingsTOML(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	for _, part := range []string{"# Milli settings.", "[editor]\n# 8 to 32\nfont_size = 9\n", "font_family = 'Adwaita Mono'", "[editor.color_themes]\nmonaco = 'dark-2026'", "[languages.c]", "skip = ['*/uv/*']", "[limits]\n# 16 or more\nmemory_limit_mb = 1024", "[keybindings]\ntoggleTimer = 'Alt+Shift+T'"} {
+	for _, part := range []string{"# Milli settings.", "[editor]\n# 8 to 32\nfont_size = 9\n", "font_family = 'Adwaita Mono'", "[editor.color_themes]\nmonaco = 'dark-2026'", "[languages.c]", "skip = ['*/uv/*']", "[limits]\n# 16 to 1048576\nmemory_limit_mb = 1024", "[keybindings]\ntoggleTimer = 'Alt+Shift+T'"} {
 		if !strings.Contains(text, part) {
 			t.Errorf("settings.toml lacks %q:\n%s", part, text)
 		}
@@ -229,18 +240,16 @@ func TestSettingsTOML(t *testing.T) {
 	}
 }
 
-// An older Milli's JSON files are moved to TOML the first time they're read.
+// An older Milli's JSON files are moved to TOML when the store opens.
 func TestJSONFilesMoveToTOML(t *testing.T) {
-	st := newTestStore(t)
 	files := map[string]string{
 		"settings.json": `{"editor":{"fontSize":11,"engine":"ace"},"languages":{"python":{"flags":"-X dev","skip":["*/uv/*"]}}}`,
 		"state.json":    `{"lastFolder":"/home/a/code","recentFolders":["/home/a/code"],"ioMode":"console","timer":{"mode":"countdown","duration":60000}}`,
 		"config.json":   `{"port":8081,"publicURL":"https://milli.example.com"}`,
 	}
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(st.Dir(), name), []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	st, err := newStoreWith(t, files)
+	if err != nil {
+		t.Fatal(err)
 	}
 	s, err := st.Settings()
 	if err != nil || s.Editor.FontSize != 11 || s.Editor.Engine != "ace" || s.Languages["python"].Flags != "-X dev" || s.Languages["python"].Skip[0] != "*/uv/*" {
@@ -476,12 +485,12 @@ func TestRecentFolders(t *testing.T) {
 	if got, _ = st.State(); got.LastFolder != "" || len(got.RecentFolders) != 3 {
 		t.Fatalf("temporary choice changed recent: %+v", got)
 	}
-	for i := range MaxRecentFolders + 5 {
+	for i := range maxRecentFolders + 5 {
 		if err := st.SetLastFolder(fmt.Sprintf("/f%d", i)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got, _ = st.State(); len(got.RecentFolders) != MaxRecentFolders || got.RecentFolders[0] != fmt.Sprintf("/f%d", MaxRecentFolders+4) {
+	if got, _ = st.State(); len(got.RecentFolders) != maxRecentFolders || got.RecentFolders[0] != fmt.Sprintf("/f%d", maxRecentFolders+4) {
 		t.Fatalf("recent not capped: %v", got.RecentFolders)
 	}
 }
@@ -504,15 +513,9 @@ func TestToolPathRules(t *testing.T) {
 }
 
 func TestLanguagePathsAndPin(t *testing.T) {
-	// An older settings file's single path becomes an added path, pinned.
 	got := Normalize(api.Settings{Languages: map[string]api.LanguageSettings{
-		"python": {Flags: "-u", Path: "~/venv/bin/python"},
-		"java":   {Paths: []string{" /opt/jdk/bin/java ", "/opt/jdk/bin/java", "", "bad/relative"}, Program: "/opt/jdk/bin/java"},
+		"java": {Paths: []string{" /opt/jdk/bin/java ", "/opt/jdk/bin/java", "", "bad/relative"}, Program: "/opt/jdk/bin/java"},
 	}}, nil).Languages
-	py := got["python"]
-	if !slices.Equal(py.Paths, []string{"~/venv/bin/python"}) || py.Program != "~/venv/bin/python" || py.Path != "" || py.Flags != "-u" {
-		t.Fatalf("python = %+v", py)
-	}
 	if java := got["java"]; !slices.Equal(java.Paths, []string{"/opt/jdk/bin/java"}) || java.Program != "/opt/jdk/bin/java" {
 		t.Fatalf("java = %+v (paths cleaned and deduplicated)", java)
 	}
@@ -539,7 +542,7 @@ func TestLanguagePathsAndPin(t *testing.T) {
 	if err := Validate(st); err == nil || !strings.Contains(err.Error(), "languages.python.paths[0]") {
 		t.Fatalf("relative added path: %v", err)
 	}
-	st.Languages["python"] = api.LanguageSettings{Paths: make([]string, MaxToolPaths+1)}
+	st.Languages["python"] = api.LanguageSettings{Paths: make([]string, Rules.MaxToolPaths+1)}
 	for i := range st.Languages["python"].Paths {
 		st.Languages["python"].Paths[i] = "/p"
 	}
@@ -552,7 +555,7 @@ func TestLanguagePathsAndPin(t *testing.T) {
 func TestNormalizeAccent(t *testing.T) {
 	s := Defaults(testLangs)
 	s.Editor.Accent = "teal"
-	if got := Normalize(s, testLangs).Editor.Accent; got != DefaultAccent {
+	if got := Normalize(s, testLangs).Editor.Accent; got != defaultAccent {
 		t.Fatalf("bad accent: %q", got)
 	}
 	s.Editor.Accent = "#3FB8AF"
@@ -571,24 +574,18 @@ func TestNormalizeStatusBarHidden(t *testing.T) {
 	}
 }
 
-// The terminal's font size is its own; an older "same as the editor" (0) keeps the editor's size.
+// The terminal's font size is its own: 14 by default, clamped into range when edited by hand.
 func TestNormalizeTerminalFontSize(t *testing.T) {
 	s := Defaults(testLangs)
-	if s.Terminal.FontSize != DefaultFontSize {
+	if s.Terminal.FontSize != defaultFontSize {
 		t.Fatalf("default: %d", s.Terminal.FontSize)
 	}
 	s.Editor.FontSize = 18
-	s.Terminal.FontSize = 0
-	if got := Normalize(s, testLangs).Terminal.FontSize; got != 18 {
-		t.Fatalf("0 should become the editor's size, got %d", got)
-	}
-	s.Terminal.FontSize = 12
-	if got := Normalize(s, testLangs).Terminal.FontSize; got != 12 {
-		t.Fatalf("own size changed: %d", got)
-	}
-	s.Terminal.FontSize = 99
-	if got := Normalize(s, testLangs).Terminal.FontSize; got != DefaultFontSize {
-		t.Fatalf("out of range: %d", got)
+	for in, want := range map[int]int{12: 12, 0: 8, 99: 32} {
+		s.Terminal.FontSize = in
+		if got := Normalize(s, testLangs).Terminal.FontSize; got != want {
+			t.Fatalf("terminal font size %d became %d, want %d", in, got, want)
+		}
 	}
 }
 
@@ -605,7 +602,7 @@ func TestTerminalTabName(t *testing.T) {
 	for _, tab := range l.Tabs {
 		got = append(got, tab.Name)
 	}
-	want := []string{"server", "a[31mb", strings.Repeat("x", MaxTabNameLength), ""}
+	want := []string{"server", "a[31mb", strings.Repeat("x", maxTabNameLength), ""}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %q, want %q", got, want)
 	}

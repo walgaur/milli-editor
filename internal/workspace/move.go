@@ -3,8 +3,8 @@ package workspace
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
+	"milli/internal/fsutil"
 	"os"
 	"path/filepath"
 	"sort"
@@ -52,7 +52,7 @@ func planMove(srcRoot, dstRoot string) (items []moveItem, conflicts []string, er
 			return err
 		}
 		if !d.IsDir() && !info.Mode().IsRegular() {
-			return nil // symlinks and special files aren't created by milli; leave them
+			return nil // symlinks and special files aren't made by Milli: left in place
 		}
 		item := moveItem{rel: filepath.ToSlash(rel), src: path, dst: filepath.Join(dstRoot, rel), dir: d.IsDir(), mode: info.Mode().Perm()}
 		if existing, err := os.Lstat(item.dst); err == nil {
@@ -79,9 +79,11 @@ func kind(dir bool) string {
 	return "file"
 }
 
-// moveFiles copies every item into place (directories first, as listed), then removes
-// the originals. Copying (not renaming) works across file systems (/tmp is often tmpfs).
-func moveFiles(srcRoot string, items []moveItem) error {
+// moveFiles copies every item into place (folders first, as listed), then removes what
+// it moved: the files, then the folders that are left empty. Copying (not renaming) works
+// across file systems (/tmp is often tmpfs). Files saved into the temporary folder
+// meanwhile, and anything that wasn't moved, stay.
+func moveFiles(items []moveItem) error {
 	for _, it := range items {
 		if it.dir {
 			if err := os.MkdirAll(it.dst, 0o755); err != nil {
@@ -89,47 +91,23 @@ func moveFiles(srcRoot string, items []moveItem) error {
 			}
 			continue
 		}
-		if err := copyFile(it.src, it.dst, it.mode); err != nil {
+		// Files made in the temporary folder are private; in the user's folder they get
+		// the usual permissions.
+		if err := fsutil.CopyFile(it.src, it.dst, it.mode|0o644); err != nil {
 			return fmt.Errorf("%s: %w", it.rel, err)
 		}
 	}
-	entries, err := os.ReadDir(srcRoot)
-	if err != nil {
-		return err
+	for _, it := range items {
+		if !it.dir {
+			if err := os.Remove(it.src); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
 	}
-	for _, e := range entries {
-		if err := os.RemoveAll(filepath.Join(srcRoot, e.Name())); err != nil {
-			return err
+	for i := len(items) - 1; i >= 0; i-- { // deepest folders first
+		if items[i].dir {
+			_ = os.Remove(items[i].src) // fails, and stays, if not empty
 		}
 	}
 	return nil
-}
-
-func copyFile(src, dst string, mode fs.FileMode) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	// Files created in the temporary folder are private (0600-ish); give them normal
-	// permissions in the user's folder.
-	perm := mode | 0o644
-	tmp, err := os.CreateTemp(filepath.Dir(dst), ".milli-move-*")
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(tmp, in)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmp.Name(), perm)
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), dst)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
-	}
-	return err
 }

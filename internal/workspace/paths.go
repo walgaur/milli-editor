@@ -1,11 +1,21 @@
-// Package workspace manages the open folder: path safety, file operations, the
-// directory browser and the file watcher.
+// Package workspace manages the open folder (or the temporary files when none is open):
+// which folder is open, every file operation the page asks for, and the watcher that tells
+// the page about changes made outside Milli. Every path from the page is relative to the
+// open folder and is checked never to lead outside it, symlinks included.
+//
+// Files: workspace.go (Service: the open folder; test cases move with their files),
+// temporary.go (the private folder used when none is open; leftovers of a crashed Milli
+// cleaned at start, with pid_linux.go), paths.go (path checks), files.go (read, save,
+// create, rename, delete), duplicate.go, move.go (temporary files into a folder),
+// list.go (tree and quick open), browse.go (the folder picker), reveal.go (show in the
+// file manager), watcher.go (fsnotify, batched; "resync" when overrun).
 package workspace
 
 import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -33,15 +43,15 @@ func Resolve(root, rel string) (string, error) {
 	if rel == "" || rel == "." {
 		return root, nil
 	}
-	if filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, `\`) {
+	if strings.HasPrefix(rel, "/") {
 		return "", fmt.Errorf("%w: %q is absolute", ErrInvalidPath, rel)
 	}
-	for _, seg := range strings.FieldsFunc(rel, func(r rune) bool { return r == '/' || r == '\\' }) {
+	for seg := range strings.SplitSeq(rel, "/") {
 		if seg == ".." {
 			return "", fmt.Errorf("%w: %q contains '..'", ErrInvalidPath, rel)
 		}
 	}
-	abs := filepath.Join(root, filepath.FromSlash(rel))
+	abs := filepath.Join(root, rel)
 	real, err := evalExisting(abs)
 	if err != nil {
 		return "", fmt.Errorf("resolve %q: %w", rel, err)
@@ -95,7 +105,8 @@ func toRel(root, abs string) (string, bool) {
 	return filepath.ToSlash(rel), true
 }
 
-// isRoot reports whether rel denotes the workspace root.
+// isRoot reports whether rel denotes the workspace root ("", ".", "./", "/").
 func isRoot(rel string) bool {
-	return strings.Trim(filepath.ToSlash(rel), "/.") == ""
+	clean := path.Clean(rel)
+	return clean == "." || clean == "/"
 }

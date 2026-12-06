@@ -193,3 +193,107 @@ func TestTrackerGitInit(t *testing.T) {
 		t.Fatalf("after git init: %+v", st)
 	}
 }
+
+// A downloaded project's own git config must not get to run commands just because the
+// folder was opened: neither core.fsmonitor nor a filter (even one from an included file).
+func TestRepoConfigCantRunCommands(t *testing.T) {
+	needGit(t)
+	dir := newRepo(t)
+	marker := filepath.Join(t.TempDir(), "ran")
+	write(t, filepath.Join(dir, ".gitattributes"), "*.txt filter=evil\n*.md filter=inc.x\n")
+	write(t, filepath.Join(dir, "a.txt"), "one\n")
+	write(t, filepath.Join(dir, "b.md"), "one\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "files")
+	evil := "sh -c 'touch " + marker + "; cat'"
+	gitIn(t, dir, "config", "core.fsmonitor", evil)
+	gitIn(t, dir, "config", "filter.evil.clean", evil)
+	write(t, filepath.Join(dir, ".git", "extra.cfg"), "[filter \"inc.x\"]\n\tclean = "+evil+"\n")
+	gitIn(t, dir, "config", "include.path", "extra.cfg")
+	// Changed, with an old timestamp, so git has to read (and filter) the files again.
+	write(t, filepath.Join(dir, "a.txt"), "two\n")
+	write(t, filepath.Join(dir, "b.md"), "two\n")
+	old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, f := range []string{"a.txt", "b.md"} {
+		if err := os.Chtimes(filepath.Join(dir, f), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	repo, err := Find(context.Background(), dir)
+	if err != nil || repo == nil {
+		t.Fatalf("Find: %v, %v", repo, err)
+	}
+	changes, err := repo.Status(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the repository's own config ran a command")
+	}
+	if changes["a.txt"].Code != Modified || changes["b.md"].Code != Modified {
+		t.Fatalf("changes = %v", changes)
+	}
+}
+
+// A repository whose .git is removed is looked for again: here the folder is inside
+// another repository, which now holds its files (with paths relative to the folder).
+func TestTrackerForgetsARemovedRepo(t *testing.T) {
+	needGit(t)
+	parent, _ := filepath.EvalSymlinks(t.TempDir())
+	gitIn(t, parent, "init", "-q")
+	dir := filepath.Join(parent, "sub")
+	write(t, filepath.Join(dir, "a.c"), "int a;\n")
+	gitIn(t, parent, "add", "-A")
+	gitIn(t, parent, "commit", "-q", "-m", "parent")
+	gitIn(t, dir, "init", "-q")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "first")
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tr := NewTracker(func() string { return dir }, func() bool { return true }, func() (<-chan api.FSEvent, func()) { return nil, func() {} }, log)
+	defer tr.Close()
+	if st := tr.Refresh(); !st.Repo || len(st.Files) != 0 {
+		t.Fatalf("its own repository: %+v", st)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "a.c"), "int b;\n")
+	if st := tr.Refresh(); !st.Repo || st.Files["a.c"] != Modified || len(st.Files) != 1 {
+		t.Fatalf("after removing .git (now in the parent's): %+v", st)
+	}
+}
+
+// A folder that changes all the time (a program writing in it) still gets its status.
+func TestTrackerLooksDuringEndlessChanges(t *testing.T) {
+	dir := newRepo(t)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tr := NewTracker(func() string { return dir }, func() bool { return true }, func() (<-chan api.FSEvent, func()) { return nil, func() {} }, log)
+	defer tr.Close()
+	defer tr.Close() // twice is fine
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(50 * time.Millisecond):
+				tr.Touch()
+			}
+		}
+	}()
+	ch, unsubscribe := tr.Subscribe()
+	defer unsubscribe()
+	deadline := time.After(settleMax + 3*time.Second)
+	for {
+		select {
+		case st := <-ch:
+			if st.Repo {
+				return
+			}
+		case <-deadline:
+			t.Fatal("no status while changes kept coming")
+		}
+	}
+}

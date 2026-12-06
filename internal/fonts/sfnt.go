@@ -1,5 +1,6 @@
-// Package fonts lists the fonts installed on this machine (for the editor font picker). It
-// reads font files directly: no fontconfig or other tools, the same on every OS.
+// Package fonts lists the fonts installed on this machine, for the font pickers in
+// Settings. It reads the font files in fontconfig's usual folders itself (catalog.go,
+// sfnt.go): no fontconfig or other tools needed.
 package fonts
 
 import (
@@ -109,8 +110,9 @@ func readFace(r io.ReaderAt, base int64) (face, error) {
 	return f, nil
 }
 
-// familyName picks the best family name from a 'name' table: the typographic family (ID 16)
-// over the legacy family (ID 1); Windows English over other Windows, then Unicode, then Mac.
+// familyName picks the best family name from a 'name' table: a Windows name in English
+// first, then other Windows names, then Unicode, then Mac; on the same platform, the
+// typographic family (ID 16) over the legacy family (ID 1).
 func familyName(buf []byte) string {
 	if len(buf) < 6 {
 		return ""

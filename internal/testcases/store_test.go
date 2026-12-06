@@ -178,3 +178,25 @@ func TestMoveOldKeepsOtherCacheFiles(t *testing.T) {
 		t.Errorf("an unrelated file in the old milli folder was removed: %v", err)
 	}
 }
+
+// Moving a folder re-keys the cases saved under it, including ones written before this
+// store was opened (an earlier session).
+func TestMoveFindsEarlierEntries(t *testing.T) {
+	dir := t.TempDir()
+	earlier := NewStore(dir)
+	if err := earlier.Put("/w/sub/a.c", []api.TestCase{{ID: "1", Input: "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	s := NewStore(dir)
+	s.Move("/w/sub", "/w/moved")
+	if got := s.Get("/w/moved/a.c"); len(got) != 1 || got[0].Input != "x" {
+		t.Fatalf("moved cases = %+v", got)
+	}
+	if got := s.Get("/w/sub/a.c"); len(got) != 0 {
+		t.Fatalf("old cases still there: %+v", got)
+	}
+	s.Delete("/w/moved")
+	if got := s.Get("/w/moved/a.c"); len(got) != 0 {
+		t.Fatalf("deleted cases still there: %+v", got)
+	}
+}

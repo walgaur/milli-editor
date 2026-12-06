@@ -86,15 +86,16 @@ export const test = base.extend<Fixtures>({
     const api: Api = {
       origin,
       call,
+      // Like a script editing settings.toml: saved without the version check.
       settings: async (change) => {
         const s = await call<Settings>('GET', '/api/v1/settings');
         change(s);
-        await call('PUT', '/api/v1/settings', s);
+        await call('PUT', '/api/v1/settings', { ...s, version: undefined });
       },
     };
     await use(api);
     // Put everything back for the next test: settings, app state, no terminals.
-    await call('PUT', '/api/v1/settings', before);
+    await call('PUT', '/api/v1/settings', { ...before, version: undefined });
     await call('PATCH', '/api/v1/state', patchableState(beforeState));
     const { terminals } = await call<{ terminals: { id: string }[] }>('GET', '/api/v1/terminals');
     for (const t of terminals) await call('DELETE', `/api/v1/terminals/${t.id}`);

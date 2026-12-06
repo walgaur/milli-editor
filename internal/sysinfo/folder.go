@@ -10,8 +10,10 @@ import (
 )
 
 const (
-	// folderInterval: how often the open folder's size is measured again.
-	folderInterval = 5 * time.Second
+	// folderInterval: the soonest the open folder is measured again after files changed.
+	folderInterval = 10 * time.Second
+	// folderRefresh: how often it is measured anyway.
+	folderRefresh = time.Minute
 	// folderBudget caps one measurement; a bigger folder is reported as "at least".
 	folderBudget = 3 * time.Second
 )

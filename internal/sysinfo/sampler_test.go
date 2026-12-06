@@ -10,10 +10,15 @@ import (
 	"milli/internal/api"
 )
 
-func TestSnapshot(t *testing.T) {
+func TestSample(t *testing.T) {
 	dir := t.TempDir()
-	s := NewSampler(func() string { return dir })
-	st := s.Snapshot()
+	s := NewSampler(func() string { return dir }, nil)
+	var prev *cpuTimes
+	cpuPercent(&prev) // the CPU baseline
+	time.Sleep(100 * time.Millisecond)
+	folder := folderSize(dir, folderBudget)
+	s.folder = &folder
+	st := s.sample(&prev)
 	if st.CPU.Cores <= 0 || st.CPU.Percent < 0 || st.CPU.Percent > 100 {
 		t.Fatalf("cpu = %+v", st.CPU)
 	}
@@ -26,7 +31,7 @@ func TestSnapshot(t *testing.T) {
 }
 
 func TestSubscribeSamplesOnlyWhileSubscribed(t *testing.T) {
-	s := NewSampler(func() string { return t.TempDir() })
+	s := NewSampler(func() string { return t.TempDir() }, nil)
 	ch1, cancel1 := s.Subscribe()
 	ch2, cancel2 := s.Subscribe()
 	for _, ch := range []<-chan api.SystemStats{ch1, ch2} {
@@ -41,18 +46,49 @@ func TestSubscribeSamplesOnlyWhileSubscribed(t *testing.T) {
 	}
 	cancel1()
 	cancel1() // idempotent
-	s.mu.Lock()
-	running := s.stop != nil
-	s.mu.Unlock()
-	if !running {
+	if _, ok := s.pub.Last(); !ok {
 		t.Fatal("stopped while a subscriber remains")
 	}
 	cancel2()
-	s.mu.Lock()
-	running = s.stop != nil
-	s.mu.Unlock()
-	if running {
+	if _, ok := s.pub.Last(); ok {
 		t.Fatal("still sampling without subscribers")
+	}
+}
+
+// The folder is measured again when files in it change (no sooner than folderInterval),
+// not on every sample.
+func TestFolderMeasuredAgainOnChange(t *testing.T) {
+	dir := t.TempDir()
+	s := NewSampler(func() string { return dir }, nil)
+	waitMeasured := func() *api.FolderStats {
+		t.Helper()
+		for range 200 {
+			s.mu.Lock()
+			f, busy := s.folder, s.measuring
+			s.mu.Unlock()
+			if f != nil && !busy {
+				return f
+			}
+			s.folderStats()
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatal("the folder was never measured")
+		return nil
+	}
+	s.folderStats()
+	first := waitMeasured()
+	if err := os.WriteFile(filepath.Join(dir, "new.txt"), make([]byte, 100), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitMeasured(); got.Bytes != first.Bytes {
+		t.Fatalf("measured again without a change: %+v", got)
+	}
+	s.mu.Lock()
+	s.dirty, s.folderAt = true, time.Now().Add(-folderInterval) // files changed, a while ago
+	s.mu.Unlock()
+	s.folderStats()
+	if got := waitMeasured(); got.Bytes != 100 {
+		t.Fatalf("not measured again after a change: %+v", got)
 	}
 }
 
@@ -96,7 +132,7 @@ func TestFolderMeasuredInBackground(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "a"), make([]byte, 123), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := NewSampler(func() string { return dir })
+	s := NewSampler(func() string { return dir }, nil)
 	if f := s.folderStats(); f != nil {
 		t.Fatalf("first call must not block on the walk: %+v", f)
 	}

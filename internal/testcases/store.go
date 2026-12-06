@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"milli/internal/api"
+	"milli/internal/fsutil"
 )
 
 // Errors returned by Put.
@@ -37,7 +39,11 @@ type file struct {
 // Store reads and writes test cases. It is safe for concurrent use.
 type Store struct {
 	dir string
-	mu  sync.Mutex
+
+	mu sync.Mutex
+	// index maps each source file with cases to its entry's file name. It is built on
+	// first use, so renaming a folder reads only the entries under it, not every one.
+	index map[string]string
 }
 
 // DefaultDir is $XDG_DATA_HOME/milli/cases, by default ~/.local/share/milli/cases.
@@ -107,7 +113,7 @@ func moveFile(from, to string) error {
 	if err != nil {
 		return err
 	}
-	if err := writeFileAtomic(to, data); err != nil {
+	if err := fsutil.WriteFile(to, data, 0o600); err != nil {
 		return err
 	}
 	return os.Remove(from)
@@ -115,6 +121,23 @@ func moveFile(from, to string) error {
 
 // NewStore keeps cases under dir (created on first write).
 func NewStore(dir string) *Store { return &Store{dir: dir} }
+
+// OpenDefault opens the store in DefaultDir. Cases Milli 0.0.1 kept in the cache folder
+// are moved there first (once; nothing to do afterwards).
+func OpenDefault(log *slog.Logger) (*Store, error) {
+	dir, err := DefaultDir()
+	if err != nil {
+		return nil, err
+	}
+	if old, err := OldDir(); err == nil {
+		if n, err := MoveOld(old, dir); err != nil {
+			log.Warn("couldn't move test cases from the old folder", "from", old, "err", err)
+		} else if n > 0 {
+			log.Info("moved test cases to the data folder", "count", n, "to", dir)
+		}
+	}
+	return NewStore(dir), nil
+}
 
 // Validate checks the case limits.
 func Validate(cases []api.TestCase) error {
@@ -159,7 +182,7 @@ func (s *Store) Put(abs string, cases []api.TestCase) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(cases) == 0 {
-		return removeIfExists(s.name(abs))
+		return s.remove(abs, s.name(abs))
 	}
 	return s.write(file{Path: abs, Cases: cases, Updated: time.Now().UTC()})
 }
@@ -170,9 +193,10 @@ func (s *Store) Move(from, to string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.each(from, func(name string, f file) {
+		old := f.Path
 		f.Path = to + strings.TrimPrefix(f.Path, from)
 		if s.write(f) == nil && s.name(f.Path) != name {
-			_ = os.Remove(name)
+			_ = s.remove(old, name)
 		}
 	})
 }
@@ -192,26 +216,53 @@ func (s *Store) Copy(from, to string) {
 func (s *Store) Delete(abs string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.each(abs, func(name string, _ file) { _ = os.Remove(name) })
+	s.each(abs, func(name string, f file) { _ = s.remove(f.Path, name) })
 }
 
 // each calls fn for every entry whose source path is abs or lies under it.
 func (s *Store) each(abs string, fn func(name string, f file)) {
-	entries, err := os.ReadDir(s.dir)
-	if err != nil {
+	s.loadIndex()
+	prefix := abs + string(filepath.Separator)
+	var matches []string
+	for path, name := range s.index {
+		if path == abs || strings.HasPrefix(path, prefix) {
+			matches = append(matches, name)
+		}
+	}
+	for _, name := range matches {
+		if f, ok := s.read(name); ok {
+			fn(name, f)
+		}
+	}
+}
+
+// loadIndex reads every entry once, to learn which source file each belongs to.
+func (s *Store) loadIndex() {
+	if s.index != nil {
 		return
 	}
-	prefix := abs + string(filepath.Separator)
+	s.index = map[string]string{}
+	entries, _ := os.ReadDir(s.dir)
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
 		name := filepath.Join(s.dir, e.Name())
-		f, ok := s.read(name)
-		if ok && (f.Path == abs || strings.HasPrefix(f.Path, prefix)) {
-			fn(name, f)
+		if f, ok := s.read(name); ok {
+			s.index[f.Path] = name
 		}
 	}
+}
+
+// remove deletes the entry of source file path.
+func (s *Store) remove(path, name string) error {
+	if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("delete test cases: %w", err)
+	}
+	if s.index != nil {
+		delete(s.index, path)
+	}
+	return nil
 }
 
 func (s *Store) read(name string) (file, bool) {
@@ -238,35 +289,11 @@ func (s *Store) write(f file) error {
 	if err != nil {
 		return err
 	}
-	if err := writeFileAtomic(s.name(f.Path), data); err != nil {
+	if err := fsutil.WriteFile(s.name(f.Path), data, 0o600); err != nil {
 		return fmt.Errorf("save test cases: %w", err)
 	}
-	return nil
-}
-
-// writeFileAtomic writes through a temp file in the same folder and renames it into place,
-// so a crash never leaves a half-written file.
-func writeFileAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	_, werr := tmp.Write(data)
-	cerr := tmp.Close()
-	if werr != nil || cerr != nil {
-		_ = os.Remove(tmp.Name())
-		return errors.Join(werr, cerr)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		_ = os.Remove(tmp.Name())
-		return err
-	}
-	return nil
-}
-
-func removeIfExists(name string) error {
-	if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("delete test cases: %w", err)
+	if s.index != nil {
+		s.index[f.Path] = s.name(f.Path)
 	}
 	return nil
 }

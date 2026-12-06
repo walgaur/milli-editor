@@ -7,20 +7,42 @@ import (
 	"strconv"
 	"strings"
 
+	"milli/internal/address"
 	"milli/internal/api"
 )
 
-const cookieName = "milli_token"
+// The API's own names, shared with the page and the tray.
+const (
+	cookieName = api.TokenCookie
+	pageHeader = api.PageHeader
+)
+
+// securityHeaders asks browsers not to guess content types, not to show Milli inside
+// another site's frame, and not to pass Milli's address (with the token of a first link)
+// on to sites it links to.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
 
 // allowedHosts are the Host values accepted (DNS rebinding protection), or nil to accept
 // any: when milli listens beyond this machine, users reach it by whatever address or
 // domain points at it. The token still guards everything.
 func (s *Server) allowedHosts() map[string]bool {
-	if !IsLocal(s.cfg.Host) {
+	if !address.IsLocal(s.cfg.Host) {
 		return nil
 	}
 	port := strconv.Itoa(s.cfg.Port)
 	allowed := map[string]bool{"localhost:" + port: true, "127.0.0.1:" + port: true, "[::1]:" + port: true}
+	if s.cfg.Port == 80 { // browsers leave the default port out of the Host
+		allowed["localhost"], allowed["127.0.0.1"], allowed["[::1]"] = true, true, true
+	}
 	if u := s.cfg.PublicURL; u != nil {
 		allowed[u.Host] = true // a reverse proxy that passes the browser's Host through
 	}
@@ -97,6 +119,20 @@ func (s *Server) tokenLogin(next http.Handler) http.Handler {
 		clean.RawQuery = q.Encode()
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, clean.RequestURI(), http.StatusSeeOther)
+	})
+}
+
+// requireEditor refuses changes from an editor page that doesn't have the editor (one
+// left open elsewhere, e.g. a laptop waking up): only one place edits at a time.
+// Requests without the header (the tray, the CLI) and the /pages endpoints pass.
+func (h *handlers) requireEditor(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		write := r.Method != http.MethodGet && r.Method != http.MethodHead
+		if write && !strings.HasPrefix(r.URL.Path, apiPrefix+"/pages/") && !h.pages.mayWrite(r.Header.Get(pageHeader)) {
+			writeError(w, http.StatusConflict, api.CodeOpenElsewhere, openElsewhere)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

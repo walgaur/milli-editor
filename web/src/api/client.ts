@@ -9,12 +9,10 @@ import type {
   FSEvent,
   GitOriginal,
   GitStatus,
-  Info,
   Language,
   PageRunEvent,
   RunList,
   RunRequest,
-  RunResult,
   RunStarted,
   SaveFileRequest,
   Settings,
@@ -141,12 +139,6 @@ function query(params: Record<string, string>): string {
   return `?${new URLSearchParams(params).toString()}`;
 }
 
-// Meta
-
-export function getInfo(): Promise<Info> {
-  return request('GET', '/info');
-}
-
 // Languages
 
 /** The languages with the compilers/interpreters found; `refresh` looks for them again. */
@@ -222,10 +214,6 @@ export function terminalSocketURL(id: string): string {
 }
 
 // Run
-
-export function run(req: RunRequest, signal: AbortSignal): Promise<RunResult> {
-  return request('POST', '/run', req, signal);
-}
 
 /** Sends input to an interactive run (`eof` closes the program's stdin afterwards). */
 export function sendStdin(runId: string, body: StdinRequest): Promise<void> {

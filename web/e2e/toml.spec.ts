@@ -64,3 +64,19 @@ test('settings.toml', async ({ app: page, api }) => {
     expect(read('state.toml')).toMatch(/explorer_width = \d+/);
   });
 });
+
+// A hand edit made while the page is open isn't lost when the page then saves a change:
+// the page re-applies its change on top of the file and says so.
+test('a hand edit and a change in the page both stay', async ({ app: page, api }) => {
+  const start = (await api.call<Settings>('GET', '/api/v1/settings')).editor.fontSize;
+  await page.keyboard.press('Control+Equal'); // writes settings.toml
+  await expect.poll(editorSize).toBe(String(start + 1));
+  const size = start + 1;
+  const wordWrap = (await api.call<Settings>('GET', '/api/v1/settings')).editor.wordWrap;
+  write('settings.toml', read('settings.toml').replace(`word_wrap = ${wordWrap}`, `word_wrap = ${!wordWrap}`));
+
+  await page.keyboard.press('Control+Equal'); // the page's copy is now out of date
+  await expect.poll(editorSize).toBe(String(size + 1));
+  expect(read('settings.toml')).toContain(`word_wrap = ${!wordWrap}`);
+  await expect(toasts(page).filter({ hasText: 'changed on disk' })).toHaveCount(1);
+});

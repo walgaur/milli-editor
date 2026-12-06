@@ -2,15 +2,25 @@
 // holds an exclusive lock on milli.lock in the config folder and records its PID and port
 // there, so a second server (from any milli binary) can say where the first one is.
 // Linux drops the lock when the process exits, even on a crash, so it never goes stale.
+//
+// Others look without taking it (Running): a shared lock that fails means someone holds
+// it. The tray icon uses the same scheme with its own file (AcquireNamed).
 package instance
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
+
+	"milli/internal/address"
+	"milli/internal/settings"
 )
 
 const fileName = "milli.lock"
@@ -48,7 +58,7 @@ func AcquireNamed(dir, name string) (*Lock, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lockExclusive(f); err != nil {
 		defer f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return nil, &RunningError{Info: readInfo(f)}
@@ -56,6 +66,21 @@ func AcquireNamed(dir, name string) (*Lock, error) {
 		return nil, fmt.Errorf("lock %s: %w", path, err)
 	}
 	return &Lock{f: f}, nil
+}
+
+// lockExclusive takes f's lock without waiting for a holder. Someone merely looking
+// (Running holds a shared lock for an instant, e.g. the tray checking every few seconds)
+// is waited out: only a lock still held after a moment means another server.
+func lockExclusive(f *os.File) error {
+	var err error
+	for range 10 {
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return err
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return err
 }
 
 // Record writes this process's PID and address into the lock file (info.PID is filled in).
@@ -92,10 +117,38 @@ func Running(dir string) (Info, bool) {
 	return readInfo(f), true
 }
 
+// readInfo reads what the holder recorded (zero values when it hasn't yet).
 func readInfo(f *os.File) Info {
 	var info Info
-	buf := make([]byte, 256)
-	n, _ := f.ReadAt(buf, 0)
-	_ = json.Unmarshal(buf[:n], &info)
+	data, _ := io.ReadAll(io.NewSectionReader(f, 0, 4096)) // a long public URL fits
+	_ = json.Unmarshal(data, &info)
 	return info
+}
+
+// Address is where this user's Milli listens and how to reach it.
+type Address struct {
+	Host    string
+	Port    int
+	Public  *url.URL // the public URL, when Milli sits behind a domain or proxy
+	Running bool
+}
+
+// Where returns the running Milli's address, else the one config.toml gives (where it
+// would listen when started).
+func Where(dir string, cfg settings.Config) Address {
+	a := Address{Host: cmp.Or(cfg.Host, address.DefaultHost), Port: cfg.Port}
+	a.Public, _ = address.ParsePublicURL(cfg.PublicURL)
+	if info, ok := Running(dir); ok {
+		a.Running = true
+		if info.Port != 0 { // where it really runs (it may have been started with flags)
+			a.Host, a.Port = cmp.Or(info.Host, address.DefaultHost), info.Port
+			a.Public, _ = address.ParsePublicURL(info.PublicURL)
+		}
+	}
+	return a
+}
+
+// Links are the links to open the editor at a, with the token (see address.Links).
+func (a Address) Links(token string) []string {
+	return address.Links(a.Host, a.Port, a.Public, token)
 }

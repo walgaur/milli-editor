@@ -1,0 +1,122 @@
+package cli
+
+import (
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	"milli/internal/api"
+	"milli/internal/fonts"
+	"milli/internal/git"
+	"milli/internal/instance"
+	"milli/internal/process"
+	"milli/internal/runner"
+	"milli/internal/server"
+	"milli/internal/settings"
+	"milli/internal/sysinfo"
+	"milli/internal/terminal"
+	"milli/internal/testcases"
+	"milli/internal/toolchain"
+	"milli/internal/webui"
+	"milli/internal/workspace"
+)
+
+// toolchainCacheTTL is how long a scan for compilers is trusted before looking again.
+const toolchainCacheTTL = 15 * time.Second
+
+// parts is a running Milli: the HTTP server and what to close once it has stopped.
+type parts struct {
+	server  *server.Server
+	closers []func()
+}
+
+// close closes the parts, the last built first.
+func (p *parts) close() {
+	for _, c := range slices.Backward(p.closers) {
+		c()
+	}
+}
+
+// build makes every part of Milli and wires them together (see docs/architecture.md).
+// On an error, what was built so far is still closed by parts.close.
+func (a *app) build(store *settings.Store, at instance.Address, webDir string, log *slog.Logger) (*parts, error) {
+	p := &parts{}
+
+	detector := toolchain.NewDetector(toolchainCacheTTL)
+	run, err := runner.New(runner.Config{
+		Languages: a.langs,
+		Detector:  detector,
+		Settings:  store,
+		Process:   process.NewRunner(process.Options{Cgroups: true, Log: log}),
+	})
+	if err != nil {
+		return p, err
+	}
+
+	watcher, err := workspace.NewWatcher(log)
+	if err != nil {
+		return p, err
+	}
+	p.closers = append(p.closers, func() { _ = watcher.Close() })
+	ws := workspace.NewService(store, watcher)
+	if cases, err := testcases.OpenDefault(log); err == nil {
+		ws.SetTestCases(cases)
+	} else {
+		log.Warn("test cases won't be kept", "err", err)
+	}
+	if err := ws.Init(); err != nil {
+		return p, fmt.Errorf("open workspace: %w", err)
+	}
+	// Temporary files exist only while Milli runs.
+	p.closers = append(p.closers, func() {
+		n, err := ws.Close()
+		switch {
+		case err != nil:
+			log.Warn("couldn't delete the temporary files", "err", err)
+		case n > 0:
+			fmt.Printf("milli stopped: deleted %d temporary file(s)\n", n)
+		}
+	})
+
+	ui, err := webui.New(webDir)
+	if err != nil {
+		return p, err
+	}
+
+	tracker := git.NewTracker(ws.Root, func() bool {
+		st, err := store.Settings()
+		return err == nil && st.Editor.GitChanges
+	}, ws.Events, log)
+	p.closers = append(p.closers, tracker.Close)
+
+	p.server = server.New(server.Config{
+		Port:      at.Port,
+		Host:      at.Host,
+		PublicURL: at.Public,
+		Token:     store.CurrentToken,
+		Languages: toolchain.NewCatalog(a.langs, detector, languageSettings(store)),
+		Settings:  store,
+		Runner:    run,
+		System:    sysinfo.NewSampler(ws.Root, ws.Events),
+		Runs:      run.Feed(),
+		Terminals: terminal.NewManager(),
+		Git:       tracker,
+		Workspace: ws,
+		Fonts:     fonts.NewCatalog(),
+		WebUI:     ui,
+		Log:       log,
+	})
+	return p, nil
+}
+
+// languageSettings reads the compiler and interpreter choices made in Settings → Languages.
+func languageSettings(store *settings.Store) func() map[string]api.LanguageSettings {
+	return func() map[string]api.LanguageSettings {
+		st, err := store.Settings()
+		if err != nil {
+			return nil
+		}
+		return st.Languages
+	}
+}

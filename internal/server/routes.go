@@ -1,0 +1,83 @@
+package server
+
+import (
+	"net/http"
+	"strings"
+
+	"milli/internal/api"
+)
+
+const apiPrefix = api.Prefix
+
+// routes builds the handler: the API under /api/v1 (token required; changes only from the
+// page with the editor), and the page itself everywhere else.
+func (s *Server) routes() http.Handler {
+	h := &handlers{cfg: s.cfg, runCtx: s.runCtx}
+	h.pages = newPageHub(pageGrace, h.pageLeft) // a page gone: its runs stop
+
+	mux := http.NewServeMux()
+	route := func(pattern string, handler http.HandlerFunc) {
+		method, path, _ := strings.Cut(pattern, " ")
+		mux.HandleFunc(method+" "+apiPrefix+path, handler)
+	}
+
+	// Languages, fonts, settings and what Milli remembers (handlers_settings.go).
+	route("GET /languages", answer(h.languages))
+	route("GET /fonts", answer(h.fonts))
+	route("GET /settings", answer(h.getSettings))
+	route("PUT /settings", withBody(maxSmallBody, h.putSettings))
+	route("GET /state", answer(h.getState))
+	route("PATCH /state", withBody(maxSmallBody, h.patchState))
+
+	// Runs (handlers_run.go).
+	route("POST /run/start", withBody(maxRunBody, h.runStart))
+	route("POST /run/{id}/stdin", withBody(maxSmallBody, h.runStdin))
+	route("POST /run/{id}/stop", h.runStop)
+	route("GET /runs", h.runs)
+
+	// The page's event stream and the editor lease (handlers_pages.go).
+	route("GET /events", h.pageEvents)
+	route("POST /pages/{client}/close", h.pageClose)
+	route("POST /pages/{client}/claim", h.pageClaim)
+	route("POST /pages/{client}/handoff", h.pageHandoff)
+	route("POST /pages/{client}/handoffs", h.pageHandoffs)
+
+	// The open folder, its files and test cases (handlers_workspace.go).
+	route("GET /workspace", answer(h.getWorkspace))
+	route("PUT /workspace", withBody(maxSmallBody, h.putWorkspace))
+	route("POST /workspace/move", withBody(maxSmallBody, h.moveWorkspace))
+	route("GET /browse", answer(h.browse))
+	route("POST /browse/folder", withBody(maxSmallBody, h.makeFolder))
+	route("GET /fs/tree", answer(h.tree))
+	route("GET /fs/files", answer(h.listFiles))
+	route("GET /fs/file", answer(h.readFile))
+	route("PUT /fs/file", withBody(maxLargeBody, h.saveFile))
+	route("POST /fs/file", withBody(maxSmallBody, h.createFile))
+	route("POST /fs/dir", withBody(maxSmallBody, h.createDir))
+	route("POST /fs/rename", withBody(maxSmallBody, h.rename))
+	route("POST /fs/duplicate", withBody(maxSmallBody, h.duplicate))
+	route("DELETE /fs/entry", h.deleteEntry)
+	route("POST /fs/reveal", withBody(maxSmallBody, h.reveal))
+	route("GET /cases", answer(h.getCases))
+	route("PUT /cases", withBody(maxRunBody, h.putCases))
+
+	// Git (handlers_git.go) and terminals (handlers_terminal.go).
+	route("GET /git/status", h.gitStatus)
+	route("GET /git/original", h.gitOriginal)
+	route("GET /terminals", h.terminals)
+	route("POST /terminals", h.newTerminal)
+	route("DELETE /terminals/{id}", h.closeTerminal)
+	route("GET /terminals/{id}/connect", h.connectTerminal)
+
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such endpoint")
+	})
+
+	root := http.NewServeMux()
+	root.Handle("/api/", s.requireAuth(h.requireEditor(mux)))
+	root.Handle("/", s.tokenLogin(s.cfg.WebUI))
+
+	// Every request: the Host must be Milli's (DNS rebinding), a cross-origin request is
+	// refused, and browsers get the security headers.
+	return securityHeaders(s.checkHost(s.checkOrigin(root)))
+}

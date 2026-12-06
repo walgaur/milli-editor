@@ -8,7 +8,7 @@ GORELEASER ?= $(or $(shell command -v goreleaser),$(shell go env GOPATH)/bin/gor
 
 export CGO_ENABLED := 0
 
-.PHONY: all build web go dev test test-short e2e lint fmt icons release snapshot clean
+.PHONY: all build web go dev test test-short e2e lint fmt rules icons release snapshot clean
 
 all: build
 
@@ -54,6 +54,10 @@ lint:
 fmt:
 	gofmt -w cmd internal web/embed.go
 	cd web && npm run fmt
+
+## rules: write the page's copy of the settings rules (web/src/state/settingsRules.gen.ts) from internal/settings/rules.go.
+rules:
+	go test ./internal/settings -run TestRulesFile -update
 
 ## icons: render the PNG icons (app sizes, tray states) from their SVG sources. Needs ImageMagick 7.
 icons:

@@ -14,13 +14,18 @@ import {
   EDITOR_ENGINES,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
+  folderProblem,
+  MAX_TOOL_PATHS,
+  MEMORY_LIMIT_MAX_MB,
   MEMORY_LIMIT_MIN_MB,
+  OUTPUT_LIMIT_MAX_MB,
   OUTPUT_LIMIT_MIN_MB,
   SCROLLBACK_MAX,
   SCROLLBACK_MIN,
   STATUS_ITEMS,
   TAB_SIZES,
   TERMINAL_THEMES,
+  toolPathProblem,
 } from '../state/settingsDefaults';
 import { clearChildren, h } from '../util/dom';
 import { icon } from '../util/icons';
@@ -249,6 +254,7 @@ class SettingsView {
         'Memory limit (MB)',
         this.numberInput(
           MEMORY_LIMIT_MIN_MB,
+          MEMORY_LIMIT_MAX_MB,
           (s) => s.limits.memoryLimitMB,
           (d, v) => (d.limits.memoryLimitMB = v),
         ),
@@ -259,6 +265,7 @@ class SettingsView {
         'Output limit (MB)',
         this.numberInput(
           OUTPUT_LIMIT_MIN_MB,
+          OUTPUT_LIMIT_MAX_MB,
           (s) => s.limits.outputLimitMB,
           (d, v) => (d.limits.outputLimitMB = v),
         ),
@@ -329,8 +336,9 @@ class SettingsView {
         'Scrollback (lines)',
         this.numberInput(
           SCROLLBACK_MIN,
+          SCROLLBACK_MAX,
           (s) => s.terminal.scrollback,
-          (d, v) => (d.terminal.scrollback = Math.min(v, SCROLLBACK_MAX)),
+          (d, v) => (d.terminal.scrollback = v),
         ),
         `How much output each terminal keeps (${SCROLLBACK_MIN.toLocaleString()} to ${SCROLLBACK_MAX.toLocaleString()}).`,
         'history buffer lines',
@@ -937,15 +945,16 @@ class SettingsView {
     return input;
   }
 
-  private numberInput(min: number, get: (s: Settings) => number, set: (draft: Settings, value: number) => void): HTMLElement {
-    const input = h('input', { class: 'input number-input', attrs: { type: 'number', min: String(min), step: '1' } });
+  /** A whole number from min to max; anything outside is brought into range. */
+  private numberInput(min: number, max: number, get: (s: Settings) => number, set: (draft: Settings, value: number) => void): HTMLElement {
+    const input = h('input', { class: 'input number-input', attrs: { type: 'number', min: String(min), max: String(max), step: '1' } });
     const commit = (): void => {
       const n = Math.round(Number(input.value));
       if (!Number.isFinite(n) || input.value.trim() === '') {
         input.value = String(get(store.get().settings));
         return;
       }
-      updateSettings((d) => set(d, Math.max(min, n)));
+      updateSettings((d) => set(d, Math.min(max, Math.max(min, n))));
       input.value = String(get(store.get().settings));
     };
     input.addEventListener('change', commit);
@@ -1059,7 +1068,7 @@ class SettingsView {
     const pathError = h('small', { class: 'language-path-error' });
     const addPath = (): void => {
       const p = pathInput.value.trim();
-      const problem = toolPathProblem(p, settingsOf(store.get().settings).paths ?? []);
+      const problem = addPathProblem(p, settingsOf(store.get().settings).paths ?? []);
       pathError.textContent = problem;
       if (problem) return;
       updateSettings((d) => {
@@ -1102,7 +1111,7 @@ class SettingsView {
     const skipError = h('small', { class: 'language-path-error' });
     const addSkip = (): void => {
       const p = skipInput.value.trim().replace(/(.)\/+$/, '$1');
-      const problem = folderProblem(p, settingsOf(store.get().settings).skip ?? []);
+      const problem = addFolderProblem(p, settingsOf(store.get().settings).skip ?? []);
       skipError.textContent = problem;
       if (problem) return;
       updateSettings((d) => {
@@ -1267,24 +1276,27 @@ class SettingsView {
   }
 }
 
-/** Why a path can't be added ("" if it can): the same rules as the server's. */
-function toolPathProblem(p: string, existing: string[]): string {
+/** A rule's problem as a sentence: "must be a single line" → "Must be a single line." */
+function sentence(problem: string): string {
+  return `${problem.charAt(0).toUpperCase()}${problem.slice(1)}.`;
+}
+
+/** Why a path can't be added ("" if it can): the server's rules, plus no duplicates. */
+function addPathProblem(p: string, existing: string[]): string {
   if (p === '') return 'Type a path first.';
-  if (/[\n\r\0]/.test(p)) return 'One line only.';
-  if (p.includes('/') && !p.startsWith('/') && !p.startsWith('~/'))
-    return 'Use a full path (/usr/bin/python3, ~/bin/python) or a program name (python3.12).';
+  const problem = toolPathProblem(p);
+  if (problem) return sentence(problem);
   if (existing.includes(p)) return 'Already added.';
-  if (existing.length >= 16) return 'At most 16 paths.';
+  if (existing.length >= MAX_TOOL_PATHS) return `At most ${MAX_TOOL_PATHS} paths.`;
   return '';
 }
 
-/** Why a folder can't be skipped ("" if it can). */
-function folderProblem(p: string, existing: string[]): string {
+/** Why a folder can't be skipped ("" if it can): the server's rules, plus no duplicates. */
+function addFolderProblem(p: string, existing: string[]): string {
   if (p === '') return 'Type a folder or pattern first.';
-  if (/[\n\r\0]/.test(p)) return 'One line only.';
-  if (p.replace(/[/*~]/g, '') === '') return 'That would skip everything.';
-  if (p.split('/').some((name) => /\[[^\]]*$/.test(name))) return 'A [ without its ].';
+  const problem = folderProblem(p);
+  if (problem) return sentence(problem);
   if (existing.includes(p)) return 'Already skipped.';
-  if (existing.length >= 16) return 'At most 16 folders.';
+  if (existing.length >= MAX_TOOL_PATHS) return `At most ${MAX_TOOL_PATHS} folders.`;
   return '';
 }

@@ -3,15 +3,12 @@
 package service
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 // Actions accepted by Control.
@@ -19,14 +16,17 @@ var Actions = []string{"install", "uninstall", "start", "stop", "restart"}
 
 const unitName = "milli.service"
 
-// ServeFunc runs the server until ctx is cancelled.
-type ServeFunc func(ctx context.Context) error
-
-// Run runs serve until Ctrl+C or SIGTERM (which is how systemd stops the service).
-func Run(serve ServeFunc) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	return serve(ctx)
+// Executable is the milli executable that is running, symlinks resolved: what the unit
+// (and the tray's autostart entry) start.
+func Executable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("find the milli executable: %w", err)
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	return exe, nil
 }
 
 // unitPath is where the user unit lives: $XDG_CONFIG_HOME/systemd/user/milli.service.
@@ -41,32 +41,42 @@ func unitPath() (string, error) {
 // Unit returns the unit file for the milli executable at exe. PATH is recorded so the
 // service finds the same compilers as the shell it was installed from (systemd gives
 // services a minimal PATH).
+//
+// Delegate=yes lets Milli manage the service's cgroup, so each run gets a cgroup of its
+// own (exact memory limits, see internal/process). KillMode=mixed sends the stop signal to
+// Milli alone, so it stops runs and terminals itself before systemd ends what's left.
 func Unit(exe, path string) string {
 	var b strings.Builder
 	b.WriteString("[Unit]\n")
 	b.WriteString("Description=Milli (code editor and runner on localhost)\n\n")
 	b.WriteString("[Service]\n")
-	fmt.Fprintf(&b, "ExecStart=%s serve\n", quote(exe))
+	fmt.Fprintf(&b, "ExecStart=%s serve\n", strings.ReplaceAll(quote(exe), "$", "$$"))
 	if path != "" {
 		fmt.Fprintf(&b, "Environment=%s\n", quote("PATH="+path))
 	}
-	b.WriteString("Restart=on-failure\n\n")
+	b.WriteString("Restart=on-failure\n")
+	b.WriteString("Delegate=yes\n")
+	b.WriteString("KillMode=mixed\n\n")
 	b.WriteString("[Install]\n")
 	b.WriteString("WantedBy=default.target\n")
 	return b.String()
 }
 
-// quote quotes a systemd unit value when it contains spaces or quotes.
+// quote writes a value for a unit file: "%" (which starts a systemd specifier) doubled,
+// and the whole quoted when it has spaces or quotes. ExecStart also needs "$" doubled.
 func quote(s string) string {
+	s = strings.ReplaceAll(s, "%", "%%")
 	if !strings.ContainsAny(s, " \t\"\\") {
 		return s
 	}
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
+var errNoSystemd = errors.New("systemctl not found: `milli service` needs systemd (run `milli serve` yourself instead)")
+
 func systemctl(args ...string) error {
 	if _, err := exec.LookPath("systemctl"); err != nil {
-		return errors.New("systemctl not found: `milli service` needs systemd (run `milli serve` yourself instead)")
+		return errNoSystemd
 	}
 	out, err := exec.Command("systemctl", append([]string{"--user"}, args...)...).CombinedOutput()
 	if err != nil {
@@ -97,12 +107,12 @@ func Control(action string) error {
 }
 
 func install() error {
-	exe, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("find the milli executable: %w", err)
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return errNoSystemd // before writing a unit nothing would read
 	}
-	if real, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = real
+	exe, err := Executable()
+	if err != nil {
+		return err
 	}
 	path, err := unitPath()
 	if err != nil {
@@ -144,24 +154,49 @@ func installedUnit() (string, error) {
 	return path, nil
 }
 
-// Status describes whether the service is installed and running.
-func Status() (string, error) {
+// State is the service's state.
+type State string
+
+const (
+	NotInstalled State = "not installed"
+	Running      State = "running"
+	Stopped      State = "stopped" // installed, not running (or failed)
+	Starting     State = "starting"
+	Stopping     State = "stopping"
+	Unknown      State = "unknown" // installed, but systemd can't be asked
+)
+
+// Installed reports whether the unit is installed (whatever it's doing).
+func (s State) Installed() bool { return s != NotInstalled }
+
+// Active reports whether the service runs, or is on its way up or down.
+func (s State) Active() bool { return s == Running || s == Starting || s == Stopping }
+
+// Status tells whether the service is installed and running.
+func Status() State {
 	if _, err := installedUnit(); err != nil {
-		return "not installed", nil
+		return NotInstalled
 	}
 	if _, err := exec.LookPath("systemctl"); err != nil {
-		return "unknown (systemctl not found)", nil
+		return Unknown
 	}
 	// is-active exits non-zero for anything but "active"; its output says which.
 	out, _ := exec.Command("systemctl", "--user", "is-active", unitName).Output()
-	switch state := strings.TrimSpace(string(out)); state {
-	case "active":
-		return "running", nil
+	return parseActive(strings.TrimSpace(string(out)))
+}
+
+// parseActive maps `systemctl is-active` output to a State.
+func parseActive(s string) State {
+	switch s {
+	case "active", "reloading", "refreshing":
+		return Running
 	case "inactive", "failed":
-		return "stopped", nil
-	case "":
-		return "unknown", nil
+		return Stopped
+	case "activating":
+		return Starting
+	case "deactivating":
+		return Stopping
 	default:
-		return state, nil
+		return Unknown
 	}
 }

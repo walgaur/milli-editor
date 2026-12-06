@@ -1,0 +1,227 @@
+# How Milli works
+
+This is a map of Milli's backend for contributors: what runs, which package does what, and how a request, a run or a terminal travels through the code. For building, testing and releasing, see [development.md](development.md).
+
+## The big picture
+
+Milli is one Go program, `milli`, and one web page written in TypeScript (`web/`). The page is built by Vite and embedded in the binary.
+
+```
+ browser tab (the page)  ──HTTP + one SSE stream──▶  milli serve  ──▶  compilers, the user's programs
+                         ──WebSocket per terminal─▶      │        ──▶  shells on pseudo-terminals
+                                                         │
+ milli tray (optional) ──── lock file + HTTP ────────────┘
+```
+
+- **`milli serve`** (also plain `milli`) is the server. There is one per user. It listens on `127.0.0.1:7070` by default, serves the page and the API, runs programs, and owns the terminals. It can run in a terminal or as a systemd user service (`milli service install`).
+- **The page** is the editor. It loads its data over the API, gets everything that happens (run output, file changes, git status, system usage) on a single event stream, and talks to each terminal over a WebSocket.
+- **`milli tray`** is optional. It puts an icon in the desktop's top bar. It finds the server through its lock file and talks to it over the same API.
+- **Other commands** (`url`, `config`, `token`, `lang`, `service`) read the same files in `~/.config/milli` and never need the server to be running.
+
+Milli is Linux-only.
+
+## Packages
+
+All Go code is under `internal/`. Packages are layered: each one imports only packages below it, and nothing below `server` knows about HTTP.
+
+```mermaid
+flowchart TD
+  cli --> server & tray & webui & instance & service
+  server --> runner & workspace & settings & terminal & git & testcases
+  tray --> instance & service & settings
+  instance --> settings & address
+  runner --> process & toolchain & language & pubsub
+  toolchain --> language
+  sysinfo --> pubsub
+  workspace --> fsutil
+  settings --> fsutil
+  git --> fsutil
+  testcases --> fsutil
+```
+
+`api` (the JSON shapes) is imported almost everywhere and imports nothing.
+
+| Layer | Package | What it does |
+|---|---|---|
+| Entry | `cmd/milli` | `main`: calls `cli.Execute`. |
+| | `cli` | The cobra commands. `serve.go` starts Milli in stages; `build.go` makes every part and wires them together. |
+| Edges | `server` | The HTTP API and the page. Handlers are thin: decode, call a service, answer. |
+| | `webui` | Serves the built page (embedded, or from `--web-dir`). |
+| | `tray` | The top-bar icon and the controller that drives Milli for it. |
+| | `instance` | One Milli per user: `milli.lock` and where the running one listens. |
+| | `service` | The systemd user unit. |
+| Domain | `runner` | A run from start to finish: work folder, compile, run, test cases, events. |
+| | `process` | Runs a program as a process tree with a memory limit (a cgroup per run, or `/proc` polling). |
+| | `toolchain` | Finds compilers and interpreters and their versions; the language list the page shows. |
+| | `language` | The language definitions (extensions, command templates). Data only. |
+| | `workspace` | The open folder: path checks, file operations, temporary files, the file watcher. |
+| | `testcases` | Each file's test cases, kept in `~/.local/share/milli/cases`. |
+| | `git` | Which files changed since the last commit; a file's committed version. |
+| | `terminal` | Shells on pseudo-terminals, and their WebSocket protocol. |
+| | `settings` | The files in `~/.config/milli`: config, token, settings, state. Also the settings rules. |
+| | `sysinfo` | CPU, memory and folder-size samples for the status bar. |
+| | `fonts` | The installed fonts, for the font pickers. |
+| Foundations | `api` | The contract with the page: request, response and event types. No logic. |
+| | `pubsub` | `Latest[T]`: the latest value to every subscriber; the producer runs only while someone listens. |
+| | `fsutil` | Atomic file writes, copies, binary-file detection. |
+| | `address` | Listening, local-address checks, the links printed for the user. |
+
+Every package starts with a doc comment that says what it does and how its files are split. Read that first.
+
+## Starting and stopping
+
+`cli/serve.go` runs these steps in order:
+
+1. **Where to listen**: flags over `config.toml`, then the defaults (`listenAddress`). Milli never picks a port by itself; a busy port is an error that suggests a free one.
+2. **Claim**: take `milli.lock` (a second Milli is told where the first one is), take the port, then record the PID and address in the lock file for `milli url` and the tray (`claim`).
+3. **Build** every part (`build.go`): runner, watcher, workspace, test cases, git tracker, terminals, samplers, and finally the `server.Server` with all of them in its `Config`.
+4. **Serve** until the context ends.
+
+One signal context covers every command (`cli/root.go`). Ctrl+C or SIGTERM (how systemd stops the service) cancels it, and Milli shuts down in this order:
+
+1. The HTTP server stops taking requests.
+2. Runs are stopped; the server waits up to 2 s for them.
+3. Terminals are hung up; after 1 s, every process left in their sessions is killed.
+4. The parts are closed in reverse order: the git tracker, then the workspace (it deletes the temporary files), then the watcher.
+
+A second Ctrl+C ends Milli at once.
+
+## A request's path
+
+`server/routes.go` lists every route in one place. A request passes through these layers, outermost first:
+
+1. `securityHeaders`: `nosniff`, no framing, no referrer.
+2. `checkHost`: on localhost, the `Host` must be Milli's own address. This blocks DNS rebinding.
+3. `checkOrigin`: a request with an `Origin` must come from the page's own address.
+4. Under `/api/`:
+   1. `requireAuth`: the token cookie (`milli_token`).
+   2. `requireEditor`: changes are accepted only from the page that has the editor (see below).
+   3. The route.
+
+   Everything else goes to `tokenLogin` (which turns `?token=` into the cookie), then `webui`.
+
+Handlers are built from two helpers in `respond.go`:
+
+- `answer(fn)` for GETs;
+- `withBody(limit, fn)` for requests with a JSON body. It enforces the size limit, rejects unknown fields and a second JSON value, and answers 413 when the body is too large.
+
+Domain errors become HTTP statuses through one table in `errors.go`. When a package gains a sentinel error, add it there.
+
+## The page's event stream
+
+Browsers allow only 6 connections to an `http://` server, shared by every tab. So each page opens one Server-Sent Events stream, `GET /api/v1/events?client=<id>&system=0|1`, and everything arrives on it:
+
+| Event | Sent to | What |
+|---|---|---|
+| `fs` | every page | A file was created, changed or deleted. `resync` means too much changed at once: reload the tree. |
+| `runs` | every page | The runs in progress, with their CPU and memory. |
+| `git` | every page | Which files differ from the last commit. |
+| `system` | pages that asked | CPU, memory, folder size. |
+| `run` | the page that started the run | Its run's events: `started`, `phase`, `output`, `caseStart`, `caseResult`, `result`. |
+| `taken`, `handoff` | one page | The editor was taken over; unsaved edits are waiting to be collected. |
+
+The per-page events (`run`, `taken`, `handoff`) go through `server/pages.go`. Each page has a queue, and events wait there while its stream reconnects. Events taken for a stream that then broke are put back at the front. A slow page loses run *output* once its queue passes 32 MiB, but never a `result`. A page whose stream stays away for 5 s is treated as gone, and its runs stop.
+
+**The editor lease** (`server/editor.go`): Milli is open in one place at a time. A page claims the editor (`POST /pages/{id}/claim`), and other pages get 409 `open_elsewhere` on any change. Taking over tells the old page (`taken`). The old page then leaves its unsaved edits (`POST /pages/{id}/handoff`), and the new page collects them. Handoffs expire after 10 minutes.
+
+## The life of a run
+
+1. The page posts `POST /run/start` with the file, its text, test cases, input mode and its client id. `server/handlers_run.go` calls `runner.Start`, which registers the run before returning its id. A stop or a line of input sent right away therefore always finds the run.
+2. **Admission** (`runner/runs.go`): at most 7 runs per tab and 20 in total.
+3. **Work folder** (`runner/workdir.go`): the file alone, in a fresh folder under `$TMPDIR/milli-runs-<uid>/`. That folder is private to the user and cleaned afterwards and at startup.
+4. **Toolchain** (`toolchain`): the compiler or interpreter the user picked, or the newest one found. Version probes are run with a timeout, and their output is capped.
+5. **Compile** (`runner/steps.go`): under a 2 GB memory cap. Compiler output is streamed, with a cut-off note after 1 MB.
+6. **Run**: once, or once per test case. It runs under the user's memory and output limits, with input from the console (`POST /run/{id}/stdin`) or from the test case.
+7. **Events**: every step reports to an `Observer` (`runner/observer.go`). `eventObserver` turns those reports into `api.RunEvent`s, and the server publishes each one to the page as a `run` event. Paths of the work folder are removed from the output.
+8. **Result**: one `result` event with the status (`success`, `compile_error`, `runtime_error`, `memory_limit_exceeded`, …), the exit code, time and peak memory.
+
+`runner.Feed` (on `pubsub.Latest`) samples the runs in progress for the `runs` event and for the tray's `GET /runs`.
+
+### Memory limits and killing (`internal/process`)
+
+Each run is a process tree that can be measured, limited and killed as a whole. The way this is done is chosen once at startup, and the log says which:
+
+- **cgroup v2** (preferred). Milli gets a cgroup it may manage. Run in a terminal, it asks systemd's user manager for a scope, `milli-<pid>.scope`. As the service, it uses the service's own cgroup, because the unit has `Delegate=yes`. Milli moves itself into a `server/` leaf, and each run gets `run-N`:
+  - `memory.max` set to the limit, `memory.swap.max` set to 0, and `memory.oom.group` set to 1;
+  - the process starts directly inside the cgroup (`CLONE_INTO_CGROUP`);
+  - a limit hit is read from `memory.events`, and `cgroup.kill` ends every process of the run, even ones that left its process group.
+
+  Nothing is polled.
+- **Process group** (fallback). The run is a process group. Milli walks only the run's own processes through `/proc/<pid>/task/*/children`, polling every 10–250 ms depending on how close the run is to its limit, and scans the whole group every 2 s for processes that left the tree.
+
+Either way, the run's top process gets `Pdeathsig=SIGKILL`, so programs never outlive Milli.
+
+## Terminals (`internal/terminal`)
+
+`POST /terminals` starts a shell on a new pseudo-terminal, in its own session. Up to 10 can run at once. A shell that exits immediately (a wrong shell setting) is reported as an error, and no tab is made for it.
+
+`GET /terminals/{id}/connect` upgrades to a WebSocket:
+
+- Binary messages carry terminal data both ways.
+- Text messages are JSON: `resize` and `ack` from the page; `info` (the program running and its folder) and `exit` from Milli.
+
+Milli stops reading the terminal while more than 2 MiB of output is unacknowledged, so a flood such as `yes` can't swamp the page. The last 1 MiB of output is replayed when a page attaches. Only one page is attached at a time; a second one takes over, and the first gets close code 4001.
+
+## Files on disk
+
+| Where | What | Package |
+|---|---|---|
+| `~/.config/milli/config.toml` | Port, host, public URL. Edited with `milli config`. | `settings` |
+| `~/.config/milli/settings.toml` | Every setting in the page's Settings. Can also be edited by hand. | `settings` |
+| `~/.config/milli/state.toml` | What Milli remembers: last folder, recent folders, layout. | `settings` |
+| `~/.config/milli/token` | The access token in every link. | `settings` |
+| `~/.config/milli/milli.lock`, `tray.lock` | One server and one tray per user. Locked with `flock`, so a lock dies with its process. | `instance` |
+| `~/.local/share/milli/cases/` | Test cases, one JSON file per source file. | `testcases` |
+| `~/.local/state/milli/serve.log` | The log of a Milli started by the tray. | `tray` |
+| `$TMPDIR/milli-runs-<uid>/` | Run work folders. | `runner` |
+| `$TMPDIR/milli-temp-…/` | The temporary files used when no folder is open. Deleted when Milli stops; a crashed Milli's are cleaned at the next start. | `workspace` |
+
+All writes go through `fsutil.WriteFile`: a temporary file, fsync, then rename. A crash or a full disk therefore never leaves a half-written file.
+
+## Settings
+
+`settings.toml` is the `api.Settings` struct written as TOML; the `comment` tags become the comments in the file.
+
+The rules for each setting (range, choices, list limits, defaults) are written once, in `internal/settings/rules.go`:
+
+- `Validate` and `Normalize` are derived from them. Normalize clamps numbers, falls back to the default for an unknown choice, and filters lists, so a hand edit is never fatal.
+- `make rules` writes the page's copy, `web/src/state/settingsRules.gen.ts`. A Go test fails when that file is stale.
+
+Each read of the settings carries a `version` (a hash of the file). A save with an outdated version gets 409. The page then reloads the settings and applies its unsaved changes again, so a hand edit to `settings.toml` is never overwritten by an older copy in the page.
+
+## Security model
+
+- Milli listens on `127.0.0.1` unless `--host` says otherwise. When it can be reached over plain HTTP, it warns at startup.
+- Every `/api/*` call needs the token cookie: `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS. The token is 192 random bits.
+- On localhost, the `Host` header must be Milli's own address or the `--public-url` host, which blocks DNS rebinding. A request with an `Origin` must come from the page's own address.
+- Paths from the page are relative to the open folder. Absolute paths, `..`, and symlinks that lead outside the folder are rejected.
+- Opening a folder never makes git run commands from it: git's `fsmonitor` is turned off, and repository-defined filters are disabled.
+- Run work folders are private to the user.
+- Milli never runs as root and never handles passwords.
+
+## How to add…
+
+- **An endpoint:**
+  1. Add the types to `internal/api` and mirror them in `web/src/api/types.ts`.
+  2. Write a handler in the matching `server/handlers_*.go`, with `answer` or `withBody`.
+  3. Add one line to `routes.go`.
+  4. Add a function in `web/src/api/client.ts`.
+  5. If the handler returns a new error, map it in `server/errors.go`.
+- **A setting:**
+  1. Add the field to `api.Settings`, with a `comment` tag.
+  2. Add its rule in `settings/rules.go`.
+  3. Run `make rules`, then use it in the page.
+- **An event on the stream:**
+  1. Add its type to `internal/api`.
+  2. Publish it. Use `pageHub.publish` for one page, or add a `pubsub.Latest` source to `pageEvents` for every page.
+  3. Handle it in `web/src/state/events.ts`.
+- **A language:** see [development.md](development.md#adding-a-language).
+
+## Tests
+
+- Go tests sit next to their code.
+  - `server_test.go` drives the real handler with fake services.
+  - The runner and process tests run real programs. They skip languages whose compiler is missing, and test both memory-limit modes.
+- The page has unit tests (Vitest, `*.test.ts`).
+- `web/e2e` drives the real `milli` in Chrome with Playwright (`make e2e`).
+- Run `make test` and `make lint` before sending a change.

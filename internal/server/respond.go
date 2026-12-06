@@ -7,15 +7,12 @@ import (
 	"net/http"
 
 	"milli/internal/api"
-	"milli/internal/runner"
-	"milli/internal/settings"
-	"milli/internal/testcases"
-	"milli/internal/workspace"
 )
 
+// Request body limits.
 const (
-	maxSmallBody = 1 << 20  // settings, state, paths
-	maxLargeBody = 16 << 20 // file content, run requests
+	maxSmallBody = 1 << 20  // settings, state, paths, terminal and editor requests
+	maxLargeBody = 16 << 20 // a file's content
 	// maxRunBody fits a file plus the largest set of test cases.
 	maxRunBody = maxLargeBody + api.MaxTestCases*api.MaxTestCaseBytes
 )
@@ -31,62 +28,62 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 	writeJSON(w, status, api.ErrorBody{Error: api.ErrorDetail{Code: code, Message: msg}})
 }
 
-// errBadRequest marks client errors from decoding or validation.
 var errBadRequest = errors.New("bad request")
 
 // badRequest wraps an error as a 400.
 func badRequest(err error) error { return fmt.Errorf("%w: %w", errBadRequest, err) }
 
-// writeErr maps a service error to an HTTP status and API error code.
-func writeErr(w http.ResponseWriter, err error) {
-	if conflict, ok := errors.AsType[*workspace.MoveConflictError](err); ok {
-		writeJSON(w, http.StatusConflict, api.ErrorBody{Error: api.ErrorDetail{
-			Code: api.CodeExists, Message: conflict.Error(), Paths: conflict.Paths,
-		}})
-		return
-	}
-	status, code := http.StatusInternalServerError, api.CodeInternal
-	switch {
-	case errors.Is(err, workspace.ErrNotTemporary):
-		status, code = http.StatusBadRequest, api.CodeBadRequest
-	case errors.Is(err, errBadRequest), errors.Is(err, settings.ErrInvalid):
-		status, code = http.StatusBadRequest, api.CodeBadRequest
-	case errors.Is(err, workspace.ErrInvalidPath):
-		status, code = http.StatusBadRequest, api.CodeInvalidPath
-	case errors.Is(err, workspace.ErrNotFound):
-		status, code = http.StatusNotFound, api.CodeNotFound
-	case errors.Is(err, workspace.ErrConflict):
-		status, code = http.StatusConflict, api.CodeConflict
-	case errors.Is(err, workspace.ErrExists):
-		status, code = http.StatusConflict, api.CodeExists
-	case errors.Is(err, workspace.ErrBinary):
-		status, code = http.StatusUnprocessableEntity, api.CodeBinaryFile
-	case errors.Is(err, workspace.ErrTooLarge):
-		status, code = http.StatusUnprocessableEntity, api.CodeFileTooLarge
-	case errors.Is(err, workspace.ErrNotDir), errors.Is(err, workspace.ErrIsDir):
-		status, code = http.StatusBadRequest, api.CodeBadRequest
-	case errors.Is(err, runner.ErrRunNotFound):
-		status, code = http.StatusNotFound, api.CodeRunNotFound
-	case errors.Is(err, runner.ErrStdinClosed):
-		status, code = http.StatusConflict, api.CodeStdinClosed
-	case errors.Is(err, testcases.ErrTooLarge):
-		status, code = http.StatusRequestEntityTooLarge, api.CodeCaseTooLarge
-	case errors.Is(err, testcases.ErrTooMany), errors.Is(err, testcases.ErrBadID):
-		status, code = http.StatusBadRequest, api.CodeBadRequest
-	case errors.Is(err, runner.ErrTooManyClientRuns), errors.Is(err, runner.ErrTooManyRuns):
-		status, code = http.StatusTooManyRequests, api.CodeTooManyRuns
-	case errors.Is(err, runner.ErrStdinFull):
-		status, code = http.StatusRequestEntityTooLarge, api.CodeBadRequest
-	}
-	writeError(w, status, code, err.Error())
-}
+// errTooLarge is a request body over its limit (413).
+var errTooLarge = errors.New("the request is too large")
 
-// decode reads a JSON body into v with a size limit, rejecting unknown fields.
+// decode reads a JSON body into v: at most limit bytes, one JSON value, no unknown fields.
 func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
+	err := dec.Decode(v)
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return errTooLarge
+	}
+	if err != nil {
 		return badRequest(fmt.Errorf("invalid JSON body: %w", err))
 	}
+	if dec.More() {
+		return badRequest(errors.New("invalid JSON body: more than one value"))
+	}
 	return nil
+}
+
+// The handlers are mostly "decode, call a service, answer": these do it.
+
+// answer handles a request with fn and answers with its result as JSON.
+func answer[Out any](fn func(r *http.Request) (Out, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		out, err := fn(r)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
+	}
+}
+
+// withBody decodes a JSON body of up to limit bytes, handles it with fn, and answers
+// with fn's result and status (204 and no body when fn returns a nil result).
+func withBody[In any](limit int64, fn func(r *http.Request, in In) (status int, out any, err error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in In
+		if err := decode(w, r, limit, &in); err != nil {
+			writeErr(w, err)
+			return
+		}
+		status, out, err := fn(r, in)
+		switch {
+		case err != nil:
+			writeErr(w, err)
+		case out == nil:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			writeJSON(w, status, out)
+		}
+	}
 }

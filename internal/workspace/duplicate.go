@@ -35,7 +35,7 @@ func copyName(name string, dir bool, n int) string {
 // returns the copy's workspace-relative path. Files inside a copied folder keep their names.
 // Symlinks are copied as links; nothing existing is ever overwritten.
 func (f Files) Duplicate(rel string) (string, error) {
-	srcAbs, err := f.resolveFile(rel)
+	srcAbs, err := f.resolveEntry(rel)
 	if err != nil {
 		return "", err
 	}
@@ -51,20 +51,29 @@ func (f Files) Duplicate(rel string) (string, error) {
 		if _, err := os.Lstat(dstAbs); err == nil {
 			continue // taken: try the next number
 		}
-		if err := copyTree(srcAbs, dstAbs, info); err != nil {
-			_ = os.RemoveAll(dstAbs) // no half-made copies
-			if errors.Is(err, fs.ErrExist) {
-				continue // appeared meanwhile
+		if err := copyTree(srcAbs, dstAbs, info, true); err != nil {
+			if errors.Is(err, errNameTaken) {
+				continue // made by someone else meanwhile: theirs, so left alone
 			}
+			_ = os.RemoveAll(dstAbs) // no half-made copies
 			return "", mapFSError(err, rel)
 		}
-		return strings.TrimPrefix(dstRel, "./"), nil
+		return dstRel, nil
 	}
 	return "", fmt.Errorf("%s: %w (too many copies)", rel, ErrExists)
 }
 
-// copyTree copies src (described by info) to dst, which must not exist.
-func copyTree(src, dst string, info fs.FileInfo) error {
+// errNameTaken: the copy's name was taken (by someone else) before it could be created.
+var errNameTaken = errors.New("name taken")
+
+// copyTree copies src (described by info) to dst, which must not exist. For the top
+// entry, a dst made meanwhile by someone else is errNameTaken (and nothing was created).
+func copyTree(src, dst string, info fs.FileInfo, top bool) (err error) {
+	defer func() {
+		if top && errors.Is(err, fs.ErrExist) {
+			err = errNameTaken
+		}
+	}()
 	switch {
 	case info.Mode()&fs.ModeSymlink != 0:
 		target, err := os.Readlink(src)
@@ -76,6 +85,7 @@ func copyTree(src, dst string, info fs.FileInfo) error {
 		if err := os.Mkdir(dst, info.Mode().Perm()|0o700); err != nil {
 			return err
 		}
+		top = false // dst is ours from here on
 		entries, err := os.ReadDir(src)
 		if err != nil {
 			return err
@@ -85,7 +95,7 @@ func copyTree(src, dst string, info fs.FileInfo) error {
 			if err != nil {
 				return err
 			}
-			if err := copyTree(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name()), ei); err != nil {
+			if err := copyTree(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name()), ei, false); err != nil {
 				return err
 			}
 		}

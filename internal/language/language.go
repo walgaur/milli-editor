@@ -1,6 +1,9 @@
-// Package language holds the declarative language definitions and the registry
-// through which the rest of milli obtains language information.
+// Package language holds the declarative language definitions (definitions.go) and the
+// registry through which the rest of Milli gets them. It has no other dependencies and
+// touches nothing on disk.
 package language
+
+import "regexp"
 
 // Kind tells whether a language needs a compile step.
 type Kind string
@@ -70,6 +73,16 @@ type Program struct {
 	// Family names the implementation ("GCC", "Clang", "PyPy"), shown before the version;
 	// "" for a language's own interpreter (Python, Node.js, Java show just the version).
 	Family string
+
+	re *regexp.Regexp // Name, compiled by NewRegistry
+}
+
+// Matches reports whether a file name is this program.
+func (p Program) Matches(name string) bool {
+	if p.re == nil { // not from a Registry
+		return regexp.MustCompile(`^(?:` + p.Name + `)$`).MatchString(name)
+	}
+	return p.re.MatchString(name)
 }
 
 // Definition declaratively describes one language. Adding a language means adding one

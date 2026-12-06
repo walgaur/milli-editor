@@ -44,7 +44,7 @@ func TestAutostartOnOff(t *testing.T) {
 }
 
 func TestAutostartQuotesThePath(t *testing.T) {
-	got := AutostartEntry(`/home/a b/my "apps"/milli`)
+	got := autostartEntry(`/home/a b/my "apps"/milli`)
 	if !strings.Contains(got, `Exec="/home/a b/my \"apps\"/milli" tray --from-autostart`) {
 		t.Errorf("Exec line not quoted:\n%s", got)
 	}
@@ -156,7 +156,7 @@ func TestTrayLook(t *testing.T) {
 }
 
 func TestDots(t *testing.T) {
-	img, err := png.Decode(bytes.NewReader(dotRunning))
+	img, err := png.Decode(bytes.NewReader(dot("running")))
 	if err != nil {
 		t.Fatal(err)
 	}

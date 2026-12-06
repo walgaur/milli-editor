@@ -17,6 +17,8 @@ import (
 const (
 	// settle is how long after a change the status is looked at (changes come in bursts).
 	settle = 250 * time.Millisecond
+	// settleMax: a burst that never ends (a program writing all the time) still gets a look.
+	settleMax = 2 * time.Second
 	// every is how often it's looked at anyway while someone listens: changes in folders
 	// milli doesn't watch (it watches only those shown in the explorer) are seen too.
 	every = 5 * time.Second
@@ -33,6 +35,8 @@ type Tracker struct {
 	enabled func() bool
 	log     *slog.Logger
 	touch   chan struct{}
+	done    chan struct{} // closed by Close
+	stopFS  func()        // stops the folder watcher's events
 
 	refreshing sync.Mutex // one refresh at a time
 
@@ -55,20 +59,41 @@ func NewTracker(root func() string, enabled func() bool, changes func() (<-chan 
 		enabled: enabled,
 		log:     log,
 		touch:   make(chan struct{}, 1),
+		done:    make(chan struct{}),
 		subs:    map[chan api.GitStatus]struct{}{},
 		status:  emptyStatus(),
 	}
 	if w, err := fsnotify.NewWatcher(); err == nil {
 		t.gitW = w
 	}
-	events, _ := changes()
+	events, stop := changes()
+	t.stopFS = stop
 	go func() {
-		for range events {
-			t.Touch()
+		for {
+			select {
+			case <-t.done:
+				return
+			case <-events:
+				t.Touch()
+			}
 		}
 	}()
 	go t.loop()
 	return t
+}
+
+// Close stops the tracker.
+func (t *Tracker) Close() {
+	select {
+	case <-t.done:
+		return // already
+	default:
+	}
+	close(t.done)
+	t.stopFS()
+	if t.gitW != nil {
+		_ = t.gitW.Close()
+	}
 }
 
 func emptyStatus() api.GitStatus { return api.GitStatus{Files: map[string]string{}} }
@@ -122,12 +147,18 @@ func (t *Tracker) loop() {
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
 	var gitEvents <-chan fsnotify.Event
+	var gitErrors <-chan error
 	if t.gitW != nil {
-		gitEvents = t.gitW.Events
+		gitEvents, gitErrors = t.gitW.Events, t.gitW.Errors
 	}
 	slowTicks := 0
 	for {
 		select {
+		case <-t.done:
+			return
+		case err := <-gitErrors: // must be read, or watching stops
+			t.log.Debug("git folder watcher", "err", err)
+			continue
 		case <-t.touch:
 		case <-gitEvents:
 		case <-ticker.C:
@@ -143,14 +174,22 @@ func (t *Tracker) loop() {
 				}
 			}
 		}
-		// Let a burst of changes finish.
+		// Let a burst of changes finish (but not for ever).
 		timer := time.NewTimer(settle)
+		limit := time.After(settleMax)
 	settle:
 		for {
 			select {
+			case <-t.done:
+				timer.Stop()
+				return
 			case <-t.touch:
+				timer.Reset(settle)
 			case <-gitEvents:
+				timer.Reset(settle)
 			case <-timer.C:
+				break settle
+			case <-limit:
 				break settle
 			}
 		}
@@ -172,9 +211,10 @@ func (t *Tracker) refresh() {
 	t.mu.Lock()
 	repo, repoFor := t.repo, t.repoFor
 	t.mu.Unlock()
-	// Look for the repository when the folder changes, and again while there is none but
-	// a .git has appeared (git init or a clone inside the open folder).
-	if root != repoFor || (repo == nil && root != "" && gitEntryAbove(root)) {
+	// Look for the repository when the folder changes, again while there is none but a
+	// .git has appeared (git init or a clone inside the open folder), and again when its
+	// git folder is gone (rm -rf .git; git status would find a repository further up).
+	if root != repoFor || (repo == nil && root != "" && gitEntryAbove(root)) || (repo != nil && !exists(repo.GitDir)) {
 		repo = nil
 		if root != "" {
 			found, err := Find(ctx, root)
@@ -198,6 +238,9 @@ func (t *Tracker) refresh() {
 		slow = time.Since(start) > slowAfter
 		if err != nil {
 			t.log.Debug("git status", "err", err)
+			t.mu.Lock()
+			t.repoFor = "" // look for the repository again next time
+			t.mu.Unlock()
 		} else {
 			status.Repo = true
 			for p, c := range changes {
@@ -228,8 +271,6 @@ func (t *Tracker) refresh() {
 	}
 }
 
-// watchGit watches git's own files: the index, HEAD and branches change when a commit,
-// checkout, add or stash happens outside milli.
 // gitEntryAbove reports whether dir or a folder above it has a .git (a folder, or a file
 // for worktrees and submodules). Cheaper than asking git every few seconds.
 func gitEntryAbove(dir string) bool {
@@ -245,6 +286,15 @@ func gitEntryAbove(dir string) bool {
 	}
 }
 
+// exists reports whether path exists.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// watchGit watches git's own files: the index, HEAD and branches change when a commit,
+// checkout, add or stash happens outside Milli (branches in subfolders, like feature/x,
+// are seen by the regular look every few seconds).
 func (t *Tracker) watchGit(repo *Repo) {
 	if t.gitW == nil {
 		return

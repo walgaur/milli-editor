@@ -1,13 +1,26 @@
-// Settings defaults and validation (mirrors the server's rules so the UI never shows invalid values).
-import type { EditorEngineId, Settings, TerminalSettings, ThemeName } from '../api/types';
+// Settings defaults and rules. The numbers, lists, patterns and defaults are the server's
+// (internal/settings/rules.go), generated into settingsRules.gen.ts, so the page and the
+// server never disagree about what a setting accepts. Normalizing follows the server's
+// policy: numbers are clamped into range, unknown choices take their default, and invalid
+// list entries are dropped.
+import type { EditorEngineId, LanguageSettings, Settings, TerminalSettings } from '../api/types';
+import { DEFAULT_SETTINGS, RULES } from './settingsRules.gen';
 
-export const FONT_SIZE_MIN = 8;
-export const FONT_SIZE_MAX = 32;
+export const FONT_SIZE_MIN = RULES.fontSize.min;
+export const FONT_SIZE_MAX = RULES.fontSize.max;
 /** The editor's and the terminal's, each set on its own. */
-export const DEFAULT_FONT_SIZE = 14;
-export const TAB_SIZES = [2, 4, 8] as const;
-export const MEMORY_LIMIT_MIN_MB = 16;
-export const OUTPUT_LIMIT_MIN_MB = 1;
+export const DEFAULT_FONT_SIZE = DEFAULT_SETTINGS.editor.fontSize;
+export const TAB_SIZES = RULES.tabSizes;
+export const MEMORY_LIMIT_MIN_MB = RULES.memoryLimitMB.min;
+export const MEMORY_LIMIT_MAX_MB = RULES.memoryLimitMB.max;
+export const OUTPUT_LIMIT_MIN_MB = RULES.outputLimitMB.min;
+export const OUTPUT_LIMIT_MAX_MB = RULES.outputLimitMB.max;
+export const SCROLLBACK_MIN = RULES.scrollback.min;
+export const SCROLLBACK_MAX = RULES.scrollback.max;
+/** At most this many programs added (and folders skipped) per language. */
+export const MAX_TOOL_PATHS = RULES.maxToolPaths;
+/** The accent until one is picked. */
+export const DEFAULT_ACCENT = DEFAULT_SETTINGS.editor.accent;
 
 /** Editor engines, in the order shown in Settings. Each loads only when selected. */
 export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[] = [
@@ -16,15 +29,6 @@ export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[
   { id: 'ace', name: 'Ace', hint: 'Mature classic editor, VS Code-like feel.' },
   { id: 'prism', name: 'Lightweight (prism-code-editor)', hint: 'Native textarea input: the fastest typing.' },
 ];
-
-/** Old engine ids, mapped to their replacements. */
-const RENAMED_ENGINES: Record<string, EditorEngineId> = { codejar: 'prism' };
-
-/** Same rule as the server: names are used inside CSS strings. */
-/** Same rule as the server: color theme ids are lowercase slugs. */
-const COLOR_THEME_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-
-const FONT_FAMILY_PATTERN = /^[\p{L}\p{N} ._\-+&'()!,]{0,100}$/u;
 
 /** Status bar items you can turn off (right-click the status bar). System usage has its own setting. */
 export const STATUS_ITEMS: { id: string; label: string }[] = [
@@ -37,11 +41,6 @@ export const STATUS_ITEMS: { id: string; label: string }[] = [
   { id: 'theme', label: 'Light or dark' },
   { id: 'font-size', label: 'Font size' },
 ];
-const STATUS_ITEM_ID = /^[a-z][a-z-]{0,31}$/;
-
-/** The accent until one is picked (same as the server's). */
-export const DEFAULT_ACCENT = '#7c8cff';
-const ACCENT_PATTERN = /^#[0-9a-f]{6}$/i;
 
 /** Accent presets in Settings → Appearance; any other colour can be picked too. */
 export const ACCENT_PRESETS: { name: string; color: string }[] = [
@@ -54,9 +53,6 @@ export const ACCENT_PRESETS: { name: string; color: string }[] = [
   { name: 'Rose', color: '#e57a8c' },
   { name: 'Graphite', color: '#a3a8b2' },
 ];
-
-export const SCROLLBACK_MIN = 500;
-export const SCROLLBACK_MAX = 100_000;
 
 /** Terminal colour themes, in the order shown in Settings ("editor" matches the editor). */
 export const TERMINAL_THEMES: { id: string; name: string }[] = [
@@ -71,78 +67,148 @@ export const TERMINAL_THEMES: { id: string; name: string }[] = [
   { id: 'github-light', name: 'GitHub Light' },
 ];
 
+const pattern = (source: string): RegExp => new RegExp(source, 'u');
+const COLOR_THEME_ID = pattern(RULES.colorThemeId);
+const FONT_FAMILY = pattern(RULES.fontFamily);
+const ACCENT = pattern(RULES.accent);
+const STATUS_ITEM_ID = pattern(RULES.statusItemId);
+const KEYBINDING_ID = pattern(RULES.keybindingId);
+
+export function defaultSettings(): Settings {
+  return structuredClone(DEFAULT_SETTINGS);
+}
+
 export function defaultTerminal(): TerminalSettings {
-  return {
-    enabled: true,
-    allowRemote: false,
-    mode: 'panel',
-    shell: '',
-    fontFamily: '',
-    fontSize: DEFAULT_FONT_SIZE,
-    colorTheme: 'editor',
-    cursorStyle: 'block',
-    cursorBlink: true,
-    copyOnSelect: false,
-    scrollback: 5000,
-  };
+  return structuredClone(DEFAULT_SETTINGS.terminal);
+}
+
+// ---------------------------------------------------------------- path checks
+//
+// The same checks as the server's checkToolPath and checkFolder (internal/settings/languages.go);
+// settingsDefaults.test.ts runs them on the server's examples (PATH_CHECKS) so they stay the same.
+
+/**
+ * Why a compiler or interpreter path isn't accepted ("" = it is): a program name on PATH
+ * ("python3.12") or a full path ("/opt/jdk/bin/java", "~/venvs/ml/bin/python"); "" means the usual one.
+ */
+export function toolPathProblem(p: string): string {
+  if (p === '') return '';
+  if (p.length > RULES.maxPathLength) return 'too long';
+  if (/[\0\n\r]/.test(p)) return 'must be a single line';
+  if (p.trim() !== p) return 'has spaces at the start or end';
+  if (p.includes('/') && !p.startsWith('/') && !p.startsWith('~/')) {
+    return 'must be a program name (python3) or a full path (/usr/bin/python3, ~/bin/python)';
+  }
+  return '';
 }
 
 /**
- * The terminal's font size is its own. Older versions had 0, "same as the editor": such a
- * terminal keeps the editor's size and from then on changes on its own.
+ * Why a folder or pattern to skip isn't accepted ("" = it is): "/opt/python", "~/.local/share/uv",
+ * "* /uv/*", "uv" ("*" within a name, "**" any folders; without a leading / it matches at any depth).
  */
-function normalizeTerminal(raw: unknown, editorFontSize: number): TerminalSettings {
-  const d = defaultTerminal();
-  if (!isObject(raw)) return { ...d, fontSize: editorFontSize };
-  const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
-  const fontSize = intOr(raw.fontSize, 0) || editorFontSize;
-  const scrollback = intOr(raw.scrollback, d.scrollback);
-  return {
-    enabled: bool(raw.enabled, d.enabled),
-    allowRemote: bool(raw.allowRemote, d.allowRemote),
-    mode: raw.mode === 'dropdown' ? 'dropdown' : 'panel',
-    shell: typeof raw.shell === 'string' && !/[\n\r\0]/.test(raw.shell) ? raw.shell.trim() : '',
-    fontFamily: typeof raw.fontFamily === 'string' && FONT_FAMILY_PATTERN.test(raw.fontFamily) ? raw.fontFamily : '',
-    fontSize: fontSize >= FONT_SIZE_MIN && fontSize <= FONT_SIZE_MAX ? fontSize : d.fontSize,
-    colorTheme: TERMINAL_THEMES.some((t) => t.id === raw.colorTheme) ? (raw.colorTheme as string) : d.colorTheme,
-    cursorStyle: raw.cursorStyle === 'bar' || raw.cursorStyle === 'underline' ? raw.cursorStyle : 'block',
-    cursorBlink: bool(raw.cursorBlink, d.cursorBlink),
-    copyOnSelect: bool(raw.copyOnSelect, d.copyOnSelect),
-    scrollback: scrollback >= SCROLLBACK_MIN && scrollback <= SCROLLBACK_MAX ? scrollback : d.scrollback,
-  };
+export function folderProblem(p: string): string {
+  if (p === '') return 'empty';
+  if (p.length > RULES.maxPathLength) return 'too long';
+  if (/[\0\n\r]/.test(p)) return 'must be a single line';
+  if (p.replace(/^[/*~]+|[/*~]+$/g, '') === '') return 'would skip everything';
+  for (const name of p.split('/')) {
+    if (!validGlob(name)) return `bad pattern "${name}"`;
+  }
+  return '';
 }
 
-export function defaultSettings(): Settings {
-  return {
-    editor: {
-      fontSize: DEFAULT_FONT_SIZE,
-      theme: 'dark',
-      colorThemes: {},
-      wordWrap: false,
-      tabSize: 4,
-      engine: 'monaco',
-      smoothCaret: false,
-      minimap: false,
-      fontFamily: '',
-      showSystemUsage: true,
-      gitChanges: true,
-      accent: DEFAULT_ACCENT,
-      uiFont: '',
-      statusBarHidden: [],
-    },
-    languages: {},
-    limits: { memoryLimitMB: 1024, outputLimitMB: 2 },
-    terminal: defaultTerminal(),
-    keybindings: {},
-  };
+/** Whether a name is a valid glob the way Go's path.Match parses it ([…] classes, \ escapes). */
+function validGlob(name: string): boolean {
+  for (let i = 0; i < name.length; i++) {
+    const c = name[i];
+    if (c === '\\') {
+      if (++i >= name.length) return false; // a trailing backslash
+    } else if (c === '[') {
+      let j = i + 1;
+      if (name[j] === '^') j++;
+      let first = true;
+      for (; j < name.length && (first || name[j] !== ']'); j++, first = false) {
+        if (name[j] === '\\') j++;
+        if (name[j + 1] === '-' && name[j + 2] !== undefined && name[j + 2] !== ']') j += 2;
+      }
+      if (j >= name.length || first) return false; // unclosed or empty class
+      i = j;
+    }
+  }
+  return true;
 }
+
+// ---------------------------------------------------------------- normalizing
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function intOr(v: unknown, fallback: number): number {
-  return typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : fallback;
+function clampInt(v: unknown, range: { min: number; max: number }, fallback: number): number {
+  const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : fallback;
+  return Math.min(range.max, Math.max(range.min, n));
+}
+
+function oneOf<T>(v: unknown, values: readonly T[], fallback: T): T {
+  return values.includes(v as T) ? (v as T) : fallback;
+}
+
+function matching(v: unknown, re: RegExp, fallback: string): string {
+  return typeof v === 'string' && re.test(v) ? v : fallback;
+}
+
+function bool(v: unknown, fallback: boolean): boolean {
+  return typeof v === 'boolean' ? v : fallback;
+}
+
+function strings(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
+}
+
+/** Keeps the valid entries of a list, without duplicates, at most `max`. */
+function cleanList(list: string[], valid: (s: string) => boolean, max: number): string[] {
+  return [...new Set(list.filter(valid))].slice(0, max);
+}
+
+function normalizeLanguage(raw: Record<string, unknown>): LanguageSettings {
+  const out: LanguageSettings = { flags: typeof raw.flags === 'string' ? raw.flags : '' };
+  const paths = cleanList(
+    strings(raw.paths).map((p) => p.trim()),
+    (p) => p !== '' && toolPathProblem(p) === '',
+    MAX_TOOL_PATHS,
+  );
+  if (paths.length > 0) out.paths = paths;
+  const program = typeof raw.program === 'string' ? raw.program.trim() : '';
+  if (program !== '' && toolPathProblem(program) === '') out.program = program;
+  const skip = cleanList(
+    strings(raw.skip).map((p) => {
+      const t = p.trim();
+      return t.length > 1 ? t.replace(/\/+$/, '') : t;
+    }),
+    (p) => folderProblem(p) === '',
+    MAX_TOOL_PATHS,
+  );
+  if (skip.length > 0) out.skip = skip;
+  return out;
+}
+
+function normalizeTerminal(raw: unknown): TerminalSettings {
+  const d = defaultTerminal();
+  const t = isObject(raw) ? raw : {};
+  const shell = typeof t.shell === 'string' ? t.shell.trim() : '';
+  return {
+    enabled: bool(t.enabled, d.enabled),
+    allowRemote: bool(t.allowRemote, d.allowRemote),
+    mode: oneOf(t.mode, RULES.terminalModes, d.mode) as TerminalSettings['mode'],
+    shell: shell.length <= RULES.maxShellLength && !/[\0\n\r]/.test(shell) ? shell : '',
+    fontFamily: matching(t.fontFamily, FONT_FAMILY, d.fontFamily),
+    fontSize: clampInt(t.fontSize, RULES.fontSize, d.fontSize),
+    colorTheme: oneOf(t.colorTheme, RULES.terminalThemes, d.colorTheme),
+    cursorStyle: oneOf(t.cursorStyle, RULES.terminalCursors, d.cursorStyle) as TerminalSettings['cursorStyle'],
+    cursorBlink: bool(t.cursorBlink, d.cursorBlink),
+    copyOnSelect: bool(t.copyOnSelect, d.copyOnSelect),
+    scrollback: clampInt(t.scrollback, RULES.scrollback, d.scrollback),
+  };
 }
 
 /** Coerces any (possibly partial or stale) value into a valid Settings document. */
@@ -151,71 +217,58 @@ export function normalizeSettings(raw: unknown): Settings {
   if (!isObject(raw)) return d;
   const editor = isObject(raw.editor) ? raw.editor : {};
   const limits = isObject(raw.limits) ? raw.limits : {};
+
   const languages: Settings['languages'] = {};
   if (isObject(raw.languages)) {
     for (const [id, value] of Object.entries(raw.languages)) {
-      if (isObject(value) && typeof value.flags === 'string') {
-        languages[id] = { flags: value.flags };
-        const paths = Array.isArray(value.paths) ? value.paths.filter((p): p is string => typeof p === 'string' && p !== '') : [];
-        // An older settings file's single path: added, and picked (the server does the same).
-        if (typeof value.path === 'string' && value.path !== '' && !paths.includes(value.path)) paths.push(value.path);
-        if (paths.length > 0) languages[id].paths = paths;
-        const program =
-          typeof value.program === 'string' && value.program !== '' ? value.program : typeof value.path === 'string' ? value.path : '';
-        if (program !== '') languages[id].program = program;
-        const skip = Array.isArray(value.skip) ? value.skip.filter((p): p is string => typeof p === 'string' && p !== '') : [];
-        if (skip.length > 0) languages[id].skip = skip;
-      }
+      if (isObject(value)) languages[id] = normalizeLanguage(value);
     }
   }
 
   const keybindings: Settings['keybindings'] = {};
   if (isObject(raw.keybindings)) {
-    for (const [id, combo] of Object.entries(raw.keybindings)) {
-      if (typeof combo === 'string' && /^[A-Za-z][A-Za-z0-9]*$/.test(id)) keybindings[id] = combo;
+    for (const id of Object.keys(raw.keybindings).sort()) {
+      const combo = raw.keybindings[id];
+      if (Object.keys(keybindings).length >= RULES.maxKeybindings) break;
+      if (typeof combo === 'string' && KEYBINDING_ID.test(id) && combo.length <= RULES.maxKeyComboLength) keybindings[id] = combo;
     }
   }
 
-  const theme: ThemeName = editor.theme === 'light' ? 'light' : editor.theme === 'dark' ? 'dark' : d.editor.theme;
   // Theme ids are checked against each engine's catalog where they're used.
   const colorThemes: Settings['editor']['colorThemes'] = {};
   if (isObject(editor.colorThemes)) {
-    for (const [engineId, id] of Object.entries(editor.colorThemes)) {
-      const known = EDITOR_ENGINES.find((e) => e.id === engineId);
-      if (known && typeof id === 'string' && COLOR_THEME_ID.test(id)) colorThemes[known.id] = id;
+    for (const [engine, id] of Object.entries(editor.colorThemes)) {
+      if (RULES.engines.includes(engine) && typeof id === 'string' && COLOR_THEME_ID.test(id)) {
+        colorThemes[engine as EditorEngineId] = id;
+      }
     }
   }
-  const tabSize = intOr(editor.tabSize, d.editor.tabSize);
-  const engineId = typeof editor.engine === 'string' ? (RENAMED_ENGINES[editor.engine] ?? editor.engine) : '';
-  const engine = EDITOR_ENGINES.find((e) => e.id === engineId)?.id ?? d.editor.engine;
-  const fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, intOr(editor.fontSize, d.editor.fontSize)));
 
-  return {
+  const settings: Settings = {
     editor: {
-      fontSize,
-      theme,
+      fontSize: clampInt(editor.fontSize, RULES.fontSize, d.editor.fontSize),
+      theme: oneOf(editor.theme, RULES.themes, d.editor.theme) as Settings['editor']['theme'],
       colorThemes,
-      wordWrap: typeof editor.wordWrap === 'boolean' ? editor.wordWrap : d.editor.wordWrap,
-      tabSize: (TAB_SIZES as readonly number[]).includes(tabSize) ? tabSize : d.editor.tabSize,
-      engine,
-      smoothCaret: typeof editor.smoothCaret === 'boolean' ? editor.smoothCaret : d.editor.smoothCaret,
-      minimap: typeof editor.minimap === 'boolean' ? editor.minimap : d.editor.minimap,
-      showSystemUsage: typeof editor.showSystemUsage === 'boolean' ? editor.showSystemUsage : d.editor.showSystemUsage,
-      gitChanges: typeof editor.gitChanges === 'boolean' ? editor.gitChanges : d.editor.gitChanges,
-      accent: typeof editor.accent === 'string' && ACCENT_PATTERN.test(editor.accent) ? editor.accent.toLowerCase() : d.editor.accent,
-      uiFont: typeof editor.uiFont === 'string' && FONT_FAMILY_PATTERN.test(editor.uiFont) ? editor.uiFont : '',
-      statusBarHidden: Array.isArray(editor.statusBarHidden)
-        ? [...new Set(editor.statusBarHidden.filter((id): id is string => typeof id === 'string' && STATUS_ITEM_ID.test(id)))].slice(0, 32)
-        : [],
-      fontFamily:
-        typeof editor.fontFamily === 'string' && FONT_FAMILY_PATTERN.test(editor.fontFamily) ? editor.fontFamily : d.editor.fontFamily,
+      wordWrap: bool(editor.wordWrap, d.editor.wordWrap),
+      tabSize: oneOf(editor.tabSize, RULES.tabSizes, d.editor.tabSize),
+      engine: oneOf(editor.engine, RULES.engines, d.editor.engine) as EditorEngineId,
+      smoothCaret: bool(editor.smoothCaret, d.editor.smoothCaret),
+      minimap: bool(editor.minimap, d.editor.minimap),
+      fontFamily: matching(editor.fontFamily, FONT_FAMILY, d.editor.fontFamily),
+      showSystemUsage: bool(editor.showSystemUsage, d.editor.showSystemUsage),
+      gitChanges: bool(editor.gitChanges, d.editor.gitChanges),
+      accent: matching(editor.accent, ACCENT, d.editor.accent).toLowerCase(),
+      uiFont: matching(editor.uiFont, FONT_FAMILY, d.editor.uiFont),
+      statusBarHidden: cleanList(strings(editor.statusBarHidden), (id) => STATUS_ITEM_ID.test(id), RULES.maxStatusHidden),
     },
     languages,
     limits: {
-      memoryLimitMB: Math.max(MEMORY_LIMIT_MIN_MB, intOr(limits.memoryLimitMB, d.limits.memoryLimitMB)),
-      outputLimitMB: Math.max(OUTPUT_LIMIT_MIN_MB, intOr(limits.outputLimitMB, d.limits.outputLimitMB)),
+      memoryLimitMB: clampInt(limits.memoryLimitMB, RULES.memoryLimitMB, d.limits.memoryLimitMB),
+      outputLimitMB: clampInt(limits.outputLimitMB, RULES.outputLimitMB, d.limits.outputLimitMB),
     },
-    terminal: normalizeTerminal(raw.terminal, fontSize),
+    terminal: normalizeTerminal(raw.terminal),
     keybindings,
   };
+  if (typeof raw.version === 'string') settings.version = raw.version;
+  return settings;
 }

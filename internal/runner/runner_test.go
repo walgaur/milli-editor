@@ -1,11 +1,13 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,7 +34,7 @@ func newTestRunner(t *testing.T, mutate func(*api.Settings)) *Runner {
 		Languages: langs,
 		Detector:  toolchain.NewDetector(time.Minute),
 		Settings:  staticSettings{st},
-		Process:   process.NewRunner(),
+		Process:   process.NewRunner(process.Options{}),
 		TempRoot:  filepath.Join(t.TempDir(), "runs"),
 	})
 	if err != nil {
@@ -64,7 +66,7 @@ func TestRunValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := r.RunBuffered(context.Background(), tt.req); got.Status != tt.want {
+			if got := runBuffered(r, context.Background(), tt.req); got.Status != tt.want {
 				t.Fatalf("status = %s (%s), want %s", got.Status, got.Message, tt.want)
 			}
 		})
@@ -242,7 +244,7 @@ func TestRunCases(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			requireToolchain(t, tt.lang)
-			res := r.RunBuffered(context.Background(), tt.req)
+			res := runBuffered(r, context.Background(), tt.req)
 			if res.Status != tt.status {
 				t.Fatalf("status = %s, want %s; result: %+v", res.Status, tt.status, res)
 			}
@@ -258,7 +260,7 @@ func TestSiblingFileIsNotVisible(t *testing.T) {
 	requireToolchain(t, "python")
 	r := newTestRunner(t, nil)
 	// Even with a sibling in the same temp root, the run dir only has the one file.
-	res := r.RunBuffered(context.Background(), Request{
+	res := runBuffered(r, context.Background(), Request{
 		FileName: "ls.py",
 		Content:  "import os\nprint(sorted(os.listdir('.')))\n",
 	})
@@ -270,7 +272,7 @@ func TestSiblingFileIsNotVisible(t *testing.T) {
 func TestOutputLimit(t *testing.T) {
 	requireToolchain(t, "python")
 	r := newTestRunner(t, func(s *api.Settings) { s.Limits.OutputLimitMB = 1 })
-	res := r.RunBuffered(context.Background(), Request{
+	res := runBuffered(r, context.Background(), Request{
 		FileName: "spam.py",
 		Content:  "while True:\n    print('x' * 1000)\n",
 	})
@@ -286,7 +288,7 @@ func TestPeakMemory(t *testing.T) {
 	requireToolchain(t, "cpp")
 	r := newTestRunner(t, nil)
 	// 40 MB held, then freed before the program ends.
-	res := r.RunBuffered(context.Background(), Request{
+	res := runBuffered(r, context.Background(), Request{
 		FileName: "peak.cpp",
 		Stdin:    "40",
 		Content:  "#include <vector>\n#include <cstdio>\nint main(){ int n; std::scanf(\"%d\", &n); long s = 0; { std::vector<char> v(n << 20, 1); for (char c : v) s += c; } std::printf(\"%ld\\n\", s); }\n",
@@ -300,7 +302,7 @@ func TestPeakMemory(t *testing.T) {
 	// A stopped program has no peak.
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
-	res = r.RunBuffered(ctx, Request{FileName: "loop.cpp", Content: "int main(){ for(;;){} }\n"})
+	res = runBuffered(r, ctx, Request{FileName: "loop.cpp", Content: "int main(){ for(;;){} }\n"})
 	if res.Status != api.StatusStopped || res.PeakMemoryBytes != nil {
 		t.Errorf("stopped: status %s, peak %v", res.Status, res.PeakMemoryBytes)
 	}
@@ -309,7 +311,7 @@ func TestPeakMemory(t *testing.T) {
 func TestMemoryLimit(t *testing.T) {
 	requireToolchain(t, "python")
 	r := newTestRunner(t, func(s *api.Settings) { s.Limits.MemoryLimitMB = 64 })
-	res := r.RunBuffered(context.Background(), Request{
+	res := runBuffered(r, context.Background(), Request{
 		FileName: "mem.py",
 		Content:  "import time\nb = []\nwhile True:\n    b.append(bytearray(8 << 20))\n    time.sleep(0.01)\n",
 	})
@@ -331,7 +333,7 @@ time.sleep(60)
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(500*time.Millisecond, cancel)
 	start := time.Now()
-	res := r.RunBuffered(ctx, Request{FileName: "tree.py", Content: content})
+	res := runBuffered(r, ctx, Request{FileName: "tree.py", Content: content})
 	if res.Status != api.StatusStopped {
 		t.Fatalf("status = %s (%s)", res.Status, res.Message)
 	}
@@ -394,7 +396,7 @@ func TestRunUsesTheVersionPickedInSettings(t *testing.T) {
 		r := newTestRunner(t, func(s *api.Settings) {
 			s.Languages["python"] = settings.Normalize(api.Settings{Languages: map[string]api.LanguageSettings{"python": ls}}, nil).Languages["python"]
 		})
-		return r.RunBuffered(context.Background(), Request{FileName: "w.py", Content: "print('hi')\n"})
+		return runBuffered(r, context.Background(), Request{FileName: "w.py", Content: "print('hi')\n"})
 	}
 
 	// Added and pinned.
@@ -405,12 +407,40 @@ func TestRunUsesTheVersionPickedInSettings(t *testing.T) {
 	if res := run(api.LanguageSettings{Paths: []string{wrapper}}); res.Stdout != "via-wrapper\nhi\n" {
 		t.Fatalf("newest added path not used: %+v", res)
 	}
-	// An older settings file's single path keeps working.
-	if res := run(api.LanguageSettings{Path: wrapper}); res.Stdout != "via-wrapper\nhi\n" {
-		t.Fatalf("old path setting not used: %+v", res)
-	}
 	// Pinned but gone: the latest found runs instead.
 	if res := run(api.LanguageSettings{Program: "/nowhere/python9"}); res.Status != api.StatusSuccess || res.Stdout != "hi\n" {
 		t.Fatalf("missing pin didn't fall back: %+v", res)
 	}
+}
+
+// bufferSink collects a run's output in memory, for tests.
+type bufferSink struct {
+	mu      sync.Mutex
+	streams [3]bytes.Buffer
+}
+
+func (b *bufferSink) Phase(string)                  {}
+func (b *bufferSink) CaseStart(int)                 {}
+func (b *bufferSink) CaseResult(int, api.RunResult) {}
+
+func (b *bufferSink) Output(stream Stream, p []byte) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.streams[stream].Write(p)
+}
+
+func (b *bufferSink) String(stream Stream) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.streams[stream].String()
+}
+
+// runBuffered runs a request and returns the result with all its output filled in.
+func runBuffered(r *Runner, ctx context.Context, req Request) api.RunResult {
+	sink := &bufferSink{}
+	res := r.Run(ctx, req, sink)
+	res.CompileOutput = sink.String(StreamCompile)
+	res.Stdout = sink.String(StreamStdout)
+	res.Stderr = sink.String(StreamStderr)
+	return res
 }

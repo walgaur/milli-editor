@@ -70,8 +70,8 @@ func gnomeHint() string {
 
 const autostartFile = "milli-tray.desktop"
 
-// AutostartPath is $XDG_CONFIG_HOME/autostart/milli-tray.desktop.
-func AutostartPath() (string, error) {
+// autostartPath is $XDG_CONFIG_HOME/autostart/milli-tray.desktop.
+func autostartPath() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
@@ -81,7 +81,7 @@ func AutostartPath() (string, error) {
 
 // AutostartEnabled reports whether the tray starts at login.
 func AutostartEnabled() bool {
-	p, err := AutostartPath()
+	p, err := autostartPath()
 	if err != nil {
 		return false
 	}
@@ -89,8 +89,8 @@ func AutostartEnabled() bool {
 	return err == nil
 }
 
-// AutostartEntry is the desktop entry that starts `<exe> tray` at login.
-func AutostartEntry(exe string) string {
+// autostartEntry is the desktop entry that starts `<exe> tray` at login.
+func autostartEntry(exe string) string {
 	return "[Desktop Entry]\n" +
 		"Type=Application\n" +
 		"Name=Milli tray\n" +
@@ -110,7 +110,7 @@ func quoteExec(s string) string {
 
 // SetAutostart turns starting the tray at login on (for the milli at exe) or off.
 func SetAutostart(on bool, exe string) error {
-	p, err := AutostartPath()
+	p, err := autostartPath()
 	if err != nil {
 		return err
 	}
@@ -123,13 +123,13 @@ func SetAutostart(on bool, exe string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(AutostartEntry(exe)), 0o644)
+	return os.WriteFile(p, []byte(autostartEntry(exe)), 0o644)
 }
 
 // --- browser and clipboard ---
 
-// OpenURL opens a link in the default browser.
-func OpenURL(link string) error {
+// openURL opens a link in the default browser.
+func openURL(link string) error {
 	cmd := exec.Command("xdg-open", link)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("open the browser: %w", err)
@@ -154,11 +154,11 @@ func clipboardCommand() []string {
 	return nil
 }
 
-// CanCopy reports whether CopyText can work here.
-func CanCopy() bool { return clipboardCommand() != nil }
+// canCopy reports whether copyText can work here.
+func canCopy() bool { return clipboardCommand() != nil }
 
-// CopyText puts text on the clipboard.
-func CopyText(text string) error {
+// copyText puts text on the clipboard.
+func copyText(text string) error {
 	c := clipboardCommand()
 	if c == nil {
 		return errors.New("no clipboard tool found (install wl-clipboard or xclip)")

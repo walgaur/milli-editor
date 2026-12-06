@@ -46,11 +46,7 @@ func (a *app) serviceCmd() *cobra.Command {
 		Short: "Show whether the background service is installed and running",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			st, err := service.Status()
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "milli service: %s\n", st)
+			fmt.Fprintf(cmd.OutOrStdout(), "milli service: %s\n", service.Status())
 			return nil
 		},
 	})
@@ -68,9 +64,10 @@ func checkNotRunningElsewhere() error {
 	if !running {
 		return nil
 	}
-	if st, _ := service.Status(); st == "running" {
+	if service.Status().Active() {
 		return nil // that's the service itself
 	}
+	//lint:ignore ST1005 printed to the terminal as a whole message
 	return fmt.Errorf("%w outside the service.\nStop it first (Ctrl+C in its terminal), then run this again.",
 		&instance.RunningError{Info: info})
 }

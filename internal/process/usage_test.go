@@ -20,7 +20,7 @@ func TestUsageProbe(t *testing.T) {
 	var probe func() (Usage, error)
 	done := make(chan Result, 1)
 	go func() {
-		res, err := NewRunner().Run(context.Background(), Spec{
+		res, err := NewRunner(Options{}).Run(context.Background(), Spec{
 			Args: []string{py, "-c", script},
 			Watch: func(p func() (Usage, error)) {
 				mu.Lock()

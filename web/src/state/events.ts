@@ -1,7 +1,7 @@
 // Reacts to workspace change events pushed by the server (on the page's event stream).
 import type { FSEvent } from '../api/types';
 import { dirname } from '../util/paths';
-import { getTab } from './appState';
+import { getTab, store } from './appState';
 import { checkDiskChange, markDeletedOnDisk } from './tabs';
 import { refreshDir } from './workspace';
 
@@ -35,13 +35,9 @@ export function handleFSEvent(event: FSEvent): void {
       scheduleTreeRefresh(dirname(event.path));
       markDeletedOnDisk(event.path);
       break;
-    case 'renamed':
-      if (event.oldPath !== undefined) {
-        scheduleTreeRefresh(dirname(event.oldPath));
-        markDeletedOnDisk(event.oldPath);
-      }
-      scheduleTreeRefresh(dirname(event.path));
-      if (getTab(event.path)) void checkDiskChange(event.path);
+    case 'resync':
+      for (const dir of Object.keys(store.get().tree.children)) scheduleTreeRefresh(dir);
+      for (const tab of store.get().tabs) void checkDiskChange(tab.path);
       break;
   }
 }

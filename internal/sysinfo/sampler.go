@@ -1,6 +1,6 @@
-// Package sysinfo samples the machine milli runs on (CPU, memory) and the size of the open
-// folder, and reports the programs it is running (RunsFeed), for the status bar. Sampling only happens
-// while someone is subscribed, and one sample is shared by every subscriber.
+// Package sysinfo samples the machine Milli runs on (CPU, memory) and the size of the open
+// folder, for the status bar. Sampling happens only while someone is subscribed, and one
+// sample is shared by every subscriber.
 package sysinfo
 
 import (
@@ -10,128 +10,82 @@ import (
 	"time"
 
 	"milli/internal/api"
+	"milli/internal/pubsub"
 )
 
 const (
 	// Interval between samples while subscribed.
 	Interval = 2 * time.Second
-	// snapshotWindow is the CPU measuring window of a one-off Snapshot.
-	snapshotWindow = 250 * time.Millisecond
+	// firstWindow is how long the first sample measures CPU over (later ones measure
+	// since the previous sample).
+	firstWindow = 250 * time.Millisecond
 )
 
 // Sampler produces SystemStats.
 type Sampler struct {
-	root func() string // folder whose size is measured
+	root    func() string                       // folder whose size is measured
+	changes func() (<-chan api.FSEvent, func()) // changes in it (nil: none known)
+	pub     *pubsub.Latest[api.SystemStats]
 
 	mu        sync.Mutex
-	subs      map[chan api.SystemStats]struct{}
-	stop      context.CancelFunc
-	last      *api.SystemStats
-	prevCPU   *cpuTimes
 	folder    *api.FolderStats
 	folderAt  time.Time
+	dirty     bool // files changed since the folder was measured
 	measuring bool
 }
 
-// NewSampler measures the machine and the size of root().
-func NewSampler(root func() string) *Sampler {
-	return &Sampler{root: root, subs: map[chan api.SystemStats]struct{}{}}
+// NewSampler measures the machine and the size of root(). changes, if not nil, tells of
+// changes in that folder, so its size is measured again when files change rather than all
+// the time.
+func NewSampler(root func() string, changes func() (<-chan api.FSEvent, func())) *Sampler {
+	s := &Sampler{root: root, changes: changes}
+	s.pub = pubsub.New(s.produce)
+	return s
 }
 
-// Subscribe receives a sample every Interval (the first right away) until cancel is
-// called. A slow subscriber misses samples rather than delaying others.
-func (s *Sampler) Subscribe() (<-chan api.SystemStats, func()) {
-	ch := make(chan api.SystemStats, 1)
-	s.mu.Lock()
-	s.subs[ch] = struct{}{}
-	if s.stop == nil {
-		ctx, cancel := context.WithCancel(context.Background())
-		s.stop = cancel
-		go s.loop(ctx)
-	} else if s.last != nil {
-		ch <- *s.last // a new tab gets the latest sample at once
-	}
-	s.mu.Unlock()
+// Subscribe receives a sample every Interval (the first soon after) until cancel is
+// called. A subscriber that hasn't read a sample gets the newer one instead.
+func (s *Sampler) Subscribe() (<-chan api.SystemStats, func()) { return s.pub.Subscribe() }
 
-	var once sync.Once
-	return ch, func() {
-		once.Do(func() {
-			s.mu.Lock()
-			delete(s.subs, ch)
-			if len(s.subs) == 0 && s.stop != nil {
-				s.stop()
-				s.stop = nil
+func (s *Sampler) produce(ctx context.Context, publish func(api.SystemStats)) {
+	if s.changes != nil {
+		events, unsubscribe := s.changes()
+		defer unsubscribe()
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-events:
+					s.mu.Lock()
+					s.dirty = true
+					s.mu.Unlock()
+				}
 			}
-			s.mu.Unlock()
-		})
+		}()
 	}
-}
-
-func (s *Sampler) loop(ctx context.Context) {
+	var prev *cpuTimes // this run's CPU baseline
+	cpuPercent(&prev)
+	select { // so the first sample has a real CPU figure
+	case <-ctx.Done():
+		return
+	case <-time.After(firstWindow):
+	}
 	ticker := time.NewTicker(Interval)
 	defer ticker.Stop()
-	if s.prevCPUEmpty() {
-		s.cpuPercent() // baseline, so the first sample has a real CPU figure
-		time.Sleep(snapshotWindow)
-	}
 	for {
-		st := s.sample()
-		s.mu.Lock()
-		s.last = &st
-		for ch := range s.subs {
-			select {
-			case ch <- st:
-			default: // the subscriber hasn't read the previous one; skip
-			}
-		}
-		s.mu.Unlock()
+		publish(s.sample(&prev))
 		select {
 		case <-ctx.Done():
-			s.mu.Lock()
-			s.prevCPU = nil // stale by the next subscription
-			s.mu.Unlock()
 			return
 		case <-ticker.C:
 		}
 	}
 }
 
-func (s *Sampler) prevCPUEmpty() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.prevCPU == nil
-}
-
-// Snapshot takes one sample now (measuring CPU over a short window if needed).
-func (s *Sampler) Snapshot() api.SystemStats {
-	s.mu.Lock()
-	if s.stop != nil && s.last != nil { // sampling anyway: don't disturb its CPU window
-		st := *s.last
-		s.mu.Unlock()
-		return st
-	}
-	s.mu.Unlock()
-	if s.prevCPUEmpty() {
-		s.cpuPercent()
-		time.Sleep(snapshotWindow)
-	}
-	if root := s.root(); root != "" {
-		s.mu.Lock()
-		current := s.folder != nil && s.folder.Path == root
-		s.mu.Unlock()
-		if !current { // a one-off sample measures the folder right away
-			st := folderSize(root, folderBudget)
-			s.mu.Lock()
-			s.folder, s.folderAt = &st, time.Now()
-			s.mu.Unlock()
-		}
-	}
-	return s.sample()
-}
-
-func (s *Sampler) sample() api.SystemStats {
+func (s *Sampler) sample(prevCPU **cpuTimes) api.SystemStats {
 	st := api.SystemStats{Time: time.Now().UnixMilli()}
-	st.CPU.Percent = s.cpuPercent()
+	st.CPU.Percent = cpuPercent(prevCPU)
 	st.CPU.Cores = runtime.NumCPU()
 	if load1, err := readLoad1(); err == nil {
 		st.CPU.Load1 = &load1
@@ -145,16 +99,14 @@ func (s *Sampler) sample() api.SystemStats {
 	return st
 }
 
-// cpuPercent is the busy share of all cores since the previous call.
-func (s *Sampler) cpuPercent() float64 {
+// cpuPercent is the busy share of all cores since *prev, which it then moves to now.
+func cpuPercent(prevp **cpuTimes) float64 {
 	now, err := readCPUTimes()
 	if err != nil {
 		return 0
 	}
-	s.mu.Lock()
-	prev := s.prevCPU
-	s.prevCPU = &now
-	s.mu.Unlock()
+	prev := *prevp
+	*prevp = &now
 	if prev == nil || now.total <= prev.total {
 		return 0
 	}
@@ -162,9 +114,10 @@ func (s *Sampler) cpuPercent() float64 {
 	return round1(clamp(busy/float64(now.total-prev.total)*100, 0, 100))
 }
 
-// folderStats returns the open folder's size. It is measured in the background (at most
-// every folderInterval, again at once when another folder was opened); until the first
-// measurement of a folder finishes it reports nil.
+// folderStats returns the open folder's size. It is measured in the background: at once
+// when another folder was opened, after files changed (at most every folderInterval), and
+// every folderRefresh anyway (not every change is seen). Until the first measurement of a
+// folder finishes it reports nil.
 func (s *Sampler) folderStats() *api.FolderStats {
 	root := s.root()
 	if root == "" {
@@ -173,8 +126,9 @@ func (s *Sampler) folderStats() *api.FolderStats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current := s.folder != nil && s.folder.Path == root
-	if !s.measuring && (!current || time.Since(s.folderAt) >= folderInterval) {
-		s.measuring = true
+	age := time.Since(s.folderAt)
+	if !s.measuring && (!current || s.dirty && age >= folderInterval || age >= folderRefresh) {
+		s.measuring, s.dirty = true, false
 		go func() {
 			st := folderSize(root, folderBudget)
 			s.mu.Lock()

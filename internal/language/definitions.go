@@ -115,13 +115,12 @@ func Definitions() []Definition {
 			Kind:         Interpreted,
 			DefaultFlags: "",
 			Run:          []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
-			// Debian and Ubuntu used to name the binary nodejs.
-			ToolNoun: "Node.js",
+			ToolNoun:     "Node.js",
 			Toolchain: Toolchain{
 				Usual: "node",
 				Programs: []Program{
 					{Name: `node`},
-					{Name: `nodejs`},
+					{Name: `nodejs`}, // Debian and Ubuntu used to name it so
 				},
 				Dirs: []string{
 					"~/.nvm/versions/node/*/bin",

@@ -1,21 +1,16 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"milli/internal/address"
 	"milli/internal/api"
 	"milli/internal/git"
 	"milli/internal/runner"
@@ -40,21 +36,21 @@ const (
 
 type fakeRunner struct{}
 
-func (fakeRunner) RunBuffered(_ context.Context, req runner.Request) api.RunResult {
-	return api.RunResult{Status: api.StatusSuccess, Stdout: "ran " + req.FileName}
+// Start runs nothing: it sends a started event, some output and the result at once.
+func (fakeRunner) Start(_ context.Context, req runner.Request, emit func(api.RunEvent)) (string, error) {
+	go func() {
+		emit(api.RunEvent{Type: api.RunEventStarted, ID: "r1"})
+		emit(api.RunEvent{Type: api.RunEventOutput, Stream: api.StreamStdout, Data: "ran " + req.FileName})
+		res := api.RunResult{Status: api.StatusSuccess}
+		if req.Interactive {
+			res.Message = "interactive"
+		}
+		emit(api.RunEvent{Type: api.RunEventResult, Result: &res})
+	}()
+	return "r1", nil
 }
 
-func (fakeRunner) RunStream(_ context.Context, req runner.Request, emit func(api.RunEvent)) {
-	emit(api.RunEvent{Type: api.RunEventStarted, ID: "r1"})
-	emit(api.RunEvent{Type: api.RunEventOutput, Stream: api.StreamStdout, Data: "ran " + req.FileName})
-	res := api.RunResult{Status: api.StatusSuccess}
-	if req.Interactive {
-		res.Message = "interactive"
-	}
-	emit(api.RunEvent{Type: api.RunEventResult, Result: &res})
-}
-
-func (fakeRunner) Admit(string) (func(), error) { return func() {}, nil }
+func (fakeRunner) Wait(context.Context) {}
 
 func (fakeRunner) StopRun(string) error { return runner.ErrRunNotFound }
 
@@ -82,21 +78,9 @@ func TestFontsAPI(t *testing.T) {
 	}
 }
 
-func TestRunStreamAPI(t *testing.T) {
+// Console input reaches an interactive run; errors map to their API codes.
+func TestRunStdinAPI(t *testing.T) {
 	s, _ := newTestServer(t)
-	rec := do(t, s, req{method: "POST", path: "/api/v1/run/stream", body: `{"fileName":"a.py","language":"","content":"","stdin":"","interactive":true}`})
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/x-ndjson" {
-		t.Fatalf("status %d type %q", rec.Code, rec.Header().Get("Content-Type"))
-	}
-	lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
-	if len(lines) != 3 {
-		t.Fatalf("lines = %q", lines)
-	}
-	var last api.RunEvent
-	if err := json.Unmarshal([]byte(lines[2]), &last); err != nil || last.Type != api.RunEventResult || last.Result.Message != "interactive" {
-		t.Fatalf("last event %q (%v)", lines[2], err)
-	}
-
 	tests := []struct {
 		path, body string
 		status     int
@@ -113,8 +97,8 @@ func TestRunStreamAPI(t *testing.T) {
 			t.Fatalf("%s %s: %d %s", tt.path, tt.body, rec.Code, rec.Body)
 		}
 	}
-	if rec := do(t, s, req{method: "POST", path: "/api/v1/run/stream", body: `{}`, noCookie: true}); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("stream without cookie: %d", rec.Code)
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/run/start", body: `{}`, noCookie: true}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("run without cookie: %d", rec.Code)
 	}
 }
 
@@ -159,8 +143,6 @@ func newTestServer(t *testing.T) (*Server, string) {
 	return New(Config{
 		Port:      testPort,
 		Token:     func() string { return testToken },
-		Version:   "test",
-		OS:        "testos",
 		Languages: fakeLanguages{},
 		Settings:  store,
 		Runner:    fakeRunner{},
@@ -200,7 +182,7 @@ func do(t *testing.T, s *Server, r req) *httptest.ResponseRecorder {
 		hr.AddCookie(&http.Cookie{Name: cookieName, Value: val})
 	}
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, hr)
+	s.handler.ServeHTTP(rec, hr)
 	return rec
 }
 
@@ -221,15 +203,15 @@ func TestSecurityMiddleware(t *testing.T) {
 		status   int
 		wantCode string
 	}{
-		{"api with cookie", req{method: "GET", path: "/api/v1/info"}, 200, ""},
-		{"127.0.0.1 host", req{method: "GET", path: "/api/v1/info", host: "127.0.0.1:7070"}, 200, ""},
-		{"api without cookie", req{method: "GET", path: "/api/v1/info", noCookie: true}, 401, api.CodeUnauthorized},
-		{"api wrong cookie", req{method: "GET", path: "/api/v1/info", cookie: "nope"}, 401, api.CodeUnauthorized},
-		{"rebinding host", req{method: "GET", path: "/api/v1/info", host: "evil.example:7070"}, 403, api.CodeForbidden},
-		{"wrong port host", req{method: "GET", path: "/api/v1/info", host: "localhost:9999"}, 403, api.CodeForbidden},
-		{"same origin", req{method: "GET", path: "/api/v1/info", origin: "http://localhost:7070"}, 200, ""},
-		{"cross origin", req{method: "POST", path: "/api/v1/run", origin: "http://evil.example", body: `{}`}, 403, api.CodeForbidden},
-		{"null origin", req{method: "GET", path: "/api/v1/info", origin: "null"}, 403, api.CodeForbidden},
+		{"api with cookie", req{method: "GET", path: "/api/v1/languages"}, 200, ""},
+		{"127.0.0.1 host", req{method: "GET", path: "/api/v1/languages", host: "127.0.0.1:7070"}, 200, ""},
+		{"api without cookie", req{method: "GET", path: "/api/v1/languages", noCookie: true}, 401, api.CodeUnauthorized},
+		{"api wrong cookie", req{method: "GET", path: "/api/v1/languages", cookie: "nope"}, 401, api.CodeUnauthorized},
+		{"rebinding host", req{method: "GET", path: "/api/v1/languages", host: "evil.example:7070"}, 403, api.CodeForbidden},
+		{"wrong port host", req{method: "GET", path: "/api/v1/languages", host: "localhost:9999"}, 403, api.CodeForbidden},
+		{"same origin", req{method: "GET", path: "/api/v1/languages", origin: "http://localhost:7070"}, 200, ""},
+		{"cross origin", req{method: "POST", path: "/api/v1/run/start", origin: "http://evil.example", body: `{}`}, 403, api.CodeForbidden},
+		{"null origin", req{method: "GET", path: "/api/v1/languages", origin: "null"}, 403, api.CodeForbidden},
 		{"ui without cookie", req{method: "GET", path: "/", noCookie: true}, 200, ""},
 		{"unknown api route", req{method: "GET", path: "/api/v1/nope"}, 404, api.CodeNotFound},
 	}
@@ -392,45 +374,62 @@ func TestSettingsStateWorkspaceAPI(t *testing.T) {
 	if rec = do(t, s, req{method: "PUT", path: "/api/v1/workspace", body: `{"path":"relative"}`}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("relative folder accepted: %d", rec.Code)
 	}
-
-	rec = do(t, s, req{method: "POST", path: "/api/v1/run", body: `{"fileName":"a.c","language":"c","content":"","stdin":""}`})
-	var res api.RunResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || res.Stdout != "ran a.c" {
-		t.Fatalf("run: %s", rec.Body)
-	}
 }
 
-func TestEventsSSE(t *testing.T) {
+// File changes reach the page's event stream as "fs" events.
+func TestFileEventsOnEventStream(t *testing.T) {
 	s, _ := newTestServer(t)
-	ts := httptest.NewServer(s.Handler())
-	defer ts.Close()
+	ts := httptest.NewServer(s.handler)
+	t.Cleanup(ts.Close) // after the stream is cancelled (cleanups run last-first)
 
-	r, _ := http.NewRequest("GET", ts.URL+"/api/v1/fs/events", nil)
-	r.Host = host
-	r.AddCookie(&http.Cookie{Name: cookieName, Value: testToken})
-	resp, err := http.DefaultClient.Do(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
-		t.Fatalf("content type %q", ct)
-	}
-	buf := make([]byte, 64)
-	n, _ := resp.Body.Read(buf)
-	if !bytes.HasPrefix(buf[:n], []byte(": connected")) {
-		t.Fatalf("first chunk %q", buf[:n])
-	}
-
+	stream := openEvents(t, ts, "")
 	create, _ := http.NewRequest("POST", ts.URL+"/api/v1/fs/file", strings.NewReader(`{"path":"new.py"}`))
 	create.Host = host
 	create.AddCookie(&http.Cookie{Name: cookieName, Value: testToken})
 	if cr, err := http.DefaultClient.Do(create); err != nil || cr.StatusCode != 201 {
 		t.Fatalf("create: %v %v", err, cr)
 	}
-	n, _ = resp.Body.Read(buf)
-	if got := string(buf[:n]); got != `data: {"type":"created","path":"new.py"}`+"\n\n" {
-		t.Fatalf("event %q", got)
+	stream.waitFor(t, "event: fs\ndata: {\"type\":\"created\",\"path\":\"new.py\"}\n\n")
+}
+
+// eventStream reads a GET /events response.
+type eventStream struct {
+	body io.ReadCloser
+	got  string
+}
+
+// openEvents opens the event stream with the given query ("" for none) and checks it is
+// Server-Sent Events.
+func openEvents(t *testing.T, ts *httptest.Server, query string) *eventStream {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	r, _ := http.NewRequestWithContext(ctx, "GET", ts.URL+"/api/v1/events"+query, nil)
+	r.Host = host
+	r.AddCookie(&http.Cookie{Name: cookieName, Value: testToken})
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { resp.Body.Close() })
+	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Fatalf("content type %q", ct)
+	}
+	es := &eventStream{body: resp.Body}
+	es.waitFor(t, ": connected\n\n")
+	return es
+}
+
+// waitFor reads until want has arrived.
+func (es *eventStream) waitFor(t *testing.T, want string) {
+	t.Helper()
+	buf := make([]byte, 4096)
+	for !strings.Contains(es.got, want) {
+		n, err := es.body.Read(buf)
+		if err != nil {
+			t.Fatalf("waiting for %q: %v (got %q)", want, err, es.got)
+		}
+		es.got += string(buf[:n])
 	}
 }
 
@@ -510,55 +509,29 @@ func TestTestCasesAPI(t *testing.T) {
 
 type fakeSystem struct{}
 
-func (fakeSystem) Snapshot() api.SystemStats { return api.SystemStats{Time: 1} }
-
 func (fakeSystem) Subscribe() (<-chan api.SystemStats, func()) {
 	ch := make(chan api.SystemStats, 1)
 	ch <- api.SystemStats{Time: 2}
 	return ch, func() {}
 }
 
-func TestSystemAPI(t *testing.T) {
+// System usage is on the event stream only for pages that ask for it (system=1).
+func TestSystemOnEventStream(t *testing.T) {
 	s, _ := newTestServer(t)
-	if rec := do(t, s, req{method: "GET", path: "/api/v1/system"}); rec.Code != http.StatusNotFound {
-		t.Fatalf("without a sampler: %d", rec.Code)
-	}
 	s.cfg.System = fakeSystem{}
 	s.handler = s.routes()
-	rec := do(t, s, req{method: "GET", path: "/api/v1/system"})
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"time":1`) {
-		t.Fatalf("snapshot: %d %s", rec.Code, rec.Body)
-	}
-
-	srv := httptest.NewServer(s.Handler())
-	defer srv.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	r, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/v1/system/events", nil)
-	r.Host = "localhost:" + strconv.Itoa(testPort)
-	r.AddCookie(&http.Cookie{Name: "milli_token", Value: testToken})
-	res, err := http.DefaultClient.Do(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	buf := make([]byte, 4096)
-	var got string
-	for !strings.Contains(got, `"time":2`) {
-		n, err := res.Body.Read(buf)
-		if err != nil {
-			t.Fatalf("stream: %v (got %q)", err, got)
-		}
-		got += string(buf[:n])
-	}
-	if res.Header.Get("Content-Type") != "text/event-stream" || !strings.Contains(got, "data: {") {
-		t.Fatalf("stream = %q", got)
+	ts := httptest.NewServer(s.handler)
+	t.Cleanup(ts.Close) // after the stream is cancelled (cleanups run last-first)
+	stream := openEvents(t, ts, "?system=1")
+	stream.waitFor(t, "event: system\ndata: {")
+	if !strings.Contains(stream.got, `"time":2`) {
+		t.Fatalf("stream = %q", stream.got)
 	}
 }
 
 func TestRunStartAndPageEvents(t *testing.T) {
 	s, _ := newTestServer(t)
-	srv := httptest.NewServer(s.Handler())
+	srv := httptest.NewServer(s.handler)
 	defer srv.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -645,40 +618,11 @@ func TestGonePageStopsItsRuns(t *testing.T) {
 	if got := stopped(); len(got) != 1 || got[0] != "p1" {
 		t.Fatalf("stopped = %v", got)
 	}
-	// A page that never connects is gone too.
-	hub.publish("p2", "run", 1)
+	// A page that started a run but never connects is gone too.
+	hub.expect("p2")
 	time.Sleep(150 * time.Millisecond)
 	if got := stopped(); len(got) != 2 || got[1] != "p2" {
 		t.Fatalf("never-connected page kept: %v", got)
-	}
-}
-
-func TestListenPortInUse(t *testing.T) {
-	ln, err := Listen("", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	port := ln.Addr().(*net.TCPAddr).Port
-
-	if _, err := Listen("", port); !errors.Is(err, ErrPortInUse) {
-		t.Fatalf("Listen on a busy port: err = %v, want ErrPortInUse", err)
-	}
-	free := FreePort("", port)
-	if free <= port {
-		t.Fatalf("FreePort(%d) = %d", port, free)
-	}
-	other, err := Listen("", free)
-	if err != nil {
-		t.Fatalf("FreePort's port isn't free: %v", err)
-	}
-	other.Close()
-}
-
-func TestListenNotLocalAddress(t *testing.T) {
-	// 192.0.2.0/24 is reserved for documentation: never an address of this machine.
-	if _, err := Listen("192.0.2.7", 0); !errors.Is(err, ErrNotLocalAddress) {
-		t.Fatalf("err = %v, want ErrNotLocalAddress", err)
 	}
 }
 
@@ -688,7 +632,7 @@ func newServerWith(t *testing.T, host, public string) *Server {
 	s, _ := newTestServer(t)
 	cfg := s.cfg
 	cfg.Host = host
-	u, err := ParsePublicURL(public)
+	u, err := address.ParsePublicURL(public)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -706,23 +650,23 @@ func TestRemoteAccess(t *testing.T) {
 		status int
 	}{
 		// Listening on every interface: any address reaches it, the token still guards it.
-		{"exposed: public IP", exposed, req{method: "GET", path: "/api/v1/info", host: "203.0.113.5:7070"}, 200},
-		{"exposed: domain", exposed, req{method: "GET", path: "/api/v1/info", host: "milli.example.com:7070"}, 200},
-		{"exposed: same-origin POST", exposed, req{method: "POST", path: "/api/v1/run", host: "203.0.113.5:7070",
-			origin: "http://203.0.113.5:7070", body: `{}`}, 200},
-		{"exposed: cross-origin POST", exposed, req{method: "POST", path: "/api/v1/run", host: "203.0.113.5:7070",
+		{"exposed: public IP", exposed, req{method: "GET", path: "/api/v1/languages", host: "203.0.113.5:7070"}, 200},
+		{"exposed: domain", exposed, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com:7070"}, 200},
+		{"exposed: same-origin POST", exposed, req{method: "POST", path: "/api/v1/run/start", host: "203.0.113.5:7070",
+			origin: "http://203.0.113.5:7070", body: `{"client":"c1"}`}, 202},
+		{"exposed: cross-origin POST", exposed, req{method: "POST", path: "/api/v1/run/start", host: "203.0.113.5:7070",
 			origin: "http://evil.example", body: `{}`}, 403},
-		{"exposed: no cookie", exposed, req{method: "GET", path: "/api/v1/info", host: "203.0.113.5:7070", noCookie: true}, 401},
+		{"exposed: no cookie", exposed, req{method: "GET", path: "/api/v1/languages", host: "203.0.113.5:7070", noCookie: true}, 401},
 
 		// Behind a reverse proxy on this machine: its domain is accepted, others aren't.
-		{"proxy passes the Host", proxied, req{method: "GET", path: "/api/v1/info", host: "milli.example.com",
+		{"proxy passes the Host", proxied, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com",
 			origin: "https://milli.example.com"}, 200},
-		{"proxy rewrites the Host", proxied, req{method: "GET", path: "/api/v1/info", host: "127.0.0.1:7070",
+		{"proxy rewrites the Host", proxied, req{method: "GET", path: "/api/v1/languages", host: "127.0.0.1:7070",
 			origin: "https://milli.example.com"}, 200},
-		{"proxy: other domain", proxied, req{method: "GET", path: "/api/v1/info", host: "evil.example"}, 403},
-		{"proxy: cross origin", proxied, req{method: "GET", path: "/api/v1/info", host: "milli.example.com",
+		{"proxy: other domain", proxied, req{method: "GET", path: "/api/v1/languages", host: "evil.example"}, 403},
+		{"proxy: cross origin", proxied, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com",
 			origin: "https://evil.example"}, 403},
-		{"proxy: still works locally", proxied, req{method: "GET", path: "/api/v1/info"}, 200},
+		{"proxy: still works locally", proxied, req{method: "GET", path: "/api/v1/languages"}, 200},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -739,67 +683,13 @@ func TestSecureCookieOverHTTPS(t *testing.T) {
 	hr.Host = "milli.example.com"
 	hr.Header.Set("X-Forwarded-Proto", "https")
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, hr)
+	s.handler.ServeHTTP(rec, hr)
 	if c := rec.Result().Cookies(); len(c) != 1 || !c[0].Secure {
 		t.Fatalf("cookie over HTTPS should be Secure: %+v", c)
 	}
 	rec = do(t, s, req{method: "GET", path: "/?token=" + testToken, noCookie: true})
 	if c := rec.Result().Cookies(); len(c) != 1 || c[0].Secure {
 		t.Fatalf("cookie over plain HTTP must not be Secure (it would never be sent): %+v", c)
-	}
-}
-
-func TestParsePublicURL(t *testing.T) {
-	for in, want := range map[string]string{
-		"":                           "",
-		"https://milli.example.com":  "https://milli.example.com",
-		"https://Milli.Example.com/": "https://milli.example.com",
-		"http://10.0.0.5:8080":       "http://10.0.0.5:8080",
-	} {
-		u, err := ParsePublicURL(in)
-		if err != nil {
-			t.Errorf("%q: %v", in, err)
-			continue
-		}
-		if got := ""; u != nil {
-			got = u.String()
-			if got != want {
-				t.Errorf("%q = %q, want %q", in, got, want)
-			}
-		} else if want != "" {
-			t.Errorf("%q = nil, want %q", in, want)
-		}
-	}
-	for _, bad := range []string{"milli.example.com", "ftp://x", "https://", "https://x/milli", "https://u:p@x", "https://x/?a=1"} {
-		if _, err := ParsePublicURL(bad); err == nil {
-			t.Errorf("%q: want an error", bad)
-		}
-	}
-}
-
-func TestLinks(t *testing.T) {
-	pub, _ := ParsePublicURL("https://milli.example.com")
-	cases := []struct {
-		host   string
-		public *url.URL
-		want   string
-	}{
-		{"", nil, "http://localhost:7070/?token=t"},
-		{"127.0.0.1", nil, "http://localhost:7070/?token=t"},
-		{"", pub, "https://milli.example.com/?token=t"},
-		{"0.0.0.0", pub, "https://milli.example.com/?token=t"},
-		{"10.1.2.3", nil, "http://10.1.2.3:7070/?token=t"},
-		{"::5", nil, "http://[::5]:7070/?token=t"},
-	}
-	for _, c := range cases {
-		if got := Links(c.host, 7070, c.public, "t"); got[0] != c.want {
-			t.Errorf("Links(%q, %v) = %v, want first %q", c.host, c.public, got, c.want)
-		}
-	}
-	// Every interface: the machine's addresses, then localhost last.
-	all := Links("0.0.0.0", 7070, nil, "t")
-	if all[len(all)-1] != "http://localhost:7070/?token=t" {
-		t.Errorf("Links(0.0.0.0) = %v, want localhost last", all)
 	}
 }
 
@@ -922,7 +812,7 @@ func TestTerminals(t *testing.T) {
 	cfg.Terminals = terminal.NewManager()
 	t.Cleanup(cfg.Terminals.Shutdown)
 	s := New(cfg)
-	srv := httptest.NewServer(s.Handler())
+	srv := httptest.NewServer(s.handler)
 	t.Cleanup(srv.Close)
 
 	if rec := do(t, s, req{method: "POST", path: "/api/v1/pages/a/claim", body: `{}`}); rec.Code != 204 {
@@ -1087,5 +977,76 @@ func TestGitEndpoints(t *testing.T) {
 	}
 	if rec := do(t, s, req{method: "GET", path: "/api/v1/git/original?path=../x"}); rec.Code != 400 {
 		t.Fatalf("outside the folder: %d", rec.Code)
+	}
+}
+
+// Events taken for a stream that broke are sent again (first) when the page reconnects.
+func TestPageEventsRequeued(t *testing.T) {
+	hub := newPageHub(time.Minute, nil)
+	p, release := hub.attach("p")
+	defer release()
+	for i := range 3 {
+		hub.publish("p", "run", i)
+	}
+	events := hub.drain(p)
+	hub.requeue(p, events[1:]) // the first was sent, then the stream broke
+	hub.publish("p", "run", 3)
+	var got []string
+	for _, e := range hub.drain(p) {
+		got = append(got, string(e.data))
+	}
+	if strings.Join(got, ",") != "1,2,3" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// A page far behind loses output, never a run's result; a page that is gone gets nothing.
+func TestPageQueueBudget(t *testing.T) {
+	gone := 0
+	hub := newPageHub(time.Minute, func(string) { gone++ })
+	p, release := hub.attach("p")
+	defer release()
+	big := strings.Repeat("x", maxPageQueue/4)
+	for range 6 {
+		hub.publish("p", "run", api.PageRunEvent{Run: "r", RunEvent: api.RunEvent{Type: api.RunEventOutput, Data: big}})
+	}
+	hub.publish("p", "run", api.PageRunEvent{Run: "r", RunEvent: api.RunEvent{Type: api.RunEventResult}})
+	events := hub.drain(p)
+	if len(events) >= 7 || !strings.Contains(string(events[len(events)-1].data), `"result"`) {
+		t.Fatalf("%d events, last %.60s", len(events), events[len(events)-1].data)
+	}
+	hub.publish("nobody", "taken", struct{}{})
+	hub.mu.Lock()
+	_, known := hub.pages["nobody"]
+	hub.mu.Unlock()
+	if known {
+		t.Fatal("an event brought a page that isn't there into being")
+	}
+}
+
+func TestRequestBodies(t *testing.T) {
+	s, _ := newTestServer(t)
+	big := `{"path":"` + strings.Repeat("x", maxSmallBody) + `"}`
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/fs/dir", body: big}); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("too large: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/fs/dir", body: `{"path":"a"}{"path":"b"}`}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("two values: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestSecurityHeadersAndPort80(t *testing.T) {
+	s, _ := newTestServer(t)
+	rec := do(t, s, req{method: "GET", path: "/api/v1/languages"})
+	for _, h := range []string{"X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Content-Security-Policy"} {
+		if rec.Header().Get(h) == "" {
+			t.Errorf("no %s header", h)
+		}
+	}
+	cfg := s.cfg
+	cfg.Port = 80
+	s80 := New(cfg)
+	if rec := do(t, s80, req{method: "GET", path: "/api/v1/languages", host: "localhost"}); rec.Code != http.StatusOK {
+		t.Fatalf("port 80 without the port in Host: %d", rec.Code)
 	}
 }

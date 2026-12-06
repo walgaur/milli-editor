@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"milli/internal/address"
 	"milli/internal/instance"
-	"milli/internal/server"
 	"milli/internal/service"
 	"milli/internal/settings"
 )
@@ -45,8 +45,8 @@ var configKeys = []configKey{
 		name:  "host",
 		about: "address to listen on: 127.0.0.1 = this machine only (default), 0.0.0.0 = reachable from other machines",
 		show: func(c settings.Config) string {
-			if server.IsLocal(c.Host) {
-				return cmp.Or(c.Host, server.DefaultHost) + "  (this machine only)"
+			if address.IsLocal(c.Host) {
+				return cmp.Or(c.Host, address.DefaultHost) + "  (this machine only)"
 			}
 			return c.Host + "  (reachable from other machines)"
 		},
@@ -56,7 +56,7 @@ var configKeys = []configKey{
 				return fmt.Errorf("host must be an IP address such as 0.0.0.0 or 127.0.0.1, not %q", v)
 			}
 			c.Host = v
-			if v == server.DefaultHost {
+			if v == address.DefaultHost {
 				c.Host = "" // the default: keep the file minimal
 			}
 			return nil
@@ -70,7 +70,7 @@ var configKeys = []configKey{
 			return cmp.Or(c.PublicURL, "(not set)")
 		},
 		set: func(c *settings.Config, v string) error {
-			u, err := server.ParsePublicURL(v)
+			u, err := address.ParsePublicURL(v)
 			if err != nil {
 				return err
 			}
@@ -184,11 +184,11 @@ func (a *app) configUpdate(w io.Writer, key configKey, change func(*settings.Con
 		return err
 	}
 	fmt.Fprintf(w, "%s: %s\n", key.name, key.show(cfg))
-	if key.name == "host" && !server.IsLocal(cfg.Host) {
+	if key.name == "host" && !address.IsLocal(cfg.Host) {
 		fmt.Fprintf(w, "Allow port %d in this machine's firewall. For HTTPS, see `milli config set public-url`.\n", cfg.Port)
 	}
 	if _, running := instance.Running(store.Dir()); running {
-		if st, _ := service.Status(); st == "running" {
+		if service.Status().Active() {
 			fmt.Fprintln(w, "milli is running as a service: `milli service restart` to use the new setting.")
 		} else {
 			fmt.Fprintln(w, "milli is running: restart it (Ctrl+C, then `milli`) to use the new setting.")

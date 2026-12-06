@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -9,12 +8,14 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode/utf8"
+	"syscall"
 
 	"milli/internal/api"
+	"milli/internal/fsutil"
 )
 
 // MaxFileSize is the largest file milli opens or saves.
@@ -40,7 +41,7 @@ func (f Files) Tree(rel string) (api.TreeResult, string, error) {
 	}
 	out := api.TreeResult{Path: relOf(f.root, abs), Entries: make([]api.TreeEntry, 0, len(entries))}
 	for _, e := range entries {
-		if slices.Contains(hiddenInTree, e.Name()) {
+		if slices.Contains(hiddenInTree, e.Name()) || fsutil.IsTemp(e.Name()) {
 			continue
 		}
 		typ := "file"
@@ -88,7 +89,7 @@ func (f Files) Read(rel string) (api.FileContent, error) {
 	if err != nil {
 		return api.FileContent{}, mapFSError(err, rel)
 	}
-	if isBinary(data) {
+	if fsutil.LooksBinary(data) { // editing would corrupt it
 		return api.FileContent{}, fmt.Errorf("%s: %w", rel, ErrBinary)
 	}
 	return api.FileContent{Path: relOf(f.root, abs), Content: string(data), Version: version(data)}, nil
@@ -115,11 +116,50 @@ func (f Files) Save(rel, content, baseVersion string) (api.FileVersion, error) {
 			return api.FileVersion{}, fmt.Errorf("%s: %w", rel, ErrConflict)
 		}
 	}
+	target, err := saveTarget(f.root, abs, rel)
+	if err != nil {
+		return api.FileVersion{}, err
+	}
 	data := []byte(content)
-	if err := os.WriteFile(abs, data, 0o644); err != nil {
+	if err := writeFile(target, data); err != nil {
 		return api.FileVersion{}, mapFSError(err, rel)
 	}
 	return api.FileVersion{Path: relOf(f.root, abs), Version: version(data)}, nil
+}
+
+// saveTarget is the file a save writes: abs itself, or for a symlink the file it points
+// to. That file must exist inside root, so a link (say, in a downloaded project) can't
+// carry a save out of the folder; following a link to a missing file would create it.
+func saveTarget(root, abs, rel string) (string, error) {
+	info, err := os.Lstat(abs)
+	if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		return abs, nil // a new file, or a plain one; Resolve checked its folders
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s is a link to a file that doesn't exist", ErrInvalidPath, rel)
+	}
+	if !within(root, real) {
+		return "", fmt.Errorf("%w: %q leaves the workspace", ErrInvalidPath, rel)
+	}
+	return real, nil
+}
+
+// writeFile saves data crash-safely (a temporary file renamed over the old one) and keeps
+// the file's permissions. A file with hard links is written in place instead, so the
+// other names keep seeing the same file.
+func writeFile(path string, data []byte) error {
+	perm := fs.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		if info.IsDir() {
+			return ErrIsDir
+		}
+		perm = info.Mode().Perm()
+		if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
+			return os.WriteFile(path, data, perm)
+		}
+	}
+	return fsutil.WriteFile(path, data, perm)
 }
 
 // CreateFile creates a new empty file; the parent directory must exist.
@@ -147,13 +187,14 @@ func (f Files) CreateDir(rel string) error {
 	return mapFSError(os.Mkdir(abs, 0o755), rel)
 }
 
-// Rename moves an entry; the target must not exist (a case-only rename is allowed).
+// Rename moves an entry; the target must not exist (a case-only rename is allowed). A
+// symlink is renamed itself, wherever it points.
 func (f Files) Rename(from, to string) error {
-	fromAbs, err := f.resolveFile(from)
+	fromAbs, err := f.resolveEntry(from)
 	if err != nil {
 		return err
 	}
-	toAbs, err := f.resolveFile(to)
+	toAbs, err := f.resolveEntry(to)
 	if err != nil {
 		return err
 	}
@@ -170,9 +211,10 @@ func (f Files) Rename(from, to string) error {
 	return mapFSError(os.Rename(fromAbs, toAbs), from)
 }
 
-// Delete removes a file or a directory tree.
+// Delete removes a file or a folder with everything in it. A symlink is removed itself
+// (never what it points to).
 func (f Files) Delete(rel string) error {
-	abs, err := f.resolveFile(rel)
+	abs, err := f.resolveEntry(rel)
 	if err != nil {
 		return err
 	}
@@ -188,6 +230,24 @@ func (f Files) resolveFile(rel string) (string, error) {
 		return "", fmt.Errorf("%w: the workspace root cannot be used here", ErrInvalidPath)
 	}
 	return Resolve(f.root, rel)
+}
+
+// resolveEntry resolves the folder an entry is in, but not the entry itself: a symlink
+// stays the link (to rename or delete it), even when it points outside the folder.
+func (f Files) resolveEntry(rel string) (string, error) {
+	if isRoot(rel) {
+		return "", fmt.Errorf("%w: the workspace root cannot be used here", ErrInvalidPath)
+	}
+	rel = strings.TrimSuffix(rel, "/")
+	parent, name := path.Split(rel)
+	if name == "." || name == ".." {
+		return "", fmt.Errorf("%w: %q", ErrInvalidPath, rel)
+	}
+	dir, err := Resolve(f.root, strings.TrimSuffix(parent, "/"))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, name), nil
 }
 
 func readLimited(abs string) ([]byte, error) {
@@ -210,12 +270,6 @@ func readLimited(abs string) ([]byte, error) {
 func version(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:12])
-}
-
-// isBinary treats NUL bytes or invalid UTF-8 as binary (editing would corrupt them).
-func isBinary(data []byte) bool {
-	head := data[:min(len(data), 8000)]
-	return bytes.IndexByte(head, 0) >= 0 || !utf8.Valid(data)
 }
 
 func isDirEntry(dir string, e fs.DirEntry) bool {

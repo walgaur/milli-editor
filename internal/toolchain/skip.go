@@ -30,7 +30,7 @@ func skipFolders(skip []string) skipped {
 
 func compileSkip(p string) skipPattern {
 	if strings.HasPrefix(p, "~/") {
-		expanded, err := ExpandPath(p)
+		expanded, err := expandPath(p)
 		if err != nil {
 			return nil
 		}

@@ -14,7 +14,7 @@ const mib = 1 << 20
 func runMeasured(t *testing.T, args ...string) (Result, string) {
 	t.Helper()
 	var out, errs bytes.Buffer
-	res, err := NewRunner().Run(context.Background(), Spec{Args: args, Stdout: &out, Stderr: &errs, MeasurePeak: true, MemoryLimitBytes: 1 << 30})
+	res, err := NewRunner(Options{}).Run(context.Background(), Spec{Args: args, Stdout: &out, Stderr: &errs, MeasurePeak: true, MemoryLimitBytes: 1 << 30})
 	if err != nil {
 		t.Fatalf("run %v: %v", args, err)
 	}
@@ -64,12 +64,12 @@ func TestMeasuredRunKeepsExitStatusAndInput(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	res, err := NewRunner().Run(context.Background(), Spec{Args: []string{"cat"}, Stdin: strings.NewReader("hello\n"), Stdout: &out, MeasurePeak: true})
+	res, err := NewRunner(Options{}).Run(context.Background(), Spec{Args: []string{"cat"}, Stdin: strings.NewReader("hello\n"), Stdout: &out, MeasurePeak: true})
 	if err != nil || out.String() != "hello\n" || res.ExitCode != 0 {
 		t.Errorf("stdin: %v %q %d", err, out.String(), res.ExitCode)
 	}
 
-	if _, err := NewRunner().Run(context.Background(), Spec{Args: []string{"/nowhere/program"}, MeasurePeak: true}); err == nil {
+	if _, err := NewRunner(Options{}).Run(context.Background(), Spec{Args: []string{"/nowhere/program"}, MeasurePeak: true}); err == nil {
 		t.Error("a missing program must fail to start")
 	}
 }
@@ -79,7 +79,7 @@ func TestMeasuredRunStops(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	res, err := NewRunner().Run(ctx, Spec{Args: []string{"sleep", "30"}, MeasurePeak: true})
+	res, err := NewRunner(Options{}).Run(ctx, Spec{Args: []string{"sleep", "30"}, MeasurePeak: true})
 	if err != nil {
 		t.Fatal(err)
 	}

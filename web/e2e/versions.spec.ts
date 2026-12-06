@@ -125,19 +125,6 @@ test('Python versions', async ({ api, workspace: ws, launch }) => {
       .toBe('');
   });
 
-  await test.step("an older settings file's single path becomes an added, picked path", async () => {
-    await setPython(api, { path: extraPython() } as Partial<LanguageSettings>);
-    const py = (await api.call<{ languages: Record<string, LanguageSettings & { path?: string }> }>('GET', '/api/v1/settings')).languages
-      .python;
-    expect(py.paths?.[0]).toBe(extraPython());
-    expect(py.program).toBe(extraPython());
-    expect(py.path).toBeFalsy();
-    await page.reload();
-    await openFile(page, 'v.py');
-    await expect(versionBtn(page)).toHaveText('3.97.3');
-    expect(await run(page)).toContain('PY 3.97.3');
-  });
-
   await test.step('the top bar fits at 400 px', async () => {
     await page.setViewportSize({ width: 400, height: 760 });
     expect(await page.locator('.topbar').evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(false);

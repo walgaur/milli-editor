@@ -1,6 +1,4 @@
-// JSON shapes of the /api/v1 contract. Mirrors internal/api/types.go exactly.
-
-export const API_VERSION = 'v1';
+// JSON shapes of the /api/v1 contract. Mirrors the Go types in internal/api exactly.
 
 export interface ErrorBody {
   error: ErrorDetail;
@@ -30,13 +28,6 @@ export const ErrorCode = {
   OpenElsewhere: 'open_elsewhere',
   Internal: 'internal_error',
 } as const;
-
-export interface Info {
-  name: string;
-  version: string;
-  apiVersion: string;
-  os: string;
-}
 
 export type LanguageKind = 'compiled' | 'interpreted';
 
@@ -97,6 +88,11 @@ export interface Settings {
   terminal: TerminalSettings;
   /** Shortcut overrides: action id → combo like "Mod+Shift+K" ("" = unbound). */
   keybindings: Record<string, string>;
+  /**
+   * The version of settings.toml these came from. Sent back when saving: if the file changed
+   * meanwhile (edited by hand, or saved from another page) the save is refused with a conflict.
+   */
+  version?: string;
 }
 
 export type TerminalMode = 'dropdown' | 'panel';
@@ -314,7 +310,7 @@ export type PageRunEvent = RunEvent & { run: string };
 /** Programs one page (browser tab) can run at once; the server also caps all tabs together. */
 export const MAX_RUNS_PER_TAB = 7;
 
-/** GET /runs and each event of GET /runs/events: runs in progress from every browser tab. */
+/** GET /runs and each "runs" event of GET /events: runs in progress from every browser tab. */
 export interface RunList {
   /** Server time, Unix ms. */
   now: number;
@@ -361,7 +357,7 @@ export interface TestCases {
 export type RunPhase = 'compiling' | 'running';
 export type OutputStream = 'compile' | 'stdout' | 'stderr';
 
-/** One line of the POST /run/stream response. */
+/** One "run" event of GET /events: a run's progress, output and result. */
 export type RunEvent =
   | { type: 'started'; id: string }
   | { type: 'phase'; phase: RunPhase }
@@ -370,7 +366,7 @@ export type RunEvent =
   | { type: 'caseResult'; case: number; result: RunResult }
   | { type: 'result'; result: RunResult };
 
-/** One sample of the machine milli runs on (GET /system, GET /system/events). */
+/** One sample of the machine Milli runs on ("system" events of GET /events). */
 export interface SystemStats {
   /** Unix milliseconds. */
   time: number;
@@ -495,10 +491,13 @@ export interface RenameRequest {
   to: string;
 }
 
-export type FSEventType = 'created' | 'changed' | 'deleted' | 'renamed';
+/**
+ * A change in the open folder. A rename arrives as 'deleted' plus 'created'. 'resync' says
+ * changes were missed (many at once): list the folders and check the open files again.
+ */
+export type FSEventType = 'created' | 'changed' | 'deleted' | 'resync';
 
 export interface FSEvent {
   type: FSEventType;
   path: string;
-  oldPath?: string;
 }

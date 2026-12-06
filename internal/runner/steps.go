@@ -1,0 +1,270 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"milli/internal/api"
+	"milli/internal/language"
+	"milli/internal/process"
+)
+
+// The steps of a run: write the source, compile it, run it (once or per test case).
+
+const (
+	// compileOutputMax caps what is kept of a compiler's output (the rest is dropped, with
+	// a note saying so; the compiler isn't stopped).
+	compileOutputMax = 1 << 20
+	// compileMemoryMax stops a compiler that runs away (a template explosion can eat all
+	// the memory there is). Not the run's own limit: a judge-like 256 MB would be too little
+	// for compiling, say, bits/stdc++.h.
+	compileMemoryMax = 2 << 30
+)
+
+// execution is one run's resolved inputs.
+type execution struct {
+	def   language.Definition
+	tool  []string // the compiler or interpreter
+	flags []string
+	dir   string // the run's folder
+	req   Request
+	obs   Observer
+	lim   api.LimitSettings
+}
+
+func (r *Runner) execute(ctx context.Context, x execution) api.RunResult {
+	src, err := r.mode.Prepare(x.dir, x.req)
+	if err != nil {
+		return failure(api.StatusInternalError, err.Error())
+	}
+	vars := language.Vars{Tool: x.tool, Flags: x.flags, Src: src, Out: outputPath(x.dir, x.req.FileName)}
+	if x.def.Helper != nil {
+		if vars.Helper, err = writeHelper(x.dir, x.def.Helper, x.req.Interactive); err != nil {
+			return failure(api.StatusInternalError, err.Error())
+		}
+	}
+	env := append(os.Environ(), x.def.Env...)
+
+	var res api.RunResult
+	if x.def.Compiled() {
+		x.obs.Phase(api.PhaseCompiling)
+		ok, compileRes := r.compile(ctx, x, vars, env)
+		res = compileRes
+		if !ok {
+			return res
+		}
+	}
+
+	args, err := language.Expand(x.def.Run, vars)
+	if err != nil {
+		return failure(api.StatusInternalError, fmt.Sprintf("run command: %v", err))
+	}
+	x.obs.Phase(api.PhaseRunning)
+	if len(x.req.Cases) > 0 {
+		return r.runCases(ctx, x, args, env, res)
+	}
+
+	var stdin io.Reader = strings.NewReader(x.req.Stdin)
+	if x.req.Interactive && x.req.StdinStream != nil {
+		stdin = io.MultiReader(stdin, x.req.StdinStream)
+	}
+	run := r.runProgram(ctx, x, args, env, stdin)
+	run.CompileTimeMs = res.CompileTimeMs
+	return run
+}
+
+// compile runs the compile step. ok is false when the run must stop; res then holds the
+// final result, otherwise it carries the compile time.
+func (r *Runner) compile(ctx context.Context, x execution, vars language.Vars, env []string) (bool, api.RunResult) {
+	args, err := language.Expand(x.def.Compile, vars)
+	if err != nil {
+		return false, failure(api.StatusInternalError, fmt.Sprintf("compile command: %v", err))
+	}
+	out := newBudget(compileOutputMax, nil)
+	cw := out.writer(x.obs, StreamCompile)
+	watch, done := r.track(x.req.id, api.PhaseCompiling, compileMemoryMax)
+	defer done()
+	pr, err := r.proc.Run(ctx, process.Spec{
+		Args:             args,
+		Dir:              x.dir,
+		Env:              env,
+		Stdout:           cw,
+		Stderr:           cw,
+		MemoryLimitBytes: compileMemoryMax,
+		Watch:            watch,
+	})
+	if err != nil {
+		return false, failure(api.StatusInternalError, fmt.Sprintf("start compiler: %v", err))
+	}
+	if out.Exceeded() {
+		x.obs.Output(StreamCompile, []byte(fmt.Sprintf("\n… (the compiler's output was cut off after %d MB)\n", compileOutputMax/mb)))
+	}
+	res := api.RunResult{CompileTimeMs: ptr(pr.Duration.Milliseconds())}
+	switch {
+	case pr.Killed:
+		res.Status, res.Message = api.StatusStopped, "Stopped during compilation."
+		return false, res
+	case pr.MemoryExceeded:
+		res.Status = api.StatusMemoryLimitExceeded
+		res.Message = fmt.Sprintf("The compiler used more than %d GB of memory and was stopped.", compileMemoryMax>>30)
+		return false, res
+	case pr.ExitCode != 0:
+		res.Status, res.ExitCode = api.StatusCompileError, ptr(pr.ExitCode)
+		return false, res
+	}
+	return true, res
+}
+
+// runCases runs the compiled program once per test case, in order. A failing case doesn't
+// stop the others; stopping the run does. The returned result carries the compile time and
+// the overall status: success once every case ran, stopped if the run was stopped.
+func (r *Runner) runCases(ctx context.Context, x execution, args, env []string, res api.RunResult) api.RunResult {
+	res.Status = api.StatusSuccess
+	for i, input := range x.req.Cases {
+		if ctx.Err() != nil {
+			res.Status = api.StatusStopped
+			return res
+		}
+		x.obs.CaseStart(i)
+		cr := r.runProgram(ctx, x, args, env, strings.NewReader(input))
+		x.obs.CaseResult(i, cr)
+		if cr.Status == api.StatusStopped {
+			res.Status = api.StatusStopped
+			return res
+		}
+	}
+	return res
+}
+
+// runProgram runs the program once under the run's limits.
+func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string, stdin io.Reader) api.RunResult {
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	out := newBudget(int64(x.lim.OutputLimitMB)*mb, cancel) // too much output stops it
+
+	var res api.RunResult
+	stderr := out.writer(x.obs, StreamStderr)
+	var tail *tailWriter
+	if x.def.CompileFailedMarker != "" {
+		tail = &tailWriter{next: stderr}
+		stderr = tail
+	}
+	limit := int64(x.lim.MemoryLimitMB) * mb
+	watch, done := r.track(x.req.id, api.PhaseRunning, limit)
+	defer done()
+	pr, err := r.proc.Run(runCtx, process.Spec{
+		Args:             args,
+		Dir:              x.dir,
+		Env:              env,
+		Stdin:            stdin,
+		Stdout:           out.writer(x.obs, StreamStdout),
+		Stderr:           stderr,
+		MemoryLimitBytes: limit,
+		Watch:            watch,
+		MeasurePeak:      true,
+	})
+	if err != nil {
+		res.Status, res.Message = api.StatusInternalError, fmt.Sprintf("start program: %v", err)
+		return res
+	}
+	res.RunTimeMs = ptr(pr.Duration.Milliseconds())
+	if pr.PeakMemoryBytes > 0 {
+		res.PeakMemoryBytes = ptr(pr.PeakMemoryBytes)
+		res.PeakMemoryAtMost = pr.PeakMemoryAtMost
+	}
+	res.Truncated = out.Exceeded()
+
+	switch {
+	case pr.MemoryExceeded:
+		res.Status = api.StatusMemoryLimitExceeded
+		res.Message = fmt.Sprintf("Memory limit of %d MB exceeded; the program was killed.", x.lim.MemoryLimitMB)
+	case res.Truncated:
+		res.Status = api.StatusOutputLimitExceeded
+		res.Message = fmt.Sprintf("Output limit of %d MB reached; the program was stopped.", x.lim.OutputLimitMB)
+	case pr.Killed:
+		res.Status = api.StatusStopped
+	case pr.ExitCode != 0 && tail != nil && tail.endsWith(x.def.CompileFailedMarker):
+		res.Status, res.ExitCode = api.StatusCompileError, ptr(pr.ExitCode)
+	case pr.ExitCode != 0:
+		res.Status, res.ExitCode = api.StatusRuntimeError, ptr(pr.ExitCode)
+		if pr.Signal != "" {
+			res.Message = "Terminated by signal: " + pr.Signal
+		}
+	default:
+		res.Status, res.ExitCode = api.StatusSuccess, ptr(0)
+	}
+	return res
+}
+
+func (r *Runner) resolveLanguage(req Request) (language.Definition, error) {
+	if req.Language != "" {
+		def, ok := r.langs.Get(req.Language)
+		if !ok {
+			return language.Definition{}, fmt.Errorf("unknown language %q", req.Language)
+		}
+		return def, nil
+	}
+	def, ok := r.langs.ByFileName(req.FileName)
+	if !ok {
+		return language.Definition{}, fmt.Errorf("cannot detect the language of %q; pick a language", req.FileName)
+	}
+	return def, nil
+}
+
+// writeHelper writes a language's helper source (batch or interactive) next to the
+// user's file.
+func writeHelper(dir string, h *language.HelperFile, interactive bool) (string, error) {
+	path := filepath.Join(dir, h.Name)
+	if err := os.WriteFile(path, []byte(h.For(interactive)), 0o600); err != nil {
+		return "", fmt.Errorf("write helper: %w", err)
+	}
+	return path, nil
+}
+
+func validateCases(req Request) error {
+	if len(req.Cases) == 0 {
+		return nil
+	}
+	if req.Interactive {
+		return errors.New("test cases can't be combined with interactive input")
+	}
+	if len(req.Cases) > api.MaxTestCases {
+		return fmt.Errorf("at most %d test cases per run", api.MaxTestCases)
+	}
+	for i, c := range req.Cases {
+		if len(c) > api.MaxTestCaseBytes {
+			return fmt.Errorf("test case %d: input is larger than %d KB", i+1, api.MaxTestCaseBytes/1024)
+		}
+	}
+	return nil
+}
+
+func validateFileName(name string) error {
+	switch {
+	case name == "", name == ".", name == "..":
+		return errors.New("fileName is required")
+	case len(name) > 255:
+		return errors.New("fileName is too long")
+	case strings.ContainsAny(name, "/\\\x00"):
+		return errors.New("fileName must be a plain file name without directories")
+	}
+	return nil
+}
+
+// outputPath returns the executable path for a source file, avoiding a clash with it.
+func outputPath(dir, fileName string) string {
+	stem := strings.TrimSuffix(fileName, filepath.Ext(fileName))
+	if stem == "" {
+		stem = "program"
+	}
+	out := stem
+	if out == fileName {
+		out = stem + "-bin"
+	}
+	return filepath.Join(dir, out)
+}

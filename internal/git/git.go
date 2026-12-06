@@ -11,9 +11,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"milli/internal/fsutil"
 )
 
 // Status codes of changed files.
@@ -37,10 +40,17 @@ type Repo struct {
 	// Top is the repository's top folder, Prefix the folder's path inside it ("" or
 	// "sub/dir/"), GitDir where git keeps its data (.git).
 	Top, Prefix, GitDir string
+
+	// guard switches off the filter commands the repository's own config defines (see
+	// repoFilters); it is added to every git command run in it.
+	guard []string
 }
 
-// ErrNoGit is returned by Find when git isn't installed.
-var ErrNoGit = errors.New("git is not installed")
+// Errors of Find and Original.
+var (
+	ErrNoGit       = errors.New("git is not installed")
+	ErrInvalidPath = errors.New("invalid path")
+)
 
 // Find returns the repository holding dir, nil if there is none.
 func Find(ctx context.Context, dir string) (*Repo, error) {
@@ -55,7 +65,41 @@ func Find(ctx context.Context, dir string) (*Repo, error) {
 	if len(lines) != 3 {
 		return nil, nil
 	}
-	return &Repo{Top: lines[0], Prefix: lines[1], GitDir: lines[2]}, nil
+	r := &Repo{Top: lines[0], Prefix: lines[1], GitDir: lines[2]}
+	r.guard = repoFilters(ctx, r.Top)
+	return r, nil
+}
+
+// repoFilters returns "-c" options that switch off every filter command defined by the
+// repository's own config (.git/config, files it includes, per-worktree config).
+//
+// Opening a folder runs git status, and git runs a file's "clean" filter while checking
+// whether the file changed. A downloaded project could define one as any command, so
+// only the user's own (global and system) filters are kept, such as Git LFS's.
+// core.fsmonitor, the other command a repository can set, is off for every command (run).
+func repoFilters(ctx context.Context, top string) []string {
+	out, err := run(ctx, top, "config", "--show-scope", "--includes", "--get-regexp", `^filter\..+\.(clean|smudge|process)$`)
+	if err != nil {
+		return nil // none (git config exits 1 when nothing matches)
+	}
+	var guard []string
+	seen := map[string]bool{}
+	for line := range strings.Lines(string(out)) {
+		scope, rest, _ := strings.Cut(line, "\t")
+		if scope != "local" && scope != "worktree" {
+			continue
+		}
+		key, _, _ := strings.Cut(rest, " ")
+		name := strings.TrimPrefix(key[:strings.LastIndexByte(key, '.')], "filter.")
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		for _, cmd := range []string{"clean", "smudge", "process"} {
+			guard = append(guard, "-c", "filter."+name+"."+cmd+"=")
+		}
+	}
+	return guard
 }
 
 // Change is a changed file: its status code, and for a renamed file its old path.
@@ -67,7 +111,7 @@ type Change struct {
 // Status returns the changed files below the folder, by path relative to it ("/"-separated).
 // A folder that's new as a whole is listed with a trailing "/".
 func (r *Repo) Status(ctx context.Context) (map[string]Change, error) {
-	out, err := run(ctx, r.Top, "status", "--porcelain=v2", "-z", "--untracked-files=normal", "--ignore-submodules=dirty", "--", r.pathspec())
+	out, err := r.run(ctx, "status", "--porcelain=v2", "-z", "--untracked-files=normal", "--ignore-submodules=dirty", "--", r.pathspec())
 	if err != nil {
 		return nil, err
 	}
@@ -148,12 +192,21 @@ type Original struct {
 // Original returns what rel (relative to the folder) is in the last commit.
 func (r *Repo) Original(ctx context.Context, rel string) (Original, error) {
 	if rel == "" || strings.HasPrefix(rel, "/") || strings.Contains("/"+rel+"/", "/../") {
-		return Original{}, fmt.Errorf("invalid path %q", rel)
+		return Original{}, fmt.Errorf("%w: %q", ErrInvalidPath, rel)
 	}
-	object := "HEAD:" + r.Prefix + rel
-	size, err := run(ctx, r.Top, "cat-file", "-s", object)
+	// rev-parse --quiet --verify exits with 1 (and says nothing) when there's no such
+	// object: the file isn't in the last commit, or nothing was committed yet.
+	oid, err := r.run(ctx, "rev-parse", "--quiet", "--verify", "HEAD:"+r.Prefix+rel)
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 {
+		return Original{}, nil
+	}
 	if err != nil {
-		return Original{}, nil // not in the last commit
+		return Original{}, err
+	}
+	object := strings.TrimSpace(string(oid))
+	size, err := r.run(ctx, "cat-file", "-s", object)
+	if err != nil {
+		return Original{}, err
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(string(size)))
 	if err != nil {
@@ -162,11 +215,11 @@ func (r *Repo) Original(ctx context.Context, rel string) (Original, error) {
 	if n > MaxOriginal {
 		return Original{Exists: true, TooLarge: true}, nil
 	}
-	content, err := run(ctx, r.Top, "cat-file", "blob", object)
+	content, err := r.run(ctx, "cat-file", "blob", object)
 	if err != nil {
 		return Original{}, err
 	}
-	if bytes.IndexByte(content[:min(len(content), 8000)], 0) >= 0 {
+	if fsutil.LooksBinary(content) { // the same rule as for opening a file
 		return Original{Exists: true, Binary: true}, nil
 	}
 	return Original{Exists: true, Content: content}, nil
@@ -189,19 +242,39 @@ func (r *Repo) relative(path string) (string, bool) {
 	return rest, ok && rest != ""
 }
 
+// run runs a git command in the repository's top folder, with its filters switched off.
+func (r *Repo) run(ctx context.Context, args ...string) ([]byte, error) {
+	return run(ctx, r.Top, append(slices.Clip(r.guard), args...)...)
+}
+
+// run runs a git command in dir. core.fsmonitor is always off: a repository's config can
+// set it to any command, which git status would run.
 func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.quotepath=off"}, args...)...)
+	base := []string{"--no-optional-locks", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false"}
+	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
 	cmd.Dir = dir
 	cmd.Env = gitEnv()
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("git %s: %w: %s", firstCommand(args), err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
+}
+
+// firstCommand is the git subcommand in args (after any "-c name=value" options).
+func firstCommand(args []string) string {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-c" {
+			i++
+			continue
+		}
+		return args[i]
+	}
+	return ""
 }
 
 // gitEnv is milli's environment without anything pointing git elsewhere, in English,

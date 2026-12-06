@@ -1,0 +1,57 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+
+	"milli/internal/api"
+	"milli/internal/git"
+	"milli/internal/runner"
+	"milli/internal/settings"
+	"milli/internal/terminal"
+	"milli/internal/testcases"
+	"milli/internal/workspace"
+)
+
+// errorCodes maps the services' errors to an HTTP status and an API error code; the first
+// match wins. Any other error is a 500.
+var errorCodes = []struct {
+	errs   []error
+	status int
+	code   string
+}{
+	{[]error{errBadRequest, settings.ErrInvalid, workspace.ErrNotTemporary, workspace.ErrNotDir, workspace.ErrIsDir,
+		testcases.ErrTooMany, testcases.ErrBadID}, http.StatusBadRequest, api.CodeBadRequest},
+	{[]error{workspace.ErrInvalidPath, git.ErrInvalidPath}, http.StatusBadRequest, api.CodeInvalidPath},
+	{[]error{errTooLarge, runner.ErrStdinFull}, http.StatusRequestEntityTooLarge, api.CodeBadRequest},
+	{[]error{workspace.ErrNotFound}, http.StatusNotFound, api.CodeNotFound},
+	{[]error{runner.ErrRunNotFound}, http.StatusNotFound, api.CodeRunNotFound},
+	{[]error{workspace.ErrConflict, settings.ErrChanged}, http.StatusConflict, api.CodeConflict},
+	{[]error{workspace.ErrExists}, http.StatusConflict, api.CodeExists},
+	{[]error{runner.ErrStdinClosed}, http.StatusConflict, api.CodeStdinClosed},
+	{[]error{workspace.ErrBinary}, http.StatusUnprocessableEntity, api.CodeBinaryFile},
+	{[]error{workspace.ErrTooLarge}, http.StatusUnprocessableEntity, api.CodeFileTooLarge},
+	{[]error{testcases.ErrTooLarge}, http.StatusRequestEntityTooLarge, api.CodeCaseTooLarge},
+	{[]error{runner.ErrTooManyClientRuns, runner.ErrTooManyRuns}, http.StatusTooManyRequests, api.CodeTooManyRuns},
+	{[]error{terminal.ErrTooMany}, http.StatusTooManyRequests, api.CodeTooMany},
+}
+
+// writeErr answers with a service error: its status and code (see errorCodes), and its
+// message. Moving temporary files onto existing ones also lists them.
+func writeErr(w http.ResponseWriter, err error) {
+	if conflict, ok := errors.AsType[*workspace.MoveConflictError](err); ok {
+		writeJSON(w, http.StatusConflict, api.ErrorBody{Error: api.ErrorDetail{
+			Code: api.CodeExists, Message: conflict.Error(), Paths: conflict.Paths,
+		}})
+		return
+	}
+	for _, e := range errorCodes {
+		for _, target := range e.errs {
+			if errors.Is(err, target) {
+				writeError(w, e.status, e.code, err.Error())
+				return
+			}
+		}
+	}
+	writeError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+}

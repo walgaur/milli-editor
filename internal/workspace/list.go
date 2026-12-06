@@ -27,13 +27,17 @@ var skippedInList = map[string]bool{
 
 var errListFull = errors.New("list full")
 
-// ListFiles lists every file in the folder (workspace-relative, "/"-separated, sorted),
-// for quick open. Symlinked folders are not followed. Truncated when it hits
-// MaxListedFiles or the time budget.
+// ListFiles lists every regular file in the folder (workspace-relative, "/"-separated,
+// sorted), for quick open. Symlinks (to files or folders) are not listed or followed.
+// Truncated when it hits MaxListedFiles or the time budget.
 func (f Files) ListFiles() (api.FileList, error) {
 	out := api.FileList{Files: []string{}}
 	deadline := time.Now().Add(listBudget)
+	seen := 0 // entries visited, files or not: a deep tree with few files must stop too
 	err := filepath.WalkDir(f.root, func(p string, d fs.DirEntry, err error) error {
+		if seen++; seen%256 == 0 && time.Now().After(deadline) {
+			return errListFull
+		}
 		if err != nil {
 			if d != nil && d.IsDir() && p != f.root {
 				return fs.SkipDir // unreadable folder: skip it, keep going
@@ -49,7 +53,7 @@ func (f Files) ListFiles() (api.FileList, error) {
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		if len(out.Files) >= MaxListedFiles || (len(out.Files)%512 == 0 && time.Now().After(deadline)) {
+		if len(out.Files) >= MaxListedFiles {
 			return errListFull
 		}
 		rel, err := filepath.Rel(f.root, p)

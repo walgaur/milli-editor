@@ -1,7 +1,16 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["src/**", "e2e/**", "*.ts", "!src/**/*.d.ts", "!src/engines/vscode/grammars", "!e2e/.report", "!e2e/.results"]
+    "includes": [
+      "src/**",
+      "e2e/**",
+      "*.ts",
+      "!src/**/*.d.ts",
+      "!src/engines/vscode/grammars",
+      "!src/state/settingsRules.gen.ts",
+      "!e2e/.report",
+      "!e2e/.results"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

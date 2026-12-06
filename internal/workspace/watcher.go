@@ -2,35 +2,48 @@ package workspace
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
+	"path/filepath"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
 
 	"milli/internal/api"
+	"milli/internal/fsutil"
 )
 
 const (
-	debounceDelay = 100 * time.Millisecond
-	subBuffer     = 256
+	// batchWindow: changes are collected for this long after the first one, then sent
+	// together (one event per path, however often it changed meanwhile).
+	batchWindow = 100 * time.Millisecond
+	// subBuffer is how many events wait for a subscriber; past that it gets "resync".
+	subBuffer = 256
 )
 
-// Watcher watches directories of the open folder and broadcasts change events.
-// Directories are watched lazily: the root plus every directory listed via Tree, so
-// huge folders don't exhaust OS watch limits.
+// Watcher watches folders of the open folder and broadcasts their changes. Folders are
+// watched as they are listed (the root, and every folder shown in the file tree), not all
+// at once, so a huge folder doesn't run into the system's limit on watches.
 type Watcher struct {
 	fsw *fsnotify.Watcher
 	log *slog.Logger
 
-	mu      sync.Mutex
-	root    string
-	subs    map[chan api.FSEvent]struct{}
-	pending map[string]string // rel path → event type, flushed after debounceDelay
-	timer   *time.Timer
+	mu        sync.Mutex
+	root      string
+	gen       int // changes with the root; a folder listed for an older root isn't watched
+	subs      map[chan api.FSEvent]*subscriber
+	pending   map[string]string // rel path → event type, sent after batchWindow
+	timer     *time.Timer
+	limitOnce sync.Once
+}
+
+type subscriber struct {
+	missed bool // events were dropped: it gets a resync as soon as there's room
 }
 
 // NewWatcher starts an fsnotify watcher.
@@ -39,7 +52,7 @@ func NewWatcher(log *slog.Logger) (*Watcher, error) {
 	if err != nil {
 		return nil, fmt.Errorf("start file watcher: %w", err)
 	}
-	w := &Watcher{fsw: fsw, log: log, subs: map[chan api.FSEvent]struct{}{}, pending: map[string]string{}}
+	w := &Watcher{fsw: fsw, log: log, subs: map[chan api.FSEvent]*subscriber{}, pending: map[string]string{}}
 	go w.loop()
 	return w, nil
 }
@@ -48,6 +61,7 @@ func NewWatcher(log *slog.Logger) (*Watcher, error) {
 func (w *Watcher) SetRoot(root string) {
 	w.mu.Lock()
 	w.root = root
+	w.gen++
 	w.pending = map[string]string{}
 	w.mu.Unlock()
 	for _, p := range w.fsw.WatchList() {
@@ -56,10 +70,30 @@ func (w *Watcher) SetRoot(root string) {
 	w.Watch(root)
 }
 
-// Watch adds a directory (no-op if already watched).
+// Watch adds a folder of the open folder (no-op if already watched). A folder that isn't
+// in the current root (listed just before another folder was opened) isn't watched.
 func (w *Watcher) Watch(dir string) {
+	w.mu.Lock()
+	root, gen := w.root, w.gen
+	w.mu.Unlock()
+	if root == "" || !within(root, dir) {
+		return
+	}
 	if err := w.fsw.Add(dir); err != nil {
-		w.log.Debug("watch directory", "dir", dir, "err", err)
+		if errors.Is(err, syscall.ENOSPC) {
+			w.limitOnce.Do(func() {
+				w.log.Warn("the system's limit on watched folders is reached: changes in more folders won't show until Milli restarts (raise fs.inotify.max_user_watches)")
+			})
+		} else {
+			w.log.Debug("watch folder", "dir", dir, "err", err)
+		}
+		return
+	}
+	w.mu.Lock()
+	stale := w.gen != gen
+	w.mu.Unlock()
+	if stale { // the root changed meanwhile
+		_ = w.fsw.Remove(dir)
 	}
 }
 
@@ -67,7 +101,7 @@ func (w *Watcher) Watch(dir string) {
 func (w *Watcher) Subscribe() (<-chan api.FSEvent, func()) {
 	ch := make(chan api.FSEvent, subBuffer)
 	w.mu.Lock()
-	w.subs[ch] = struct{}{}
+	w.subs[ch] = &subscriber{}
 	w.mu.Unlock()
 	return ch, func() {
 		w.mu.Lock()
@@ -111,15 +145,15 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	rel, ok := toRel(w.root, ev.Name)
-	if !ok || rel == "" {
-		return
+	if !ok || rel == "" || fsutil.IsTemp(filepath.Base(ev.Name)) {
+		return // outside the folder, the folder itself, or a save in progress
 	}
 	// A file created and then written within the window is still just "created".
 	if prev := w.pending[rel]; !(prev == api.EventCreated && typ == api.EventChanged) {
 		w.pending[rel] = typ
 	}
 	if w.timer == nil {
-		w.timer = time.AfterFunc(debounceDelay, w.flush)
+		w.timer = time.AfterFunc(batchWindow, w.flush)
 	}
 }
 
@@ -139,12 +173,20 @@ func (w *Watcher) flush() {
 	slices.SortStableFunc(events, func(a, b api.FSEvent) int {
 		return cmp.Compare(eventOrder[a.Type], eventOrder[b.Type])
 	})
-	for ch := range w.subs {
-		for _, e := range events {
-			select {
-			case ch <- e:
-			default: // slow subscriber; drop rather than block the watcher
+	for ch, sub := range w.subs {
+		// A subscriber never blocks the watcher: if the batch doesn't fit, it is told to
+		// look again instead (now, or once it has read what's waiting).
+		room := cap(ch) - len(ch)
+		switch {
+		case !sub.missed && len(events) <= room:
+			for _, e := range events {
+				ch <- e
 			}
+		case room > 0:
+			ch <- api.FSEvent{Type: api.EventResync}
+			sub.missed = false
+		default:
+			sub.missed = true
 		}
 	}
 }

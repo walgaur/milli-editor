@@ -1,0 +1,99 @@
+// Package fsutil holds small file helpers shared by the packages that write the user's
+// files and Milli's own (settings, state, test cases): crash-safe writes and copies, and
+// the check for binary content.
+package fsutil
+
+import (
+	"bytes"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+)
+
+// TempPrefix starts the name of every temporary file WriteFile creates next to its
+// target. The file watcher and the file tree skip such names.
+const TempPrefix = ".milli-tmp-"
+
+// IsTemp reports whether name (a base name) is one of WriteFile's temporary files.
+func IsTemp(name string) bool {
+	return strings.HasPrefix(name, TempPrefix)
+}
+
+// WriteFile replaces path with data so that a crash or a full disk never leaves it
+// half-written: the data goes to a temporary file in the same folder, is flushed to
+// disk, and is then renamed over path. The file gets perm (not reduced by the umask).
+//
+// A rename gives path a new inode, so hard links to the old file keep the old content;
+// callers that must keep hard links write in place instead.
+func WriteFile(path string, data []byte, perm fs.FileMode) error {
+	return write(path, perm, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+}
+
+// CopyFile copies src to dst the same crash-safe way as WriteFile.
+func CopyFile(src, dst string, perm fs.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	return write(dst, perm, func(w io.Writer) error {
+		_, err := io.Copy(w, in)
+		return err
+	})
+}
+
+func write(path string, perm fs.FileMode, fill func(io.Writer) error) (err error) {
+	dir, base := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
+	tmp, err := os.CreateTemp(dir, TempPrefix+base+"-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			tmp.Close()
+			os.Remove(tmp.Name())
+		}
+	}()
+	if err = fill(tmp); err != nil {
+		return err
+	}
+	if err = tmp.Chmod(perm); err != nil {
+		return err
+	}
+	if err = tmp.Sync(); err != nil {
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	if err = os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	syncDir(dir)
+	return nil
+}
+
+// syncDir flushes a folder's entries (the rename) to disk. It is best effort: some file
+// systems don't support it, and the data itself is already safe.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
+}
+
+// LooksBinary reports whether data is not text an editor can safely change: it has NUL
+// bytes (in the first 8000) or isn't valid UTF-8.
+func LooksBinary(data []byte) bool {
+	head := data[:min(len(data), 8000)]
+	return bytes.IndexByte(head, 0) >= 0 || !utf8.Valid(data)
+}

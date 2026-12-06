@@ -1,0 +1,87 @@
+package api
+
+// State is what Milli remembers between sessions: GET and PATCH /state, and the file
+// state.toml.
+type State struct {
+	LastFolder string `json:"lastFolder" toml:"last_folder"` // "" = temporary files
+	// RecentFolders are opened folders, most recent first.
+	RecentFolders []string `json:"recentFolders" toml:"recent_folders"`
+	// LanguageOverrides maps an absolute file path to a language id.
+	LanguageOverrides map[string]string `json:"languageOverrides" toml:"language_overrides"`
+	ExplorerWidth     int               `json:"explorerWidth" toml:"explorer_width"`
+	IOPanelWidth      int               `json:"ioPanelWidth" toml:"io_panel_width"`
+	StdinHeight       int               `json:"stdinHeight" toml:"stdin_height"`
+	IOPanelCollapsed  bool              `json:"ioPanelCollapsed" toml:"io_panel_collapsed"` // right panel folded to a rail
+	StdinCollapsed    bool              `json:"stdinCollapsed" toml:"stdin_collapsed"`
+	OutputCollapsed   bool              `json:"outputCollapsed" toml:"output_collapsed"`
+	// IOMode is the right panel's tab: "io" (STDIN up front, read-only output) or
+	// "console" (type input while the program runs). "" means the default ("io").
+	IOMode string `json:"ioMode" toml:"io_mode"`
+	// TestCases switches the I/O tab from one STDIN box to per-file test cases.
+	TestCases bool `json:"testCases" toml:"test_cases"`
+	// Timer is the top bar's stopwatch or countdown.
+	Timer Timer `json:"timer" toml:"timer"`
+	// Terminal is the terminal's layout: open or not, size, tabs and splits.
+	Terminal TerminalLayout `json:"terminal" toml:"terminal"`
+}
+
+// TerminalLayout is where the terminal is and what's in it.
+type TerminalLayout struct {
+	Open      bool `json:"open" toml:"open"`
+	Maximized bool `json:"maximized" toml:"maximized"`
+	// DropdownHeight is the drop-down's height in percent of the window (10–95).
+	DropdownHeight int `json:"dropdownHeight" toml:"dropdown_height"`
+	// PanelHeight is the bottom panel's height in pixels.
+	PanelHeight int           `json:"panelHeight" toml:"panel_height"`
+	Tabs        []TerminalTab `json:"tabs" toml:"tabs"`
+	Active      int           `json:"active" toml:"active"` // index into Tabs
+}
+
+// TerminalTab is one tab: a pane, or panes split side by side or stacked.
+type TerminalTab struct {
+	// Name is the name the user gave the tab; "" = named after what runs in it.
+	Name string       `json:"name,omitempty" toml:"name,omitempty"`
+	Root TerminalPane `json:"root" toml:"root"`
+	// Focused is the session of the pane last focused.
+	Focused string `json:"focused" toml:"focused"`
+}
+
+// TerminalPane is a terminal (Session set) or a split of panes (Split set).
+type TerminalPane struct {
+	// Session is the terminal's id; a pane whose terminal is gone (milli restarted) gets a
+	// new one, started in Cwd.
+	Session string `json:"session,omitempty" toml:"session,omitempty"`
+	Cwd     string `json:"cwd,omitempty" toml:"cwd,omitempty"`
+	// Split is "row" (side by side) or "column" (stacked).
+	Split    string         `json:"split,omitempty" toml:"split,omitempty"`
+	Sizes    []float64      `json:"sizes,omitempty" toml:"sizes,omitempty"` // fractions, one per child
+	Children []TerminalPane `json:"children,omitempty" toml:"children,omitempty"`
+}
+
+// Timer is the top bar's stopwatch or countdown. It keeps when it was started, not a
+// running count, so it carries on across reloads and restarts. Times are milliseconds.
+type Timer struct {
+	Mode string `json:"mode" toml:"mode"` // "stopwatch" or "countdown"
+	// Duration is the countdown's length.
+	Duration int64 `json:"duration" toml:"duration"`
+	// Elapsed is the time counted before StartedAt (kept while paused).
+	Elapsed int64 `json:"elapsed" toml:"elapsed"`
+	// StartedAt is when it was last started (Unix milliseconds); 0 while stopped.
+	StartedAt int64 `json:"startedAt" toml:"started_at"`
+}
+
+// StatePatch is the body of PATCH /state. Nil fields are left unchanged.
+// In LanguageOverrides an empty string value removes that override (reset to auto).
+type StatePatch struct {
+	LanguageOverrides map[string]string `json:"languageOverrides,omitempty"`
+	ExplorerWidth     *int              `json:"explorerWidth,omitempty"`
+	IOPanelWidth      *int              `json:"ioPanelWidth,omitempty"`
+	StdinHeight       *int              `json:"stdinHeight,omitempty"`
+	IOPanelCollapsed  *bool             `json:"ioPanelCollapsed,omitempty"`
+	StdinCollapsed    *bool             `json:"stdinCollapsed,omitempty"`
+	OutputCollapsed   *bool             `json:"outputCollapsed,omitempty"`
+	IOMode            *string           `json:"ioMode,omitempty"`
+	TestCases         *bool             `json:"testCases,omitempty"`
+	Timer             *Timer            `json:"timer,omitempty"`
+	Terminal          *TerminalLayout   `json:"terminal,omitempty"`
+}

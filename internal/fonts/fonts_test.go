@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 )
 
@@ -222,4 +223,30 @@ func TestScanMatchesFontconfig(t *testing.T) {
 		t.Fatalf("monospace families fontconfig knows but the scan missed (%d of %d): %v", len(missing), len(want), missing)
 	}
 	t.Logf("fontconfig monospace families: %d, missed: %v", len(want), missing)
+}
+
+// An old list is answered at once and renewed in the background.
+func TestCatalogRenewsInBackground(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	c := &Catalog{dirs: []string{dir}, now: func() time.Time { return now }}
+	if got := c.List(false); len(got) != 0 {
+		t.Fatalf("empty folder: %v", got)
+	}
+	now = now.Add(cacheTTL + time.Second)
+	c.List(false) // stale: a scan starts
+	for range 100 {
+		c.mu.Lock()
+		done := !c.scanning
+		c.mu.Unlock()
+		if done {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.scanning || !c.scanned.Equal(now) {
+		t.Fatal("the background scan didn't finish")
+	}
 }

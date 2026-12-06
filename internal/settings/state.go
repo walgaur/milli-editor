@@ -1,0 +1,124 @@
+package settings
+
+import (
+	"slices"
+	"strings"
+
+	"milli/internal/api"
+)
+
+// maxRecentFolders is how many recently opened folders are remembered.
+const maxRecentFolders = 10
+
+// maxPanelSize bounds the remembered panel sizes (pixels).
+const maxPanelSize = 4000
+
+// maxTimer bounds the timer's times (100 hours, in milliseconds).
+const maxTimer = 100 * 60 * 60 * 1000
+
+// State returns state.toml, put right by cleanState.
+func (s *Store) State() (api.State, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stateLocked()
+}
+
+func (s *Store) stateLocked() (api.State, error) {
+	st := api.State{}
+	if _, err := s.read(stateFile, &st); err != nil {
+		return api.State{}, err
+	}
+	return cleanState(st), nil
+}
+
+// PatchState applies a partial update and returns the resulting state.
+func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, err := s.stateLocked()
+	if err != nil {
+		return api.State{}, err
+	}
+	for path, lang := range p.LanguageOverrides {
+		if lang == "" {
+			delete(st.LanguageOverrides, path) // back to detecting it
+		} else {
+			st.LanguageOverrides[path] = lang
+		}
+	}
+	setIf(&st.ExplorerWidth, p.ExplorerWidth)
+	setIf(&st.IOPanelWidth, p.IOPanelWidth)
+	setIf(&st.StdinHeight, p.StdinHeight)
+	setIf(&st.IOPanelCollapsed, p.IOPanelCollapsed)
+	setIf(&st.StdinCollapsed, p.StdinCollapsed)
+	setIf(&st.OutputCollapsed, p.OutputCollapsed)
+	if p.IOMode != nil && (*p.IOMode == "io" || *p.IOMode == "console") {
+		st.IOMode = *p.IOMode // anything else (a page from another version) is ignored
+	}
+	setIf(&st.TestCases, p.TestCases)
+	setIf(&st.Timer, p.Timer)
+	setIf(&st.Terminal, p.Terminal)
+	st = cleanState(st)
+	if _, _, err := s.write(stateFile, st); err != nil {
+		return api.State{}, err
+	}
+	return st, nil
+}
+
+// SetLastFolder records the folder to reopen at startup ("" = none: temporary files) and
+// moves it to the front of the recent folders.
+func (s *Store) SetLastFolder(path string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, err := s.stateLocked()
+	if err != nil {
+		return err
+	}
+	st.LastFolder = path
+	if path != "" {
+		st.RecentFolders = append([]string{path}, st.RecentFolders...)
+	}
+	_, _, err = s.write(stateFile, cleanState(st))
+	return err
+}
+
+// cleanState keeps the state in range, the same way whether it was read from a file
+// (perhaps edited by hand) or patched by a page.
+func cleanState(st api.State) api.State {
+	if st.LanguageOverrides == nil {
+		st.LanguageOverrides = map[string]string{}
+	}
+	recent := []string{}
+	for _, p := range st.RecentFolders {
+		if strings.HasPrefix(p, "/") && !slices.Contains(recent, p) && len(recent) < maxRecentFolders {
+			recent = append(recent, p)
+		}
+	}
+	st.RecentFolders = recent
+	st.ExplorerWidth = clamp(st.ExplorerWidth, 0, maxPanelSize)
+	st.IOPanelWidth = clamp(st.IOPanelWidth, 0, maxPanelSize)
+	st.StdinHeight = clamp(st.StdinHeight, 0, maxPanelSize)
+	if st.IOMode != "io" && st.IOMode != "console" {
+		st.IOMode = "" // the default, "io"
+	}
+	st.Timer = cleanTimer(st.Timer)
+	st.Terminal = cleanTerminalLayout(st.Terminal)
+	return st
+}
+
+// cleanTimer keeps a timer's values in range.
+func cleanTimer(t api.Timer) api.Timer {
+	if t.Mode != "countdown" {
+		t.Mode = "stopwatch"
+	}
+	t.Duration = min(max(t.Duration, 0), maxTimer)
+	t.Elapsed = min(max(t.Elapsed, 0), maxTimer)
+	t.StartedAt = max(t.StartedAt, 0)
+	return t
+}
+
+func setIf[T any](dst *T, v *T) {
+	if v != nil {
+		*dst = *v
+	}
+}

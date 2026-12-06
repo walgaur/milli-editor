@@ -13,8 +13,8 @@ import (
 	"milli/internal/api"
 )
 
-// cacheTTL bounds how long a scan is reused; a newly installed font shows up after that
-// (or immediately with a refresh).
+// cacheTTL is how long a scan is trusted. After that the list is still answered at once,
+// and a new scan runs in the background; a refresh scans before answering.
 const cacheTTL = 5 * time.Minute
 
 var fontExts = map[string]bool{".ttf": true, ".otf": true, ".ttc": true, ".otc": true}
@@ -24,23 +24,33 @@ type Catalog struct {
 	dirs []string
 	now  func() time.Time
 
-	mu      sync.Mutex
-	fonts   []api.Font
-	scanned time.Time
+	mu       sync.Mutex
+	fonts    []api.Font
+	scanned  time.Time
+	scanning bool // a background scan is under way
 }
 
-// NewCatalog returns a catalog over the OS font directories.
+// NewCatalog returns a catalog over this machine's font directories.
 func NewCatalog() *Catalog {
 	return &Catalog{dirs: systemFontDirs(), now: time.Now}
 }
 
-// List returns installed font families, sorted by name. refresh forces a rescan.
+// List returns installed font families, sorted by name. refresh scans first (a font just
+// installed); otherwise only the first call waits for a scan.
 func (c *Catalog) List(refresh bool) []api.Font {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if refresh || c.fonts == nil || c.now().Sub(c.scanned) > cacheTTL {
-		c.fonts = scan(c.dirs)
-		c.scanned = c.now()
+	switch {
+	case refresh || c.fonts == nil:
+		c.fonts, c.scanned = scan(c.dirs), c.now()
+	case c.now().Sub(c.scanned) > cacheTTL && !c.scanning:
+		c.scanning = true
+		go func() {
+			fonts := scan(c.dirs)
+			c.mu.Lock()
+			c.fonts, c.scanned, c.scanning = fonts, c.now(), false
+			c.mu.Unlock()
+		}()
 	}
 	return slices.Clone(c.fonts)
 }
@@ -64,7 +74,7 @@ func scan(dirs []string) []api.Font {
 				seen[real] = true
 			}
 			for _, f := range readFile(path) {
-				// Names starting with "." are private system UI fonts (macOS).
+				// Names starting with "." are hidden: not meant to be picked.
 				if strings.HasPrefix(f.family, ".") {
 					continue
 				}

@@ -12,7 +12,7 @@ type Vars struct {
 	Flags []string // parsed user flags
 	Src   string
 	Out   string
-	// Helper is the helper source path for interactive runs ("" = none).
+	// Helper is the path of the language's helper source in the run's folder ("" = none).
 	Helper string
 }
 

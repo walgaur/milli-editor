@@ -37,21 +37,21 @@ func TestSplitIncompleteUTF8(t *testing.T) {
 	}
 }
 
-func TestStreamSinkKeepsCharactersWholeAndOrdered(t *testing.T) {
+func TestEventObserverKeepsCharactersWholeAndOrdered(t *testing.T) {
 	var mu sync.Mutex
 	var events []api.RunEvent
-	s := newStreamSink(func(evs []api.RunEvent) {
+	s := newEventObserver(func(evs []api.RunEvent) {
 		mu.Lock()
 		events = append(events, evs...)
 		mu.Unlock()
 	})
 	e := []byte("é")
 	s.Phase(api.PhaseRunning)
-	s.Write(StreamStdout, []byte("h"))
-	s.Write(StreamStdout, e[:1])
+	s.Output(StreamStdout, []byte("h"))
+	s.Output(StreamStdout, e[:1])
 	time.Sleep(40 * time.Millisecond) // force a flush between the two halves
-	s.Write(StreamStdout, e[1:])
-	s.Write(StreamStderr, []byte("err"))
+	s.Output(StreamStdout, e[1:])
+	s.Output(StreamStderr, []byte("err"))
 	s.close()
 
 	var stdout, stderr strings.Builder
@@ -71,7 +71,7 @@ func TestStreamSinkKeepsCharactersWholeAndOrdered(t *testing.T) {
 	}
 }
 
-// streamRecorder collects events from RunStream and lets tests wait for conditions.
+// streamRecorder collects events from a run started with Start and lets tests wait for conditions.
 type streamRecorder struct {
 	mu     sync.Mutex
 	events []api.RunEvent
@@ -144,10 +144,15 @@ func startStream(t *testing.T, r *Runner, ctx context.Context, req Request) (*st
 	t.Helper()
 	rec := newRecorder()
 	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		r.RunStream(ctx, req, rec.emit)
-	}()
+	_, err := r.Start(ctx, req, func(e api.RunEvent) {
+		rec.emit(e)
+		if e.Type == api.RunEventResult {
+			close(done)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	return rec, done
 }
 
@@ -393,7 +398,7 @@ func TestRunCasesValidation(t *testing.T) {
 		"too many":    {FileName: "a.py", Cases: make([]string, api.MaxTestCases+1)},
 		"too large":   {FileName: "a.py", Cases: []string{strings.Repeat("x", api.MaxTestCaseBytes+1)}},
 	} {
-		if res := r.RunBuffered(context.Background(), req); res.Status != api.StatusInvalidRequest {
+		if res := runBuffered(r, context.Background(), req); res.Status != api.StatusInvalidRequest {
 			t.Errorf("%s: status = %s", name, res.Status)
 		}
 	}

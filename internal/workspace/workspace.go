@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,7 +9,6 @@ import (
 	"sync"
 
 	"milli/internal/api"
-	"milli/internal/testcases"
 )
 
 // FolderStore persists the folder to reopen and the recently opened folders.
@@ -19,6 +19,19 @@ type FolderStore interface {
 	SetLastFolder(path string) error
 }
 
+// CaseStore keeps each file's test cases, by the file's absolute path (internal/testcases
+// is the real one). The workspace moves, copies and deletes them along with their files.
+type CaseStore interface {
+	Get(path string) []api.TestCase
+	Put(path string, cases []api.TestCase) error
+	Move(from, to string)
+	Copy(from, to string)
+	Delete(path string)
+}
+
+// errNoCases is returned when there is no CaseStore.
+var errNoCases = errors.New("test cases aren't kept here")
+
 // maxRecentShown is how many recent folders Info lists.
 const maxRecentShown = 8
 
@@ -28,10 +41,11 @@ type Service struct {
 	store   FolderStore
 	watcher *Watcher
 	home    string
-	cases   *testcases.Store // nil: test cases aren't kept
+	cases   CaseStore // nil: test cases aren't kept
 
-	mu   sync.RWMutex
-	root string
+	tempMu sync.Mutex // creating the temporary folder
+	mu     sync.RWMutex
+	root   string
 	// tempBase/tempRoot: the temporary folder, created on first use and kept until Close
 	// (switching to a folder and back finds the same files).
 	tempBase  string
@@ -50,7 +64,7 @@ func NewService(store FolderStore, watcher *Watcher) *Service {
 
 // SetTestCases keeps test cases in store and moves or deletes them along with their files.
 // Call it before Init.
-func (s *Service) SetTestCases(store *testcases.Store) { s.cases = store }
+func (s *Service) SetTestCases(store CaseStore) { s.cases = store }
 
 // Init reopens the last folder. Without one (first launch, temporary files last time, or
 // the folder is gone) it starts with temporary files and asks the user (Info.Prompt).
@@ -130,6 +144,8 @@ func (s *Service) UseTemporary() error {
 }
 
 func (s *Service) useTemporary() error {
+	s.tempMu.Lock() // two at once must not each make a folder
+	defer s.tempMu.Unlock()
 	s.mu.Lock()
 	root := s.tempRoot
 	s.mu.Unlock()
@@ -197,7 +213,7 @@ func (s *Service) MoveTemporary(path string, overwrite bool) error {
 	if len(conflicts) > 0 && !overwrite {
 		return &MoveConflictError{Folder: dst, Paths: conflicts}
 	}
-	if err := moveFiles(src, items); err != nil {
+	if err := moveFiles(items); err != nil {
 		return fmt.Errorf("move files: %w", err)
 	}
 	if s.cases != nil {
@@ -369,7 +385,7 @@ func (s *Service) SaveTestCases(in api.TestCases) error {
 		return err
 	}
 	if s.cases == nil {
-		return testcases.Validate(in.Cases)
+		return errNoCases
 	}
 	return s.cases.Put(abs, in.Cases)
 }
@@ -393,5 +409,10 @@ func (s *Service) Browse(path string) (api.BrowseResult, error) { return Browse(
 // MakeFolder creates a folder from the Open Folder dialog.
 func (s *Service) MakeFolder(parent, name string) (string, error) { return MakeFolder(parent, name) }
 
-// Events subscribes to change events of the open folder.
-func (s *Service) Events() (<-chan api.FSEvent, func()) { return s.watcher.Subscribe() }
+// Events subscribes to change events of the open folder (none without a watcher).
+func (s *Service) Events() (<-chan api.FSEvent, func()) {
+	if s.watcher == nil {
+		return make(chan api.FSEvent), func() {}
+	}
+	return s.watcher.Subscribe()
+}
