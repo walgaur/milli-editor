@@ -24,6 +24,7 @@ import {
 } from '../state/settingsDefaults';
 import { openFile } from '../state/tabs';
 import { newTab, toggleTerminal } from '../state/terminal';
+import { isZen, toggleZen } from '../state/zen';
 import { h } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
 import { basename, dirname } from '../util/paths';
@@ -235,6 +236,7 @@ function actionItems(): Item[] {
     action('Show or hide the terminal', 'shell console', toggleTerminal),
     action('New terminal', 'shell tab', () => void newTab()),
     action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
+    action(isZen() ? 'Leave Zen mode' : 'Zen mode', 'focus distraction free only code', toggleZen),
   );
   if (path && canShowChanges(path))
     items.push(action(`Show Changes of ${basename(path)}`, 'git diff compare commit', () => showChanges(path)));

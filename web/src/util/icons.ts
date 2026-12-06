@@ -60,6 +60,7 @@ const ICONS = {
     '<circle cx="5" cy="4" r="1.5"/><circle cx="5" cy="12" r="1.5"/><circle cx="11" cy="6" r="1.5"/><path d="M5 5.5v5M11 7.5c0 2-2 2.5-6 3"/>',
   changes: '<rect x="3" y="2" width="10" height="12" rx="2.5"/><path d="M8 4.5v4M6 6.5h4M6 11h4"/>',
   copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M11 5V4a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 0 3 4v5a1.5 1.5 0 0 0 1.5 1.5H5"/>',
+  zen: '<path d="M2.5 5.5v-1a2 2 0 0 1 2-2h1M10.5 2.5h1a2 2 0 0 1 2 2v1M13.5 10.5v1a2 2 0 0 1-2 2h-1M5.5 13.5h-1a2 2 0 0 1-2-2v-1"/><circle cx="8" cy="8" r="1.5"/>',
   tests: '<path d="M3 4.5h10M3 8h6M3 11.5h4"/><path d="M10 11l1.5 1.5L14 9.5"/>',
 } as const;
 

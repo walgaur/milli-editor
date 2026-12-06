@@ -27,6 +27,8 @@ import './styles/terminal.css';
 import './styles/git.css';
 import './styles/diff.css';
 import './styles/settings-accent.css';
+import './styles/zen.css';
+import './styles/narrow.css';
 
 import * as api from './api/client';
 import { mountDiffView } from './components/diffView';

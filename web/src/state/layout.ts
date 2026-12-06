@@ -33,8 +33,30 @@ export function resizeLayout(patch: Partial<Layout>): void {
   persist(store.get().layout);
 }
 
+/** Phone widths: Files is a drawer over the editor, opened for a moment (not saved). */
+const PHONE = '(max-width: 600px)';
+
 export function toggleExplorer(): void {
+  if (window.matchMedia(PHONE).matches) {
+    setFilesDrawer(!document.body.classList.contains('files-drawer'));
+    return;
+  }
   setLayout({ explorerVisible: !store.get().layout.explorerVisible });
+}
+
+/** Opens or closes the Files drawer (phone widths only; it closes after a file is picked). */
+export function setFilesDrawer(open: boolean): void {
+  const on = open && window.matchMedia(PHONE).matches;
+  document.body.classList.toggle('files-drawer', on);
+  document.removeEventListener('pointerdown', closeOutside, true);
+  if (on) document.addEventListener('pointerdown', closeOutside, true);
+}
+
+/** A tap outside the drawer (and its button) closes it. */
+function closeOutside(e: PointerEvent): void {
+  const t = e.target as Element | null;
+  if (t?.closest('.explorer, .top-btn[aria-label="Files"], .context-menu')) return;
+  setFilesDrawer(false);
 }
 
 /** Applies layout and overrides from server state (values of 0 mean "unset"). */

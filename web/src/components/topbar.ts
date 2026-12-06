@@ -8,6 +8,7 @@ import { toggleExplorer } from '../state/layout';
 import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
 import { terminalStore, toggleTerminal } from '../state/terminal';
+import { onZen, toggleZen } from '../state/zen';
 import { clearChildren, h, isMac } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
 import { logo } from '../util/logo';
@@ -56,7 +57,14 @@ export function mountTopbar(parent: HTMLElement): void {
   // --- Right ---
   const termBtn = iconBtn('terminal', `Terminal (${isMac() ? '⌃`' : 'Ctrl+`'})`, toggleTerminal);
   const settingsBtn = iconBtn('settings', 'Settings', () => store.set({ modal: 'settings' }));
-  const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, settingsBtn]);
+  const zenBtn = iconBtn('zen', 'Zen mode: only the code (Alt+Shift+Z)', toggleZen);
+  zenBtn.classList.add('zen-btn');
+  const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, zenBtn, settingsBtn]);
+  onZen((on) => {
+    zenBtn.classList.toggle('on', on);
+    zenBtn.setAttribute('aria-pressed', String(on));
+    zenBtn.title = on ? 'Leave Zen mode (Alt+Shift+Z)' : 'Zen mode: only the code (Alt+Shift+Z)';
+  });
 
   parent.append(h('header', { class: 'topbar' }, [left, island, right]));
 

@@ -43,3 +43,48 @@ test('Ctrl+K: files, actions and settings in one search', async ({ app: page, wo
   await page.keyboard.press('Enter');
   await expect(page.locator('.tab.active .tab-name')).toHaveText('scratch.py');
 });
+
+test('Zen mode: only the code; a run brings the run panel back', async ({ app: page, workspace }) => {
+  workspace.put('z.py', 'print("zen")\n');
+  await page.reload();
+  await page.locator('.tree-name', { hasText: /^z\.py$/ }).click();
+  await expect(page.locator('.tab.active .tab-name')).toHaveText('z.py');
+
+  await page.locator('.zen-btn').click();
+  await expect(page.locator('.explorer')).toBeHidden();
+  await expect(page.locator('.iopanel')).toBeHidden();
+  await expect(page.locator('.statusbar')).toBeHidden();
+  await expect(page.locator('.island')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('zen.png') });
+
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.iopanel')).toBeVisible();
+  await expect(page.locator('.iopanel')).toContainText('zen');
+
+  await page.keyboard.press('Alt+Shift+KeyZ');
+  await expect(page.locator('.explorer')).toBeVisible();
+  await expect(page.locator('.statusbar')).toBeVisible();
+});
+
+test('narrow windows: the run panel goes below; on a phone, Files is a drawer', async ({ app: page, workspace }) => {
+  workspace.put('n.py', 'print(1)\n');
+  await page.reload();
+  await page.setViewportSize({ width: 760, height: 760 });
+  const editor = await page.locator('.editor-area').boundingBox();
+  const panel = await page.locator('.iopanel').boundingBox();
+  expect(panel?.y ?? 0).toBeGreaterThan((editor?.y ?? 0) + (editor?.height ?? 0) - 1);
+  expect(editor?.width ?? 0).toBeGreaterThan(400);
+
+  await page.setViewportSize({ width: 400, height: 760 });
+  await expect(page.locator('.explorer')).toBeHidden();
+  expect(await page.locator('.topbar').evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(false);
+  await page.locator('.top-btn[aria-label="Files"]').click();
+  await expect(page.locator('.explorer')).toBeVisible();
+  await page.locator('.tree-name', { hasText: /^n\.py$/ }).click();
+  await expect(page.locator('.tab.active .tab-name')).toHaveText('n.py');
+  await expect(page.locator('.explorer')).toBeHidden();
+
+  // Back on a wide window, Files is still where it was.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('.explorer')).toBeVisible();
+});

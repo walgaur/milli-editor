@@ -1,0 +1,119 @@
+/* ---------- Narrow windows ---------- */
+
+/* Smaller windows: the side cards give way before the editor does. */
+@media (max-width: 1100px) {
+  .explorer {
+    max-width: 24%;
+  }
+
+  .iopanel:not(.collapsed) {
+    max-width: 40%;
+  }
+}
+
+/* Tablets: the run panel goes below the editor, full width. */
+@media (max-width: 900px) {
+  .main {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .main > .explorer {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    max-width: 220px;
+  }
+
+  .main > .explorer + .resize-handle {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .main > .center {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  /* The panel's side handle can't resize a full-width card. */
+  .main > .resize-handle:has(+ .iopanel) {
+    display: none;
+  }
+
+  .main > .iopanel {
+    grid-column: 3;
+    grid-row: 2;
+    width: auto !important;
+    max-width: none;
+    height: 38vh;
+    margin-top: 8px;
+  }
+
+  .main > .iopanel.collapsed {
+    height: 36px;
+  }
+}
+
+/* Phones: Files becomes a drawer over the left edge; only the essentials stay in the bars. */
+@media (max-width: 600px) {
+  .main {
+    position: relative;
+    padding: 0 6px;
+  }
+
+  .main > .explorer {
+    display: none;
+    position: absolute;
+    z-index: 30;
+    top: 0;
+    bottom: 0;
+    left: 6px;
+    width: min(280px, 80vw) !important;
+    max-width: none;
+    box-shadow: var(--shadow-pop);
+  }
+
+  .main > .explorer + .resize-handle {
+    display: none;
+  }
+
+  body.files-drawer .main > .explorer {
+    display: flex !important;
+    animation: drawer-in var(--dur-slow) var(--ease);
+  }
+
+  .top-right .zen-btn {
+    display: none;
+  }
+
+  .topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .logo-bar {
+    padding-right: 4px;
+  }
+
+  .island {
+    min-width: 0;
+  }
+
+  .island-file {
+    min-width: 0;
+  }
+
+  .version-btn {
+    display: none;
+  }
+
+  .statusbar .status-group:last-child > :not(.status-font) {
+    display: none;
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}

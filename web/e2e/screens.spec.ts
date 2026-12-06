@@ -60,6 +60,9 @@ for (const theme of ['dark', 'light'] as const) {
     await page.locator('.btn-run').click();
     await expect(page.locator('.btn-run.running')).toHaveCount(0, { timeout: 30_000 });
     await shot(page, `${theme}-main`);
+    await page.locator('.zen-btn').click();
+    await shot(page, `${theme}-zen`);
+    await page.locator('.zen-btn').click();
     await ioMode(page, 'tests');
     await page.locator('.case-input-wrap textarea').first().fill('5\n-1 -2 -3 -4 -5');
     await page.locator('.btn-run').click();

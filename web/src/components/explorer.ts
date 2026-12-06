@@ -4,7 +4,7 @@ import { ErrorCode, type TreeEntry } from '../api/types';
 import { showToast, store } from '../state/appState';
 import { canShowChanges, GIT_LABELS, gitCode, gitFolderChanged, gitStore } from '../state/git';
 import { detectLanguage, effectiveLanguage } from '../state/languages';
-import { resizeLayout } from '../state/layout';
+import { resizeLayout, setFilesDrawer } from '../state/layout';
 import { openFile } from '../state/tabs';
 import { newTab, terminalFolder, terminalStore } from '../state/terminal';
 import {
@@ -201,6 +201,7 @@ export function mountExplorer(parent: HTMLElement): void {
         } else {
           selectedDir = entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : '';
           void openFile(entry.path);
+          setFilesDrawer(false);
         }
       });
       row.addEventListener('contextmenu', (e) => {

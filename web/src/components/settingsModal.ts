@@ -116,6 +116,7 @@ class SettingsView {
   private readonly body: HTMLElement;
   private readonly results = h('div', { class: 'settings-results', attrs: { role: 'status' } });
   private readonly noResults = h('div', { class: 'settings-no-results' });
+  private readonly heading = h('h2', { class: 'settings-heading' });
   private readonly resetTabBtn: HTMLButtonElement;
   private readonly resizeObserver: ResizeObserver;
   private tab: SettingsTab;
@@ -141,9 +142,11 @@ class SettingsView {
       });
       this.tabButtons.set(t.id, b);
     }
-    this.tabBar = h('div', { class: 'settings-tabs', attrs: { role: 'tablist', 'aria-label': 'Settings sections' } }, [
-      ...this.tabButtons.values(),
-    ]);
+    this.tabBar = h(
+      'div',
+      { class: 'settings-tabs', attrs: { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': 'Settings sections' } },
+      [...this.tabButtons.values()],
+    );
     this.tabBar.addEventListener('keydown', (e) => this.onTabKey(e));
     this.tabBar.addEventListener('scroll', () => this.updateTabFade(), { passive: true });
     this.resizeObserver = new ResizeObserver(() => this.updateTabFade());
@@ -386,17 +389,17 @@ class SettingsView {
       on: { click: () => void this.confirmResetTab() },
     });
 
+    // Left: search and the sections. Right: the section's title, its settings, Reset and Done.
     this.modal = h('div', { class: 'modal settings-modal', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Settings' } }, [
-      h('div', { class: 'settings-header' }, [
-        h('div', { class: 'settings-header-top' }, [h('h2', { text: 'Settings' }), searchBox, this.iconButton('close', 'Close', close)]),
-        this.tabBar,
-        this.results,
-      ]),
-      this.body,
-      h('div', { class: 'modal-footer' }, [
-        this.resetTabBtn,
-        h('div', { class: 'spacer' }),
-        h('button', { class: 'btn btn-primary', text: 'Done', on: { click: close } }),
+      h('nav', { class: 'settings-nav', attrs: { 'aria-label': 'Settings' } }, [searchBox, this.tabBar]),
+      h('div', { class: 'settings-main' }, [
+        h('div', { class: 'settings-header' }, [this.heading, this.results, this.iconButton('close', 'Close', close)]),
+        this.body,
+        h('div', { class: 'modal-footer' }, [
+          this.resetTabBtn,
+          h('div', { class: 'spacer' }),
+          h('button', { class: 'btn btn-primary', text: 'Done', on: { click: close } }),
+        ]),
       ]),
     ]);
 
@@ -484,6 +487,7 @@ class SettingsView {
       this.applySearch();
     }
     for (const [id, pane] of this.panes) pane.hidden = id !== tab;
+    this.heading.textContent = TABS.find((t) => t.id === tab)?.label ?? '';
     this.body.scrollTop = 0;
     const active = this.tabButtons.get(tab);
     if (active) this.scrollTabIntoView(active);
@@ -493,8 +497,8 @@ class SettingsView {
   private onTabKey(e: KeyboardEvent): void {
     const order = TABS.map((t) => t.id);
     let i = order.indexOf(this.tab);
-    if (e.key === 'ArrowRight') i = (i + 1) % order.length;
-    else if (e.key === 'ArrowLeft') i = (i - 1 + order.length) % order.length;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') i = (i + 1) % order.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') i = (i - 1 + order.length) % order.length;
     else if (e.key === 'Home') i = 0;
     else if (e.key === 'End') i = order.length - 1;
     else return;
@@ -523,7 +527,9 @@ class SettingsView {
     const q = this.search.value.trim().toLowerCase();
     const searching = q !== '';
     this.modal.classList.toggle('searching', searching);
-    this.tabBar.hidden = searching;
+    // While searching, results come from every section: none of them is the current one.
+    this.tabBar.classList.toggle('searching', searching);
+    this.heading.textContent = searching ? 'Search' : (TABS.find((t) => t.id === this.tab)?.label ?? '');
     this.results.hidden = !searching;
     this.resetTabBtn.hidden = searching;
     if (!searching) {
