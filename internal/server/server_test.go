@@ -830,6 +830,11 @@ func TestTerminals(t *testing.T) {
 	if rec := do(t, s, req{method: "POST", path: "/api/v1/terminals", body: `{}`, page: "b"}); rec.Code != 409 {
 		t.Fatalf("a page without the editor starts one: %d", rec.Code)
 	}
+	// Not a WebSocket: answered in JSON, like every API error.
+	if rec := do(t, s, req{method: "GET", path: "/api/v1/terminals/" + info.ID + "/connect?page=a"}); rec.Code != http.StatusUpgradeRequired ||
+		!strings.Contains(rec.Body.String(), `"upgrade_required"`) || rec.Header().Get("Upgrade") != "websocket" {
+		t.Fatalf("plain GET of connect: %d %s", rec.Code, rec.Body)
+	}
 
 	dialFrom := func(origin, page string) (*websocket.Conn, int) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1048,5 +1053,35 @@ func TestSecurityHeadersAndPort80(t *testing.T) {
 	s80 := New(cfg)
 	if rec := do(t, s80, req{method: "GET", path: "/api/v1/languages", host: "localhost"}); rec.Code != http.StatusOK {
 		t.Fatalf("port 80 without the port in Host: %d", rec.Code)
+	}
+}
+
+// Every API error is JSON: a path with another method is a 405 naming the allowed ones,
+// an unknown path a 404.
+func TestWrongMethodAndPath(t *testing.T) {
+	s, _ := newTestServer(t)
+	for _, c := range []struct {
+		method, path string
+		status       int
+		code, allow  string
+	}{
+		{"DELETE", "/api/v1/languages", 405, "method_not_allowed", "GET, HEAD"},
+		{"GET", "/api/v1/fs/file", 200, "", ""},
+		{"PATCH", "/api/v1/fs/file", 405, "method_not_allowed", "GET, HEAD, POST, PUT"},
+		{"GET", "/api/v1/run/x/stop", 405, "method_not_allowed", "POST"},
+		{"GET", "/api/v1/nope", 404, "not_found", ""},
+	} {
+		rec := do(t, s, req{method: c.method, path: c.path})
+		if c.status == 200 {
+			if rec.Code == 405 || rec.Code == 404 && strings.Contains(rec.Body.String(), "no such endpoint") {
+				t.Errorf("%s %s: %d %s", c.method, c.path, rec.Code, rec.Body)
+			}
+			continue
+		}
+		var body api.ErrorBody
+		if rec.Code != c.status || json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.Error.Code != c.code ||
+			rec.Header().Get("Allow") != c.allow || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
+			t.Errorf("%s %s: %d allow=%q %s", c.method, c.path, rec.Code, rec.Header().Get("Allow"), rec.Body)
+		}
 	}
 }

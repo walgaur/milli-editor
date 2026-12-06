@@ -69,7 +69,15 @@ func (s *Server) routes() http.Handler {
 	route("DELETE /terminals/{id}", h.closeTerminal)
 	route("GET /terminals/{id}/connect", h.connectTerminal)
 
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+	// Anything else under /api/ (every method) answers here, in JSON like every API error:
+	// a path that exists with other methods is a 405, any other a 404.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		if allowed := allowedMethods(mux, r); len(allowed) > 0 {
+			w.Header().Set("Allow", strings.Join(allowed, ", "))
+			writeError(w, http.StatusMethodNotAllowed, api.CodeMethod,
+				r.Method+" isn't allowed here; use "+strings.Join(allowed, " or "))
+			return
+		}
 		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such endpoint")
 	})
 
@@ -80,4 +88,20 @@ func (s *Server) routes() http.Handler {
 	// Every request: the Host must be Milli's (DNS rebinding), a cross-origin request is
 	// refused, and browsers get the security headers.
 	return securityHeaders(s.checkHost(s.checkOrigin(root)))
+}
+
+// allowedMethods lists the methods that have a route for r's path (GET brings HEAD).
+func allowedMethods(mux *http.ServeMux, r *http.Request) []string {
+	var allowed []string
+	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		probe := *r
+		probe.Method = m
+		if _, pattern := mux.Handler(&probe); pattern != "" && pattern != "/api/" {
+			allowed = append(allowed, m)
+			if m == http.MethodGet {
+				allowed = append(allowed, http.MethodHead)
+			}
+		}
+	}
+	return allowed
 }

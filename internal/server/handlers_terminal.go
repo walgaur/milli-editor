@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/coder/websocket"
 
@@ -102,6 +103,12 @@ func (h *handlers) connectTerminal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such terminal")
 		return
 	}
+	// The library would refuse a request that isn't a WebSocket handshake in plain text.
+	if !isWebSocket(r) {
+		w.Header().Set("Upgrade", "websocket")
+		writeError(w, http.StatusUpgradeRequired, api.CodeUpgrade, "connect to a terminal with a WebSocket")
+		return
+	}
 	// checkOrigin has already checked the Origin (it allows the public URL, which the
 	// library's own check doesn't know about).
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
@@ -109,6 +116,23 @@ func (h *handlers) connectTerminal(w http.ResponseWriter, r *http.Request) {
 		return // Accept has answered
 	}
 	s.Serve(r.Context(), conn, client)
+}
+
+// isWebSocket reports whether r is a WebSocket handshake websocket.Accept takes (RFC 6455):
+// "Connection: upgrade", "Upgrade: websocket", version 13 and a key.
+func isWebSocket(r *http.Request) bool {
+	hasToken := func(header, token string) bool {
+		for _, v := range r.Header.Values(header) {
+			for t := range strings.SplitSeq(v, ",") {
+				if strings.EqualFold(strings.TrimSpace(t), token) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return hasToken("Connection", "upgrade") && hasToken("Upgrade", "websocket") &&
+		r.Header.Get("Sec-WebSocket-Version") == "13" && r.Header.Get("Sec-WebSocket-Key") != ""
 }
 
 // root is the open folder ("" when there's no workspace).

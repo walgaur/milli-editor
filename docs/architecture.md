@@ -107,6 +107,8 @@ Handlers are built from two helpers in `respond.go`:
 
 Domain errors become HTTP statuses through one table in `errors.go`. When a package gains a sentinel error, add it there.
 
+Every API error is JSON (`{"error": {"code": …, "message": …}}`), including the router's own answers: a known path with the wrong method gets 405 with an `Allow` header, an unknown path 404, and a terminal connection that isn't a WebSocket 426.
+
 ## The page's event stream
 
 Browsers allow only 6 connections to an `http://` server, shared by every tab. So each page opens one Server-Sent Events stream, `GET /api/v1/events?client=<id>&system=0|1`, and everything arrives on it:
