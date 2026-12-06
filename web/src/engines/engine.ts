@@ -74,14 +74,18 @@ export interface EngineContext {
 
 export type EngineFactory = (ctx: EngineContext) => EditorEngine;
 
-/** The system monospace stack: the default, and the fallback after a chosen font. */
-export const EDITOR_FONT_FAMILY =
-  "ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace";
+/** The system monospace stack: the editor's and the terminal's default, and the fallback after a chosen font. */
+export const SYSTEM_MONOSPACE = "ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace";
 
 /** CSS font-family for the editor: the chosen installed font, then the system stack. */
 export function editorFontFamily(s: EditorSettings): string {
-  const family = s.fontFamily.replace(/["\\]/g, ''); // validated by the server too
-  return family ? `"${family}", ${EDITOR_FONT_FAMILY}` : EDITOR_FONT_FAMILY;
+  return monospaceFontFamily(s.fontFamily);
+}
+
+/** CSS font-family for a chosen installed font ("" = none), then the system stack. */
+export function monospaceFontFamily(name: string): string {
+  const family = name.replace(/["\\]/g, ''); // validated by the server too
+  return family ? `"${family}", ${SYSTEM_MONOSPACE}` : SYSTEM_MONOSPACE;
 }
 
 /** Loads an engine module on demand (each one is a separate bundle chunk). */

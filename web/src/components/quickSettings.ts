@@ -82,8 +82,25 @@ const ITEMS: Item[] = [
   },
   {
     kind: 'choice',
-    label: 'Color theme',
+    label: 'App font',
     tab: 'Appearance',
+    keywords: 'typeface interface ui inter menus',
+    value: () => s().editor.uiFont || 'Inter',
+    options: async () => {
+      const current = s().editor.uiFont;
+      const fonts = (await api.getFonts()).fonts.filter((f) => !f.monospace);
+      const pick = (family: string) => () => updateSettings((d) => (d.editor.uiFont = family));
+      const show = (family: string) => () => previewSettings((d) => (d.editor.uiFont = family));
+      return [
+        { label: 'Inter (built in)', checked: current === '', apply: pick(''), preview: show('') },
+        ...fonts.map((f) => ({ label: f.family, checked: f.family === current, apply: pick(f.family), preview: show(f.family) })),
+      ];
+    },
+  },
+  {
+    kind: 'choice',
+    label: 'Color theme',
+    tab: 'Editor',
     keywords: 'colour scheme syntax highlighting',
     value: () => colorThemeName(s().editor),
     options: () =>
@@ -98,8 +115,8 @@ const ITEMS: Item[] = [
   },
   {
     kind: 'number',
-    label: 'Font size',
-    tab: 'Appearance',
+    label: 'Editor font size',
+    tab: 'Editor',
     keywords: 'zoom text bigger smaller',
     unit: 'px',
     min: FONT_SIZE_MIN,
@@ -109,8 +126,8 @@ const ITEMS: Item[] = [
   },
   {
     kind: 'choice',
-    label: 'Font',
-    tab: 'Appearance',
+    label: 'Editor font',
+    tab: 'Editor',
     keywords: 'typeface family monospace',
     value: () => s().editor.fontFamily || 'System monospace',
     options: async () => {
@@ -118,6 +135,34 @@ const ITEMS: Item[] = [
       const fonts = (await api.getFonts()).fonts.filter((f) => f.monospace);
       const pick = (family: string) => () => updateSettings((d) => (d.editor.fontFamily = family));
       const show = (family: string) => () => previewSettings((d) => (d.editor.fontFamily = family));
+      return [
+        { label: 'System monospace (default)', checked: current === '', apply: pick(''), preview: show('') },
+        ...fonts.map((f) => ({ label: f.family, checked: f.family === current, apply: pick(f.family), preview: show(f.family) })),
+      ];
+    },
+  },
+  {
+    kind: 'number',
+    label: 'Terminal font size',
+    tab: 'Terminal',
+    keywords: 'zoom text bigger smaller shell',
+    unit: 'px',
+    min: FONT_SIZE_MIN,
+    max: FONT_SIZE_MAX,
+    value: () => s().terminal.fontSize,
+    set: (n) => updateSettings((d) => (d.terminal.fontSize = n)),
+  },
+  {
+    kind: 'choice',
+    label: 'Terminal font',
+    tab: 'Terminal',
+    keywords: 'typeface family monospace shell',
+    value: () => s().terminal.fontFamily || 'System monospace',
+    options: async () => {
+      const current = s().terminal.fontFamily;
+      const fonts = (await api.getFonts()).fonts.filter((f) => f.monospace);
+      const pick = (family: string) => () => updateSettings((d) => (d.terminal.fontFamily = family));
+      const show = (family: string) => () => previewSettings((d) => (d.terminal.fontFamily = family));
       return [
         { label: 'System monospace (default)', checked: current === '', apply: pick(''), preview: show('') },
         ...fonts.map((f) => ({ label: f.family, checked: f.family === current, apply: pick(f.family), preview: show(f.family) })),
@@ -487,7 +532,7 @@ function showPalette(only: 'all' | 'settings'): void {
     // While previewing, keep the box short so most of the editor stays visible below it.
     box.classList.toggle('previewing', step.kind === 'choice' && step.options.some((o) => o.preview));
     if (step.kind === 'root') {
-      input.placeholder = only === 'all' ? 'Search files, actions and settings…' : 'Search settings (word wrap, theme, font size…)';
+      input.placeholder = only === 'all' ? 'Search files, actions and settings…' : 'Search settings (word wrap, theme, editor font…)';
       const groups: [string, Item[], number][] = [
         ['Files', q ? fileItems(files) : [], MAX_FILES],
         ['Actions', actions, q ? 6 : actions.length],

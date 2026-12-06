@@ -110,7 +110,7 @@ export interface TerminalSettings {
   mode: TerminalMode;
   /** Program and arguments; "" = the login shell. */
   shell: string;
-  /** "" = the editor's font. */
+  /** The terminal's own font (an installed family); "" = the system monospace font. */
   fontFamily: string;
   /** 8–32, the terminal's own: zooming the editor doesn't change it. */
   fontSize: number;

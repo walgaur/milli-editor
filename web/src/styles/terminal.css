@@ -229,7 +229,7 @@
 .terminal-loading {
   margin: auto;
   color: var(--muted);
-  font-size: 12px;
+  font: 12px var(--term-font, var(--font-mono));
 }
 
 .terminal-split {

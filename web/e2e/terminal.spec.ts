@@ -263,3 +263,49 @@ test('terminal: its font size is separate from the editor font size', async ({ a
   await page.keyboard.press('Control+Digit0');
   await expect.poll(sizes).toBe('editor 15, terminal 14');
 });
+
+test('the editor, the terminal and the app each have their own font', async ({ api, launch }) => {
+  const fonts = (page: Page) =>
+    page.evaluate(() => ({
+      editor: getComputedStyle(document.documentElement).getPropertyValue('--font-code'),
+      terminal: (document.querySelector('.terminal') as HTMLElement).style.getPropertyValue('--term-font'),
+      app: getComputedStyle(document.body).fontFamily,
+    }));
+  await api.settings((s) => {
+    s.editor.fontFamily = 'Editor Mono';
+  });
+  const page = await launch();
+  await page.keyboard.press('Control+Backquote');
+  await expect(isOpen(page).locator('.xterm')).toBeVisible();
+  let f = await fonts(page);
+  expect(f.editor).toContain('Editor Mono');
+  expect(f.terminal).not.toContain('Editor Mono');
+  expect(f.terminal).toMatch(/^ui-monospace/);
+  expect(f.app).toMatch(/^"?Inter/);
+
+  // The terminal's font: only the terminal changes.
+  await api.settings((s) => {
+    s.editor.fontFamily = 'Editor Mono';
+    s.terminal.fontFamily = 'Term Mono';
+  });
+  await page.reload();
+  await page.keyboard.press('Control+Backquote');
+  await expect(isOpen(page).locator('.xterm')).toBeVisible();
+  f = await fonts(page);
+  expect(f.terminal).toMatch(/^"?Term Mono/);
+  expect(f.editor).not.toContain('Term Mono');
+  expect(f.app).toMatch(/^"?Inter/);
+
+  // The app's font: neither code font changes.
+  await api.settings((s) => {
+    s.editor.uiFont = 'App Sans';
+  });
+  await page.reload();
+  await page.keyboard.press('Control+Backquote');
+  await expect(isOpen(page).locator('.xterm')).toBeVisible();
+  f = await fonts(page);
+  expect(f.app).toMatch(/^"?App Sans/);
+  expect(f.editor).toContain('Editor Mono');
+  expect(f.editor).not.toContain('App Sans');
+  expect(f.terminal).toMatch(/^"?Term Mono/);
+});

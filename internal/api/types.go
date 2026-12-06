@@ -176,8 +176,9 @@ type TerminalSettings struct {
 	// Mode is where it opens: "dropdown" slides down over the editor, "panel" sits below it.
 	Mode string `json:"mode" toml:"mode" comment:"\"dropdown\" (slides down over the editor) or \"panel\" (below the editor)"`
 	// Shell is the program (and arguments) to run; "" = the login shell ($SHELL).
-	Shell      string `json:"shell" toml:"shell" comment:"\"\" = your login shell ($SHELL)"`
-	FontFamily string `json:"fontFamily" toml:"font_family" comment:"\"\" = the editor's font"`
+	Shell string `json:"shell" toml:"shell" comment:"\"\" = your login shell ($SHELL)"`
+	// FontFamily is the terminal's own font (an installed family); "" = the system monospace font.
+	FontFamily string `json:"fontFamily" toml:"font_family" comment:"An installed font; \"\" = the system's monospace font"`
 	// FontSize is 8–32, the terminal's own (zooming the editor doesn't change it).
 	FontSize int `json:"fontSize" toml:"font_size" comment:"8 to 32"`
 	// ColorTheme is "editor" (the editor's colours) or a terminal palette id.

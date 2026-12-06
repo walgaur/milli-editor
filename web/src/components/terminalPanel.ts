@@ -2,6 +2,7 @@
 // (Settings → Terminal → Mode). Tabs, each one terminal or a few split side by side or
 // stacked. xterm.js loads the first time a terminal is shown.
 import type { TerminalPane, TerminalSettings } from '../api/types';
+import { monospaceFontFamily } from '../engines/engine';
 import { showToast, store } from '../state/appState';
 import { focusEditor, goTo } from '../state/cursor';
 import { editorColors, onEditorColors } from '../state/editorColors';
@@ -103,9 +104,9 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
   function options(): ViewOptions {
     const t = settings();
     const editor = store.get().settings.editor;
-    const editorFont = getComputedStyle(document.documentElement).getPropertyValue('--font-code').trim() || 'monospace';
     return {
-      fontFamily: t.fontFamily ? `"${t.fontFamily.replace(/["\\]/g, '')}", monospace` : editorFont,
+      // The terminal's own font and size: changing the editor's never changes them.
+      fontFamily: monospaceFontFamily(t.fontFamily),
       fontSize: t.fontSize,
       theme: terminalTheme(t.colorTheme, editorColors(), editor.theme === 'dark'),
       cursorStyle: t.cursorStyle,
@@ -420,14 +421,26 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     const o = options();
     // Padding and the space below the last row show the terminal's own background.
     root.style.setProperty('--term-bg', o.theme.background ?? '');
+    root.style.setProperty('--term-font', o.fontFamily);
     for (const v of shown.values()) v.setOptions(o);
   };
   store.select(
-    (s) => [s.settings.terminal, s.settings.editor.fontFamily, s.settings.editor.theme] as const,
+    (s) => [s.settings.terminal, s.settings.editor.theme] as const,
     () => requestAnimationFrame(applyOptions),
     (a, b) => a.every((v, i) => v === b[i]),
   );
   onEditorColors(() => applyOptions());
+  // A chosen font: apply again once the browser has it, so the cell size is measured with it.
+  store.select(
+    (s) => s.settings.terminal.fontFamily,
+    (family) => {
+      if (family)
+        void document.fonts.load(`14px "${family.replace(/["\\]/g, '')}"`).then(
+          () => requestAnimationFrame(applyOptions),
+          () => {},
+        );
+    },
+  );
   terminalStore.select(
     (s) => s.focusRequest,
     (n) => {

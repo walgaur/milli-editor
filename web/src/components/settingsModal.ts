@@ -171,21 +171,12 @@ class SettingsView {
         'Run, the active tab, selection and focus. Shades are worked out for light and dark.',
         'color highlight tint',
       ),
-      this.row('App font', this.appFontSelect(), 'Menus, panels and buttons. Code uses the font below.', 'typeface interface ui inter'),
       this.row(
-        'Color theme',
-        this.colorThemeSelect(),
-        'Each editor engine has its own themes and remembers its choice.',
-        'colour scheme syntax highlighting',
+        'App font',
+        this.appFontSelect(),
+        'Menus, panels and buttons. The editor and the terminal each have their own font.',
+        'typeface interface ui inter',
       ),
-      this.row('Font size', this.fontSizeStepper(), undefined, 'zoom text bigger smaller'),
-      h('div', { class: 'settings-block', dataset: { keywords: 'typeface family monospace' } }, [
-        h('div', { class: 'settings-label' }, [
-          h('span', { text: 'Font' }),
-          h('small', { text: 'Fonts installed on this computer. Also used for STDIN and the output.' }),
-        ]),
-        this.fonts.element,
-      ]),
     ]);
     this.addPane('editor', [
       this.row(
@@ -194,6 +185,13 @@ class SettingsView {
         'Open files carry over; undo history restarts.',
         'monaco codemirror ace prism lightweight',
       ),
+      this.row(
+        'Color theme',
+        this.colorThemeSelect(),
+        'Each editor engine has its own themes and remembers its choice.',
+        'colour scheme syntax highlighting',
+      ),
+      this.row('Font size', this.fontSizeStepper(), 'The terminal has its own.', 'zoom text bigger smaller'),
       this.row(
         'Tab size',
         this.segmented(
@@ -232,6 +230,13 @@ class SettingsView {
         'Animated cursor movement (Monaco, CodeMirror, Ace).',
         'cursor animation',
       ),
+      h('div', { class: 'settings-block', dataset: { keywords: 'typeface family monospace' } }, [
+        h('div', { class: 'settings-label' }, [
+          h('span', { text: 'Font' }),
+          h('small', { text: 'Fonts installed on this computer. Also used for STDIN and the output; the terminal has its own.' }),
+        ]),
+        this.fonts.element,
+      ]),
     ]);
     this.addPane('running', [
       this.row(
@@ -284,8 +289,13 @@ class SettingsView {
         'quake dropdown panel dock position',
       ),
       this.row('Color theme', this.terminalThemeSelect(), 'Match editor uses the editor’s colors.', 'colour scheme palette'),
-      this.row('Font size', this.terminalFontSizeSelect(), undefined, 'text bigger smaller zoom'),
-      this.row('Font', this.terminalFontSelect(), undefined, 'typeface family monospace'),
+      this.row(
+        'Font size',
+        this.terminalFontSizeSelect(),
+        'Its own, apart from the editor’s. Zoom keys and Ctrl+wheel in the terminal change it.',
+        'text bigger smaller zoom',
+      ),
+      this.row('Font', this.terminalFontSelect(), 'Its own, apart from the editor’s.', 'typeface family monospace'),
       this.row(
         'Cursor',
         this.segmented(
@@ -595,13 +605,13 @@ class SettingsView {
           s.editor.theme = d.editor.theme;
           s.editor.accent = d.editor.accent;
           s.editor.uiFont = d.editor.uiFont;
-          s.editor.colorThemes = {};
-          s.editor.fontFamily = d.editor.fontFamily;
-          s.editor.fontSize = d.editor.fontSize;
         });
         break;
       case 'editor':
         updateSettings((s) => {
+          s.editor.colorThemes = {};
+          s.editor.fontFamily = d.editor.fontFamily;
+          s.editor.fontSize = d.editor.fontSize;
           s.editor.engine = d.editor.engine;
           s.editor.tabSize = d.editor.tabSize;
           s.editor.wordWrap = d.editor.wordWrap;
@@ -883,7 +893,7 @@ class SettingsView {
     return select;
   }
 
-  /** The editor's font, or an installed monospaced one. */
+  /** The terminal's own font: the system monospace one, or an installed monospaced one. */
   private terminalFontSelect(): HTMLElement {
     const select = h('select', { class: 'select' });
     let families: string[] = [];
@@ -891,7 +901,7 @@ class SettingsView {
       const current = store.get().settings.terminal.fontFamily;
       const list = current && !families.includes(current) ? [current, ...families] : families;
       select.replaceChildren(
-        h('option', { text: 'Same as the editor', attrs: { value: '' } }),
+        h('option', { text: 'System monospace (default)', attrs: { value: '' } }),
         ...list.map((f) => h('option', { text: f, attrs: { value: f } })),
       );
       select.value = current;
