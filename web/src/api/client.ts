@@ -83,6 +83,16 @@ export const CLIENT_ID: string =
 /** Request bodies up to this size are sent with keepalive (browsers cap all of them at 64 KB). */
 const KEEPALIVE_LIMIT = 16 * 1024;
 
+let unloading = false;
+
+/**
+ * The page is going away (a reload, a close): changes sent from now on use keepalive, so
+ * they still arrive. Only then: browsers share one small keepalive budget per page.
+ */
+export function pageUnloading(): void {
+  unloading = true;
+}
+
 async function request<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const init: RequestInit = {
     method,
@@ -94,9 +104,8 @@ async function request<T>(method: Method, path: string, body?: unknown, signal?:
   if (body !== undefined) {
     init.headers = { ...init.headers, 'Content-Type': 'application/json' };
     init.body = JSON.stringify(body);
-    // A change sent as the page goes away (a reload, a close) still arrives. Browsers
-    // allow this for small bodies only.
-    if (init.body.length < KEEPALIVE_LIMIT) init.keepalive = true;
+    // A change sent as the page goes away still arrives (small bodies only).
+    if (unloading && init.body.length < KEEPALIVE_LIMIT) init.keepalive = true;
   }
 
   let res: Response;
@@ -312,7 +321,8 @@ export interface PageEventHandlers {
   /** Unsaved edits from the page that had the editor are waiting to be collected. */
   handoff: () => void;
   open?: () => void;
-  error?: () => void;
+  /** `closed`: the browser gave up (an answer other than 200) and won't reconnect by itself. */
+  error?: (closed: boolean) => void;
 }
 
 /**
@@ -326,11 +336,13 @@ export function openPageEvents(system: boolean, on: PageEventHandlers): () => vo
   });
   const listen = <T>(name: string, fn: (v: T) => void): void => {
     source.addEventListener(name, (msg) => {
+      let value: T;
       try {
-        fn(JSON.parse((msg as MessageEvent<string>).data) as T);
+        value = JSON.parse((msg as MessageEvent<string>).data) as T;
       } catch {
-        // Ignore malformed events.
+        return; // a malformed event is skipped
       }
+      fn(value); // outside the try: a handler's error shows in the console
     });
   };
   listen('fs', on.fs);
@@ -341,7 +353,8 @@ export function openPageEvents(system: boolean, on: PageEventHandlers): () => vo
   listen('taken', on.taken);
   listen('handoff', on.handoff);
   if (on.open) source.onopen = on.open;
-  if (on.error) source.onerror = on.error;
+  const onError = on.error;
+  if (onError) source.onerror = () => onError(source.readyState === EventSource.CLOSED);
   return () => source.close();
 }
 

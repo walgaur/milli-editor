@@ -21,8 +21,6 @@ export interface TerminalState {
   info: Record<string, TerminalInfo>;
   /** Bumped to ask the panel to focus the active pane. */
   focusRequest: number;
-  /** Terminals started or being started (opening is async). */
-  busy: boolean;
 }
 
 export const DEFAULT_TERMINAL_LAYOUT: TerminalLayout = {
@@ -38,7 +36,6 @@ export const terminalStore = new Store<TerminalState>({
   layout: DEFAULT_TERMINAL_LAYOUT,
   info: {},
   focusRequest: 0,
-  busy: false,
 });
 
 const persist = debounce(() => {
@@ -166,7 +163,17 @@ async function startTerminal(cwd: string): Promise<string | null> {
   }
 }
 
-let checked = false;
+/** The check against the server's terminals, shared by every caller; null until asked (and again after the terminal is turned off). */
+let checking: Promise<boolean> | null = null;
+
+/** Checks once (see check); callers at the same time share it. A failed check is tried again next time. */
+function ensureChecked(): Promise<boolean> {
+  checking ??= check().then((ok) => {
+    if (!ok) checking = null;
+    return ok;
+  });
+  return checking;
+}
 
 /**
  * Matches the layout with the terminals running on the server: a pane whose terminal is
@@ -220,18 +227,12 @@ async function check(): Promise<boolean> {
 
 /** Shows the terminal (starting one if there is none); focuses it unless told not to. */
 export async function openTerminal(focus = true): Promise<void> {
-  if (!checked) {
-    terminalStore.set({ busy: true });
-    const ok = await check();
-    terminalStore.set({ busy: false });
-    if (!ok) {
-      updateLayout(() => ({ open: false }));
-      return;
-    }
-    checked = true;
+  if (!(await ensureChecked())) {
+    updateLayout(() => ({ open: false }));
+    return;
   }
   if (terminalStore.get().layout.tabs.length === 0) {
-    await newTab('', focus);
+    await addTab('', focus);
     return;
   }
   updateLayout(() => ({ open: true }));
@@ -279,17 +280,20 @@ function requestFocus(): void {
 
 /** A new tab with one terminal, in `cwd` (absolute, or relative to the open folder; "" = the open folder). */
 export async function newTab(cwd = '', focus = true): Promise<void> {
-  if (!checked) {
-    await openTerminal(false);
-    if (!checked) return;
+  if (!(await ensureChecked())) {
+    updateLayout(() => ({ open: false }));
+    return;
   }
+  await addTab(cwd, focus);
+}
+
+/** Starts a terminal in a new tab (the server's terminals have been checked). */
+async function addTab(cwd: string, focus: boolean): Promise<void> {
   if (terminalStore.get().layout.tabs.length >= MAX_TABS) {
     showToast(`At most ${MAX_TABS} terminal tabs.`);
     return;
   }
-  terminalStore.set({ busy: true });
   const id = await startTerminal(cwd);
-  terminalStore.set({ busy: false });
   if (!id) return;
   updateLayout((l) => {
     const tabs = [...l.tabs, { root: { session: id, cwd: terminalStore.get().info[id]?.cwd }, focused: id }];
@@ -312,9 +316,7 @@ export async function splitPane(direction: 'row' | 'column'): Promise<void> {
   }
   const target = tab.focused || sessionsOf(tab)[0];
   const cwd = terminalStore.get().info[target]?.cwd ?? '';
-  terminalStore.set({ busy: true });
   const id = await startTerminal(cwd);
-  terminalStore.set({ busy: false });
   if (!id) return;
   // The layout may have changed meanwhile (folders are saved as they change): find the tab again.
   const now = terminalStore.get().layout;
@@ -425,13 +427,22 @@ export function cyclePane(step: number): void {
   }
 }
 
-/** Sets the sizes of a split (found by identity in the active tab). */
-export function setSplitSizes(split: TerminalPane, sizes: number[]): void {
+/**
+ * Sets the sizes of a split in the active tab, found by its path from the tab's root (the
+ * child index at each level): split objects are replaced whenever a shell changes folder,
+ * so the panel can't hold on to one.
+ */
+export function setSplitSizes(path: number[], sizes: number[]): void {
   const l = terminalStore.get().layout;
   const tab = activeTabOf(l);
   if (!tab) return;
+  const at = (p: TerminalPane, depth: number): TerminalPane => {
+    if (!p.split) return p;
+    if (depth === path.length) return p.children?.length === sizes.length ? { ...p, sizes } : p;
+    return { ...p, children: (p.children ?? []).map((c, i) => (i === path[depth] ? at(c, depth + 1) : c)) };
+  };
   const tabs = [...l.tabs];
-  tabs[l.active] = { ...tab, root: mapSplit(tab.root, split, (p) => ({ ...p, sizes })) };
+  tabs[l.active] = { ...tab, root: at(tab.root, 0) };
   setLayout({ ...l, tabs });
 }
 
@@ -459,7 +470,7 @@ appStore.select(
   (s) => s.settings.terminal.enabled,
   (on, was) => {
     if (on || was === undefined) return;
-    checked = false;
+    checking = null;
     terminalStore.set({ info: {} });
     updateLayout(() => ({ tabs: [], active: 0, open: false, maximized: false }));
   },

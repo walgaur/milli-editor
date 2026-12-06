@@ -30,10 +30,12 @@ export function mountTabs(parent: HTMLElement): void {
   // Re-render when anything visible on a tab changes.
   store.select(
     (s) => {
-      const tabs = s.tabs.map((t) => `${t.path}|${t.status}|${isUnsaved(t)}|${s.runs[t.path]?.running ?? false}`).join('\n');
-      const langs = s.languages.length + Object.keys(s.overrides).length;
+      // Each tab's language (its icon) is in the key: an override or a rename changes it.
+      const tabs = s.tabs
+        .map((t) => `${t.path}|${t.status}|${isUnsaved(t)}|${s.runs[t.path]?.running ?? false}|${effectiveLanguage(t.path)?.id ?? ''}`)
+        .join('\n');
       const ws = s.workspace ? `${s.workspace.root}|${s.workspace.temporary}` : '';
-      return `${tabs}\u0000${s.activePath ?? ''}\u0000${langs}\u0000${ws}`;
+      return `${tabs}\u0000${s.activePath ?? ''}\u0000${ws}`;
     },
     () => render(),
   );

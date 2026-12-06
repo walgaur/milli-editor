@@ -44,6 +44,8 @@ export function togglePopupMenu(anchor: HTMLElement, title: string, items: MenuI
           click: () => {
             item.onSelect(); // before close: choosing ends the preview without reverting
             close();
+            // Back to the button (unless the choice moved focus elsewhere), like Escape.
+            if (document.activeElement === document.body && anchor.isConnected) anchor.focus({ preventScroll: true });
           },
           focus: () => item.preview?.(),
           mouseenter: (e) => (e.currentTarget as HTMLElement).focus({ preventScroll: true }),

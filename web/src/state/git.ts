@@ -63,10 +63,15 @@ export const GIT_LABELS: Record<string, string> = {
 };
 
 let asking = false;
+let askAgain = false;
 
-/** Asks the server for the status now. */
+/** Asks the server for the status now (once more after the ask on its way, if there is one). */
 export async function refreshGit(): Promise<void> {
-  if (asking || store.get().unauthorized) return;
+  if (store.get().unauthorized) return;
+  if (asking) {
+    askAgain = true; // e.g. a folder switch during a refresh: its answer is for the old folder
+    return;
+  }
   asking = true;
   try {
     applyGitStatus(await api.getGitStatus());
@@ -74,13 +79,20 @@ export async function refreshGit(): Promise<void> {
     // The markers are a hint; they come with the next event.
   } finally {
     asking = false;
+    if (askAgain) {
+      askAgain = false;
+      void refreshGit();
+    }
   }
 }
 
-/** Asks again when the folder or the setting changes, and when the window gets focus. */
+/**
+ * Asks again when the folder changes and when the window gets focus. (Turning git changes on
+ * or off needs no ask: the server looks again when it saves the setting, and sends the result.)
+ */
 export function watchGit(): void {
   store.select(
-    (s) => `${s.workspace?.root ?? ''}|${s.settings.editor.gitChanges}`,
+    (s) => s.workspace?.root ?? '',
     () => void refreshGit(),
   );
   window.addEventListener('focus', () => void refreshGit());

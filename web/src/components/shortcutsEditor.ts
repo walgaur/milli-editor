@@ -20,6 +20,8 @@ import { icon } from '../util/icons';
 export interface ShortcutsEditor {
   element: HTMLElement;
   sync(): void;
+  /** Ends a recording in progress (the editor is going away; a removed button may not blur). */
+  dispose(): void;
 }
 
 /** Stores a binding as an override, or drops the override when it equals the default. */
@@ -63,7 +65,7 @@ export function shortcutsEditor(): ShortcutsEditor {
     resetAll.disabled = Object.keys(store.get().settings.keybindings).length === 0;
   });
 
-  return { element, sync: () => syncers.forEach((fn) => fn()) };
+  return { element, sync: () => syncers.forEach((fn) => fn()), dispose: () => setCapturingShortcut(false) };
 }
 
 function shortcutRow(action: ActionDef, syncers: (() => void)[]): HTMLElement {

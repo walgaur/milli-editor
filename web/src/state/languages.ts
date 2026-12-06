@@ -41,14 +41,20 @@ export function highlightLanguageId(relPath: string): string {
   return effectiveLanguage(relPath)?.monacoId ?? 'plaintext';
 }
 
+/** Counts refreshLanguages calls, so an answer that arrives after a newer ask is dropped. */
+let asked = 0;
+
 /**
  * Asks the server again which compilers/interpreters it finds (after a setting changed).
  * `rescan` makes it look on disk again instead of reusing its last look (the ↻ button).
  */
 export async function refreshLanguages(rescan = false): Promise<void> {
+  const ask = ++asked;
   await settingsSaved();
   try {
-    applyLanguages(await api.getLanguages(rescan));
+    const languages = await api.getLanguages(rescan);
+    // Only the latest ask's answer counts: an older one would bring back an earlier pick.
+    if (ask === asked) applyLanguages(languages);
   } catch {
     // Keep the old list; the next change or reload tries again.
   }

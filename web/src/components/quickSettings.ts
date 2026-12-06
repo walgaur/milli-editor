@@ -421,6 +421,7 @@ function showPalette(only: 'all' | 'settings'): void {
     | { kind: 'number'; item: Item & { kind: 'number' } } = { kind: 'root' };
   let rows: Row[] = [];
   let active = 0;
+  /** Counts choices opened: choices that load slowly show only if nothing happened since. */
   let loading = 0;
 
   function close(): void {
@@ -514,7 +515,7 @@ function showPalette(only: 'all' | 'settings'): void {
         if (got instanceof Promise) {
           foot.textContent = 'Loading…';
           got.then(show).catch((err: unknown) => {
-            foot.textContent = `Couldn't load the choices: ${api.errorMessage(err)}`;
+            if (seq === loading && open) foot.textContent = `Couldn't load the choices: ${api.errorMessage(err)}`;
           });
         } else show(got);
       }
@@ -522,6 +523,7 @@ function showPalette(only: 'all' | 'settings'): void {
   }
 
   function back(): void {
+    loading++; // choices still loading aren't shown any more
     cancelPreview();
     step = { kind: 'root' };
     input.value = '';
@@ -618,7 +620,10 @@ function showPalette(only: 'all' | 'settings'): void {
     setActive(0);
   }
 
-  input.addEventListener('input', () => render());
+  input.addEventListener('input', () => {
+    if (step.kind === 'root') loading++; // typed on: a choice still loading isn't wanted
+    render();
+  });
   input.addEventListener('keydown', (e) => {
     switch (e.key) {
       case 'ArrowDown':

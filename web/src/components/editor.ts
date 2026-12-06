@@ -2,7 +2,7 @@
 // placeholders. Engine-specific code lives in src/engines/.
 import type { EditorEngineId } from '../api/types';
 import { type EditorEngine, editorFontFamily, loadEngine } from '../engines/engine';
-import { activeTab, store, type Tab } from '../state/appState';
+import { activeTab, showToast, store, type Tab } from '../state/appState';
 import { publishCursor, setEditorFocus, setGoTo } from '../state/cursor';
 import { attachEngine, getContent, getSession, onDocumentEdit, setDocumentLanguage } from '../state/documents';
 import { setEditorColors } from '../state/editorColors';
@@ -56,9 +56,16 @@ export function mountEditor(parent: HTMLElement): void {
   /** Shown instead of the editor while an engine loads or after it failed to load. */
   let engineStatus: string | null = null;
   let loadSeq = 0;
+  /** The colours couldn't be read yet (nothing shown): read again when a file is shown. */
+  let colorsPending = false;
 
   async function switchEngine(id: EditorEngineId): Promise<void> {
     const seq = ++loadSeq;
+    // Where the shown file is (the new engine starts it at the top otherwise).
+    const shownPath = engine && !engineStatus ? store.get().activePath : null;
+    const cursor = shownPath ? engine?.cursorPosition() : null;
+    const top = shownPath ? engine?.scrollMetrics()?.top : undefined;
+    const previous = engine;
     engineStatus = `Loading the ${engineName(id)} editor…`;
     showActive();
     try {
@@ -84,9 +91,20 @@ export function mountEditor(parent: HTMLElement): void {
       void document.fonts.ready.then(() => next.refreshFonts());
     } catch (err) {
       if (seq !== loadSeq) return;
-      engineStatus = `Couldn't load the ${engineName(id)} editor: ${err instanceof Error ? err.message : String(err)}`;
+      const why = err instanceof Error ? err.message : String(err);
+      if (previous) {
+        // The editor in use stays (it still has every file): typing goes on.
+        engineStatus = null;
+        showToast(`Couldn't load the ${engineName(id)} editor: ${why}. Still using the one you had.`);
+      } else {
+        engineStatus = `Couldn't load the ${engineName(id)} editor: ${why}`;
+      }
     }
     showActive();
+    if (engine !== previous && cursor && shownPath === store.get().activePath && !host.hidden) {
+      engine?.goTo(cursor.line, cursor.column);
+      if (top !== undefined) engine?.scrollTo(top);
+    }
   }
 
   function showActive(): void {
@@ -96,6 +114,7 @@ export function mountEditor(parent: HTMLElement): void {
       host.hidden = false;
       placeholder.hidden = true;
       engine.show(session);
+      if (colorsPending) applyEditorColors();
       engine.focus();
       minimap.textChanged(true);
     } else {
@@ -145,6 +164,10 @@ export function mountEditor(parent: HTMLElement): void {
   function applyEditorColors(): void {
     if (!engine) return;
     const colors = engine.editorColors();
+    // With no file shown some engines (CodeMirror, Prism) have no background of their own;
+    // a transparent one would give the card and the terminal the wrong colours.
+    colorsPending = /^transparent$|^rgba\(.*,\s*0\)$/.test(colors.background.trim());
+    if (colorsPending) return;
     host.style.setProperty('--editor-bg', colors.background);
     host.style.setProperty('--editor-fg', colors.foreground);
     setEditorColors(colors);

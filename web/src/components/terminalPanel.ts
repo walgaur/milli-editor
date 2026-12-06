@@ -184,12 +184,13 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
       body.append(h('div', { class: 'terminal-loading', text: 'Starting the terminal…' }));
       return;
     }
-    body.append(renderPane(tab.root, true));
+    body.append(renderPane(tab.root, true, []));
     if (focused) shown.get(focused)?.focus();
     requestAnimationFrame(fitAll);
   }
 
-  function renderPane(p: TerminalPane, single: boolean): HTMLElement {
+  /** `path` is the pane's place in the tab: the child index at each level. */
+  function renderPane(p: TerminalPane, single: boolean, path: number[]): HTMLElement {
     if (!p.split) {
       const id = p.session ?? '';
       const pane = h('div', { class: 'terminal-pane', dataset: { session: id } });
@@ -213,8 +214,8 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     const sizes = p.sizes ?? children.map(() => 1 / children.length);
     const cells: HTMLElement[] = [];
     children.forEach((c, i) => {
-      if (i > 0) split.append(divider(p, i, cells, split));
-      const cell = renderPane(c, false);
+      if (i > 0) split.append(divider(p, path, i, cells, split));
+      const cell = renderPane(c, false, [...path, i]);
       cell.style.flex = `${sizes[i]} 1 0`;
       cells.push(cell);
       split.append(cell);
@@ -223,15 +224,17 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
   }
 
   /** The line between panes i-1 and i: dragging it moves space between those two. */
-  function divider(p: TerminalPane, i: number, cells: HTMLElement[], split: HTMLElement): HTMLElement {
+  function divider(p: TerminalPane, path: number[], i: number, cells: HTMLElement[], split: HTMLElement): HTMLElement {
     const row = p.split === 'row';
     const d = h('div', { class: `terminal-divider ${p.split}`, attrs: { role: 'separator' } });
     let start: number[] = [];
+    let live: number[] = []; // sizes while dragging; saved on release
     let total = 1;
     makeResizable(d, {
       axis: row ? 'x' : 'y',
       onStart: () => {
         start = [...(p.sizes ?? cells.map(() => 1 / cells.length))];
+        live = start;
         total = row ? split.clientWidth : split.clientHeight;
       },
       onDrag: (delta) => {
@@ -242,27 +245,34 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
         sizes[i - 1] = a;
         sizes[i] = pair - a;
         cells.forEach((c, k) => (c.style.flex = `${sizes[k]} 1 0`));
-        p.sizes = sizes; // live; saved on release
+        live = sizes;
         fitAll();
       },
-      onEnd: () => {
-        if (p.sizes) setSplitSizes(p, [...p.sizes]);
-      },
+      onEnd: () => setSplitSizes(path, live),
     });
     return d;
   }
 
   let tabsKey = '';
-  /** The tab being renamed (its name is a text box until Enter, Escape or a click away). */
-  let renaming = -1;
+  /**
+   * A terminal in the tab being renamed (its name is a text box until Enter, Escape or a click
+   * away). Not the tab's place: a tab before it can close while the name is typed.
+   */
+  let renaming: string | null = null;
+
+  /** Where the tab being renamed is now (-1: none, or it closed). */
+  function renamingIndex(): number {
+    const id = renaming;
+    return id === null ? -1 : terminalStore.get().layout.tabs.findIndex((t) => sessionsOf(t).includes(id));
+  }
 
   function startRename(index: number): void {
-    renaming = index;
+    renaming = terminalStore.get().layout.tabs[index]?.focused ?? null;
     tabsKey = '';
     renderTabs();
   }
 
-  function renameBox(index: number, current: string): HTMLElement {
+  function renameBox(current: string): HTMLElement {
     const input = h('input', {
       class: 'terminal-tab-input',
       attrs: { type: 'text', value: current, maxlength: String(MAX_TAB_NAME), spellcheck: 'false', 'aria-label': 'Tab name' },
@@ -272,11 +282,12 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     const finish = (save: boolean, backToShell: boolean): void => {
       if (done) return;
       done = true;
-      renaming = -1;
+      const index = renamingIndex();
+      renaming = null;
       tabsKey = '';
-      if (save) renameTab(index, input.value);
+      if (save && index >= 0) renameTab(index, input.value);
       renderTabs();
-      if (backToShell) setActiveTab(index);
+      if (backToShell && index >= 0) setActiveTab(index);
     };
     input.addEventListener('keydown', (e) => {
       e.stopPropagation(); // typing a name, not shortcuts
@@ -299,15 +310,16 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
 
   function renderTabs(): void {
     const { layout, info } = terminalStore.get();
-    if (renaming >= layout.tabs.length) renaming = -1;
+    const renamingAt = renamingIndex();
+    if (renamingAt < 0) renaming = null; // its tab closed
     const labels = layout.tabs.map((t) => {
       const n = sessionsOf(t).length;
       return `${t.name || info[t.focused]?.title || 'Terminal'}${n > 1 ? ` (${n})` : ''}`;
     });
-    const key = `${layout.active}|${renaming}|${labels.join('|')}`;
+    const key = `${layout.active}|${renamingAt}|${labels.join('|')}`;
     if (key === tabsKey) return;
     // A name being typed isn't swept away by the shell changing its title.
-    if (renaming >= 0 && tabsEl.querySelector('.terminal-tab-input')) return;
+    if (renamingAt >= 0 && tabsEl.querySelector('.terminal-tab-input')) return;
     tabsKey = key;
     tabsEl.replaceChildren(
       ...layout.tabs.map((t, i) => {
@@ -325,7 +337,7 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
         });
         close.append(icon('close', 12));
         // While its name is typed the tab is a plain element: a text box can't sit in a button.
-        const editing = i === renaming;
+        const editing = i === renamingAt;
         return h(
           editing ? 'div' : 'button',
           {
@@ -353,7 +365,7 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
           },
           [
             icon('terminal', 13),
-            editing ? renameBox(i, t.name || info[t.focused]?.title || '') : h('span', { class: 'terminal-tab-name', text: labels[i] }),
+            editing ? renameBox(t.name || info[t.focused]?.title || '') : h('span', { class: 'terminal-tab-name', text: labels[i] }),
             close,
           ],
         );
@@ -440,13 +452,18 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     const found = searchInput.value ? focusedView()?.find(searchInput.value) : undefined;
     searchInput.classList.toggle('missing', found === false);
   });
-  root.addEventListener('keydown', (e) => {
-    if (e.ctrlKey && e.shiftKey && e.code === 'KeyF') {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleSearch(true);
-    }
-  });
+  // Captured on the way down: the terminal itself would take Ctrl+Shift+F (as ^F for the shell).
+  root.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.ctrlKey && e.shiftKey && e.code === 'KeyF') {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSearch(true);
+      }
+    },
+    { capture: true },
+  );
 
   // ---------------------------------------------------------------- paths
 
@@ -514,9 +531,12 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     (n) => {
       if (n === 0) return;
       const focus = (): void => {
+        // A name being typed keeps focus: a double-click's clicks ask for the shell first,
+        // and on a slow frame that request can land after the rename box opened.
+        if (renaming !== null) return;
         const v = focusedView();
         if (v) v.focus();
-        else if (!views) void loading?.then(() => requestAnimationFrame(() => focusedView()?.focus()));
+        else if (!views) void loading?.then(() => requestAnimationFrame(focus));
       };
       requestAnimationFrame(focus);
     },

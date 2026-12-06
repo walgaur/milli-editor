@@ -194,7 +194,10 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
         reconfigure();
         onThemeApplied();
       },
-      (err: unknown) => console.error(`milli: couldn't load the ${id} theme`, err),
+      (err: unknown) => {
+        console.error(`milli: couldn't load the ${id} theme`, err);
+        if (themeKey === key) themeKey = ''; // picking it again tries again
+      },
     );
   }
   applyTheme(initial);

@@ -48,13 +48,13 @@ import { activeRun, showToast, store } from './state/appState';
 import { watchGit } from './state/git';
 import { installKeybindings } from './state/keybindings';
 import { applyLanguages } from './state/languages';
-import { applyServerState, flushLayout } from './state/layout';
+import { applyServerState } from './state/layout';
 import { claimEditor, collectHandoffs, leaveEditor, leftEditor, showOpenElsewhere } from './state/oneEditor';
 import { startPageEvents } from './state/pageEvents';
 import { runActive } from './state/run';
-import { applyLocalSettings, flushSettings, syncSettingsFromDisk } from './state/settings';
+import { flushPending } from './state/session';
+import { applyLocalSettings, syncSettingsFromDisk } from './state/settings';
 import { hasUnsavedTabs, saveActive } from './state/tabs';
-import { flushTerminalLayout } from './state/terminal';
 import { setWorkspace } from './state/workspace';
 import { applyAppearance } from './theme/appearance';
 import { h } from './util/dom';
@@ -106,9 +106,8 @@ function bindGlobalShortcuts(): void {
   });
 
   window.addEventListener('beforeunload', (e) => {
-    flushSettings();
-    flushLayout();
-    flushTerminalLayout();
+    api.pageUnloading();
+    void flushPending();
     if (hasUnsavedTabs() && !leftEditor()) {
       e.preventDefault();
       e.returnValue = '';
@@ -180,10 +179,16 @@ async function start(): Promise<void> {
   bindGlobalShortcuts();
   initQuickOpen();
 
-  void loadInitialData().then(() => {
+  const loaded = loadInitialData();
+  // The stream opens now, not after the load: file changes made meanwhile aren't missed, and
+  // the claim stays this page's (a claim without a stream is held for a few seconds only).
+  startPageEvents({
+    taken: () => void leaveEditor(),
+    // The other page saved its settings as it left: read them again before taking its tabs.
+    handoff: () => void loaded.then(() => Promise.all([syncSettingsFromDisk().catch(() => {}), collectHandoffs()])),
+  });
+  void loaded.then(() => {
     if (store.get().unauthorized) return;
-    // After settings loaded: system usage may be turned off.
-    startPageEvents({ taken: () => void leaveEditor(), handoff: () => void collectHandoffs() });
     watchGit();
     void collectHandoffs(); // opened with "Use here": the session left by the other page
   });

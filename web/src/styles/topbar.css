@@ -235,7 +235,7 @@
 
 .btn-run.running {
   background: var(--bad);
-  color: #fff;
+  color: var(--on-bad);
 }
 
 .run-icon {

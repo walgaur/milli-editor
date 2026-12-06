@@ -55,7 +55,7 @@
 }
 
 .console-echo {
-  color: var(--accent);
+  color: var(--accent-fg);
   font-weight: 600;
 }
 
@@ -76,7 +76,7 @@
 }
 
 .console-prompt {
-  color: var(--accent);
+  color: var(--accent-fg);
   font: 600 13px var(--font-mono);
 }
 

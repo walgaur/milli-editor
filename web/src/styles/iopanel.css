@@ -185,7 +185,7 @@
 }
 
 .run-status.running {
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 
 .run-status.running::before {

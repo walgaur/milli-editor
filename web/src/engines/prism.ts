@@ -91,7 +91,10 @@ export const createPrismEngine: EngineFactory = ({ host, settings: initial, onCu
         root.classList.toggle('pce-default', isDefault);
         onThemeApplied();
       },
-      (err: unknown) => console.error(`milli: couldn't load the ${name} theme`, err),
+      (err: unknown) => {
+        console.error(`milli: couldn't load the ${name} theme`, err);
+        if (themeKey === key) themeKey = ''; // picking it again tries again
+      },
     );
   }
   applyTheme(settings);

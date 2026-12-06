@@ -4,7 +4,16 @@ import { ErrorCode, type FileContent } from '../api/types';
 import { confirmUnsaved } from '../components/confirmDialog';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { getTab, showToast, store, type Tab, updateTab } from './appState';
-import { createDocument, disposeDocument, getContent, markSaved, renameDocument, replaceContent, setEditedContent } from './documents';
+import {
+  createDocument,
+  disposeDocument,
+  getContent,
+  markSaved,
+  renameDocument,
+  replaceContent,
+  setDocumentLanguage,
+  setEditedContent,
+} from './documents';
 import { highlightLanguageId } from './languages';
 import { forgetRuns, renameRuns } from './run';
 import { flushFileCases } from './testcases';
@@ -63,13 +72,36 @@ async function loadTab(path: string): Promise<void> {
   }
 }
 
+/** Each file's save on its way, and the one asked for meanwhile (it goes once that's done). */
+const saving = new Map<string, Promise<boolean>>();
+const saveNext = new Map<string, Promise<boolean>>();
+
 /**
  * Saves a tab to disk. With `force` the conflict check is skipped (overwrite).
- * Returns true on success.
+ * Returns true on success. Asked while a save of the file is on its way, it saves once more
+ * after that one, so edits typed meanwhile aren't dropped (repeated asks share that save).
  */
-export async function saveFile(path: string, force = false): Promise<boolean> {
+export function saveFile(path: string, force = false): Promise<boolean> {
+  const running = saving.get(path);
+  if (running) {
+    let next = saveNext.get(path);
+    if (!next) {
+      next = running.then(() => {
+        saveNext.delete(path);
+        return saveFile(path, force);
+      });
+      saveNext.set(path, next);
+    }
+    return next;
+  }
+  const save = saveNow(path, force).finally(() => saving.delete(path));
+  saving.set(path, save);
+  return save;
+}
+
+async function saveNow(path: string, force: boolean): Promise<boolean> {
   const tab = getTab(path);
-  if (tab?.status !== 'ready' || tab.saving) return false;
+  if (tab?.status !== 'ready') return false;
   const content = getContent(path) ?? '';
   updateTab(path, { saving: true });
   try {
@@ -153,6 +185,11 @@ export function renameTabs(from: string, to: string): void {
     tabs: s.tabs.map((t) => (isWithin(t.path, from) ? { ...t, path: replacePrefix(t.path, from, to), deletedOnDisk: false } : t)),
     activePath: s.activePath !== null && isWithin(s.activePath, from) ? replacePrefix(s.activePath, from, to) : s.activePath,
   }));
+  // A new extension is a new language: a.txt renamed to a.cpp is highlighted as C++.
+  for (const tab of moved) {
+    const path = replacePrefix(tab.path, from, to);
+    setDocumentLanguage(path, highlightLanguageId(path));
+  }
 }
 
 /** Replaces the tab's content with the disk version. */
@@ -193,6 +230,10 @@ export function overwriteDisk(path: string): void {
 }
 
 /** Called when a file may have changed on disk (created/changed events). */
+/** The latest disk check of each file: two quick writes mean two reads, and only the last counts. */
+const latestCheck = new Map<string, number>();
+let checks = 0;
+
 export async function checkDiskChange(path: string): Promise<void> {
   const tab = getTab(path);
   if (!tab || tab.status === 'loading') return;
@@ -200,12 +241,20 @@ export async function checkDiskChange(path: string): Promise<void> {
     await reloadFromDisk(path);
     return;
   }
+  const check = ++checks;
+  latestCheck.set(path, check);
   let file: FileContent;
   try {
     file = await api.readFile(path);
-  } catch {
-    return; // vanished again or unreadable; a delete event will follow if relevant
+    if (latestCheck.get(path) !== check) return; // a newer read decides
+  } catch (err) {
+    if (latestCheck.get(path) !== check) return;
+    latestCheck.delete(path);
+    // Gone: marked here too, as after a resync no delete event follows. Unreadable: kept.
+    if (api.isApiError(err, ErrorCode.NotFound)) markDeletedOnDisk(path);
+    return;
   }
+  latestCheck.delete(path);
   const current = getTab(path);
   if (current?.status !== 'ready') return;
   if (file.version === current.diskVersion && !current.deletedOnDisk) return; // e.g. our own save

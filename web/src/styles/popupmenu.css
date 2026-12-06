@@ -63,7 +63,7 @@
   flex: none;
   width: 14px;
   margin-top: 2px;
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 
 .popup-text {
@@ -75,4 +75,11 @@
 .popup-hint {
   color: var(--muted);
   font-size: 11.5px;
+}
+
+/* A line before an item set apart (e.g. "Look for installed versions again"). */
+.popup-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
 }

@@ -50,3 +50,38 @@ export function toggleClass<E extends Element>(el: E, cls: string, on: boolean):
 export function isMac(): boolean {
   return /Mac|iPhone|iPad/.test(navigator.platform);
 }
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** The open modals, innermost last: only the innermost one keeps focus. */
+const traps: HTMLElement[] = [];
+
+/**
+ * Keeps keyboard focus in a modal: Tab and Shift+Tab go round its controls instead of into the
+ * page behind it. The returned function ends that and puts focus back where it was before
+ * (unless it has moved on from the modal meanwhile, e.g. to a file that was opened).
+ */
+export function trapFocus(modal: HTMLElement): () => void {
+  const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  traps.push(modal);
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Tab' || traps.at(-1) !== modal) return;
+    const items = [...modal.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+    const active = document.activeElement;
+    const i = items.indexOf(active as HTMLElement);
+    if (items.length === 0) {
+      e.preventDefault();
+    } else if (!modal.contains(active) || (e.shiftKey && i === 0) || (!e.shiftKey && i === items.length - 1)) {
+      e.preventDefault();
+      (e.shiftKey ? items[items.length - 1] : items[0]).focus();
+    }
+  };
+  document.addEventListener('keydown', onKey, true);
+  return () => {
+    document.removeEventListener('keydown', onKey, true);
+    traps.splice(traps.indexOf(modal), 1);
+    const now = document.activeElement;
+    if (previous?.isConnected && (now === null || now === document.body || modal.contains(now))) previous.focus();
+  };
+}

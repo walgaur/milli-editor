@@ -3,7 +3,7 @@ import * as api from '../api/client';
 import { ErrorCode, type Settings } from '../api/types';
 import { debounce } from '../util/debounce';
 import { showToast, store } from './appState';
-import { defaultSettings, normalizeSettings } from './settingsDefaults';
+import { normalizeSettings } from './settingsDefaults';
 
 const STORAGE_KEY = 'milli.settings';
 const SAVE_DELAY_MS = 400;
@@ -25,7 +25,8 @@ function writeLocal(settings: Settings): void {
   }
 }
 
-let lastSave: Promise<unknown> = Promise.resolve();
+/** The saves, one at a time: each starts from the version the one before it got back. */
+let lastSave: Promise<void> = Promise.resolve();
 
 /**
  * The changes made since the last save that reached the disk. If settings.toml changed
@@ -35,24 +36,27 @@ let lastSave: Promise<unknown> = Promise.resolve();
 let unsaved: ((draft: Settings) => void)[] = [];
 
 const saveToDisk = debounce(() => {
-  lastSave = save(store.get().settings).catch((err: unknown) => {
-    showToast(`Couldn't save settings: ${api.errorMessage(err)}`);
-  });
+  lastSave = lastSave
+    .then(() => (unsaved.length > 0 ? save() : undefined))
+    .catch((err: unknown) => {
+      showToast(`Couldn't save settings: ${api.errorMessage(err)}`);
+    });
 }, SAVE_DELAY_MS);
 
-async function save(settings: Settings): Promise<void> {
+/** Saves the chosen settings (a preview being shown isn't saved). */
+async function save(): Promise<void> {
   const sent = unsaved.length;
   try {
-    const saved = await api.putSettings(settings);
+    const saved = await api.putSettings(chosen());
     unsaved = unsaved.slice(sent);
     keepVersion(saved.version);
   } catch (err) {
     if (!api.isApiError(err, ErrorCode.Conflict)) throw err;
     // settings.toml changed on disk: start from it and apply this page's changes again.
-    const changes = unsaved.length;
-    const merged = withUnsaved(normalizeSettings(await api.getSettings()));
-    store.set({ settings: merged });
-    writeLocal(merged);
+    const disk = normalizeSettings(await api.getSettings());
+    const changes = unsaved.length; // counted after the read: a change made meanwhile is in too
+    const merged = withUnsaved(disk);
+    setChosen(merged);
     const saved = await api.putSettings(merged);
     unsaved = unsaved.slice(changes);
     keepVersion(saved.version);
@@ -70,13 +74,23 @@ function withUnsaved(disk: Settings): Settings {
 
 /** Takes the version of a save, so the next save isn't refused as out of date. */
 function keepVersion(version: string | undefined): void {
-  if (version === undefined) return;
-  if (previewBase) previewBase = { ...previewBase, version }; // what a cancelled preview goes back to
-  const current = store.get().settings;
-  if (current.version === version) return;
-  const next = { ...current, version };
-  store.set({ settings: next });
-  writeLocal(next);
+  if (version === undefined || chosen().version === version) return;
+  setChosen({ ...chosen(), version });
+}
+
+/** The settings as chosen: during a preview, the ones it goes back to. */
+function chosen(): Settings {
+  return previewBase ?? store.get().settings;
+}
+
+/**
+ * Replaces the chosen settings (and the browser copy). During a preview the preview stays
+ * on screen; cancelling it, or choosing, then starts from these.
+ */
+function setChosen(settings: Settings): void {
+  writeLocal(settings);
+  if (previewBase) previewBase = settings;
+  else store.set({ settings });
 }
 
 /** Applies the browser copy instantly (call before first render). */
@@ -90,12 +104,7 @@ export function applyLocalSettings(): void {
  * changes made on this page meanwhile (they are applied on top, and saved as usual).
  */
 export async function syncSettingsFromDisk(): Promise<void> {
-  const settings = withUnsaved(normalizeSettings(await api.getSettings()));
-  const local = readLocal();
-  if (!local || JSON.stringify(local) !== JSON.stringify(settings)) {
-    writeLocal(settings);
-  }
-  store.set({ settings });
+  setChosen(withUnsaved(normalizeSettings(await api.getSettings())));
 }
 
 // ---------------------------------------------------------------- previews
@@ -111,12 +120,11 @@ let previewTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Shows a change live without saving it. */
 export function previewSettings(mutate: (draft: Settings) => void): void {
-  if (!previewBase) previewBase = store.get().settings;
-  const base = previewBase;
+  previewBase ??= store.get().settings;
   clearTimeout(previewTimer);
   previewTimer = setTimeout(() => {
-    if (previewBase !== base) return; // ended meanwhile
-    const draft = structuredClone(base);
+    if (!previewBase) return; // ended meanwhile
+    const draft = structuredClone(previewBase); // a save meanwhile may have replaced it
     mutate(draft);
     store.set({ settings: normalizeSettings(draft) });
   }, PREVIEW_DELAY_MS);
@@ -144,18 +152,6 @@ export function updateSettings(mutate: (draft: Settings) => void): void {
   writeLocal(next);
   unsaved.push(mutate);
   saveToDisk();
-}
-
-/** Resets everything to defaults, with each language's flags set to its definition default. */
-export function resetSettings(): void {
-  updateSettings((draft) => {
-    const d = defaultSettings();
-    draft.editor = d.editor;
-    draft.limits = d.limits;
-    draft.keybindings = {};
-    draft.languages = {};
-    for (const lang of store.get().languages) draft.languages[lang.id] = { flags: lang.defaultFlags };
-  });
 }
 
 /** Sends any pending settings save immediately (e.g. on page unload). */

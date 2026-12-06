@@ -6,7 +6,7 @@
 import { colorThemeName } from '../engines/themes';
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
-import { changeFontSize, runEditorAction } from '../state/keybindings';
+import { type ActionId, actionDef, bindingFor, changeFontSize, formatCombo, runEditorAction } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
 import { EDITOR_ENGINES, STATUS_ITEMS, TAB_SIZES } from '../state/settingsDefaults';
 import { saveActive } from '../state/tabs';
@@ -43,9 +43,9 @@ function fill(el: HTMLElement, label: string, iconName?: IconName, menu = false)
 
 export function mountStatusbar(parent: HTMLElement): void {
   // --- Left: about the file ---
-  const save = item('save-indicator', 'Save (Ctrl+S)', () => saveActive());
+  const save = item('save-indicator', '', () => saveActive());
   save.setAttribute('aria-live', 'polite');
-  const cursor = item('status-cursor', 'Go to line (Ctrl+G)', () => runEditorAction('gotoLine'));
+  const cursor = item('status-cursor', '', () => runEditorAction('gotoLine'));
   const tabSize = item('status-tabsize', 'Tab size', (el) =>
     togglePopupMenu(
       el,
@@ -83,20 +83,20 @@ export function mountStatusbar(parent: HTMLElement): void {
   );
   const fontDown = h('button', {
     class: 'status-icon-btn',
-    title: 'Decrease font size (Ctrl+-)',
+    title: '',
     attrs: { type: 'button', 'aria-label': 'Decrease font size' },
     on: { click: () => changeFontSize(-1) },
   });
   fontDown.append(icon('minus', 10));
   const fontSize = h('button', {
     class: 'status-icon-btn status-fontsize',
-    title: 'Reset font size (Ctrl+0)',
+    title: '',
     attrs: { type: 'button' },
     on: { click: () => changeFontSize(0) },
   });
   const fontUp = h('button', {
     class: 'status-icon-btn',
-    title: 'Increase font size (Ctrl+=)',
+    title: '',
     attrs: { type: 'button', 'aria-label': 'Increase font size' },
     on: { click: () => changeFontSize(1) },
   });
@@ -155,6 +155,26 @@ export function mountStatusbar(parent: HTMLElement): void {
     save.className = `status-item save-indicator ${cls}`;
     save.hidden = text === '';
   }
+
+  // Tooltips name the shortcuts as set (Settings → Keyboard shortcuts), ⌘ on a Mac.
+  const withKey = (label: string, id: ActionId): string => {
+    const combo = formatCombo(bindingFor(id));
+    return combo ? `${label} (${combo})` : label;
+  };
+  store.select(
+    (s) => [s.settings.keybindings, s.settings.editor.engine] as const,
+    ([, engineId]) => {
+      save.title = withKey('Save', 'save');
+      // The Lightweight editor has no go-to-line: there the position is only shown.
+      const canGoTo = !actionDef('gotoLine').unsupported?.includes(engineId);
+      cursor.disabled = !canGoTo;
+      cursor.title = canGoTo ? withKey('Go to line', 'gotoLine') : 'Line and column';
+      fontDown.title = withKey('Decrease font size', 'fontDecrease');
+      fontSize.title = withKey('Reset font size', 'fontReset');
+      fontUp.title = withKey('Increase font size', 'fontIncrease');
+    },
+    (a, b) => a[0] === b[0] && a[1] === b[1],
+  );
 
   // Cursor position (from the engine, outside the store).
   onCursor((pos) => {

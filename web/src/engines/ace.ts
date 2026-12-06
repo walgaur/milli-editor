@@ -98,7 +98,10 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
           if (seq === themeSeq && !disposed) onThemeApplied();
         });
       },
-      (err: unknown) => console.error(`milli: couldn't load the ${name} theme`, err),
+      (err: unknown) => {
+        console.error(`milli: couldn't load the ${name} theme`, err);
+        if (themeKey === name) themeKey = ''; // picking it again tries again
+      },
     );
   }
   applyTheme(settings);

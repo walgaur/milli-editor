@@ -4,7 +4,7 @@ import * as api from '../api/client';
 import type { BrowseResult } from '../api/types';
 import { store } from '../state/appState';
 import { openFolder, saveTemporaryTo } from '../state/workspace';
-import { clearChildren, h } from '../util/dom';
+import { clearChildren, h, trapFocus } from '../util/dom';
 import { folderIcon, icon } from '../util/icons';
 import { validateName } from '../util/paths';
 
@@ -55,6 +55,7 @@ function breadcrumbs(path: string, sep: string): Crumb[] {
 
 class OpenFolderView {
   private readonly backdrop: HTMLElement;
+  private readonly releaseFocus: () => void;
   private readonly crumbs = h('nav', { class: 'breadcrumbs', attrs: { 'aria-label': 'Path' } });
   private readonly list = h('div', { class: 'dir-list', attrs: { role: 'listbox' } });
   private readonly pathInput = h('input', {
@@ -131,6 +132,8 @@ class OpenFolderView {
     });
     document.addEventListener('keydown', this.onKey, true);
     document.body.append(this.backdrop);
+    this.releaseFocus = trapFocus(modal);
+    this.pathInput.focus(); // typing goes to the dialog, not the editor behind it
     this.error.hidden = true;
 
     // Start in the open folder; from temporary files (in the OS temp dir), at home.
@@ -167,6 +170,7 @@ class OpenFolderView {
 
   destroy(): void {
     document.removeEventListener('keydown', this.onKey, true);
+    this.releaseFocus();
     const el = this.backdrop;
     el.classList.add('closing');
     setTimeout(() => el.remove(), 120);

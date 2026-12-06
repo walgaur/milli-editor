@@ -47,7 +47,7 @@
 .btn-danger {
   background: var(--bad);
   border-color: var(--bad);
-  color: #fff;
+  color: var(--on-bad);
 }
 
 .btn-danger:hover:not(:disabled) {

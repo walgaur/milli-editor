@@ -7,10 +7,9 @@ import { store } from '../state/appState';
 import { isCapturingShortcut } from '../state/keybindings';
 import { effectiveLanguage, pickVersion, refreshLanguages } from '../state/languages';
 import { resizeLayout } from '../state/layout';
-import { resetSettings, updateSettings } from '../state/settings';
+import { updateSettings } from '../state/settings';
 import {
   ACCENT_PRESETS,
-  defaultSettings,
   EDITOR_ENGINES,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
@@ -27,14 +26,15 @@ import {
   TERMINAL_THEMES,
   toolPathProblem,
 } from '../state/settingsDefaults';
-import { clearChildren, h } from '../util/dom';
+import { RESET_ALL_TEXT, resetTabs, resetText, type SettingsTab } from '../state/settingsReset';
+import { clearChildren, h, trapFocus } from '../util/dom';
 import { icon } from '../util/icons';
 import { colorThemeOptions, setColorTheme } from './colorThemes';
 import { confirmDialog } from './confirmDialog';
 import { fontPicker } from './fontPicker';
 import { shortcutsEditor } from './shortcutsEditor';
 
-export type SettingsTab = 'appearance' | 'editor' | 'running' | 'languages' | 'terminal' | 'keyboard' | 'general';
+export type { SettingsTab };
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'appearance', label: 'Appearance' },
@@ -53,8 +53,13 @@ const ITEM_SELECTOR = '.settings-row, .settings-block, .language-row, .shortcut-
 
 let requestedTab: SettingsTab | null = null;
 
-/** Opens Settings, optionally at a given tab. */
+/** Opens Settings, optionally at a given tab (a tab given while open: shown there). */
 export function openSettings(tab?: SettingsTab): void {
+  if (!tab && store.get().modal === 'settings') {
+    // Already open (the shortcut again): close it, rather than rebuild it and lose the search.
+    store.set({ modal: null });
+    return;
+  }
   requestedTab = tab ?? null;
   void refreshLanguages(); // a compiler may have been installed since the page loaded
   if (store.get().modal === 'settings') store.set({ modal: null });
@@ -101,6 +106,7 @@ export function mountSettingsModal(): void {
 /** Builds the modal once and keeps its controls in sync without clobbering focused inputs. */
 class SettingsView {
   private readonly backdrop: HTMLElement;
+  private readonly releaseFocus: () => void;
   private readonly modal: HTMLElement;
   private readonly syncers: (() => void)[] = [];
   // Languages: the list on the left, the chosen language's settings on the right.
@@ -112,7 +118,7 @@ class SettingsView {
   private languageId = '';
   private readonly shortcuts = shortcutsEditor();
   private readonly fonts = fontPicker();
-  private languagesKey = '';
+  private languagesKey = '\0'; // no list gives this key: an empty list still renders ("Loading…")
 
   private readonly search: HTMLInputElement;
   private readonly tabBar: HTMLElement;
@@ -123,7 +129,6 @@ class SettingsView {
   private readonly noResults = h('div', { class: 'settings-no-results' });
   private readonly heading = h('h2', { class: 'settings-heading' });
   private readonly resetTabBtn: HTMLButtonElement;
-  private readonly resizeObserver: ResizeObserver;
   private tab: SettingsTab;
 
   constructor(
@@ -153,9 +158,6 @@ class SettingsView {
       [...this.tabButtons.values()],
     );
     this.tabBar.addEventListener('keydown', (e) => this.onTabKey(e));
-    this.tabBar.addEventListener('scroll', () => this.updateTabFade(), { passive: true });
-    this.resizeObserver = new ResizeObserver(() => this.updateTabFade());
-    this.resizeObserver.observe(this.tabBar);
 
     // --- Panes ---
     this.addPane('appearance', [
@@ -394,7 +396,7 @@ class SettingsView {
           attrs: { type: 'button' },
           on: { click: () => void this.confirmResetAll() },
         }),
-        'Every tab back to its defaults: appearance, editor, limits, language flags, terminal and shortcuts.',
+        'Every tab back to its defaults. Your compiler paths and skipped folders stay.',
         'defaults restore',
       ),
     ]);
@@ -428,6 +430,7 @@ class SettingsView {
     });
     document.addEventListener('keydown', this.onKey, true);
     document.body.append(this.backdrop);
+    this.releaseFocus = trapFocus(this.modal);
     this.sync();
     this.showTab(this.tab);
     this.search.focus();
@@ -435,7 +438,8 @@ class SettingsView {
 
   destroy(): void {
     document.removeEventListener('keydown', this.onKey, true);
-    this.resizeObserver.disconnect();
+    this.releaseFocus();
+    this.shortcuts.dispose(); // shortcuts work again even if one was being recorded
     const el = this.backdrop;
     el.classList.add('closing');
     setTimeout(() => el.remove(), 120);
@@ -509,7 +513,6 @@ class SettingsView {
     this.body.scrollTop = 0;
     const active = this.tabButtons.get(tab);
     if (active) this.scrollTabIntoView(active);
-    this.updateTabFade();
   }
 
   private onTabKey(e: KeyboardEvent): void {
@@ -533,13 +536,6 @@ class SettingsView {
     else if (left + b.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = left + b.offsetWidth - bar.clientWidth + 24;
   }
 
-  /** Fades the tab row's edges when it scrolls sideways (narrow windows). */
-  private updateTabFade(): void {
-    const bar = this.tabBar;
-    bar.classList.toggle('fade-right', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 2);
-    bar.classList.toggle('fade-left', bar.scrollLeft > 2);
-  }
-
   /** Search: every tab's matching settings, grouped under the tab's name. */
   private applySearch(): void {
     const q = this.search.value.trim().toLowerCase();
@@ -557,7 +553,6 @@ class SettingsView {
       }
       for (const [id, pane] of this.panes) pane.hidden = id !== this.tab;
       this.noResults.hidden = true;
-      this.updateTabFade();
       return;
     }
     const words = q.split(/\s+/);
@@ -587,95 +582,30 @@ class SettingsView {
 
   private async confirmResetTab(): Promise<void> {
     const label = TABS.find((t) => t.id === this.tab)?.label ?? '';
-    const what: Record<SettingsTab, string> = {
-      appearance: 'Theme, accent colour, app font, color theme, font and font size',
-      editor: 'Editor engine, tab size, word wrap, minimap and smooth caret',
-      running: 'Test cases (off) and the memory and output limits',
-      languages: 'Every language’s flags, and versions back to Latest (your paths and skipped folders stay)',
-      terminal: 'Every terminal setting (turned on, drop-down, Match editor colors)',
-      keyboard: 'Every keyboard shortcut',
-      general: 'The status bar’s items, system usage and git changes',
-    };
+    const tab = this.tab;
     const choice = await confirmDialog({
       title: `Reset ${label} to its defaults?`,
-      message: `${what[this.tab]} will be reset.`,
+      message: `${resetText(tab)} will be reset.`,
       buttons: [
         { label: 'Reset', value: 'reset', kind: 'danger' },
         { label: 'Cancel', value: 'cancel' },
       ],
       cancelValue: 'cancel',
     });
-    if (choice !== 'reset') return;
-    const d = defaultSettings();
-    switch (this.tab) {
-      case 'appearance':
-        updateSettings((s) => {
-          s.editor.theme = d.editor.theme;
-          s.editor.accent = d.editor.accent;
-          s.editor.uiFont = d.editor.uiFont;
-        });
-        break;
-      case 'editor':
-        updateSettings((s) => {
-          s.editor.colorThemes = {};
-          s.editor.fontFamily = d.editor.fontFamily;
-          s.editor.fontSize = d.editor.fontSize;
-          s.editor.engine = d.editor.engine;
-          s.editor.tabSize = d.editor.tabSize;
-          s.editor.wordWrap = d.editor.wordWrap;
-          s.editor.minimap = d.editor.minimap;
-          s.editor.smoothCaret = d.editor.smoothCaret;
-        });
-        break;
-      case 'running':
-        updateSettings((s) => {
-          s.limits = { ...d.limits };
-        });
-        resizeLayout({ testCases: false });
-        break;
-      case 'languages':
-        updateSettings((s) => {
-          // Flags back to default and versions back to Latest; added paths and skipped folders stay.
-          const kept: Settings['languages'] = {};
-          for (const lang of store.get().languages) {
-            const { paths, skip } = s.languages[lang.id] ?? {};
-            kept[lang.id] = { flags: lang.defaultFlags, ...(paths?.length ? { paths } : {}), ...(skip?.length ? { skip } : {}) };
-          }
-          s.languages = kept;
-        });
-        void refreshLanguages();
-        break;
-      case 'keyboard':
-        updateSettings((s) => {
-          s.keybindings = {};
-        });
-        break;
-      case 'general':
-        updateSettings((s) => {
-          s.editor.showSystemUsage = d.editor.showSystemUsage;
-          s.editor.statusBarHidden = [];
-          s.editor.gitChanges = d.editor.gitChanges;
-        });
-        break;
-      case 'terminal':
-        updateSettings((s) => {
-          s.terminal = d.terminal;
-        });
-        break;
-    }
+    if (choice === 'reset') resetTabs([tab]);
   }
 
   private async confirmResetAll(): Promise<void> {
     const choice = await confirmDialog({
       title: 'Reset all settings to their defaults?',
-      message: 'Appearance, editor preferences, limits, language flags, the terminal and keyboard shortcuts will be reset.',
+      message: RESET_ALL_TEXT,
       buttons: [
         { label: 'Reset All', value: 'reset', kind: 'danger' },
         { label: 'Cancel', value: 'cancel' },
       ],
       cancelValue: 'cancel',
     });
-    if (choice === 'reset') resetSettings();
+    if (choice === 'reset') resetTabs();
   }
 
   // --- Building blocks --------------------------------------------------------------------------
@@ -954,7 +884,9 @@ class SettingsView {
         input.value = String(get(store.get().settings));
         return;
       }
-      updateSettings((d) => set(d, Math.min(max, Math.max(min, n))));
+      const value = Math.min(max, Math.max(min, n));
+      // Enter commits, and so does the change event that follows it: save once.
+      if (value !== get(store.get().settings)) updateSettings((d) => set(d, value));
       input.value = String(get(store.get().settings));
     };
     input.addEventListener('change', commit);

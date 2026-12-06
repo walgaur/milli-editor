@@ -189,13 +189,13 @@
 }
 
 .diff-text.del mark {
-  background: rgba(242, 97, 95, 0.35);
+  background: color-mix(in oklab, var(--bad) 35%, transparent);
   color: inherit;
   border-radius: 2px;
 }
 
 .diff-text.add mark {
-  background: rgba(63, 185, 80, 0.35);
+  background: color-mix(in oklab, var(--ok) 35%, transparent);
   color: inherit;
   border-radius: 2px;
 }
@@ -220,7 +220,7 @@
 }
 
 .diff-fold:hover {
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 
 @media (max-width: 640px) {

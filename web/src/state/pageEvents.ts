@@ -17,11 +17,20 @@ export interface EditorEvents {
 
 let close: (() => void) | null = null;
 let withSystem = false;
+/** The stream has been open before: an open now is a reconnect. */
+let opened = false;
+/** The connection broke (not closed on purpose), so events may have been missed. */
 let failed = false;
+let retryDelay = 0;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let editor: EditorEvents = { taken: () => {}, handoff: () => {} };
+
+/** Longest wait before opening a stream the browser gave up on again. */
+const MAX_RETRY_MS = 30_000;
 
 function connect(): void {
   close?.();
+  clearTimeout(retryTimer);
   withSystem = systemWanted();
   close = api.openPageEvents(withSystem, {
     fs: handleFSEvent,
@@ -32,17 +41,43 @@ function connect(): void {
     taken: () => editor.taken(),
     handoff: () => editor.handoff(),
     open: () => {
+      retryDelay = 0;
+      if (!opened) {
+        opened = true;
+        return;
+      }
+      // A reconnect: events written to the old connection as it went can be lost. Queued run
+      // events arrive first; then end the runs the server no longer has.
+      setTimeout(() => void reconcileRuns(), 2000);
       if (failed) {
         failed = false;
-        // Reconnected: queued run events arrive first; then end runs the server lost.
-        setTimeout(() => void reconcileRuns(), 2000);
+        // File changes aren't queued: look at the open folders and tabs again.
+        handleFSEvent({ type: 'resync', path: '' });
       }
     },
-    error: () => {
+    error: (closed) => {
       failed = true;
       if (withSystem) systemStreamError();
+      if (closed) retry();
     },
   });
+}
+
+/**
+ * Opens the stream again after the browser gave up on it (it only retries network errors by
+ * itself). A cheap request first: a 401 shows the sign-in page instead of retrying for ever.
+ */
+function retry(): void {
+  retryDelay = Math.min(Math.max(retryDelay * 2, 1000), MAX_RETRY_MS);
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    void api
+      .getRuns()
+      .catch(() => {})
+      .then(() => {
+        if (close && !store.get().unauthorized) connect();
+      });
+  }, retryDelay);
 }
 
 /** Reconnects when system usage is turned on or off, or the page is shown or hidden. */
@@ -52,7 +87,7 @@ function update(): void {
   connect(); // runs keep going: the server holds their events through a short reconnect
 }
 
-/** Opens the stream (after the initial data and settings are loaded). */
+/** Opens the stream (right after the editor is claimed: changes from then on aren't missed). */
 export function startPageEvents(events: EditorEvents): void {
   if (close) return;
   editor = events;
@@ -66,6 +101,7 @@ export function startPageEvents(events: EditorEvents): void {
 
 /** Closes the stream for good (the editor moved to another page). */
 export function stopPageEvents(): void {
+  clearTimeout(retryTimer);
   close?.();
   close = null;
 }

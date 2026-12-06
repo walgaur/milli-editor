@@ -22,16 +22,35 @@ function pruneTree(tree: TreeState, dir: string, includeSelf: boolean): TreeStat
   };
 }
 
+/** Bumped when the folder changes: a listing asked for in the old folder is dropped. */
+let treeGeneration = 0;
+let treeAsks = 0;
+/** The latest ask for each directory: an older answer that arrives last is dropped. */
+const latestAsk = new Map<string, number>();
+
 /** Makes `ws` the current workspace and loads its root listing. */
 export async function setWorkspace(ws: Workspace): Promise<void> {
   if (store.get().workspace?.root !== ws.root) resetCases(); // reloaded from the new root
+  treeGeneration++;
+  latestAsk.clear();
   store.set({ workspace: ws, tree: { children: {}, expanded: { '': true } } });
   await loadDir('');
 }
 
 /** Fetches one directory level into the tree cache. */
 export async function loadDir(dir: string): Promise<void> {
-  const result = await api.getTree(dir);
+  const generation = treeGeneration;
+  const ask = ++treeAsks;
+  latestAsk.set(dir, ask);
+  const current = (): boolean => generation === treeGeneration && latestAsk.get(dir) === ask;
+  let result: Awaited<ReturnType<typeof api.getTree>>;
+  try {
+    result = await api.getTree(dir);
+  } catch (err) {
+    if (current()) throw err;
+    return; // a newer ask (or another folder) decides
+  }
+  if (!current()) return;
   setTree((tree) => {
     // Forget cached subdirectories that no longer exist.
     const dirs = new Set(result.entries.filter((e) => e.type === 'dir').map((e) => e.path));

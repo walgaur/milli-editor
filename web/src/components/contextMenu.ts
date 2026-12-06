@@ -20,6 +20,8 @@ export interface MenuHeading {
 export type MenuEntry = MenuItem | MenuHeading | null;
 
 let current: HTMLElement | null = null;
+/** The element the open menu belongs to (clicking it again closes the menu). */
+let currentAnchor: HTMLElement | null = null;
 let cleanup: (() => void) | null = null;
 
 export function closeContextMenu(): void {
@@ -27,10 +29,25 @@ export function closeContextMenu(): void {
   cleanup = null;
   current?.remove();
   current = null;
+  currentAnchor = null;
 }
 
-export function showContextMenu(x: number, y: number, entries: MenuEntry[]): void {
+/** Whether the menu is open for `anchor` (a button that toggles its menu). */
+export function contextMenuOpenFor(anchor: HTMLElement): boolean {
+  return current !== null && currentAnchor === anchor;
+}
+
+/**
+ * Opens the menu at (x, y). With `anchor` (the button that opened it) a press on that button
+ * doesn't close the menu first, so the button's click can close it (see contextMenuOpenFor).
+ */
+export function showContextMenu(x: number, y: number, entries: MenuEntry[], anchor?: HTMLElement): void {
   closeContextMenu();
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  /** Focus goes back where it was (unless the action moved it), not to the page. */
+  const restoreFocus = (): void => {
+    if (document.activeElement === document.body && opener?.isConnected) opener.focus({ preventScroll: true });
+  };
 
   const items = entries.map((entry) => {
     if (entry === null) return h('div', { class: 'menu-separator', attrs: { role: 'separator' } });
@@ -44,6 +61,7 @@ export function showContextMenu(x: number, y: number, entries: MenuEntry[]): voi
       on: {
         click: () => {
           closeContextMenu();
+          restoreFocus();
           entry.action();
         },
       },
@@ -61,12 +79,13 @@ export function showContextMenu(x: number, y: number, entries: MenuEntry[]): voi
   buttons[0]?.focus();
 
   const onPointer = (e: PointerEvent): void => {
-    if (!menu.contains(e.target as Node)) closeContextMenu();
+    if (!menu.contains(e.target as Node) && !anchor?.contains(e.target as Node)) closeContextMenu();
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {
       e.preventDefault();
       closeContextMenu();
+      restoreFocus();
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -89,4 +108,5 @@ export function showContextMenu(x: number, y: number, entries: MenuEntry[]): voi
     document.removeEventListener('scroll', close, true);
   };
   current = menu;
+  currentAnchor = anchor ?? null;
 }

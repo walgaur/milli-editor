@@ -1,5 +1,5 @@
 // A small promise-based modal dialog with custom buttons (confirmations, save prompts).
-import { h } from '../util/dom';
+import { h, trapFocus } from '../util/dom';
 
 export interface DialogButton<V extends string> {
   label: string;
@@ -18,13 +18,11 @@ export interface DialogOptions<V extends string> {
 /** Shows a modal dialog and resolves with the chosen button's value. */
 export function confirmDialog<V extends string>(opts: DialogOptions<V>): Promise<V> {
   return new Promise((resolve) => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
     const finish = (value: V): void => {
       document.removeEventListener('keydown', onKey, true);
       backdrop.classList.add('closing');
       setTimeout(() => backdrop.remove(), 120);
-      previousFocus?.focus();
+      releaseFocus();
       resolve(value);
     };
 
@@ -56,6 +54,7 @@ export function confirmDialog<V extends string>(opts: DialogOptions<V>): Promise
 
     document.addEventListener('keydown', onKey, true);
     document.body.append(backdrop);
+    const releaseFocus = trapFocus(dialog);
     const primary = opts.buttons.findIndex((b) => b.kind === 'primary' || b.kind === 'danger');
     (buttons[primary === -1 ? 0 : primary] ?? buttons[0])?.focus();
   });

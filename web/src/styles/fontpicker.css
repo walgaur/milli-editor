@@ -104,7 +104,7 @@
 
 .font-option mark {
   background: none;
-  color: var(--accent);
+  color: var(--accent-fg);
   font-weight: 600;
 }
 

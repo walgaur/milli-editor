@@ -15,7 +15,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--swatch);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
   transition: transform var(--dur) var(--ease);
 }
 
@@ -25,7 +25,7 @@
 
 .accent-swatch.on {
   box-shadow:
-    0 0 0 2px var(--surface),
+    0 0 0 2px var(--raised),
     0 0 0 4px var(--text);
 }
 
@@ -42,6 +42,12 @@
 .accent-custom.on {
   outline: 0;
   color: var(--on-accent);
+}
+
+/* The colour input inside is invisible: the swatch shows its keyboard focus. */
+.accent-custom:has(:focus-visible) {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
 }
 
 /* The real colour input covers the swatch, invisible: clicking opens the system picker. */

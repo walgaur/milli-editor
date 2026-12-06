@@ -132,7 +132,10 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
         theme = loaded;
         onThemeApplied();
       },
-      (err: unknown) => console.error(`milli: couldn't load the ${id} theme`, err),
+      (err: unknown) => {
+        console.error(`milli: couldn't load the ${id} theme`, err);
+        if (themeId === id) themeId = ''; // picking it again tries again
+      },
     );
   }
   applyTheme(settings);

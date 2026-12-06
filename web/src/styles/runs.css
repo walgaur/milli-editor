@@ -9,7 +9,7 @@
 
 .runs-icon {
   display: inline-flex;
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 
 .runs-time {
@@ -65,7 +65,7 @@ button.runs-file {
 }
 
 button.runs-file:hover {
-  color: var(--accent);
+  color: var(--accent-fg);
   text-decoration: underline;
 }
 
@@ -80,7 +80,7 @@ button.runs-file:hover {
 
 .runs-badge.own {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 
 .runs-elapsed {

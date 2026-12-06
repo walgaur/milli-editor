@@ -7,14 +7,14 @@ import { copyText, openFolder, revealInFileManager, shortPath, useTemporaryFiles
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { absBasename } from '../util/paths';
-import { type MenuEntry, showContextMenu } from './contextMenu';
+import { closeContextMenu, contextMenuOpenFor, type MenuEntry, showContextMenu } from './contextMenu';
 
 /** The folder's name, with the menu to switch folders (top bar). */
 export function workspaceSwitcher(): HTMLButtonElement {
   const name = h('span', { class: 'ws-name' });
   const switcher = h(
     'button',
-    { class: 'ws-switcher', attrs: { type: 'button', 'aria-haspopup': 'menu' }, on: { click: () => openMenu() } },
+    { class: 'ws-switcher', attrs: { type: 'button', 'aria-haspopup': 'menu' }, on: { click: () => toggleMenu() } },
     [name, icon('chevronDown', 12)],
   );
   store.select(
@@ -30,6 +30,12 @@ export function workspaceSwitcher(): HTMLButtonElement {
           : `Saving to ${ws.root}. Click to switch folders.`;
     },
   );
+
+  /** A second click on the switcher closes its menu. */
+  function toggleMenu(): void {
+    if (contextMenuOpenFor(switcher)) closeContextMenu();
+    else openMenu();
+  }
 
   function openMenu(): void {
     const ws = store.get().workspace;
@@ -51,7 +57,7 @@ export function workspaceSwitcher(): HTMLButtonElement {
     if (!ws.temporary) entries.push({ label: 'Copy Path', action: () => void copyRoot() });
     entries.push({ label: 'Open in File Manager', action: () => void revealInFileManager('') });
     if (!ws.temporary) entries.push({ label: 'Use Temporary Files', action: () => void runSafely(useTemporaryFiles) });
-    showContextMenu(r.left, r.bottom + 4, entries);
+    showContextMenu(r.left, r.bottom + 4, entries, switcher);
   }
 
   return switcher;

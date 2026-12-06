@@ -19,6 +19,7 @@
   --faint: #7a7f8a;
   --ok: #62c48e;
   --bad: #ef8080;
+  --on-bad: #0b0c0e; /* text on a --bad fill: white on this light red is too faint */
   --warn: #dcab5e;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.28);
   --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -43,6 +44,7 @@
   --faint: #6b6f78;
   --ok: #23874f;
   --bad: #c93c3c;
+  --on-bad: #fff;
   --warn: #a8691a;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.05);
   --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);

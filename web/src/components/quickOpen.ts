@@ -250,6 +250,8 @@ function showQuickOpen(): void {
   let rows: { el: HTMLElement; path: string }[] = [];
   let active = 0;
   let loading = true;
+  /** Why the list couldn't be loaded: shown in the footer instead of its hints. */
+  let loadError = '';
 
   function close(): void {
     if (!layer.isConnected) return;
@@ -286,7 +288,7 @@ function showQuickOpen(): void {
     list.replaceChildren();
     const result = search(input.value);
     if (result.kind === 'message') {
-      foot.textContent = loading && files.length === 0 ? 'Listing files…' : result.text;
+      foot.textContent = loadError || (loading && files.length === 0 ? 'Listing files…' : result.text);
       list.hidden = true;
       return;
     }
@@ -317,6 +319,7 @@ function showQuickOpen(): void {
       : loading
         ? 'Listing files…'
         : 'This folder has no files yet.';
+    if (loadError) foot.textContent = loadError;
     const again = keep ? rows.findIndex((r) => r.path === keep) : -1;
     setActive(again >= 0 && input.value === lastQuery ? again : 0);
     lastQuery = input.value;
@@ -352,7 +355,7 @@ function showQuickOpen(): void {
   input.focus();
   refreshFiles()
     .catch((err: unknown) => {
-      foot.textContent = `Couldn't list the files: ${api.errorMessage(err)}`;
+      loadError = `Couldn't list the files: ${api.errorMessage(err)}`;
     })
     .finally(() => {
       loading = false;
