@@ -224,15 +224,20 @@ export function mountIOPanel(parent: HTMLElement): void {
     axis: 'x',
     onStart: () => (startWidth = store.get().layout.ioPanelWidth),
     onDrag: (delta) => {
-      const max = Math.max(MIN_PANEL_WIDTH, parent.clientWidth - MIN_EDITOR_WIDTH - otherWidths());
+      const style = getComputedStyle(parent);
+      const room = parent.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+      const max = Math.max(MIN_PANEL_WIDTH, room - MIN_EDITOR_WIDTH - otherWidths());
       resizeLayout({ ioPanelWidth: clamp(startWidth - delta, MIN_PANEL_WIDTH, max) });
     },
   });
   function otherWidths(): number {
-    // Width taken by everything in the row except the editor and this panel.
+    // Width taken by everything in the row except the editor and this panel. Overlays (the
+    // drop-down terminal spans the whole row on top of it) take no room in the row.
     let w = 0;
     for (const child of Array.from(parent.children)) {
       if (child === panel || child.classList.contains('center')) continue;
+      const position = getComputedStyle(child).position;
+      if (position === 'absolute' || position === 'fixed') continue;
       w += (child as HTMLElement).offsetWidth;
     }
     return w;

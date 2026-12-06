@@ -103,3 +103,30 @@ test('the run panel keeps its gap from the editor, open or folded to a rail', as
   await expect(page.locator('.io-rail')).toBeHidden();
   expect(await gap()).toBe(8);
 });
+
+for (const mode of ['panel', 'dropdown'] as const) {
+  test(`the run panel's edge drags wider and narrower (terminal: ${mode})`, async ({ api, launch }) => {
+    await api.settings((s) => {
+      s.terminal.mode = mode;
+    });
+    const page = await launch();
+    await page.setViewportSize({ width: 1400, height: 800 });
+    const width = async () => Math.round((await page.locator('.iopanel').boundingBox())!.width);
+    const drag = async (dx: number) => {
+      const b = (await page.locator('.main > .resize-handle.resize-x').last().boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2, { steps: 8 });
+      await page.mouse.up();
+    };
+    const start = await width();
+    await drag(-120);
+    await expect.poll(width).toBe(start + 120);
+    await drag(80);
+    await expect.poll(width).toBe(start + 40);
+    // As wide as it goes, the editor keeps its room.
+    await drag(-2000);
+    await expect.poll(async () => (await page.locator('.center').boundingBox())!.width).toBeGreaterThanOrEqual(320);
+    expect(await width()).toBeGreaterThan(start + 40);
+  });
+}
