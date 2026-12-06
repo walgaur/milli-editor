@@ -175,7 +175,8 @@ export function mountIOPanel(parent: HTMLElement): void {
     railLabel.textContent = MODES.find((m) => m.mode === mode)?.label ?? '';
 
     panel.classList.toggle('collapsed', l.ioPanelCollapsed);
-    panel.style.width = l.ioPanelCollapsed ? '' : `${l.ioPanelWidth}px`;
+    // Variables, not inline sizes: the CSS for narrow widths can override them.
+    panel.style.setProperty('--io-w', l.ioPanelCollapsed ? 'auto' : `${l.ioPanelWidth}px`);
     handle.hidden = l.ioPanelCollapsed;
     rail.hidden = !l.ioPanelCollapsed;
 
@@ -186,7 +187,7 @@ export function mountIOPanel(parent: HTMLElement): void {
     // The fixed STDIN height and the split handle only apply while both sections are open.
     const bothOpen = !l.stdinCollapsed && !l.outputCollapsed;
     splitHandle.hidden = !bothOpen;
-    stdinSection.style.height = bothOpen ? `${l.stdinHeight}px` : '';
+    stdinSection.style.setProperty('--stdin-h', bothOpen ? `${l.stdinHeight}px` : 'auto');
     updateRail();
   }
 

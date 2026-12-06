@@ -1,7 +1,6 @@
 // Tab lifecycle: open, save, close, and reconciliation with changes on disk.
 import * as api from '../api/client';
 import { ErrorCode, type FileContent } from '../api/types';
-import { confirmUnsaved } from '../components/confirmDialog';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { getTab, showToast, store, type Tab, updateTab } from './appState';
 import {
@@ -15,6 +14,7 @@ import {
   setEditedContent,
 } from './documents';
 import { highlightLanguageId } from './languages';
+import { askSaveChanges } from './prompts';
 import { forgetRuns, renameRuns } from './run';
 import { flushFileCases } from './testcases';
 
@@ -151,7 +151,7 @@ export async function closeTab(path: string): Promise<boolean> {
   if (!tab) return true;
   if (isUnsaved(tab) && tab.status === 'ready') {
     activateTab(path);
-    const choice = await confirmUnsaved(basename(path));
+    const choice = await askSaveChanges(basename(path));
     if (choice === 'cancel') return false;
     if (choice === 'save' && !(await saveFile(path))) return false;
   }

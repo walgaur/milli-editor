@@ -1,0 +1,776 @@
+/* Settings modal: the layout (sections list, header, search, panes and rows), the font
+   picker, keyboard shortcuts, the languages pane, the accent colour and the status-bar items.
+   The font picker's list surface: popover.css. */
+
+/* Settings: fixed size (no jumping between tabs); header and tabs stay, the body scrolls. */
+/* Settings: the sections in a quiet list on the left, the section on the right. */
+.settings-modal {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  width: min(960px, 100%);
+  height: min(700px, 100%);
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 16px 10px;
+  background: var(--surface-2);
+}
+
+.settings-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 18px 16px 6px 32px;
+}
+
+.settings-heading {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.settings-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  background: var(--hover);
+  color: var(--faint);
+  cursor: text;
+}
+
+.settings-search:focus-within {
+  box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+.settings-search .icon {
+  flex: none;
+}
+
+.settings-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+}
+
+.settings-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.settings-tab {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+.settings-tab:hover {
+  color: var(--text);
+}
+
+.settings-tab.active {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.settings-tabs.searching .settings-tab.active {
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.settings-results {
+  flex: 1;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.settings-header .icon-btn {
+  margin-left: auto;
+}
+
+.settings-body {
+  padding: 4px 32px 8px;
+}
+
+.settings-pane {
+  padding-bottom: 8px;
+}
+
+/* The tab name heads its results while searching (the tab row says it otherwise). */
+.settings-pane-title {
+  display: none;
+  margin: 12px 0 4px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.settings-modal.searching .settings-pane-title {
+  display: block;
+}
+
+.settings-modal.searching .settings-pane + .settings-pane {
+  border-top: 1px solid var(--line);
+}
+
+.settings-no-results {
+  padding: 32px 0;
+  color: var(--faint);
+  text-align: center;
+}
+
+.settings-pane .settings-row + .settings-row,
+.settings-pane .settings-row + .settings-block,
+.settings-pane .settings-block + .settings-row {
+  border-top: 1px solid var(--line);
+}
+
+.settings-pane .settings-row,
+.settings-pane .settings-block {
+  padding: 10px 0;
+}
+
+/* Narrow windows: the sections become a row along the top. */
+@media (max-width: 700px) {
+  .settings-modal {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    padding: 10px;
+  }
+
+  .settings-tabs {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .settings-tab {
+    flex: none;
+  }
+
+  .settings-header,
+  .settings-body {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+}
+
+.settings-label {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-label small {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.settings-main .modal-footer {
+  padding: 12px 24px 16px 32px;
+}
+
+/* ---------- Font picker ---------- */
+
+.settings-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.font-tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.font-combo {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.font-field {
+  width: 100%;
+  height: 34px;
+  padding-right: 30px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.font-combo.searching .font-field {
+  cursor: text;
+}
+
+.font-toggle {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  border: 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.font-toggle:hover {
+  color: var(--text);
+}
+
+.font-toggle svg {
+  transition: transform var(--dur) var(--ease);
+}
+
+.font-combo.open .font-toggle svg {
+  transform: rotate(180deg);
+}
+
+.font-mono-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.font-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.font-option.active {
+  background: var(--hover);
+}
+
+.font-option.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.font-option mark {
+  background: none;
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.font-name {
+  min-width: 0;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.font-sample {
+  flex: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.font-empty {
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.font-count {
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- Keyboard shortcuts ---------- */
+
+.settings-hint {
+  margin: 0 0 6px;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+
+.shortcut-group {
+  margin: 12px 0 2px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.shortcut-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 16px;
+  min-height: 34px;
+}
+
+.shortcut-label {
+  display: flex;
+  flex-direction: column;
+}
+
+.shortcut-label small {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.shortcut-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shortcut-controls .icon-btn[hidden] {
+  display: inline-flex !important;
+  visibility: hidden;
+}
+
+.shortcut-key {
+  min-width: 132px;
+  padding: 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: var(--fs-sm) / 1.5 var(--font-mono);
+  text-align: center;
+  cursor: pointer;
+}
+
+.shortcut-key:hover {
+  border-color: var(--accent);
+}
+
+.shortcut-key.unbound {
+  color: var(--faint);
+  font-style: italic;
+}
+
+.shortcut-key.recording {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.shortcut-error {
+  grid-column: 1 / -1;
+  color: var(--bad);
+  font-size: var(--fs-sm);
+}
+
+.shortcuts-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+/* ---------- Languages ---------- */
+
+/* Languages: the list on the left, the chosen language's settings on the right (full height). */
+.settings-pane[data-tab="languages"]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.languages-split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: 18px;
+}
+
+.language-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+}
+
+.language-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+}
+
+.language-nav-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.language-nav-item.selected {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.language-nav-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.settings-modal:not(.searching) .language-row:not(.current) {
+  display: none;
+}
+
+.settings-modal.searching .language-nav {
+  display: none;
+}
+
+.settings-modal.searching .languages-split {
+  display: block;
+}
+
+.settings-modal.searching .language-row + .language-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.language-row {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+.language-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.language-name {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.language-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.language-status.missing {
+  color: var(--bad);
+}
+
+.language-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.language-section-label {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.language-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.language-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.language-inline > .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.language-found,
+.language-added {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.language-added:empty {
+  display: none;
+}
+
+.language-found-row,
+.language-added-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+.language-found-row + .language-found-row,
+.language-added-row + .language-added-row {
+  border-top: 1px solid var(--line);
+}
+
+.language-found-row.used {
+  background: var(--accent-soft);
+}
+
+.language-found-label {
+  flex: none;
+  min-width: 92px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.language-found-path,
+.language-added-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.language-added-path {
+  color: var(--text);
+}
+
+.language-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.language-tag.used {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.language-added-state {
+  flex: none;
+  max-width: 50%;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.language-added-state.ok {
+  color: var(--ok);
+  font-family: var(--font-mono);
+}
+
+.language-added-state.bad {
+  color: var(--bad);
+}
+
+.language-added-state.warn {
+  color: var(--warn);
+}
+
+.language-path-error {
+  color: var(--bad);
+  font-size: var(--fs-sm);
+}
+
+.language-path-error:empty {
+  display: none;
+}
+
+.language-hint {
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+@media (max-width: 560px) {
+  .languages-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .language-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 0 0 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .language-nav-item {
+    flex: none;
+  }
+}
+
+.version-refresh.spinning .icon {
+  animation: spin var(--dur-spin) linear infinite;
+}
+
+.flags-input {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+/* ---------- Accent colour ---------- */
+
+.accent-swatches {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.accent-swatch {
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition: transform var(--dur) var(--ease);
+}
+
+.accent-swatch:hover {
+  transform: scale(1.1);
+}
+
+.accent-swatch.on {
+  box-shadow:
+    0 0 0 2px var(--raised),
+    0 0 0 4px var(--text);
+}
+
+.accent-custom {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--muted);
+  background: var(--swatch, transparent);
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
+}
+
+.accent-custom.on {
+  outline: 0;
+  color: var(--on-accent);
+}
+
+/* The colour input inside is invisible: the swatch shows its keyboard focus. */
+.accent-custom:has(:focus-visible) {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
+/* The real colour input covers the swatch, invisible: clicking opens the system picker. */
+.accent-custom-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* ---------- Status bar items ---------- */
+
+.status-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px 16px;
+  margin-top: 8px;
+}
+
+.status-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.status-choice input {
+  accent-color: var(--accent);
+}

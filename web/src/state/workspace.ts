@@ -1,11 +1,11 @@
 // Workspace actions: open folder, lazy file tree, and file/folder operations.
 import * as api from '../api/client';
 import { ErrorCode, type Workspace } from '../api/types';
-import { confirmDialog } from '../components/confirmDialog';
 import { basename, dirname, displayPath, isWithin, joinPath, replacePrefix } from '../util/paths';
 import { showToast, store, type TreeState } from './appState';
 import { getContent } from './documents';
 import { copyLanguageOverrides, moveLanguageOverrides, moveRootOverrides } from './overrides';
+import { askReplaceFiles } from './prompts';
 import { closeAllTabs, discardTabsWithin, isUnsaved, openFile, renameTabs, saveFile } from './tabs';
 import { flushCaseSaves, forgetCases, renameCases, resetCases } from './testcases';
 
@@ -213,18 +213,7 @@ export async function saveTemporaryTo(folder: string): Promise<boolean> {
     ws = await api.moveTemporaryFiles(folder);
   } catch (err) {
     if (!api.isApiError(err, ErrorCode.Exists) || err.paths.length === 0) throw err;
-    const shown = err.paths.slice(0, 8).join('\n');
-    const more = err.paths.length > 8 ? `\n…and ${err.paths.length - 8} more` : '';
-    const choice = await confirmDialog<'replace' | 'cancel'>({
-      title: `Replace ${err.paths.length === 1 ? 'a file' : `${err.paths.length} files`} in this folder?`,
-      message: `These already exist in the folder:\n${shown}${more}\n\nReplacing them overwrites them with your temporary files.`,
-      buttons: [
-        { label: 'Replace', value: 'replace', kind: 'danger' },
-        { label: 'Cancel', value: 'cancel' },
-      ],
-      cancelValue: 'cancel',
-    });
-    if (choice !== 'replace') return false;
+    if (!(await askReplaceFiles(err.paths))) return false;
     ws = await api.moveTemporaryFiles(folder, true);
   }
   moveRootOverrides(before, ws);

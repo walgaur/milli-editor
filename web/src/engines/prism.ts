@@ -28,12 +28,13 @@ import 'prism-code-editor/scrollbar.css';
 import 'prism-code-editor/search.css';
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
-import type { EditorEngine, EditorSession, EngineFactory } from './engine';
+import { type EditorEngine, type EditorSession, type EngineFactory, highlightId } from './engine';
 import { colorThemeId, DEFAULT_COLOR_THEME } from './themes';
 import './prism.css';
 
+/** Prism's grammars go by the same names. */
 function languageFor(id: string): string {
-  return ['c', 'cpp', 'python', 'javascript', 'java'].includes(id) ? id : 'text';
+  return highlightId(id) ?? 'text';
 }
 
 /** Opens the search widget; for replace, also expands its replace row. */

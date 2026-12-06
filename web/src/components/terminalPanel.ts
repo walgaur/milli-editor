@@ -2,9 +2,9 @@
 // (Settings → Terminal → Mode). Tabs, each one terminal or a few split side by side or
 // stacked. xterm.js loads the first time a terminal is shown.
 import type { TerminalPane, TerminalSettings } from '../api/types';
-import { monospaceFontFamily } from '../engines/engine';
+import { cleanFamily, monospaceFontFamily } from '../engines/engine';
 import { showToast, store } from '../state/appState';
-import { focusEditor, goTo } from '../state/cursor';
+import { focusEditor, goTo } from '../state/editorBridge';
 import { editorColors, onEditorColors } from '../state/editorColors';
 import { changeTerminalFontSize } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
@@ -39,7 +39,7 @@ import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
 import { makeResizable } from '../util/resize';
 import { onWheelZoom } from '../util/wheelZoom';
-import { showContextMenu } from './contextMenu';
+import { showMenu } from './menu';
 
 type ViewModule = typeof import('../terminal/view');
 
@@ -355,12 +355,16 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
               },
               contextmenu: (e) => {
                 e.preventDefault();
-                showContextMenu(e.clientX, e.clientY, [
-                  { label: 'Rename…', action: () => startRename(i) },
-                  ...(t.name ? [{ label: 'Use the automatic name', action: () => renameTab(i, '') }] : []),
-                  null,
-                  { label: 'Close', action: () => closeTab(i), danger: true },
-                ]);
+                showMenu(
+                  [
+                    { label: 'Rename…', run: () => startRename(i) },
+                    ...(t.name ? [{ label: 'Use the automatic name', run: () => renameTab(i, '') }] : []),
+                    null,
+                    { label: 'Close', run: () => closeTab(i), danger: true },
+                  ],
+                  e.clientX,
+                  e.clientY,
+                );
               },
             },
           },
@@ -522,7 +526,7 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     (s) => s.settings.terminal.fontFamily,
     (family) => {
       if (family)
-        void document.fonts.load(`14px "${family.replace(/["\\]/g, '')}"`).then(
+        void document.fonts.load(`14px "${cleanFamily(family)}"`).then(
           () =>
             requestAnimationFrame(() => {
               applyOptions();

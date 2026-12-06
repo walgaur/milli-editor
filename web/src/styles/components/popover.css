@@ -1,0 +1,254 @@
+/* Floating surfaces: the popup menu (status bar), the context menu, the toast, and the
+   surface of the timer panel, the status-bar panels (system usage, running programs) and the
+   font picker's list. Those panels' contents live with their components (timer.css,
+   statusbar.css, settings.css). */
+
+/* ---------- The surface they share ---------- */
+
+/* A floating surface: raised, bordered, with a shadow. Components add their size, padding,
+   radius and stacking (and the context menu its lighter border). */
+.popover {
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-pop);
+}
+
+/* ---------- Popup menu (status bar) ---------- */
+
+.popup-menu {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+  max-width: 320px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: var(--radius-control);
+  animation: fade-in var(--dur) var(--ease);
+}
+
+.popup-title {
+  padding: 4px 10px 6px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.popup-group {
+  padding: 8px 10px 2px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.popup-item {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popup-item:hover,
+.popup-item:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+
+.popup-item.checked {
+  background: var(--accent-soft);
+}
+
+.popup-check {
+  flex: none;
+  width: 14px;
+  margin-top: 2px;
+  color: var(--accent-fg);
+}
+
+.popup-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.popup-hint {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+/* A line before an item set apart (e.g. "Look for installed versions again"). */
+.popup-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+/* ---------- Status-bar panels: system usage, running programs ---------- */
+
+/* Details panel, above the status bar. */
+.sys-panel {
+  position: fixed;
+  z-index: var(--z-panel);
+  width: min(420px, calc(100vw - 16px));
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  animation: pop-in var(--dur) var(--ease);
+}
+
+/* The running-programs panel is a .sys-panel too: wider, and it scrolls. */
+.runs-panel {
+  width: min(480px, calc(100vw - 16px));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+}
+
+/* ---------- Font picker's list (settings) ---------- */
+
+.font-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: var(--z-inline-menu);
+  max-height: 232px;
+  overflow-y: auto;
+  border-radius: var(--radius);
+}
+
+/* ---------- Context menu ---------- */
+
+.context-menu {
+  position: fixed;
+  z-index: var(--z-menu);
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  animation: pop-in var(--dur-fast) var(--ease);
+}
+
+.menu-heading {
+  padding: 6px 10px 2px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.menu-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+/* A check box item: room for the tick on the left. */
+.menu-item.checkable {
+  padding-left: 30px;
+}
+
+.menu-item.checked::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  width: 9px;
+  height: 5px;
+  border-left: 1.5px solid var(--accent-fg);
+  border-bottom: 1.5px solid var(--accent-fg);
+  transform: translateY(-70%) rotate(-45deg);
+}
+
+.menu-item.danger {
+  color: var(--bad);
+}
+
+.menu-item.danger:hover,
+.menu-item.danger:focus-visible {
+  background: var(--bad-soft);
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+/* ---------- Toast ---------- */
+
+/* Bottom right, above the status bar: away from the code. Click to dismiss. */
+.toast {
+  position: fixed;
+  z-index: var(--z-toast);
+  right: 18px;
+  bottom: 40px;
+  max-width: min(420px, calc(100vw - 36px));
+  padding: 10px 14px 10px 30px;
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  line-height: 1.45;
+  cursor: pointer;
+  animation: toast-in var(--dur-slow) var(--ease);
+}
+
+/* A small dot says what kind of note it is. */
+.toast::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 16px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.toast.error::before {
+  background: var(--bad);
+}
+
+.toast.info::before {
+  background: var(--accent);
+}
+
+/* ---------- Timer panel (contents: timer.css) ---------- */
+
+.timer-panel {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 212px;
+  max-width: calc(100vw - 16px);
+  padding: 8px;
+  border-radius: var(--radius-control);
+  animation: pop-in var(--dur) var(--ease);
+}

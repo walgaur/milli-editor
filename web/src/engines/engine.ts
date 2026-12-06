@@ -4,6 +4,19 @@ import type { EditorEngineId, EditorSettings } from '../api/types';
 import type { CursorPosition } from '../state/cursor';
 import type { EditorActionId } from '../state/keybindings';
 
+/**
+ * The languages every engine highlights (by monacoId; anything else shows as plain text).
+ * Each engine's table is keyed by these, so a language added here and missing in an engine
+ * is a type error there.
+ */
+export const HIGHLIGHT_LANGUAGES = ['c', 'cpp', 'python', 'javascript', 'java'] as const;
+export type HighlightId = (typeof HIGHLIGHT_LANGUAGES)[number];
+
+/** The highlighted language for a monacoId, or null for plain text. */
+export function highlightId(id: string): HighlightId | null {
+  return (HIGHLIGHT_LANGUAGES as readonly string[]).includes(id) ? (id as HighlightId) : null;
+}
+
 /** One open document inside an engine, with its own undo history, cursor and scroll. */
 export interface EditorSession {
   getValue(): string;
@@ -82,9 +95,14 @@ export function editorFontFamily(s: EditorSettings): string {
   return monospaceFontFamily(s.fontFamily);
 }
 
+/** A font family name safe inside CSS quotes (the server validates names too). */
+export function cleanFamily(name: string): string {
+  return name.replace(/["\\]/g, '');
+}
+
 /** CSS font-family for a chosen installed font ("" = none), then the system stack. */
 export function monospaceFontFamily(name: string): string {
-  const family = name.replace(/["\\]/g, ''); // validated by the server too
+  const family = cleanFamily(name);
   return family ? `"${family}", ${SYSTEM_MONOSPACE}` : SYSTEM_MONOSPACE;
 }
 

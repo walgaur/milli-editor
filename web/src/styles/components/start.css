@@ -1,0 +1,120 @@
+/* Start: "what do you want to try?" — the language cards on an empty editor. */
+
+.start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  width: min(640px, 100%);
+  margin: auto;
+  padding: 40px 24px;
+  animation: fade-in var(--dur-slow) var(--ease);
+}
+
+.start-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.start-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.start-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.start-langs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.start-lang {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  transition:
+    background-color var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+
+.start-lang:hover {
+  background: var(--accent-softer);
+  transform: translateY(-2px);
+}
+
+.start-lang small {
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.start-lang.missing .start-logo {
+  opacity: 0.45;
+}
+
+.start-name {
+  font-weight: 550;
+}
+
+.start-logo {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: center / 26px 26px no-repeat;
+  color: var(--muted);
+  font: 700 var(--fs-xs) var(--font-mono);
+}
+
+.start-temporary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -8px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.start-temporary > svg {
+  color: var(--warn);
+}
+
+.start-hints {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+
+.start-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.start-hint kbd {
+  border: 0;
+  background: var(--hover);
+}

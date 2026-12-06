@@ -71,13 +71,49 @@
   --app-font: "Inter";
   --font-ui: var(--app-font), system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  /* Type sizes. The half sizes (11.5, 12.5, 13.5 px) and the few larger ones stay literal
+     until there is a decision to snap them to this scale. */
+  --fs-2xs: 10.5px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
 
-  /* Shape and motion. */
+  /* Shape. */
+  --radius-dialog: 14px;
   --radius-card: 12px;
   --radius-control: 8px;
   --radius: 6px;
   --radius-sm: 4px;
+  --radius-pill: 999px;
+  /* Small shadows under a chosen segment or tab, and under the switch's knob (both themes). */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.18);
+  --shadow-knob: 0 1px 2px rgba(0, 0, 0, 0.3);
+
+  /* Stacking, lowest first. Inside a card: */
+  --z-local: 1;
+  --z-local-2: 2;
+  --z-handle: 5; /* the resize gaps between cards */
+  --z-inline-pop: 10; /* the explorer's rename error */
+  --z-inline-menu: 20; /* the font picker's list */
+  --z-drawer: 30; /* Files as a drawer on phones */
+  --z-dropdown: 40; /* the drop-down terminal */
+  /* Over the page: */
+  --z-panel: 60; /* status-bar panels (system usage, running programs) */
+  --z-modal: 100;
+  --z-palette: 120; /* the command bar and quick open */
+  --z-menu: 200; /* context menus */
+  --z-toast: 300;
+  --z-popover: 1000; /* popup menus and the timer panel */
+
+  /* Motion. */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Closing fades and the context menu. confirmDialog.ts, openFolderDialog.ts and
+     settingsModal.ts wait setTimeout(…, 120) for the closing fade: keep them equal to this. */
+  --dur-fast: 120ms;
+  --dur-spin: 800ms; /* one turn of a spinner */
+  --dur-pulse: 900ms; /* one half of a "running" pulse */
   /* Set from TypeScript (these are the values until then): the editor's font, colours,
      size and tab size (editor.ts, editorColors.ts, diffView.ts), and the terminal's
      background and font (terminalPanel.ts). */
@@ -96,5 +132,5 @@
     --dur: 0ms;
     --dur-slow: 0ms;
   }
-  /* Animations and transitions themselves: motion.css. */
+  /* Animations and transitions themselves (whatever their duration token): base/motion.css. */
 }

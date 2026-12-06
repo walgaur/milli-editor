@@ -9,11 +9,12 @@ import * as monaco from 'monaco-editor/editor/editor.api';
 import { loadWASM, OnigScanner, OnigString } from 'vscode-oniguruma';
 import onigWasmUrl from 'vscode-oniguruma/release/onig.wasm?url';
 import { type IGrammar, INITIAL, type IRawTheme, parseRawGrammar, Registry, type StateStack } from 'vscode-textmate';
+import { type HighlightId, highlightId } from '../engine';
 
 type IRawThemeSetting = IRawTheme['settings'][number];
 
 /** Monaco language id → root grammar scope. */
-const LANGUAGE_SCOPES: Record<string, string> = {
+const LANGUAGE_SCOPES: Record<HighlightId, string> = {
   c: 'source.c',
   cpp: 'source.cpp',
   python: 'source.python',
@@ -251,7 +252,9 @@ const providerRegistrations = new Map<string, monaco.IDisposable>();
 /** (Re-)registers a language's tokens provider; Monaco then re-tokenizes its models. */
 async function registerProvider(languageId: string): Promise<void> {
   const registry = await getRegistry();
-  const grammar = await registry.loadGrammar(LANGUAGE_SCOPES[languageId]);
+  const lang = highlightId(languageId);
+  if (!lang) return;
+  const grammar = await registry.loadGrammar(LANGUAGE_SCOPES[lang]);
   if (!grammar) return;
   providerRegistrations.get(languageId)?.dispose();
   providerRegistrations.set(languageId, monaco.languages.setTokensProvider(languageId, tokensProvider(grammar)));

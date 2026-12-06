@@ -1,0 +1,205 @@
+// The settings offered in two places, defined once: the Settings window (a row in its
+// section) and the command bar (Ctrl+K). Each one's label, hint, search words and, for
+// switches and numbers, its range and how it reads and changes the settings. The controls
+// themselves stay where they're drawn (settings/controls.ts, quickSettings.ts).
+import type { Settings } from '../../api/types';
+import {
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  MEMORY_LIMIT_MAX_MB,
+  MEMORY_LIMIT_MIN_MB,
+  OUTPUT_LIMIT_MAX_MB,
+  OUTPUT_LIMIT_MIN_MB,
+} from '../../state/settingsDefaults';
+import type { SettingsTab } from './tabs';
+
+interface Base {
+  tab: SettingsTab;
+  /** In the Settings window, under its section's name. */
+  label: string;
+  /** In the command bar, where no section gives the context ("Editor font size"). */
+  quickLabel?: string;
+  hint?: string;
+  /** More words search finds it by (its label and section count too). */
+  keywords: string;
+}
+
+export interface ToggleSetting extends Base {
+  kind: 'toggle';
+  get(s: Settings): boolean;
+  set(draft: Settings, on: boolean): void;
+}
+
+export interface NumberSetting extends Base {
+  kind: 'number';
+  min: number;
+  max: number;
+  unit: string;
+  get(s: Settings): number;
+  set(draft: Settings, n: number): void;
+}
+
+/** A setting with its own kind of control (a choice list, a font picker, the layout). */
+export interface OtherSetting extends Base {
+  kind: 'other';
+}
+
+export type SettingDef = ToggleSetting | NumberSetting | OtherSetting;
+
+export const SETTINGS = {
+  theme: { kind: 'other', tab: 'appearance', label: 'Theme', keywords: 'dark light mode' },
+  appFont: {
+    kind: 'other',
+    tab: 'appearance',
+    label: 'App font',
+    hint: 'Menus, panels and buttons. The editor and the terminal each have their own font.',
+    keywords: 'typeface interface ui inter menus',
+  },
+  engine: {
+    kind: 'other',
+    tab: 'editor',
+    label: 'Editor engine',
+    hint: 'Open files carry over; undo history restarts.',
+    keywords: 'monaco codemirror ace prism lightweight',
+  },
+  colorTheme: {
+    kind: 'other',
+    tab: 'editor',
+    label: 'Color theme',
+    hint: 'Each editor engine has its own themes and remembers its choice.',
+    keywords: 'colour scheme syntax highlighting',
+  },
+  fontSize: {
+    kind: 'number',
+    tab: 'editor',
+    label: 'Font size',
+    quickLabel: 'Editor font size',
+    hint: 'The terminal has its own.',
+    keywords: 'zoom text bigger smaller',
+    min: FONT_SIZE_MIN,
+    max: FONT_SIZE_MAX,
+    unit: 'px',
+    get: (s) => s.editor.fontSize,
+    set: (d, n) => {
+      d.editor.fontSize = n;
+    },
+  },
+  tabSize: { kind: 'other', tab: 'editor', label: 'Tab size', keywords: 'indent indentation spaces' },
+  wordWrap: {
+    kind: 'toggle',
+    tab: 'editor',
+    label: 'Word wrap',
+    hint: 'Long lines wrap instead of scrolling sideways.',
+    keywords: 'line wrapping long lines',
+    get: (s) => s.editor.wordWrap,
+    set: (d, on) => {
+      d.editor.wordWrap = on;
+    },
+  },
+  minimap: {
+    kind: 'toggle',
+    tab: 'editor',
+    label: 'Minimap',
+    hint: 'Code overview on the right edge. Click or drag it to scroll.',
+    keywords: 'overview',
+    get: (s) => s.editor.minimap,
+    set: (d, on) => {
+      d.editor.minimap = on;
+    },
+  },
+  smoothCaret: {
+    kind: 'toggle',
+    tab: 'editor',
+    label: 'Smooth caret',
+    hint: 'Animated cursor movement (Monaco, CodeMirror, Ace).',
+    keywords: 'cursor animation',
+    get: (s) => s.editor.smoothCaret,
+    set: (d, on) => {
+      d.editor.smoothCaret = on;
+    },
+  },
+  editorFont: {
+    kind: 'other',
+    tab: 'editor',
+    label: 'Font',
+    quickLabel: 'Editor font',
+    hint: 'Fonts installed on this computer. Also used for STDIN and the output; the terminal has its own.',
+    keywords: 'typeface family monospace',
+  },
+  testCases: {
+    kind: 'other', // part of the layout, not the settings
+    tab: 'running',
+    label: 'Test cases',
+    hint: 'I/O tab: several inputs per file, each with its own output and an optional expected output to check it against. Same as the switch above the panel.',
+    keywords: 'leetcode expected output input stdin',
+  },
+  memoryLimit: {
+    kind: 'number',
+    tab: 'running',
+    label: 'Memory limit (MB)',
+    quickLabel: 'Memory limit',
+    hint: 'Applies to the running program, not the compiler.',
+    keywords: 'ram limits',
+    min: MEMORY_LIMIT_MIN_MB,
+    max: MEMORY_LIMIT_MAX_MB,
+    unit: 'MB',
+    get: (s) => s.limits.memoryLimitMB,
+    set: (d, n) => {
+      d.limits.memoryLimitMB = n;
+    },
+  },
+  outputLimit: {
+    kind: 'number',
+    tab: 'running',
+    label: 'Output limit (MB)',
+    quickLabel: 'Output limit',
+    hint: 'stdout and stderr combined.',
+    keywords: 'limits stdout stderr',
+    min: OUTPUT_LIMIT_MIN_MB,
+    max: OUTPUT_LIMIT_MAX_MB,
+    unit: 'MB',
+    get: (s) => s.limits.outputLimitMB,
+    set: (d, n) => {
+      d.limits.outputLimitMB = n;
+    },
+  },
+  terminalFontSize: {
+    kind: 'number',
+    tab: 'terminal',
+    label: 'Font size',
+    quickLabel: 'Terminal font size',
+    hint: 'Its own, apart from the editor’s. Zoom keys and Ctrl+wheel in the terminal change it.',
+    keywords: 'text bigger smaller zoom shell',
+    min: FONT_SIZE_MIN,
+    max: FONT_SIZE_MAX,
+    unit: 'px',
+    get: (s) => s.terminal.fontSize,
+    set: (d, n) => {
+      d.terminal.fontSize = n;
+    },
+  },
+  terminalFont: {
+    kind: 'other',
+    tab: 'terminal',
+    label: 'Font',
+    quickLabel: 'Terminal font',
+    hint: 'Its own, apart from the editor’s.',
+    keywords: 'typeface family monospace shell',
+  },
+  systemUsage: {
+    kind: 'toggle',
+    tab: 'general',
+    label: 'System usage',
+    hint: 'Live CPU and memory use and the open folder’s size in the status bar, and the running program’s CPU and memory.',
+    keywords: 'status bar cpu memory disk folder size',
+    get: (s) => s.editor.showSystemUsage,
+    set: (d, on) => {
+      d.editor.showSystemUsage = on;
+    },
+  },
+} satisfies Record<string, SettingDef>;
+
+/** The name a setting goes by in the command bar. */
+export function quickLabel(def: SettingDef): string {
+  return def.quickLabel ?? def.label;
+}

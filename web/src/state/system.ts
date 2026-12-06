@@ -2,6 +2,7 @@
 // only while shown (setting on) and the page is visible, so the server samples nothing
 // otherwise. Keeps a short CPU history for the sparkline.
 import type { SystemStats } from '../api/types';
+import { createEmitter } from '../util/emitter';
 import { store } from './appState';
 
 /** CPU history length: 30 samples ≈ the last minute. */
@@ -15,17 +16,18 @@ export interface SystemState {
 }
 
 const state: SystemState = { latest: null, cpuHistory: [], unavailable: false };
-const listeners = new Set<(s: SystemState) => void>();
+const changes = createEmitter<SystemState>();
 let errors = 0;
 
+/** Calls `listener` now and on every change. */
 export function onSystem(listener: (s: SystemState) => void): () => void {
-  listeners.add(listener);
+  const off = changes.on(listener);
   listener(state);
-  return () => listeners.delete(listener);
+  return off;
 }
 
 function emit(): void {
-  for (const l of listeners) l(state);
+  changes.emit(state);
 }
 
 /** System samples are wanted: the setting is on and the page is visible. */

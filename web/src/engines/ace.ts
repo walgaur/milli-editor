@@ -10,15 +10,20 @@ import 'ace-builds/src-noconflict/theme-chrome';
 import 'ace-builds/src-noconflict/ext-searchbox';
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
-import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
-import { colorThemeId, DEFAULT_COLOR_THEME } from './themes';
+import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily, type HighlightId, highlightId } from './engine';
+import { resolvedColorTheme } from './themes';
+
+const MODES: Record<HighlightId, string> = {
+  c: 'ace/mode/c_cpp',
+  cpp: 'ace/mode/c_cpp',
+  python: 'ace/mode/python',
+  javascript: 'ace/mode/javascript',
+  java: 'ace/mode/java',
+};
 
 function modeFor(languageId: string): string {
-  if (languageId === 'c' || languageId === 'cpp') return 'ace/mode/c_cpp';
-  if (languageId === 'python') return 'ace/mode/python';
-  if (languageId === 'javascript') return 'ace/mode/javascript';
-  if (languageId === 'java') return 'ace/mode/java';
-  return 'ace/mode/text';
+  const lang = highlightId(languageId);
+  return lang ? MODES[lang] : 'ace/mode/text';
 }
 
 /** Ace's other themes, each its own chunk, loaded when picked (the defaults are bundled above). */
@@ -30,9 +35,7 @@ const themeModules = import.meta.glob([
 
 /** Ace theme module name for the settings (Default: One Dark / Chrome by Light/Dark). */
 function themeName(s: EditorSettings): string {
-  const id = colorThemeId(s, 'ace');
-  if (id !== DEFAULT_COLOR_THEME) return id;
-  return s.theme === 'dark' ? 'one_dark' : 'chrome';
+  return resolvedColorTheme(s, 'ace');
 }
 
 /** Makes sure an Ace theme module is defined; returns its path for setTheme. */

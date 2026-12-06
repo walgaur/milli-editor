@@ -4,7 +4,8 @@
 // the chrome.
 import type { IOMode, RunResult, RunStatus } from '../api/types';
 import { type AppState, idleRun, type RunState, runOf, store } from '../state/appState';
-import { type OutputChunk, onConsole, outputOf, sendEOF, sendInput } from '../state/run';
+import { sendEOF, sendInput } from '../state/run';
+import { type OutputChunk, onConsole, outputOf } from '../state/runOutput';
 import { clearChildren, h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { basename } from '../util/paths';

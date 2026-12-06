@@ -1,73 +1,20 @@
-// Running files with live output. Every file has its own run, output and STDIN, and up to
+// Running files: starting, stopping and following each file's run (its events: runEvents;
+// its output: runOutput; its STDIN: stdin). Every file has its own run, output and STDIN, and up to
 // MAX_RUNS_PER_TAB files can run at once from this page. Stop asks the server to stop it
 // (it ends the whole process tree); closing a file's tab or reloading the page stops its run.
 // The right panel's tab decides the input: I/O sends the file's STDIN up front and closes
 // input; Console keeps input open so it can be typed while it runs.
 import * as api from '../api/client';
-import {
-  ErrorCode,
-  type IOMode,
-  MAX_RUNS_PER_TAB,
-  MAX_TEST_CASE_BYTES,
-  type OutputStream,
-  type PageRunEvent,
-  type RunEvent,
-  type RunRequest,
-  type RunResult,
-} from '../api/types';
+import { ErrorCode, MAX_RUNS_PER_TAB, MAX_TEST_CASE_BYTES, type RunResult } from '../api/types';
 import { basename, isWithin, replacePrefix } from '../util/paths';
-import { activeTab, type RunState, runningCount, runOf, setRun, showToast, store } from './appState';
+import { activeTab, runningCount, runOf, setRun, showToast, store } from './appState';
 import { getContent } from './documents';
 import { effectiveLanguage, refreshLanguages } from './languages';
+import { localResult, streamRun } from './runEvents';
+import { emitConsole, forgetOutput, outputOf, renameOutput } from './runOutput';
 import { forgetStdin, renameStdin, stdinOf } from './stdin';
 import { isUnsaved, saveFile } from './tabs';
 import { caseCompileOutput, caseFinished, caseOutput, caseRunFinished, caseRunStarted, caseStarted, ensureCases } from './testcases';
-
-export type OutputChunk = { stream: OutputStream | 'input'; data: string };
-
-/** A file's output in one panel tab (I/O or Console), and the last run shown there. */
-export interface ModeOutput {
-  chunks: OutputChunk[];
-  /** The last run in this mode once it ended (the file's current run may be in the other mode). */
-  last: RunState | null;
-}
-
-/** Live output for a file's panel tab: cleared at the start of a run, then streamed. */
-export type ConsoleChunk =
-  | { kind: 'reset'; path: string; mode: IOMode }
-  | { kind: 'output'; path: string; mode: IOMode; stream: OutputStream | 'input'; data: string };
-
-const consoleListeners = new Set<(chunk: ConsoleChunk) => void>();
-const outputs = new Map<string, Record<IOMode, ModeOutput>>();
-
-/** Subscribes to live console output (streamed chunks arrive here, not through the store). */
-export function onConsole(listener: (chunk: ConsoleChunk) => void): () => void {
-  consoleListeners.add(listener);
-  return () => consoleListeners.delete(listener);
-}
-
-/** A file's output in a panel tab (empty when it hasn't run there). */
-export function outputOf(path: string, mode: IOMode): ModeOutput {
-  let o = outputs.get(path);
-  if (!o) {
-    o = { io: { chunks: [], last: null }, console: { chunks: [], last: null } };
-    outputs.set(path, o);
-  }
-  return o[mode];
-}
-
-function emitConsole(chunk: ConsoleChunk): void {
-  const out = outputOf(chunk.path, chunk.mode);
-  if (chunk.kind === 'reset') {
-    out.chunks = [];
-    out.last = null;
-  } else {
-    const last = out.chunks[out.chunks.length - 1];
-    if (last && last.stream === chunk.stream) last.data += chunk.data;
-    else out.chunks.push({ stream: chunk.stream, data: chunk.data });
-  }
-  for (const listener of consoleListeners) listener(chunk);
-}
 
 /**
  * Runs in flight from this page. `ref.path` follows renames, so a run that is going when its
@@ -78,99 +25,6 @@ interface InFlight {
   ref: { path: string };
 }
 const inFlight = new Map<string, InFlight>();
-
-function localResult(status: RunResult['status'], message: string): RunResult {
-  return {
-    status,
-    compileOutput: '',
-    stdout: '',
-    stderr: '',
-    exitCode: null,
-    compileTimeMs: null,
-    runTimeMs: null,
-    peakMemoryBytes: null,
-    peakMemoryAtMost: false,
-    truncated: false,
-    message,
-  };
-}
-
-// ---------------------------------------------------------------- run events
-//
-// A run is started with a short request; its events arrive on the page's one event stream
-// (see pageEvents) and are handed to the run here by id. Events that arrive before the start
-// request has returned are held until the run is listening.
-
-const runHandlers = new Map<string, (event: RunEvent) => void>();
-const early = new Map<string, RunEvent[]>();
-
-/** A "run" event from the page's event stream. */
-export function dispatchRunEvent(event: PageRunEvent): void {
-  const handler = runHandlers.get(event.run);
-  if (handler) {
-    handler(event);
-    return;
-  }
-  const held = early.get(event.run) ?? [];
-  if (held.length === 0) setTimeout(() => early.delete(event.run), 30_000); // nobody claimed it
-  held.push(event);
-  early.set(event.run, held);
-}
-
-/**
- * Starts a run and calls onEvent for each of its events until the result. Aborting `signal`
- * stops it on the server and rejects with an AbortError.
- */
-async function streamRun(req: RunRequest, signal: AbortSignal, onEvent: (event: RunEvent) => void): Promise<void> {
-  const { id } = await api.startRun(req);
-  return new Promise((resolve, reject) => {
-    const finish = (): void => {
-      runHandlers.delete(id);
-      signal.removeEventListener('abort', onAbort);
-    };
-    const onAbort = (): void => {
-      finish();
-      api.stopRunById(id).catch(() => {
-        // Already finished.
-      });
-      reject(new DOMException('Stopped', 'AbortError'));
-    };
-    if (signal.aborted) {
-      onAbort();
-      return;
-    }
-    signal.addEventListener('abort', onAbort);
-    const handle = (event: RunEvent): void => {
-      onEvent(event);
-      if (event.type === 'result') {
-        finish();
-        resolve();
-      }
-    };
-    runHandlers.set(id, handle);
-    const held = early.get(id);
-    early.delete(id);
-    for (const e of held ?? []) handle(e);
-  });
-}
-
-/**
- * The page's event stream reconnected: runs the server no longer knows (it restarted) can't
- * finish anymore, so they end with an error instead of spinning forever.
- */
-export async function reconcileRuns(): Promise<void> {
-  if (runHandlers.size === 0) return;
-  let known: Set<string>;
-  try {
-    known = new Set((await api.getRuns()).runs.map((r) => r.id));
-  } catch {
-    return;
-  }
-  for (const [id, handle] of [...runHandlers]) {
-    if (known.has(id)) continue;
-    handle({ type: 'result', result: localResult('internal_error', 'The connection to milli was lost, so this run ended.') });
-  }
-}
 
 /** Starting another run would exceed the per-page limit: says so and returns true. */
 function atLimit(): boolean {
@@ -429,7 +283,7 @@ export function toggleRun(): void {
 /** A file's tab closed (or the file was deleted): stop its run and forget its output and STDIN. */
 export function forgetRuns(path: string): void {
   for (const p of [...inFlight.keys()]) if (isWithin(p, path)) stopRun(p);
-  for (const p of [...outputs.keys()]) if (isWithin(p, path)) outputs.delete(p);
+  forgetOutput(path);
   forgetStdin(path);
   store.update((s) => ({
     runs: Object.fromEntries(Object.entries(s.runs).filter(([p]) => !isWithin(p, path))),
@@ -445,11 +299,7 @@ export function renameRuns(from: string, to: string): void {
     run.ref.path = moved(p);
     inFlight.set(run.ref.path, run);
   }
-  for (const [p, o] of [...outputs.entries()]) {
-    if (!isWithin(p, from)) continue;
-    outputs.delete(p);
-    outputs.set(moved(p), o);
-  }
+  renameOutput(from, to);
   renameStdin(from, to);
   store.update((s) => ({
     runs: Object.fromEntries(Object.entries(s.runs).map(([p, r]) => [moved(p), { ...r, path: moved(p) }])),

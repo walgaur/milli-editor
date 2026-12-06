@@ -1,4 +1,5 @@
 // A small promise-based modal dialog with custom buttons (confirmations, save prompts).
+import { type SaveChoice, setPrompts } from '../state/prompts';
 import { h, trapFocus } from '../util/dom';
 
 export interface DialogButton<V extends string> {
@@ -60,10 +61,8 @@ export function confirmDialog<V extends string>(opts: DialogOptions<V>): Promise
   });
 }
 
-export type SaveChoice = 'save' | 'discard' | 'cancel';
-
 /** The standard "Save / Don't Save / Cancel" prompt for unsaved files. */
-export function confirmUnsaved(fileName: string): Promise<SaveChoice> {
+function confirmUnsaved(fileName: string): Promise<SaveChoice> {
   return confirmDialog<SaveChoice>({
     title: `Do you want to save the changes you made to ${fileName}?`,
     message: "Your changes will be lost if you don't save them.",
@@ -74,4 +73,25 @@ export function confirmUnsaved(fileName: string): Promise<SaveChoice> {
     ],
     cancelValue: 'cancel',
   });
+}
+
+/** "Replace these files?" when moving temporary files into a folder that has some of them. */
+async function confirmReplace(paths: string[]): Promise<boolean> {
+  const shown = paths.slice(0, 8).join('\n');
+  const more = paths.length > 8 ? `\n…and ${paths.length - 8} more` : '';
+  const choice = await confirmDialog<'replace' | 'cancel'>({
+    title: `Replace ${paths.length === 1 ? 'a file' : `${paths.length} files`} in this folder?`,
+    message: `These already exist in the folder:\n${shown}${more}\n\nReplacing them overwrites them with your temporary files.`,
+    buttons: [
+      { label: 'Replace', value: 'replace', kind: 'danger' },
+      { label: 'Cancel', value: 'cancel' },
+    ],
+    cancelValue: 'cancel',
+  });
+  return choice === 'replace';
+}
+
+/** Lets state ask its questions with these dialogs (once, as the page starts). */
+export function installPrompts(): void {
+  setPrompts({ saveChanges: confirmUnsaved, replaceFiles: confirmReplace });
 }

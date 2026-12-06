@@ -2,6 +2,7 @@
 // (for the dirty check) and, once an engine is loaded, an engine session holding the live
 // text, undo history and view state. Switching engines moves every document's text across.
 import type { EditorEngine, EditorSession } from '../engines/engine';
+import { createEmitter } from '../util/emitter';
 import { getTab, updateTab } from './appState';
 
 interface Doc {
@@ -21,12 +22,11 @@ const CLEAN_CHECK_DELAY_MS = 150;
 
 const docs = new Map<string, Doc>();
 let engine: EditorEngine | null = null;
-const editListeners = new Set<(path: string) => void>();
+const edits = createEmitter<string>();
 
 /** Subscribes to edits of any document (e.g. to redraw the minimap). Keep listeners cheap. */
 export function onDocumentEdit(listener: (path: string) => void): () => void {
-  editListeners.add(listener);
-  return () => editListeners.delete(listener);
+  return edits.on(listener);
 }
 
 function contentOf(doc: Doc): string {
@@ -46,7 +46,7 @@ function syncDirty(doc: Doc): void {
  * once typing pauses instead of on every keystroke.
  */
 function onEdit(doc: Doc): void {
-  for (const listener of editListeners) listener(doc.path);
+  edits.emit(doc.path);
   const tab = getTab(doc.path);
   if (tab && !tab.dirty) updateTab(doc.path, { dirty: true });
   clearTimeout(doc.cleanCheck);

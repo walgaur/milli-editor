@@ -43,15 +43,20 @@ import {
 } from '@codemirror/view';
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
-import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
+import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily, type HighlightId, highlightId } from './engine';
 import { CODEMIRROR_EXPORTS, colorThemeId, DEFAULT_COLOR_THEME } from './themes';
 
+const LANGUAGES: Record<HighlightId, Extension> = {
+  c: cppLanguage,
+  cpp: cppLanguage,
+  python: pythonLanguage,
+  javascript: javascriptLanguage,
+  java: javaLanguage,
+};
+
 function languageExtension(id: string): Extension {
-  if (id === 'c' || id === 'cpp') return cppLanguage;
-  if (id === 'python') return pythonLanguage;
-  if (id === 'javascript') return javascriptLanguage;
-  if (id === 'java') return javaLanguage;
-  return [];
+  const lang = highlightId(id);
+  return lang ? LANGUAGES[lang] : [];
 }
 
 /** Layout shared by every color theme. */

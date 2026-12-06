@@ -2,12 +2,13 @@
 // should files be saved? Not blocking: the explorer works, and creating a file means
 // "use temporary files".
 import type { Workspace } from '../api/types';
-import { showToast, store } from '../state/appState';
+import { store } from '../state/appState';
 import { openFolder, shortPath, useTemporaryFiles } from '../state/workspace';
 import { h } from '../util/dom';
 import { folderIcon, icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { absBasename } from '../util/paths';
+import { runSafely } from './workspaceHeader';
 
 export function renderWelcome(el: HTMLElement, ws: Workspace): void {
   const missing = ws.missing
@@ -63,18 +64,10 @@ export function renderWelcome(el: HTMLElement, ws: Workspace): void {
   );
 }
 
-async function continueTemporary(): Promise<void> {
-  try {
-    await useTemporaryFiles();
-  } catch (err) {
-    showToast(err instanceof Error ? err.message : String(err));
-  }
+function continueTemporary(): Promise<void> {
+  return runSafely(useTemporaryFiles);
 }
 
-async function open(folder: string): Promise<void> {
-  try {
-    await openFolder(folder);
-  } catch (err) {
-    showToast(`Couldn't open the folder: ${err instanceof Error ? err.message : String(err)}`);
-  }
+function open(folder: string): Promise<void> {
+  return runSafely(() => openFolder(folder), "Couldn't open the folder: ");
 }

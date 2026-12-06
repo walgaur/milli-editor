@@ -7,7 +7,9 @@ import { getTab, showToast, store } from '../state/appState';
 import { effectiveLanguage } from '../state/languages';
 import { openFile } from '../state/tabs';
 import { h } from '../util/dom';
+import { highlighted } from '../util/highlight';
 import { fileIcon, icon } from '../util/icons';
+import { basename } from '../util/paths';
 import { claimPalette, releasePalette } from './paletteSlot';
 
 const MAX_ROWS = 60;
@@ -89,10 +91,6 @@ interface Match {
   ranges: [number, number][];
 }
 
-function baseName(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1);
-}
-
 /** Letters of `q` in order in `text`: their positions, or null. */
 function inOrder(text: string, q: string): number[] | null {
   const hits: number[] = [];
@@ -111,7 +109,7 @@ function inOrder(text: string, q: string): number[] | null {
  * containing it, or having its letters in order; then the same against the whole path.
  */
 function score(path: string, rel: string, q: string): Match | null {
-  const name = baseName(rel).toLowerCase();
+  const name = basename(rel).toLowerCase();
   if (!q) return { path, score: 0, ranges: [] };
   let s = -1;
   let ranges: [number, number][] = [];
@@ -206,22 +204,6 @@ export function toggleQuickOpen(): void {
   showQuickOpen();
 }
 
-function highlighted(text: string, ranges: [number, number][]): (string | HTMLElement)[] {
-  if (ranges.length === 0) return [text];
-  const marks = new Array<boolean>(text.length).fill(false);
-  for (const [a, b] of ranges) for (let i = a; i < b && i < text.length; i++) marks[i] = true;
-  const out: (string | HTMLElement)[] = [];
-  let i = 0;
-  while (i < text.length) {
-    const on = marks[i];
-    let j = i;
-    while (j < text.length && marks[j] === on) j++;
-    out.push(on ? h('mark', { text: text.slice(i, j) }) : text.slice(i, j));
-    i = j;
-  }
-  return out;
-}
-
 function showQuickOpen(): void {
   const previousFocus = document.activeElement as HTMLElement | null;
   const input = h('input', {
@@ -296,7 +278,7 @@ function showQuickOpen(): void {
     result.matches.forEach((m, i) => {
       if (i === 0 && recentCount > 0) list.append(h('div', { class: 'qs-group', text: 'Recently opened' }));
       if (i === recentCount && recentCount > 0) list.append(h('div', { class: 'qs-group', text: 'Files' }));
-      const name = baseName(m.path);
+      const name = basename(m.path);
       const dir = m.path.slice(0, m.path.length - name.length).replace(/\/$/, '');
       const el = h('div', { class: 'qs-row qo-row', attrs: { id: `qo-${i}`, role: 'option' }, title: m.path }, [
         fileIcon(effectiveLanguage(m.path)?.id),

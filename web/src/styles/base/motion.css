@@ -1,0 +1,71 @@
+/* Motion: every @keyframes, the one spinner, and the one reduced-motion block. */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Files opening as a drawer on phones (layout/responsive.css). */
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+
+/* The timer button when a countdown ends (components/timer.css). */
+@keyframes timer-ended {
+  50% {
+    background: color-mix(in srgb, var(--bad) 30%, transparent);
+  }
+}
+
+/* A small spinner: a running file's tab, and each row of the running-programs panel. */
+.tab-running,
+.runs-spinner {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin var(--dur-spin) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* Not 0: with 0ms, transitionend and animationend never fire. */
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

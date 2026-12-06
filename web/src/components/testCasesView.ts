@@ -23,7 +23,7 @@ import { type Comparison, compareOutput, normalizedLines } from '../util/compare
 import { h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { icon } from '../util/icons';
-import { type MenuEntry, showContextMenu } from './contextMenu';
+import { type MenuEntry, showMenu } from './menu';
 import { statusLabel, type Tone } from './runView';
 
 /** Output longer than this many lines is shown as plain text (the summary still says where it differs). */
@@ -115,7 +115,7 @@ export function createCasesView(): CasesView {
         click: () => {
           const c = selected();
           const r = moreBtn.getBoundingClientRect();
-          if (c) showContextMenu(r.left, r.bottom + 2, caseMenu(c.id));
+          if (c) showMenu(caseMenu(c.id), r.left, r.bottom + 2);
         },
       },
     },
@@ -177,13 +177,13 @@ export function createCasesView(): CasesView {
     if (!e || !p) return [];
     const running = runOf(path).running;
     const items: MenuEntry[] = [];
-    if (!running) items.push({ label: 'Run This Case', action: () => void runOneCase(id) });
-    items.push({ label: 'Duplicate', action: () => addCase(p, id) });
-    if (e.cases.length < MAX_TEST_CASES) items.push({ label: 'New Case', action: () => addCase(p) });
+    if (!running) items.push({ label: 'Run This Case', run: () => void runOneCase(id) });
+    items.push({ label: 'Duplicate', run: () => addCase(p, id) });
+    if (e.cases.length < MAX_TEST_CASES) items.push({ label: 'New Case', run: () => addCase(p) });
     items.push(null, {
       label: e.cases.length === 1 ? 'Clear Case' : 'Delete Case',
       danger: true,
-      action: () => deleteCase(p, id),
+      run: () => deleteCase(p, id),
     });
     return items;
   }
@@ -251,7 +251,7 @@ export function createCasesView(): CasesView {
             contextmenu: (ev) => {
               ev.preventDefault();
               if (path) selectCase(path, c.id);
-              showContextMenu(ev.clientX, ev.clientY, caseMenu(c.id));
+              showMenu(caseMenu(c.id), ev.clientX, ev.clientY);
             },
           },
         },

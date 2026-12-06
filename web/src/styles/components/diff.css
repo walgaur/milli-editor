@@ -1,0 +1,216 @@
+/* Show Changes (diff view): its header, the layout switch, and the split / inline grids. */
+
+.diff-view {
+  background: var(--editor-bg);
+}
+
+.diff-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  flex: none;
+  padding: 0 8px 0 14px;
+}
+
+.diff-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.diff-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diff-sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.diff-stats {
+  display: inline-flex;
+  gap: 6px;
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
+}
+
+.diff-added {
+  color: var(--ok);
+}
+
+.diff-removed {
+  color: var(--bad);
+}
+
+.diff-layout {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.diff-layout-btn {
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.diff-layout-btn.active {
+  background: var(--press);
+  color: var(--text);
+}
+
+/* Too narrow for side by side: one column, whatever was chosen. */
+.diff-view.narrow .diff-layout {
+  display: none;
+}
+
+.diff-close {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.diff-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.diff-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  font-family: var(--font-code);
+  font-size: calc(var(--editor-font-size) * 0.93);
+  line-height: 1.55;
+}
+
+.diff-message {
+  margin: 48px auto;
+  color: var(--muted);
+  font-family: var(--font-ui, inherit);
+  font-size: var(--fs-md);
+  text-align: center;
+}
+
+.diff-grid {
+  display: grid;
+  min-width: max-content;
+  padding-bottom: 24px;
+}
+
+.diff-grid.split {
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.diff-grid.inline {
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+}
+
+.diff-num {
+  padding: 0 8px 0 12px;
+  color: var(--faint);
+  text-align: right;
+  user-select: none;
+  min-width: 3ch;
+}
+
+.diff-grid.split .diff-num.new {
+  border-left: 1px solid var(--line);
+}
+
+.diff-sign {
+  padding-right: 6px;
+  user-select: none;
+}
+
+.diff-text {
+  padding-right: 24px;
+  white-space: pre;
+  tab-size: var(--editor-tab-size);
+}
+
+.diff-text.del,
+.diff-num.del,
+.diff-sign.del {
+  background: var(--bad-soft);
+}
+
+.diff-text.add,
+.diff-num.add,
+.diff-sign.add {
+  background: var(--ok-soft);
+}
+
+.diff-sign.del {
+  color: var(--bad);
+}
+
+.diff-sign.add {
+  color: var(--ok);
+}
+
+.diff-text.empty,
+.diff-num.empty {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--hover) 6px 7px);
+}
+
+.diff-text.del mark {
+  background: color-mix(in oklab, var(--bad) 35%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.diff-text.add mark {
+  background: color-mix(in oklab, var(--ok) 35%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.diff-text.goto {
+  cursor: text;
+}
+
+.diff-text.goto:hover {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.diff-fold {
+  padding: 2px 14px;
+  background: var(--surface);
+  border-block: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--font-ui, inherit);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  user-select: none;
+}
+
+.diff-fold:hover {
+  color: var(--accent-fg);
+}
+
+@media (max-width: 640px) {
+  .diff-sub {
+    display: none;
+  }
+}

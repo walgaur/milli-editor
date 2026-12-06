@@ -5,8 +5,8 @@
 import * as api from '../api/client';
 import type { GitOriginal } from '../api/types';
 import { activeTab, showToast, store } from '../state/appState';
-import { goTo } from '../state/cursor';
 import { getContent, onDocumentEdit } from '../state/documents';
+import { goTo } from '../state/editorBridge';
 import { gitStore } from '../state/git';
 import { openFile } from '../state/tabs';
 import {

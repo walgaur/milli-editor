@@ -1,13 +1,14 @@
 // The open folder: its name in the top bar with a menu to switch folders, and in the Files
 // card its path, or (with temporary files) a warning that they are deleted when milli stops
 // and a button to save them to a folder.
+import * as api from '../api/client';
 import type { Workspace } from '../api/types';
 import { showToast, store } from '../state/appState';
 import { copyText, openFolder, revealInFileManager, shortPath, useTemporaryFiles } from '../state/workspace';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { absBasename } from '../util/paths';
-import { closeContextMenu, contextMenuOpenFor, type MenuEntry, showContextMenu } from './contextMenu';
+import { closeMenu, type MenuEntry, menuOpenFor, showMenu } from './menu';
 
 /** The folder's name, with the menu to switch folders (top bar). */
 export function workspaceSwitcher(): HTMLButtonElement {
@@ -33,7 +34,7 @@ export function workspaceSwitcher(): HTMLButtonElement {
 
   /** A second click on the switcher closes its menu. */
   function toggleMenu(): void {
-    if (contextMenuOpenFor(switcher)) closeContextMenu();
+    if (menuOpenFor(switcher)) closeMenu();
     else openMenu();
   }
 
@@ -41,23 +42,23 @@ export function workspaceSwitcher(): HTMLButtonElement {
     const ws = store.get().workspace;
     if (!ws) return;
     const r = switcher.getBoundingClientRect();
-    const entries: MenuEntry[] = [{ label: 'Open Folder…', action: () => store.set({ modal: 'openFolder' }) }];
-    if (ws.temporary) entries.push({ label: 'Save to a Folder…', action: () => store.set({ modal: 'saveTemporary' }) });
+    const entries: MenuEntry[] = [{ label: 'Open Folder…', run: () => store.set({ modal: 'openFolder' }) }];
+    if (ws.temporary) entries.push({ label: 'Save to a Folder…', run: () => store.set({ modal: 'saveTemporary' }) });
     if (ws.recent.length > 0) {
       entries.push(null, { heading: 'Recent' });
       for (const folder of ws.recent) {
         entries.push({
           label: `${absBasename(folder, ws.sep)} — ${shortPath(folder, ws)}`,
           title: folder,
-          action: () => void switchTo(folder),
+          run: () => void switchTo(folder),
         });
       }
     }
     entries.push(null);
-    if (!ws.temporary) entries.push({ label: 'Copy Path', action: () => void copyRoot() });
-    entries.push({ label: 'Open in File Manager', action: () => void revealInFileManager('') });
-    if (!ws.temporary) entries.push({ label: 'Use Temporary Files', action: () => void runSafely(useTemporaryFiles) });
-    showContextMenu(r.left, r.bottom + 4, entries, switcher);
+    if (!ws.temporary) entries.push({ label: 'Copy Path', run: () => void copyRoot() });
+    entries.push({ label: 'Open in File Manager', run: () => void revealInFileManager('') });
+    if (!ws.temporary) entries.push({ label: 'Use Temporary Files', run: () => void runSafely(useTemporaryFiles) });
+    showMenu(entries, r.left, r.bottom + 4, switcher);
   }
 
   return switcher;
@@ -101,11 +102,6 @@ export function workspaceInfo(): HTMLElement {
     }
   }
 
-  async function copyRoot(): Promise<void> {
-    const ws = store.get().workspace;
-    if (ws) await copyText(ws.root, 'Folder path');
-  }
-
   return info;
 }
 
@@ -118,10 +114,11 @@ async function switchTo(folder: string): Promise<void> {
   await runSafely(() => openFolder(folder));
 }
 
-async function runSafely(fn: () => Promise<unknown>): Promise<void> {
+/** Runs a folder action, showing a failure as a toast (`prefix` before its message). */
+export async function runSafely(fn: () => Promise<unknown>, prefix = ''): Promise<void> {
   try {
     await fn();
   } catch (err) {
-    showToast(err instanceof Error ? err.message : String(err));
+    showToast(prefix + api.errorMessage(err));
   }
 }

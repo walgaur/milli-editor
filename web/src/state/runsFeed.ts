@@ -2,6 +2,7 @@
 // list on the page's event stream when a run starts or ends, and every ~2 s while something
 // runs.
 import type { RunInfo, RunList } from '../api/types';
+import { createEmitter } from '../util/emitter';
 
 export interface RunsState {
   runs: RunInfo[];
@@ -10,19 +11,20 @@ export interface RunsState {
 }
 
 const state: RunsState = { runs: [], clockOffset: 0 };
-const listeners = new Set<(s: RunsState) => void>();
+const changes = createEmitter<RunsState>();
 
+/** Calls `listener` now and on every change. */
 export function onRuns(listener: (s: RunsState) => void): () => void {
-  listeners.add(listener);
+  const off = changes.on(listener);
   listener(state);
-  return () => listeners.delete(listener);
+  return off;
 }
 
 /** A run list from the page's event stream. */
 export function applyRunList(list: RunList): void {
   state.runs = list.runs;
   state.clockOffset = list.now - Date.now();
-  for (const l of listeners) l(state);
+  changes.emit(state);
 }
 
 /** How long a run has been going, in ms. */

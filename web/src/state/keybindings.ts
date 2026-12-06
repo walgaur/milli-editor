@@ -5,6 +5,7 @@ import type { EditorEngineId } from '../api/types';
 import { isMac } from '../util/dom';
 import { isLineAction, textareaLineAction } from '../util/textareaLines';
 import { store } from './appState';
+import { isInEditor, runEditorAction } from './editorBridge';
 import { updateSettings } from './settings';
 import { defaultSettings, defaultTerminal, FONT_SIZE_MAX, FONT_SIZE_MIN } from './settingsDefaults';
 import { isInTerminal, newTab, splitPane, toggleTerminal } from './terminal';
@@ -277,20 +278,6 @@ export function actionForCombo(combo: string, overrides = store.get().settings.k
 
 // ---------------------------------------------------------------- dispatch
 
-/** Implemented by the editor component: runs an action in the active engine. */
-export type EditorActionHandler = (id: EditorActionId) => void;
-
-let editorHandler: EditorActionHandler = () => {};
-
-export function setEditorActionHandler(handler: EditorActionHandler): void {
-  editorHandler = handler;
-}
-
-/** Runs an editor action from elsewhere in the UI (e.g. the status bar). */
-export function runEditorAction(id: EditorActionId): void {
-  editorHandler(id);
-}
-
 export interface AppActionHandlers {
   run(): void;
   save(): void;
@@ -382,7 +369,7 @@ export function installKeybindings(app: AppActionHandlers): void {
         // Consumed even if the engine can't do it (e.g. Ctrl+D must not bookmark the page).
         e.preventDefault();
         e.stopPropagation();
-        editorHandler(action.id as EditorActionId);
+        runEditorAction(action.id as EditorActionId);
         return;
       }
       // An editor action moved to another key: its old default key must stop doing it,
@@ -417,14 +404,3 @@ export function changeTerminalFontSize(delta: number): void {
 
 /** Text boxes where the line actions work outside the editor. */
 const LINE_BOXES = 'textarea.stdin-input';
-
-let editorRoot: HTMLElement | null = null;
-
-/** The editor component registers its root so the dispatcher can scope editor actions. */
-export function setEditorRoot(el: HTMLElement): void {
-  editorRoot = el;
-}
-
-function isInEditor(target: EventTarget | null): boolean {
-  return !!editorRoot && target instanceof Node && editorRoot.contains(target);
-}

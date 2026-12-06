@@ -3,8 +3,8 @@ import * as api from '../api/client';
 import { ErrorCode, type TreeEntry } from '../api/types';
 import { showToast, store } from '../state/appState';
 import { canShowChanges, GIT_LABELS, gitCode, gitFolderChanged, gitStore } from '../state/git';
-import { detectLanguage, effectiveLanguage } from '../state/languages';
-import { resizeLayout, setFilesDrawer } from '../state/layout';
+import { effectiveLanguage } from '../state/languages';
+import { onFilesDrawer, resizeLayout, setFilesDrawer } from '../state/layout';
 import { openFile } from '../state/tabs';
 import { newTab, terminalFolder, terminalStore } from '../state/terminal';
 import {
@@ -21,11 +21,11 @@ import {
 } from '../state/workspace';
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, folderIcon, icon } from '../util/icons';
-import { basename, isWithin, validateName } from '../util/paths';
+import { basename, dirname, isWithin, validateName } from '../util/paths';
 import { clamp, makeResizable } from '../util/resize';
 import { confirmDialog } from './confirmDialog';
-import { type MenuEntry, showContextMenu } from './contextMenu';
 import { showChanges } from './diffView';
+import { type MenuEntry, showMenu } from './menu';
 import { workspaceInfo } from './workspaceHeader';
 
 const MIN_WIDTH = 160;
@@ -70,6 +70,17 @@ export function mountExplorer(parent: HTMLElement): void {
 
   // --- Layout ---------------------------------------------------------------------------------
 
+  // Phone widths: Files as a drawer over the editor; a tap outside it (or its button) closes it.
+  const closeOutside = (e: PointerEvent): void => {
+    const t = e.target as Element | null;
+    if (t?.closest('.explorer, .top-btn[aria-label="Files"], .context-menu')) return;
+    setFilesDrawer(false);
+  };
+  onFilesDrawer((open) => {
+    document.body.classList.toggle('files-drawer', open);
+    document.removeEventListener('pointerdown', closeOutside, true);
+    if (open) document.addEventListener('pointerdown', closeOutside, true);
+  });
   store.select(
     (s) => s.layout.explorerVisible,
     (visible) => {
@@ -79,7 +90,7 @@ export function mountExplorer(parent: HTMLElement): void {
   );
   store.select(
     (s) => s.layout.explorerWidth,
-    (width) => (panel.style.width = `${width}px`),
+    (width) => panel.style.setProperty('--explorer-w', `${width}px`), // a variable: narrow widths override it
   );
   let startWidth = 0;
   makeResizable(handle, {
@@ -170,7 +181,7 @@ export function mountExplorer(parent: HTMLElement): void {
     const git = !showGit ? '' : isDir ? (gitFolderNew ? 'U' : gitFolderChanged(entry.path) ? 'dir' : '') : gitCode(entry.path);
     const chevron = h('span', { class: 'tree-chevron' });
     if (isDir) chevron.append(icon(expanded ? 'chevronDown' : 'chevronRight', 12));
-    const langId = isDir ? undefined : (effectiveLanguage(entry.path)?.id ?? detectLanguage(entry.path)?.id);
+    const langId = isDir ? undefined : effectiveLanguage(entry.path)?.id;
 
     const row = h(
       'div',
@@ -214,7 +225,7 @@ export function mountExplorer(parent: HTMLElement): void {
           selectedDir = entry.path;
           toggleDir(entry.path).catch((err: unknown) => showToast(`Couldn't open folder: ${api.errorMessage(err)}`));
         } else {
-          selectedDir = entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : '';
+          selectedDir = dirname(entry.path);
           void openFile(entry.path);
           setFilesDrawer(false);
         }
@@ -222,7 +233,7 @@ export function mountExplorer(parent: HTMLElement): void {
       row.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        showContextMenu(e.clientX, e.clientY, entryMenu(entry));
+        showMenu(entryMenu(entry), e.clientX, e.clientY);
       });
       row.addEventListener('keydown', (e) => {
         if (e.key === 'F2') startEdit({ kind: 'rename', path: entry.path, type: entry.type });
@@ -343,24 +354,24 @@ export function mountExplorer(parent: HTMLElement): void {
 
   function entryMenu(entry: TreeEntry): MenuEntry[] {
     const where: MenuEntry[] = [
-      { label: 'Copy Path', action: () => void copyText(absoluteFilePath(entry.path), 'Path') },
-      { label: 'Copy Relative Path', action: () => void copyText(entry.path, 'Relative path') },
-      { label: 'Open in File Manager', action: () => void revealInFileManager(entry.path) },
-      ...terminalEntry(entry.type === 'dir' ? entry.path : entry.path.slice(0, Math.max(entry.path.lastIndexOf('/'), 0))),
+      { label: 'Copy Path', run: () => void copyText(absoluteFilePath(entry.path), 'Path') },
+      { label: 'Copy Relative Path', run: () => void copyText(entry.path, 'Relative path') },
+      { label: 'Open in File Manager', run: () => void revealInFileManager(entry.path) },
+      ...terminalEntry(entry.type === 'dir' ? entry.path : dirname(entry.path)),
     ];
     const common: MenuEntry[] = [
-      { label: 'Duplicate', action: () => void duplicate(entry) },
-      { label: 'Rename', action: () => void startEdit({ kind: 'rename', path: entry.path, type: entry.type }) },
-      { label: 'Delete', danger: true, action: () => void confirmDelete(entry) },
+      { label: 'Duplicate', run: () => void duplicate(entry) },
+      { label: 'Rename', run: () => void startEdit({ kind: 'rename', path: entry.path, type: entry.type }) },
+      { label: 'Delete', danger: true, run: () => void confirmDelete(entry) },
     ];
     const changes: MenuEntry[] =
       entry.type !== 'dir' && store.get().settings.editor.gitChanges && canShowChanges(entry.path)
-        ? [{ label: 'Show Changes', action: () => showChanges(entry.path) }, null]
+        ? [{ label: 'Show Changes', run: () => showChanges(entry.path) }, null]
         : [];
     if (entry.type !== 'dir') return [...changes, ...where, null, ...common];
     return [
-      { label: 'New File', action: () => void startEdit({ kind: 'newFile', dir: entry.path }) },
-      { label: 'New Folder', action: () => void startEdit({ kind: 'newFolder', dir: entry.path }) },
+      { label: 'New File', run: () => void startEdit({ kind: 'newFile', dir: entry.path }) },
+      { label: 'New Folder', run: () => void startEdit({ kind: 'newFolder', dir: entry.path }) },
       null,
       ...where,
       null,
@@ -371,7 +382,7 @@ export function mountExplorer(parent: HTMLElement): void {
   /** "Open in Terminal": a new terminal tab in that folder (when the terminal is on). */
   function terminalEntry(dir: string): MenuEntry[] {
     if (!store.get().settings.terminal.enabled) return [];
-    return [{ label: 'Open in Terminal', action: () => void newTab(dir) }];
+    return [{ label: 'Open in Terminal', run: () => void newTab(dir) }];
   }
 
   /** Copies it next to itself ("_copy"), opens a copied file, and offers to rename the copy. */
@@ -390,11 +401,15 @@ export function mountExplorer(parent: HTMLElement): void {
   tree.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     if (!store.get().workspace) return;
-    showContextMenu(e.clientX, e.clientY, [
-      { label: 'New File', action: () => void startEdit({ kind: 'newFile', dir: '' }) },
-      { label: 'New Folder', action: () => void startEdit({ kind: 'newFolder', dir: '' }) },
-      ...terminalEntry(''),
-    ]);
+    showMenu(
+      [
+        { label: 'New File', run: () => void startEdit({ kind: 'newFile', dir: '' }) },
+        { label: 'New Folder', run: () => void startEdit({ kind: 'newFolder', dir: '' }) },
+        ...terminalEntry(''),
+      ],
+      e.clientX,
+      e.clientY,
+    );
   });
   tree.addEventListener('click', (e) => {
     if (e.target === tree) selectedDir = '';

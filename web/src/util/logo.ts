@@ -5,7 +5,7 @@
 // Inter's letters, drawn by scripts/make-logo.py (logoArt.ts), so the logo stays the same
 // whatever font the app uses. In the app the name is just "Milli"; milli-editor is only the
 // package name.
-import { h } from './dom';
+import { h, svg } from './dom';
 import { MARK_SMALL, WORDMARK } from './logoArt';
 
 export const APP_NAME = 'Milli';
@@ -25,12 +25,6 @@ function logoSVG(art: Art, height: number, className: string): string {
   );
 }
 
-function svgElement(markup: string): SVGElement {
-  const t = document.createElement('template');
-  t.innerHTML = markup;
-  return t.content.firstElementChild as SVGElement;
-}
-
 /**
  * The logo. `bar`: the top bar (the short mark takes over in narrow windows);
  * `hero`: empty screens (larger, quieter).
@@ -38,7 +32,7 @@ function svgElement(markup: string): SVGElement {
 export function logo(kind: 'bar' | 'hero'): HTMLElement {
   const parts =
     kind === 'bar'
-      ? [svgElement(logoSVG(WORDMARK, 17, 'logo-word')), svgElement(logoSVG(MARK_SMALL, 18, 'logo-mark'))]
-      : [svgElement(logoSVG(WORDMARK, 30, 'logo-word'))];
+      ? [svg(logoSVG(WORDMARK, 17, 'logo-word')), svg(logoSVG(MARK_SMALL, 18, 'logo-mark'))]
+      : [svg(logoSVG(WORDMARK, 30, 'logo-word'))];
   return h('div', { class: `logo logo-${kind}`, attrs: { role: 'img', 'aria-label': APP_NAME } }, parts);
 }

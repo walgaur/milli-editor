@@ -5,7 +5,7 @@ import * as api from '../api/client';
 import { store } from './appState';
 import { handleFSEvent } from './events';
 import { applyGitStatus } from './git';
-import { dispatchRunEvent, reconcileRuns } from './run';
+import { dispatchRunEvent, reconcileRuns } from './runEvents';
 import { applyRunList } from './runsFeed';
 import { applySystemSample, systemPaused, systemStreamError, systemWanted } from './system';
 

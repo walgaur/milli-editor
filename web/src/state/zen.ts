@@ -1,36 +1,22 @@
 // Zen mode: only the island and the code. Files, the run panel and the status bar step
 // away; a run brings the run panel back (its result is what you're waiting for). The same
 // shortcut, or the button in the top bar, leaves it. Not saved: a reload starts normal.
-import { store } from './appState';
+
+import { createEmitter } from '../util/emitter';
 
 let on = false;
-const listeners = new Set<(on: boolean) => void>();
+const changes = createEmitter<boolean>();
 
 export function isZen(): boolean {
   return on;
 }
 
 export function toggleZen(): void {
-  setZen(!on);
+  on = !on;
+  changes.emit(on);
 }
 
-function setZen(next: boolean): void {
-  if (next === on) return;
-  on = next;
-  document.body.classList.toggle('zen', on);
-  document.body.classList.remove('zen-run');
-  for (const l of [...listeners]) l(on);
-}
-
+/** Calls `listener` when Zen mode is entered or left (components/zen.ts shows it). */
 export function onZen(listener: (on: boolean) => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  return changes.on(listener);
 }
-
-// A run in Zen shows the run panel until Zen is left (or entered again).
-store.select(
-  (s) => s.runs[s.activePath ?? '']?.running ?? false,
-  (running) => {
-    if (on && running) document.body.classList.add('zen-run');
-  },
-);

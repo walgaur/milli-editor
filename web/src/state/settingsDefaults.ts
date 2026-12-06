@@ -28,6 +28,11 @@ export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[
   { id: 'prism', name: 'Lightweight (prism-code-editor)', hint: 'Native textarea input: the fastest typing.' },
 ];
 
+/** An editor engine's display name ("CodeMirror 6"). */
+export function engineName(id: EditorEngineId): string {
+  return EDITOR_ENGINES.find((e) => e.id === id)?.name ?? id;
+}
+
 /** Status bar items you can turn off (right-click the status bar). System usage has its own setting. */
 export const STATUS_ITEMS: { id: string; label: string }[] = [
   { id: 'save', label: 'Saved or not' },

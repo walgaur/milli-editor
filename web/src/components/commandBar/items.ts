@@ -1,0 +1,256 @@
+// What the command bar offers: the settings (from the settings catalog), things to do (run,
+// new scratch files, the terminal, Files, Show Changes) and the open folder's files.
+import type { EditorEngineId, Settings } from '../../api/types';
+import { colorThemeName } from '../../engines/themes';
+import { activeRun, store } from '../../state/appState';
+import { installedFonts } from '../../state/fonts';
+import { canShowChanges } from '../../state/git';
+import { resizeLayout, toggleExplorer } from '../../state/layout';
+import { toggleRun } from '../../state/run';
+import { newScratch } from '../../state/scratch';
+import { previewSettings, updateSettings } from '../../state/settings';
+import { EDITOR_ENGINES, engineName, TAB_SIZES } from '../../state/settingsDefaults';
+import { openFile } from '../../state/tabs';
+import { newTab, showOrHideTerminal } from '../../state/terminal';
+import { isZen, toggleZen } from '../../state/zen';
+import { basename, dirname } from '../../util/paths';
+import { colorThemeMenu } from '../colorThemes';
+import { showChanges } from '../diffView';
+import { toggleQuickOpen } from '../quickOpen';
+import { openSettings, type SettingsTab } from '../settings';
+import { type NumberSetting, quickLabel, SETTINGS, type SettingDef, type ToggleSetting } from '../settings/catalog';
+import { tabLabel } from '../settings/tabs';
+
+// ---------------------------------------------------------------- the settings offered
+
+export interface Option {
+  label: string;
+  hint?: string;
+  group?: string;
+  checked: boolean;
+  apply: () => void;
+  /** Shows it live without saving (while it is the highlighted value). */
+  preview?: () => void;
+}
+
+export interface Base {
+  label: string;
+  /** Settings tab it lives in (shown, and searchable). */
+  tab: string;
+  keywords?: string;
+}
+
+export type Item =
+  | (Base & { kind: 'toggle'; get: () => boolean; set: (on: boolean) => void })
+  | (Base & { kind: 'choice'; value: () => string; options: () => Option[] | Promise<Option[]> })
+  | (Base & { kind: 'number'; value: () => number; unit: string; min: number; max: number; set: (n: number) => void })
+  | (Base & { kind: 'action'; run: () => void });
+
+const s = (): Settings => store.get().settings;
+
+/** A catalog setting's name, section and search words, as the command bar shows them. */
+function texts(def: SettingDef): Pick<Base, 'label' | 'tab' | 'keywords'> {
+  return { label: quickLabel(def), tab: tabLabel(def.tab), keywords: def.keywords };
+}
+
+/** A font choice: the default (named `defaultLabel`) and the installed fonts of that kind. */
+async function fontOptions(
+  monospace: boolean,
+  defaultLabel: string,
+  get: (s: Settings) => string,
+  set: (draft: Settings, family: string) => void,
+): Promise<Option[]> {
+  const current = get(s());
+  const families = (await installedFonts()).filter((f) => f.monospace === monospace).map((f) => f.family);
+  return ['', ...families].map((family) => ({
+    label: family || defaultLabel,
+    checked: family === current,
+    apply: () => updateSettings((d) => set(d, family)),
+    preview: () => previewSettings((d) => set(d, family)),
+  }));
+}
+
+function toggleOf(def: ToggleSetting): Item {
+  return toggle(
+    quickLabel(def),
+    tabLabel(def.tab),
+    def.keywords,
+    () => def.get(s()),
+    (on) => updateSettings((d) => def.set(d, on)),
+  );
+}
+
+function numberOf(def: NumberSetting): { unit: string; min: number; max: number; value: () => number; set: (n: number) => void } {
+  return { unit: def.unit, min: def.min, max: def.max, value: () => def.get(s()), set: (n) => updateSettings((d) => def.set(d, n)) };
+}
+
+function toggle(label: string, tab: string, keywords: string, get: () => boolean, set: (on: boolean) => void): Item {
+  return { kind: 'toggle', label, tab, keywords, get, set };
+}
+
+export const ITEMS: Item[] = [
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.theme),
+    value: () => (s().editor.theme === 'dark' ? 'Dark' : 'Light'),
+    options: () =>
+      (['light', 'dark'] as const).map((t) => ({
+        label: t === 'dark' ? 'Dark' : 'Light',
+        checked: s().editor.theme === t,
+        apply: () => updateSettings((d) => (d.editor.theme = t)),
+        preview: () => previewSettings((d) => (d.editor.theme = t)),
+      })),
+  },
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.appFont),
+    value: () => s().editor.uiFont || 'Inter',
+    options: () =>
+      fontOptions(
+        false,
+        'Inter (built in)',
+        (x) => x.editor.uiFont,
+        (d, f) => (d.editor.uiFont = f),
+      ),
+  },
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.colorTheme),
+    value: () => colorThemeName(s().editor),
+    options: () => {
+      // The status bar's menu entries: its headings (Dark, Light) become groups here.
+      const options: Option[] = [];
+      let group: string | undefined;
+      for (const m of colorThemeMenu(s().editor.engine)) {
+        if (m === null) continue;
+        if ('heading' in m) {
+          group = m.heading;
+          continue;
+        }
+        options.push({ label: m.label, hint: m.hint, group, checked: !!m.checked, apply: m.run, preview: m.preview });
+      }
+      return options;
+    },
+  },
+  {
+    kind: 'number',
+    ...texts(SETTINGS.fontSize),
+    ...numberOf(SETTINGS.fontSize),
+  },
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.editorFont),
+    value: () => s().editor.fontFamily || 'System monospace',
+    options: () =>
+      fontOptions(
+        true,
+        'System monospace (default)',
+        (x) => x.editor.fontFamily,
+        (d, f) => (d.editor.fontFamily = f),
+      ),
+  },
+  {
+    kind: 'number',
+    ...texts(SETTINGS.terminalFontSize),
+    ...numberOf(SETTINGS.terminalFontSize),
+  },
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.terminalFont),
+    value: () => s().terminal.fontFamily || 'System monospace',
+    options: () =>
+      fontOptions(
+        true,
+        'System monospace (default)',
+        (x) => x.terminal.fontFamily,
+        (d, f) => (d.terminal.fontFamily = f),
+      ),
+  },
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.engine),
+    value: () => engineName(s().editor.engine),
+    options: () =>
+      EDITOR_ENGINES.map((e) => ({
+        label: e.name,
+        hint: e.hint,
+        checked: s().editor.engine === e.id,
+        apply: () => updateSettings((d) => (d.editor.engine = e.id as EditorEngineId)),
+      })),
+  },
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.tabSize),
+    value: () => String(s().editor.tabSize),
+    options: () =>
+      TAB_SIZES.map((n) => ({
+        label: `${n} spaces`,
+        checked: s().editor.tabSize === n,
+        apply: () => updateSettings((d) => (d.editor.tabSize = n)),
+      })),
+  },
+  toggleOf(SETTINGS.wordWrap),
+  toggleOf(SETTINGS.minimap),
+  toggleOf(SETTINGS.smoothCaret),
+  toggle(
+    quickLabel(SETTINGS.testCases),
+    tabLabel(SETTINGS.testCases.tab),
+    SETTINGS.testCases.keywords,
+    () => store.get().layout.testCases,
+    (on) => resizeLayout({ testCases: on }),
+  ),
+  {
+    kind: 'number',
+    ...texts(SETTINGS.memoryLimit),
+    ...numberOf(SETTINGS.memoryLimit),
+  },
+  {
+    kind: 'number',
+    ...texts(SETTINGS.outputLimit),
+    ...numberOf(SETTINGS.outputLimit),
+  },
+  toggleOf(SETTINGS.systemUsage),
+  ...(
+    [
+      ['Open Settings', 'appearance', 'preferences all'],
+      ['Open Settings: Languages', 'languages', 'compiler flags install'],
+      ['Open Settings: Keyboard shortcuts', 'keyboard', 'keybindings keys'],
+    ] as [string, SettingsTab, string][]
+  ).map(([label, tab, keywords]): Item => ({ kind: 'action', label, tab: 'Settings', keywords, run: () => openSettings(tab) })),
+];
+
+/** Things to do: run, new scratch files, the terminal, Files, Show Changes. */
+export function actionItems(): Item[] {
+  const action = (label: string, keywords: string, run: () => void): Item => ({
+    kind: 'action',
+    label,
+    tab: '',
+    keywords,
+    run,
+  });
+  const path = store.get().activePath;
+  const items: Item[] = [];
+  if (path)
+    items.push(action(activeRun().running ? `Stop ${basename(path)}` : `Run ${basename(path)}`, 'run execute compile start', toggleRun));
+  for (const lang of store.get().languages) {
+    items.push(action(`New ${lang.name} file`, `scratch create ${lang.extensions.join(' ')}`, () => void newScratch(lang.id)));
+  }
+  items.push(
+    action('Go to a file…', 'open find search quick', toggleQuickOpen),
+    action('Show or hide the terminal', 'shell console', showOrHideTerminal),
+    action('New terminal', 'shell tab', () => void newTab()),
+    action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
+    action(isZen() ? 'Leave Zen mode' : 'Zen mode', 'focus distraction free only code', toggleZen),
+  );
+  if (path && canShowChanges(path))
+    items.push(action(`Show Changes of ${basename(path)}`, 'git diff compare commit', () => showChanges(path)));
+  return items;
+}
+
+/** Files of the open folder, as items that open them (only while searching). */
+export function fileItems(files: string[]): Item[] {
+  return files.map((p) => ({ kind: 'action', label: basename(p), tab: dirname(p), keywords: p, run: () => void openFile(p) }));
+}
+
+/** At most this many files are listed while searching. */
+export const MAX_FILES = 6;

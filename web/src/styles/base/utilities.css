@@ -1,0 +1,13 @@
+/* Small helper classes used across components. */
+
+.spacer {
+  flex: 1;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: var(--fs-sm);
+}

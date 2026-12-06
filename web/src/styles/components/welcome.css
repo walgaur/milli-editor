@@ -1,0 +1,139 @@
+/* Welcome: the startup question (where to save files) and the recent folders. */
+
+.welcome {
+  width: min(520px, 100%);
+  text-align: left;
+}
+
+.welcome .logo-hero {
+  display: flex;
+  justify-content: center;
+}
+
+.welcome-title {
+  margin: 14px 0 18px;
+  color: var(--text);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  text-align: center;
+}
+
+.welcome-missing {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.welcome-missing > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.welcome-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.welcome-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur),
+    background var(--dur);
+}
+
+.welcome-choice:hover,
+.welcome-choice:focus-visible {
+  border-color: var(--accent);
+  background: var(--hover);
+  outline: none;
+}
+
+.welcome-choice.primary > svg {
+  color: var(--accent-fg);
+}
+
+.welcome-choice > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.welcome-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.welcome-choice-text strong {
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+.welcome-choice-text small {
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+.welcome-recent {
+  margin-top: 18px;
+}
+
+.welcome-recent-title {
+  margin-bottom: 4px;
+  padding: 0 4px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.welcome-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.welcome-recent-item:hover,
+.welcome-recent-item:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+
+.welcome-recent-name {
+  flex: none;
+}
+
+.welcome-recent-path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: var(--fs-sm) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

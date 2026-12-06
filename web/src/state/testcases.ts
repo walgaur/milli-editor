@@ -3,6 +3,7 @@
 // kept here in memory only. Keys are workspace-relative paths, like tabs.
 import * as api from '../api/client';
 import { ErrorCode, MAX_TEST_CASE_BYTES, MAX_TEST_CASES, type OutputStream, type RunResult, type TestCase } from '../api/types';
+import { createEmitter } from '../util/emitter';
 import { isWithin, replacePrefix } from '../util/paths';
 import { showToast } from './appState';
 import { stdinOf } from './stdin';
@@ -41,17 +42,16 @@ export type CasesChange =
   | { kind: 'compile'; path: string; data: string }; // live compiler output
 
 const files = new Map<string, FileCases>();
-const listeners = new Set<(change: CasesChange) => void>();
+const changes = createEmitter<CasesChange>();
 const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>();
 const SAVE_DELAY = 500;
 
 export function onCasesChange(listener: (change: CasesChange) => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  return changes.on(listener);
 }
 
 function emit(change: CasesChange): void {
-  for (const l of listeners) l(change);
+  changes.emit(change);
 }
 
 function changed(path: string): void {

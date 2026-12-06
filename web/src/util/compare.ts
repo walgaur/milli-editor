@@ -1,5 +1,6 @@
 // Output vs expected output, the way online judges compare: line by line, ignoring "\r",
 // spaces/tabs at line ends and empty lines at the very end. Everything else must match.
+import { changedSpan } from './diff';
 
 /** Highlighting stops after this many differing lines (the count stays exact). */
 export const MAX_MARKED_LINES = 1000;
@@ -49,12 +50,16 @@ export function compareOutput(actual: string, expected: string): Comparison {
 
   const al = a[first];
   const el = e[first];
-  const spans = al !== undefined && el !== undefined ? diffSpans(al, el) : null;
+  const spans = al !== undefined && el !== undefined ? changedSpan(al, el) : null;
   return {
     pass: false,
     marked,
     differing,
-    first: { line: first, actual: spans?.actual ?? null, expected: spans?.expected ?? null },
+    first: {
+      line: first,
+      actual: spans ? { start: spans.old[0], end: spans.old[1] } : null,
+      expected: spans ? { start: spans.new[0], end: spans.new[1] } : null,
+    },
     summary: summarize(a, e, first),
   };
 }
@@ -75,18 +80,4 @@ function summarize(a: string[], e: string[], first: number): string {
 function quote(line: string): string {
   if (line === '') return 'an empty line';
   return `“${line.length > 40 ? `${line.slice(0, 40)}…` : line}”`;
-}
-
-/** The differing middle of two lines: everything between their common prefix and suffix. */
-function diffSpans(actual: string, expected: string): { actual: Span; expected: Span } {
-  let start = 0;
-  const max = Math.min(actual.length, expected.length);
-  while (start < max && actual[start] === expected[start]) start++;
-  let endA = actual.length;
-  let endE = expected.length;
-  while (endA > start && endE > start && actual[endA - 1] === expected[endE - 1]) {
-    endA--;
-    endE--;
-  }
-  return { actual: { start, end: endA }, expected: { start, end: endE } };
 }

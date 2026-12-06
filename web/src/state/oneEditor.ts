@@ -6,8 +6,6 @@
 // don't have the editor, so a forgotten tab waking up can't save over anything.
 import * as api from '../api/client';
 import { ErrorCode } from '../api/types';
-import { h } from '../util/dom';
-import { logo } from '../util/logo';
 import { basename } from '../util/paths';
 import { getTab, showToast, store } from './appState';
 import { getContent } from './documents';
@@ -66,36 +64,20 @@ export async function claimEditor(): Promise<boolean> {
   }
 }
 
-/** Replaces the page with "open somewhere else" and a "Use here" button. */
-export function showOpenElsewhere(note = ''): void {
-  const useHere = h('button', {
-    class: 'btn btn-primary',
-    text: 'Use here',
-    attrs: { type: 'button' },
-    on: {
-      click: () => {
-        const url = new URL(location.href);
-        url.searchParams.set(HERE, '');
-        location.replace(url);
-      },
-    },
-  });
-  document.body.replaceChildren(
-    h('div', { class: 'unauthorized' }, [
-      h('div', { class: 'unauthorized-card open-elsewhere' }, [
-        logo('hero'),
-        h('p', { text: 'Milli is open in another tab or browser.' }),
-        note ? h('p', { class: 'open-elsewhere-note', text: note }) : null,
-        useHere,
-      ]),
-    ]),
-  );
-  useHere.focus();
+/** Opens this page again, taking the editor over ("Use here"). */
+export function useHere(): void {
+  const url = new URL(location.href);
+  url.searchParams.set(HERE, '');
+  location.replace(url);
 }
 
-/** Another page took the editor: hand the session over, then step aside. */
-export async function leaveEditor(): Promise<void> {
-  if (left) return;
+/**
+ * Another page took the editor: hand the session over, then step aside. Resolves with a
+ * note for the "open elsewhere" screen ("" when all went well), or null if this page had
+ * already left (it's called from the stream's event and from a refused change).
+ */
+export async function leaveEditor(): Promise<string | null> {
+  if (left) return null;
   left = true;
   stopPageEvents();
   // Save what was pending (the server allows it for a moment after losing the editor).
@@ -125,7 +107,7 @@ export async function leaveEditor(): Promise<void> {
       }
     }
   }
-  showOpenElsewhere(note);
+  return note;
 }
 
 /** Picks up the session another page left for this one (when it took the editor over). */

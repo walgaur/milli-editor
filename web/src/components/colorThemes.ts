@@ -5,7 +5,7 @@ import { colorThemeId, colorThemesFor, DEFAULT_COLOR_THEME, defaultThemeLabel } 
 import { store } from '../state/appState';
 import { previewSettings, updateSettings } from '../state/settings';
 import { h } from '../util/dom';
-import type { MenuItem } from './popupMenu';
+import type { MenuEntry, MenuItem } from './menu';
 
 /** The settings change that picks color theme `id` for `engine`. */
 function colorThemeChange(engine: EditorEngineId, id: string): (d: Settings) => void {
@@ -26,26 +26,31 @@ function previewColorTheme(engine: EditorEngineId, id: string): void {
   previewSettings(colorThemeChange(engine, id));
 }
 
-export function colorThemeMenu(engine: EditorEngineId): MenuItem[] {
+export function colorThemeMenu(engine: EditorEngineId): MenuEntry[] {
   const current = colorThemeId(store.get().settings.editor, engine);
-  return [
+  const entries: MenuEntry[] = [
     {
       label: defaultThemeLabel(engine),
       hint: 'Follows Light/Dark',
       checked: current === DEFAULT_COLOR_THEME,
-      onSelect: () => setColorTheme(engine, DEFAULT_COLOR_THEME),
+      run: () => setColorTheme(engine, DEFAULT_COLOR_THEME),
       preview: () => previewColorTheme(engine, DEFAULT_COLOR_THEME),
     },
-    ...colorThemesFor(engine).map(
-      (t): MenuItem => ({
-        label: t.name,
-        group: t.dark ? 'Dark' : 'Light',
-        checked: current === t.id,
-        onSelect: () => setColorTheme(engine, t.id),
-        preview: () => previewColorTheme(engine, t.id),
-      }),
-    ),
   ];
+  // A heading where Dark changes to Light.
+  let group = '';
+  for (const t of colorThemesFor(engine)) {
+    const next = t.dark ? 'Dark' : 'Light';
+    if (next !== group) entries.push({ heading: next });
+    group = next;
+    entries.push({
+      label: t.name,
+      checked: current === t.id,
+      run: () => setColorTheme(engine, t.id),
+      preview: () => previewColorTheme(engine, t.id),
+    } satisfies MenuItem);
+  }
+  return entries;
 }
 
 /** <option>s for the engine's themes, grouped Dark / Light. */

@@ -3,6 +3,7 @@
 // here", and nothing ticks in the background: the time shown is worked out when drawn.
 import * as api from '../api/client';
 import type { Timer } from '../api/types';
+import { formatClock } from '../util/format';
 import { store } from './appState';
 
 /** Longest countdown: 99:59:59 (the server's limit is 100 hours). */
@@ -25,20 +26,7 @@ export function shown(t: Timer, now = Date.now()): number {
 
 /** The timer's time as text. */
 export function timerText(t: Timer, now = Date.now()): string {
-  return formatTime(shown(t, now), t.mode === 'countdown');
-}
-
-/**
- * "4:05", "1:02:09", or "−0:12" once a countdown is over. A countdown's time left rounds up,
- * so it shows 30:00 at the start and 0:00 exactly when it ends.
- */
-function formatTime(ms: number, roundUp = false): string {
-  const total = roundUp && ms > 0 ? Math.ceil(ms / 1000) : Math.floor(Math.abs(ms) / 1000);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = String(total % 60).padStart(2, '0');
-  const time = h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-  return ms < 0 && total > 0 ? `−${time}` : time;
+  return formatClock(shown(t, now), t.mode === 'countdown');
 }
 
 /** Hours, minutes and seconds of a length. */

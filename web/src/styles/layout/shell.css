@@ -1,0 +1,127 @@
+/* Shell: the page column, the desk of cards, the middle column, the editor's row, and the
+   resize gaps between cards. */
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* The desk: cards on the canvas, 8 px apart. The gaps between them are the resize handles. */
+.main {
+  position: relative; /* the drop-down terminal slides over it */
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0 10px;
+}
+
+/* The middle column: the editor's card, and the terminal's card below it. */
+.center {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The editor's row: Show Changes (when open) beside the editor, as equals. */
+.editor-row {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor-row > .editor-area,
+.editor-row > .diff-view {
+  flex: 1 1 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  flex: none;
+  padding: 0 8px 0 14px;
+}
+
+.card-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+body.resizing-x,
+body.resizing-x * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+body.resizing-y,
+body.resizing-y * {
+  cursor: row-resize !important;
+  user-select: none;
+}
+
+.resize-handle {
+  flex: none;
+  position: relative;
+  z-index: var(--z-handle);
+  background: transparent;
+}
+
+.resize-handle.resize-x {
+  width: 8px;
+  cursor: col-resize;
+}
+
+.resize-handle.resize-y {
+  height: 8px;
+  cursor: row-resize;
+}
+
+/* A short line shows while hovering or dragging. */
+.resize-handle::after {
+  content: "";
+  position: absolute;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.resize-handle.resize-x::after {
+  top: 50%;
+  left: 3px;
+  width: 2px;
+  height: 40px;
+  transform: translateY(-50%);
+}
+
+.resize-handle.resize-y::after {
+  left: 50%;
+  top: 3px;
+  height: 2px;
+  width: 40px;
+  transform: translateX(-50%);
+}
+
+.resize-handle:hover::after,
+.resize-handle.active::after {
+  background: var(--accent-ring);
+}

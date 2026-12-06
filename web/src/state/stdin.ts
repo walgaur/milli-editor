@@ -1,9 +1,11 @@
 // Each file's STDIN text (the Input box), kept while the page is open. Not in the app store:
 // only the box and a run read it, and a store change per keystroke would wake every subscriber.
+
+import { createEmitter } from '../util/emitter';
 import { isWithin, replacePrefix } from '../util/paths';
 
 const texts = new Map<string, string>();
-const listeners = new Set<() => void>();
+const taken = createEmitter<void>();
 
 /** A file's STDIN text ("" when none). */
 export function stdinOf(path: string | null): string {
@@ -24,7 +26,7 @@ export function allStdin(): Record<string, string> {
 /** Takes the texts another page handed over; a text typed here meanwhile wins. */
 export function takeStdin(from: Record<string, string>): void {
   for (const [path, text] of Object.entries(from)) if (text !== '' && !texts.has(path)) texts.set(path, text);
-  for (const l of listeners) l();
+  taken.emit();
 }
 
 /** A file or folder closed or deleted: its texts go. */
@@ -43,5 +45,5 @@ export function renameStdin(from: string, to: string): void {
 
 /** Called when texts change other than by typing (a handover). */
 export function onStdinTaken(listener: () => void): void {
-  listeners.add(listener);
+  taken.on(listener);
 }

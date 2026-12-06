@@ -1,0 +1,154 @@
+/* Responsive layout: how the shell, the top bar, Files and the status bar give way in smaller
+   windows. Imported last, so these queries come after every base rule they override.
+
+   Named breakpoints (max-width):
+     desk   1100px  the side cards give way before the editor does
+     tablet  900px  the run panel goes below the editor; the top bar keeps only the island
+     phone   600px  Files becomes a drawer. web/src/state/layout.ts PHONE must match this.
+     tiny    560px  the top bar tightens
+
+   Queries that only rearrange one component stay next to it: settings.css (700px, 560px),
+   statusbar.css (1200px, 1000px, 900px, 820px), terminal.css and diff.css (640px), and the
+   test cases' container query (testcases.css). */
+
+/* desk: the side cards give way before the editor does. */
+@media (max-width: 1100px) {
+  .explorer {
+    max-width: 24%;
+  }
+
+  .iopanel:not(.collapsed) {
+    max-width: 40%;
+  }
+}
+
+/* tablet: the island keeps the middle of the top bar (the sides give way), and the run panel
+   goes below the editor, full width. */
+@media (max-width: 900px) {
+  .logo-bar .logo-word,
+  .top-sep,
+  .ws-switcher {
+    display: none;
+  }
+
+  .logo-bar .logo-mark {
+    display: block;
+  }
+
+  .main {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .main > .explorer {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    max-width: 220px;
+  }
+
+  .main > .explorer + .resize-handle {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .main > .center {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  /* The panel's side handle can't resize a full-width card. */
+  .main > .resize-handle:has(+ .iopanel) {
+    display: none;
+  }
+
+  /* Full width: overrides the dragged width (--io-w). */
+  .main > .iopanel {
+    grid-column: 3;
+    grid-row: 2;
+    width: auto;
+    max-width: none;
+    height: 38vh;
+    margin-top: 8px;
+  }
+
+  .main > .iopanel.collapsed {
+    height: 36px;
+    margin-left: 0;
+  }
+}
+
+/* phone (keep equal to PHONE in web/src/state/layout.ts): Files becomes a drawer over the
+   left edge; only the essentials stay in the bars. */
+@media (max-width: 600px) {
+  .main {
+    padding: 0 6px;
+  }
+
+  /* The drawer's width overrides the dragged width (--explorer-w). */
+  .main > .explorer {
+    display: none;
+    position: absolute;
+    z-index: var(--z-drawer);
+    top: 0;
+    bottom: 0;
+    left: 6px;
+    width: min(280px, 80vw);
+    max-width: none;
+    box-shadow: var(--shadow-pop);
+  }
+
+  .main > .explorer + .resize-handle {
+    display: none;
+  }
+
+  /* !important on purpose: the drawer opens even when Files is turned off ([hidden]) on the desk. */
+  body.files-drawer .main > .explorer {
+    display: flex !important;
+    animation: drawer-in var(--dur-slow) var(--ease);
+  }
+
+  .top-right .zen-btn {
+    display: none;
+  }
+
+  .topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .logo-bar {
+    padding-right: 4px;
+  }
+
+  .island {
+    min-width: 0;
+  }
+
+  .island-file {
+    min-width: 0;
+  }
+
+  .version-btn {
+    display: none;
+  }
+
+  .statusbar .status-group:last-child > :not(.status-font) {
+    display: none;
+  }
+}
+
+/* tiny: the top bar tightens. */
+@media (max-width: 560px) {
+  .topbar {
+    gap: 6px;
+    padding: 0 6px;
+  }
+
+  .run-key {
+    display: none;
+  }
+
+  .island-file {
+    max-width: 120px;
+  }
+}

@@ -8,20 +8,13 @@ import { stopRun } from '../state/run';
 import { elapsedMs, onRuns, type RunsState } from '../state/runsFeed';
 import { activateTab } from '../state/tabs';
 import { h } from '../util/dom';
-import { formatBytes } from '../util/format';
+import { type Floating, openFloating, placeNear } from '../util/floating';
+import { formatBytes, formatClock } from '../util/format';
 import { icon } from '../util/icons';
 import { basename, dirname, displayPath } from '../util/paths';
 import { level, meter } from './systemStatus';
 
 /** "0:42", "12:05", "1:02:03". */
-function formatDuration(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  const hh = Math.floor(s / 3600);
-  const mm = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, '0');
-  return hh > 0 ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
-}
-
 function mine(run: RunInfo): boolean {
   return run.client === api.CLIENT_ID;
 }
@@ -63,41 +56,27 @@ export function runsStatus(): HTMLElement {
     else openPanel();
   }
 
+  let floating: Floating | null = null;
+
   function openPanel(): void {
-    panel = h('div', { class: 'sys-panel runs-panel', attrs: { role: 'dialog', 'aria-label': 'Running programs' } });
-    document.body.append(panel);
-    button.setAttribute('aria-expanded', 'true');
+    panel = h('div', { class: 'popover sys-panel runs-panel', attrs: { role: 'dialog', 'aria-label': 'Running programs' } });
+    floating = openFloating(panel, {
+      anchor: button,
+      onClose: () => {
+        floating = null;
+        panel = null;
+      },
+    });
     renderPanel();
-    document.addEventListener('pointerdown', onOutside, true);
-    document.addEventListener('keydown', onKey, true);
   }
 
   function closePanel(): void {
-    panel?.remove();
-    panel = null;
-    button.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', onOutside, true);
-    document.removeEventListener('keydown', onKey, true);
+    floating?.close();
   }
 
-  function onOutside(e: PointerEvent): void {
-    if (panel && !panel.contains(e.target as Node) && !button.contains(e.target as Node)) closePanel();
-  }
-
-  function onKey(e: KeyboardEvent): void {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      closePanel();
-      button.focus();
-    }
-  }
-
+  /** Above the button, right edges lined up. */
   function placePanel(): void {
-    if (!panel) return;
-    const r = button.getBoundingClientRect();
-    panel.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
-    panel.style.bottom = `${window.innerHeight - r.top + 6}px`;
+    if (panel) placeNear(panel, button, 'above', 'end');
   }
 
   async function stop(run: RunInfo): Promise<void> {
@@ -152,7 +131,7 @@ export function runsStatus(): HTMLElement {
             h('span', { class: 'runs-spinner', attrs: { 'aria-hidden': 'true' } }),
             name,
             h('span', { class: `runs-badge${own ? ' own' : ''}`, text: own ? 'this tab' : 'another tab' }),
-            h('span', { class: 'runs-elapsed', dataset: { started: String(run.startedAt) }, text: formatDuration(elapsedMs(run, last)) }),
+            h('span', { class: 'runs-elapsed', dataset: { started: String(run.startedAt) }, text: formatClock(elapsedMs(run, last)) }),
             h('button', {
               class: 'btn btn-small runs-stop',
               attrs: { type: 'button', 'aria-label': `Stop ${run.file}` },
@@ -179,14 +158,14 @@ export function runsStatus(): HTMLElement {
     const here = runs.filter(mine).length;
     if (runs.length === 1) {
       label.textContent = runs[0].file;
-      time.textContent = formatDuration(elapsedMs(runs[0], last));
+      time.textContent = formatClock(elapsedMs(runs[0], last));
       time.hidden = false;
     } else {
       label.textContent = `${runs.length} running`;
       time.hidden = true;
     }
     button.title =
-      runs.map((r) => `${r.file} · ${formatDuration(elapsedMs(r, last))}${mine(r) ? '' : ' (another tab)'}`).join('\n') +
+      runs.map((r) => `${r.file} · ${formatClock(elapsedMs(r, last))}${mine(r) ? '' : ' (another tab)'}`).join('\n') +
       `\n${here} of ${MAX_RUNS_PER_TAB} in this tab · click for details`;
   }
 
@@ -195,7 +174,7 @@ export function runsStatus(): HTMLElement {
     renderButton();
     if (panel) {
       for (const el of panel.querySelectorAll<HTMLElement>('.runs-elapsed')) {
-        el.textContent = formatDuration(Math.max(0, Date.now() + last.clockOffset - Number(el.dataset.started)));
+        el.textContent = formatClock(Math.max(0, Date.now() + last.clockOffset - Number(el.dataset.started)));
       }
     }
   }

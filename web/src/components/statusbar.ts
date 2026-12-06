@@ -6,19 +6,17 @@
 import { colorThemeName } from '../engines/themes';
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
-import { type ActionId, actionDef, bindingFor, changeFontSize, formatCombo, runEditorAction } from '../state/keybindings';
+import { runEditorAction } from '../state/editorBridge';
+import { type ActionId, actionDef, bindingFor, changeFontSize, formatCombo } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
-import { EDITOR_ENGINES, STATUS_ITEMS, TAB_SIZES } from '../state/settingsDefaults';
+import { EDITOR_ENGINES, engineName, STATUS_ITEMS, TAB_SIZES } from '../state/settingsDefaults';
 import { saveActive } from '../state/tabs';
 import { h } from '../util/dom';
-import { icon } from '../util/icons';
+import { type IconName, icon } from '../util/icons';
 import { colorThemeMenu } from './colorThemes';
-import { type MenuEntry, showContextMenu } from './contextMenu';
-import { type MenuItem, togglePopupMenu } from './popupMenu';
+import { type MenuEntry, type MenuItem, showMenu, togglePicker } from './menu';
 import { runsStatus } from './runsStatus';
 import { systemStatus } from './systemStatus';
-
-type IconName = Parameters<typeof icon>[0];
 
 function item(cls: string, title: string, onClick: (el: HTMLButtonElement) => void): HTMLButtonElement {
   const b: HTMLButtonElement = h('button', {
@@ -47,20 +45,20 @@ export function mountStatusbar(parent: HTMLElement): void {
   save.setAttribute('aria-live', 'polite');
   const cursor = item('status-cursor', '', () => runEditorAction('gotoLine'));
   const tabSize = item('status-tabsize', 'Tab size', (el) =>
-    togglePopupMenu(
+    togglePicker(
       el,
       'Tab size',
       TAB_SIZES.map((n) => ({
         label: `${n} spaces`,
         checked: store.get().settings.editor.tabSize === n,
-        onSelect: () => updateSettings((d) => (d.editor.tabSize = n)),
+        run: () => updateSettings((d) => (d.editor.tabSize = n)),
       })),
     ),
   );
 
   // --- Right: how the editor looks ---
   const engine = item('status-engine', 'Editor engine', (el) =>
-    togglePopupMenu(
+    togglePicker(
       el,
       'Editor engine',
       EDITOR_ENGINES.map(
@@ -68,15 +66,15 @@ export function mountStatusbar(parent: HTMLElement): void {
           label: e.name,
           hint: e.hint,
           checked: store.get().settings.editor.engine === e.id,
-          onSelect: () => updateSettings((d) => (d.editor.engine = e.id)),
+          run: () => updateSettings((d) => (d.editor.engine = e.id)),
         }),
       ),
     ),
   );
   const colorTheme = item('status-colortheme', 'Color theme', (el) => {
     const engineId = store.get().settings.editor.engine;
-    const engineLabel = EDITOR_ENGINES.find((x) => x.id === engineId)?.name ?? engineId;
-    togglePopupMenu(el, `Color theme · ${engineLabel}`, colorThemeMenu(engineId));
+    const engineLabel = engineName(engineId);
+    togglePicker(el, `Color theme · ${engineLabel}`, colorThemeMenu(engineId));
   });
   const themeToggle = item('theme-toggle', '', () =>
     updateSettings((d) => (d.editor.theme = d.editor.theme === 'dark' ? 'light' : 'dark')),
@@ -129,7 +127,7 @@ export function mountStatusbar(parent: HTMLElement): void {
   );
   bar.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    showContextMenu(e.clientX, e.clientY, statusBarMenu());
+    showMenu(statusBarMenu(), e.clientX, e.clientY);
   });
 
   // Save state of the active tab; the tab size only matters with a file open.
@@ -187,7 +185,7 @@ export function mountStatusbar(parent: HTMLElement): void {
     (s) => s.settings.editor,
     (e) => {
       fill(tabSize, `Spaces: ${e.tabSize}`, undefined, true);
-      fill(engine, EDITOR_ENGINES.find((x) => x.id === e.engine)?.name ?? e.engine, 'code', true);
+      fill(engine, engineName(e.engine), 'code', true);
       fill(colorTheme, colorThemeName(e), 'palette', true);
       fill(themeToggle, e.theme === 'dark' ? 'Dark' : 'Light', e.theme === 'dark' ? 'moon' : 'sun');
       const label = e.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
@@ -212,12 +210,12 @@ function statusBarMenu(): MenuEntry[] {
     ...STATUS_ITEMS.map((item) => ({
       label: item.label,
       checked: !editor.statusBarHidden.includes(item.id),
-      action: () => toggle(item.id),
+      run: () => toggle(item.id),
     })),
     {
       label: 'System usage',
       checked: editor.showSystemUsage,
-      action: () => updateSettings((d) => (d.editor.showSystemUsage = !d.editor.showSystemUsage)),
+      run: () => updateSettings((d) => (d.editor.showSystemUsage = !d.editor.showSystemUsage)),
     },
   ];
 }

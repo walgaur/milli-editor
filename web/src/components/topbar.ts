@@ -3,22 +3,22 @@
 // and Settings. The island is the one place to look for "what runs, and how".
 import type { Language } from '../api/types';
 import { type AppState, activeRun, activeTab, store } from '../state/appState';
-import { detectLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
+import { detectLanguage, effectiveLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
 import { toggleExplorer } from '../state/layout';
 import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
 import { showOrHideTerminal, terminalStore } from '../state/terminal';
 import { onZen, toggleZen } from '../state/zen';
 import { clearChildren, h, isMac } from '../util/dom';
-import { fileIcon, icon } from '../util/icons';
+import { fileIcon, type IconName, icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
-import { type MenuItem, togglePopupMenu } from './popupMenu';
+import { type MenuEntry, togglePicker } from './menu';
 import { timerButton } from './timer';
 import { workspaceSwitcher } from './workspaceHeader';
 
 export function mountTopbar(parent: HTMLElement): void {
-  const iconBtn = (name: Parameters<typeof icon>[0], label: string, onClick: () => void): HTMLButtonElement => {
+  const iconBtn = (name: IconName, label: string, onClick: () => void): HTMLButtonElement => {
     const b = h('button', {
       class: 'icon-btn top-btn',
       title: label,
@@ -99,10 +99,9 @@ export function mountTopbar(parent: HTMLElement): void {
     (a, b) => a.every((v, i) => v === b[i]),
   );
 
+  // A declaration, not a const: the select above draws at once, before this line runs.
   function effectiveOf(path: string | undefined): Language | undefined {
-    if (!path) return undefined;
-    const id = (overrideFor(path) ?? detectLanguage(path))?.id;
-    return id ? store.get().languages.find((l) => l.id === id) : undefined;
+    return path ? effectiveLanguage(path) : undefined;
   }
 
   function render(s: AppState): void {
@@ -161,13 +160,13 @@ export function mountTopbar(parent: HTMLElement): void {
     const path = tab.path;
     const override = overrideFor(path);
     const detected = detectLanguage(path);
-    const items: MenuItem[] = [];
+    const items: MenuEntry[] = [];
     if (override || !detected) {
       items.push({
         label: `Auto (${detected ? detected.name : 'none'})`,
         hint: 'From the file name',
         checked: !override,
-        onSelect: () => setLanguageOverride(path, null),
+        run: () => setLanguageOverride(path, null),
       });
     }
     const current = override ?? detected;
@@ -176,10 +175,10 @@ export function mountTopbar(parent: HTMLElement): void {
         label: lang.name,
         hint: lang.available ? undefined : 'not found',
         checked: !!override && current?.id === lang.id,
-        onSelect: () => setLanguageOverride(path, lang.id === detected?.id ? null : lang.id),
+        run: () => setLanguageOverride(path, lang.id === detected?.id ? null : lang.id),
       });
     }
-    togglePopupMenu(fileBtn, `Language of ${basename(path)}`, items, 'below');
+    togglePicker(fileBtn, `Language of ${basename(path)}`, items, 'below');
   }
 
   function openVersions(): void {
@@ -187,26 +186,23 @@ export function mountTopbar(parent: HTMLElement): void {
     if (!lang || lang.versions.length === 0) return;
     const pinned = isPinned(lang);
     const latest = lang.versions[0];
-    const items: MenuItem[] = [
+    const items: MenuEntry[] = [
       {
         label: `Latest (${latest.label})`,
         hint: 'Moves on when a newer one is installed',
         checked: !pinned,
-        onSelect: () => pickVersion(lang, null),
+        run: () => pickVersion(lang, null),
       },
       ...lang.versions.map((v) => ({
         label: v.label,
         hint: v.added ? `${v.program} · added` : v.program,
         checked: pinned && v.id === lang.selected,
-        onSelect: () => pickVersion(lang, v.id),
+        run: () => pickVersion(lang, v.id),
       })),
-      {
-        label: 'Look for installed versions again',
-        separated: true,
-        onSelect: () => void refreshLanguages(true),
-      },
+      null,
+      { label: 'Look for installed versions again', run: () => void refreshLanguages(true) },
     ];
-    togglePopupMenu(versionBtn, `${lang.name} version`, items, 'below');
+    togglePicker(versionBtn, `${lang.name} version`, items, 'below');
   }
 
   // A run that needs a language opens the language menu.

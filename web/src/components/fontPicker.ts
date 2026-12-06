@@ -3,7 +3,9 @@
 // matches, ↓ or the chevron lists them all. Names can't be typed in freely.
 import * as api from '../api/client';
 import type { Font } from '../api/types';
+import { cleanFamily } from '../engines/engine';
 import { store } from '../state/appState';
+import { installedFonts } from '../state/fonts';
 import { cancelPreview, previewSettings, updateSettings } from '../state/settings';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
@@ -49,7 +51,7 @@ export function fontPicker(): FontPicker {
     },
     [icon('chevronDown', 12)],
   );
-  const menu = h('div', { class: 'font-menu', attrs: { id: listId, role: 'listbox', 'aria-label': 'Installed fonts' } });
+  const menu = h('div', { class: 'popover font-menu', attrs: { id: listId, role: 'listbox', 'aria-label': 'Installed fonts' } });
   menu.hidden = true;
   const combo = h('div', { class: 'font-combo' }, [field, toggle]);
 
@@ -78,7 +80,7 @@ export function fontPicker(): FontPicker {
     loading = true;
     hint.textContent = 'Looking for installed fonts…';
     try {
-      fonts = (await api.getFonts(refresh)).fonts;
+      fonts = await installedFonts(refresh);
       if (!menu.hidden) render();
       updateHint();
     } catch (err) {
@@ -93,7 +95,7 @@ export function fontPicker(): FontPicker {
   }
 
   function cssFamily(family: string): string {
-    return family ? `"${family.replace(/["\\]/g, '')}", var(--font-mono)` : 'var(--font-mono)';
+    return family ? `"${cleanFamily(family)}", var(--font-mono)` : 'var(--font-mono)';
   }
 
   function available(): Font[] {

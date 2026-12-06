@@ -19,7 +19,7 @@ import 'monaco-editor/features/wordOperations/register';
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
-import { colorThemeId, DEFAULT_COLOR_THEME } from './themes';
+import { resolvedColorTheme } from './themes';
 import { applyVSCodeTheme, type LoadedTheme, registerTextMateLanguages } from './vscode/textmate';
 
 let environmentReady = false;
@@ -34,9 +34,7 @@ function setupEnvironment(): void {
 
 /** The VS Code theme for the settings: the engine's pick, or VS Code's default for Light/Dark. */
 function vscodeThemeId(s: EditorSettings): string {
-  const id = colorThemeId(s, 'monaco');
-  if (id !== DEFAULT_COLOR_THEME) return id;
-  return s.theme === 'dark' ? 'dark-2026' : 'light-2026';
+  return resolvedColorTheme(s, 'monaco');
 }
 
 function options(s: EditorSettings): monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions {

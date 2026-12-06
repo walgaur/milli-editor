@@ -1,0 +1,363 @@
+/* Terminal: the card as a drop-down or a bottom panel, its resize gap, header and tabs, the
+   split panes and the xterm.js view. */
+
+/* The drop-down slides in and out from under the top bar: cut off at the desk's top edge
+   (only there), so it never passes over the top bar on the way. */
+.main:has(> .terminal.mode-dropdown) {
+  clip-path: inset(0 -100vw -100vh -100vw);
+}
+
+.terminal {
+  overflow: visible; /* the resize gap sits just above the card */
+  background: var(--term-bg);
+}
+
+/* Drop-down: slides down from under the top bar, over the cards. */
+.terminal.mode-dropdown {
+  position: absolute;
+  inset: 0 10px auto;
+  z-index: var(--z-dropdown);
+  max-height: 100%;
+  box-shadow: var(--shadow-pop);
+  transform: translateY(calc(-100% - 12px));
+  visibility: hidden;
+  transition:
+    transform 0.16s ease,
+    visibility 0s linear 0.16s;
+}
+
+.terminal.mode-dropdown.open {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.16s ease;
+}
+
+/* Bottom panel: a card below the editor's; the gap above it drags. */
+.terminal.mode-panel {
+  position: relative;
+  flex: none;
+  margin-top: 8px;
+}
+
+.terminal-resize {
+  flex: none;
+  height: 5px;
+  margin-top: -3px;
+  position: relative;
+  z-index: var(--z-local-2);
+  cursor: row-resize;
+}
+
+/* Like the gaps between cards: a short line while hovering or dragging. */
+.terminal-resize::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 40px;
+  height: 2px;
+  border-radius: 2px;
+  transform: translateX(-50%);
+  transition: background-color var(--dur) var(--ease);
+}
+
+.terminal-resize:hover::after,
+.terminal-resize.active::after {
+  background: var(--accent-ring);
+}
+
+.terminal.mode-panel .terminal-resize {
+  position: absolute;
+  top: -8px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  margin: 0;
+}
+
+.terminal.maximized .terminal-resize {
+  display: none;
+}
+
+.center.terminal-maximized > :not(.terminal) {
+  display: none;
+}
+
+/* terminalPanel.ts clears the inline height while maximized, so no !important is needed. */
+.center.terminal-maximized > .terminal {
+  flex: 1;
+  height: auto;
+  margin-top: 0;
+}
+
+.terminal-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  flex: none;
+  padding: 0 8px;
+}
+
+.terminal-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.terminal-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 200px;
+  height: 24px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.terminal-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.terminal-tab.active {
+  background: var(--press);
+  color: var(--text);
+}
+
+.terminal-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Renaming: the name becomes a small text box in the tab. */
+.terminal-tab.renaming {
+  cursor: default;
+}
+
+.terminal-tab-input {
+  width: 130px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.terminal-tab-close {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+}
+
+.terminal-tab:hover .terminal-tab-close,
+.terminal-tab.active .terminal-tab-close {
+  opacity: 0.7;
+}
+
+/* (0,3,0) and later in the file, so it beats the 0.7 above without !important. */
+.terminal-tab .terminal-tab-close:hover {
+  opacity: 1;
+  background: var(--hover);
+}
+
+.terminal-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+
+.terminal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.terminal-btn:hover:not(:disabled),
+.terminal-btn.active {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.terminal-btn:disabled {
+  opacity: 0.35;
+}
+
+.terminal-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--line-strong);
+}
+
+.terminal-search-input {
+  width: 160px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+
+.terminal-search-input.missing {
+  border-color: var(--bad);
+}
+
+.terminal-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.terminal-loading {
+  margin: auto;
+  color: var(--muted);
+  font: var(--fs-sm) var(--term-font);
+}
+
+.terminal-split {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.terminal-split.row {
+  flex-direction: row;
+}
+
+.terminal-split.column {
+  flex-direction: column;
+}
+
+.terminal-divider {
+  flex: none;
+  background: var(--line);
+  position: relative;
+  z-index: var(--z-local);
+}
+
+.terminal-divider.row {
+  width: 1px;
+  cursor: col-resize;
+}
+
+.terminal-divider.column {
+  height: 1px;
+  cursor: row-resize;
+}
+
+/* A wider grab area than the line itself. */
+.terminal-divider::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+
+.terminal-divider:hover,
+.terminal-divider.active {
+  background: var(--accent);
+}
+
+.terminal-pane {
+  position: relative;
+  background: var(--term-bg);
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The focused pane of a split is marked by a thin line. */
+.terminal-split .terminal-pane:focus-within::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: var(--accent);
+  z-index: var(--z-local);
+  opacity: 0.8;
+}
+
+.terminal-pane-close {
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  z-index: var(--z-local-2);
+  display: inline-flex;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+
+.terminal-pane:hover .terminal-pane-close {
+  opacity: 0.85;
+}
+
+.terminal-pane-close:hover {
+  color: var(--text);
+  opacity: 1;
+}
+
+.term-view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 0 0 8px;
+  overflow: hidden;
+}
+
+.term-view .xterm {
+  height: 100%;
+}
+
+/* One class more than xterm.css's ".xterm .xterm-viewport": that file loads later (with the
+   terminal's chunk), so equal specificity would lose to it. */
+.term-view .xterm .xterm-viewport {
+  scrollbar-width: thin;
+  /* xterm.js leaves it black; it shows below the last row. */
+  background-color: var(--term-bg);
+}
+
+@media (max-width: 640px) {
+  .terminal-search-input {
+    width: 100px;
+  }
+  .terminal-tab {
+    max-width: 120px;
+  }
+}

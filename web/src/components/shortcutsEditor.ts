@@ -13,7 +13,7 @@ import {
   setCapturingShortcut,
 } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
-import { EDITOR_ENGINES } from '../state/settingsDefaults';
+import { engineName } from '../state/settingsDefaults';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 
@@ -34,7 +34,7 @@ function setBinding(action: ActionDef, combo: string): void {
 
 function unsupportedNote(action: ActionDef): string {
   if (!action.unsupported?.length) return '';
-  const names = action.unsupported.map((id) => EDITOR_ENGINES.find((e) => e.id === id)?.name ?? id);
+  const names = action.unsupported.map(engineName);
   return `Not available in ${names.join(', ')}`;
 }
 

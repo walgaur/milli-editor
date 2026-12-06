@@ -6,9 +6,10 @@ import { store } from '../state/appState';
 import { updateSettings } from '../state/settings';
 import { onSystem, type SystemState } from '../state/system';
 import { h } from '../util/dom';
+import { type Floating, openFloating, placeNear } from '../util/floating';
 import { formatBytes } from '../util/format';
 import { displayPath } from '../util/paths';
-import { openSettings } from './settingsModal';
+import { openSettings } from './settings';
 
 export type Level = 'ok' | 'warn' | 'high';
 
@@ -99,42 +100,27 @@ export function systemStatus(): HTMLElement {
     else openPanel();
   }
 
+  let floating: Floating | null = null;
+
   function openPanel(): void {
-    panel = h('div', { class: 'sys-panel', attrs: { role: 'dialog', 'aria-label': 'System usage' } });
-    document.body.append(panel);
-    button.setAttribute('aria-expanded', 'true');
+    panel = h('div', { class: 'popover sys-panel', attrs: { role: 'dialog', 'aria-label': 'System usage' } });
+    floating = openFloating(panel, {
+      anchor: button,
+      onClose: () => {
+        floating = null;
+        panel = null;
+      },
+    });
     renderPanel();
-    document.addEventListener('pointerdown', onOutside, true);
-    document.addEventListener('keydown', onKey, true);
   }
 
   function closePanel(): void {
-    panel?.remove();
-    panel = null;
-    button.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', onOutside, true);
-    document.removeEventListener('keydown', onKey, true);
+    floating?.close();
   }
 
-  function onOutside(e: PointerEvent): void {
-    if (panel && !panel.contains(e.target as Node) && !el.contains(e.target as Node)) closePanel();
-  }
-
-  function onKey(e: KeyboardEvent): void {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      closePanel();
-      button.focus();
-    }
-  }
-
+  /** Above the button, right edges lined up. */
   function placePanel(): void {
-    if (!panel) return;
-    const r = button.getBoundingClientRect();
-    const right = Math.max(8, window.innerWidth - r.right);
-    panel.style.right = `${right}px`;
-    panel.style.bottom = `${window.innerHeight - r.top + 6}px`;
+    if (panel) placeNear(panel, button, 'above', 'end');
   }
 
   function renderPanel(): void {

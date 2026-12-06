@@ -186,6 +186,22 @@ export function colorThemesFor(engine: EditorEngineId): readonly ColorThemeOptio
   return CATALOGS[engine];
 }
 
+/**
+ * What Default is in each engine: one theme for dark, one for light. CodeMirror's and the
+ * Lightweight editor's defaults are their own looks on Milli's colours, so they resolve in
+ * their adapters.
+ */
+const DEFAULT_THEMES = {
+  monaco: { dark: 'dark-2026', light: 'light-2026' },
+  ace: { dark: 'one_dark', light: 'chrome' },
+} as const;
+
+/** The theme an engine shows: the chosen one, or Default's for light or dark. */
+export function resolvedColorTheme(s: EditorSettings, engine: keyof typeof DEFAULT_THEMES): string {
+  const id = colorThemeId(s, engine);
+  return id === DEFAULT_COLOR_THEME ? DEFAULT_THEMES[engine][s.theme] : id;
+}
+
 /** Label for the Default entry, e.g. "Default (Dark 2026 / Light 2026)". */
 export function defaultThemeLabel(engine: EditorEngineId): string {
   return `Default (${DEFAULT_HINT[engine]})`;

@@ -20,6 +20,7 @@ import {
   timerText,
 } from '../state/timer';
 import { h } from '../util/dom';
+import { type Floating, openFloating, placeNear } from '../util/floating';
 import { icon } from '../util/icons';
 
 const TICK_MS = 250;
@@ -136,7 +137,7 @@ export function timerButton(): HTMLElement {
     attrs: { type: 'button' },
     on: { click: () => resetTimer() },
   });
-  const panelEl = h('div', { class: 'timer-panel', attrs: { role: 'dialog', 'aria-label': 'Timer' } }, [
+  const panelEl = h('div', { class: 'popover timer-panel', attrs: { role: 'dialog', 'aria-label': 'Timer' } }, [
     h('div', { class: 'timer-modes', attrs: { role: 'tablist', 'aria-label': 'Timer kind' } }, modeTabs),
     face,
     h('div', { class: 'timer-actions' }, [primary, reset]),
@@ -144,50 +145,35 @@ export function timerButton(): HTMLElement {
 
   let panel: HTMLElement | null = null;
 
+  let floating: Floating | null = null;
+
   function openPanel(): void {
     panel = panelEl;
-    document.body.append(panelEl);
-    button.setAttribute('aria-expanded', 'true');
+    floating = openFloating(panelEl, {
+      anchor: button,
+      // A length being typed counts, however the panel closes.
+      beforeClose: () => {
+        if (fields.some((f) => f.input === document.activeElement)) commitFields();
+      },
+      onClose: () => {
+        floating = null;
+        panel = null;
+        window.removeEventListener('resize', place);
+      },
+    });
     render();
     place();
-    document.addEventListener('mousedown', onOutside, true);
-    document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', place);
     primary.focus({ preventScroll: true });
   }
 
-  function closePanel(focusButton = false): void {
-    if (!panel) return;
-    if (fields.some((f) => f.input === document.activeElement)) commitFields();
-    panel.remove();
-    panel = null;
-    button.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('mousedown', onOutside, true);
-    document.removeEventListener('keydown', onKey, true);
-    window.removeEventListener('resize', place);
-    if (focusButton) button.focus();
-  }
-
-  function onOutside(e: MouseEvent): void {
-    const target = e.target as Node;
-    if (!panelEl.contains(target) && !button.contains(target)) closePanel();
-  }
-
-  function onKey(e: KeyboardEvent): void {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      closePanel(true);
-    }
+  function closePanel(): void {
+    floating?.close();
   }
 
   /** Below the button, right edges lined up, kept inside the window. */
   function place(): void {
-    const a = button.getBoundingClientRect();
-    const width = panelEl.offsetWidth;
-    const left = Math.max(8, Math.min(a.right - width, window.innerWidth - width - 8));
-    panelEl.style.left = `${left}px`;
-    panelEl.style.top = `${a.bottom + 6}px`;
+    placeNear(panelEl, button, 'below', 'end');
   }
 
   // --- Drawing ---

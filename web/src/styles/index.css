@@ -1,0 +1,32 @@
+/* The app's stylesheets, in cascade order: base → layout → components → responsive last (so
+   its media queries come after every rule they override). Tokens (theme/theme.css) and fonts
+   are imported before this file in main.ts. Engine and terminal CSS loads with their chunks. */
+
+@import "./base/reset.css";
+@import "./base/motion.css";
+@import "./base/utilities.css";
+
+@import "./layout/shell.css";
+@import "./layout/zen.css";
+
+@import "./components/controls.css";
+@import "./components/popover.css";
+@import "./components/modal.css";
+@import "./components/topbar.css";
+@import "./components/timer.css";
+@import "./components/explorer.css";
+@import "./components/editor.css";
+@import "./components/welcome.css";
+@import "./components/start.css";
+@import "./components/iopanel.css";
+@import "./components/output.css";
+@import "./components/testcases.css";
+@import "./components/statusbar.css";
+@import "./components/terminal.css";
+@import "./components/diff.css";
+@import "./components/palette.css";
+@import "./components/settings.css";
+@import "./components/folder-dialog.css";
+@import "./components/unauthorized.css";
+
+@import "./layout/responsive.css";

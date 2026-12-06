@@ -2,6 +2,7 @@
 import * as api from '../api/client';
 import type { State } from '../api/types';
 import { debounce } from '../util/debounce';
+import { createEmitter } from '../util/emitter';
 import { DEFAULT_LAYOUT, DEFAULT_TIMER, type Layout, setLayout, store } from './appState';
 import { applyTerminalLayout } from './terminal';
 
@@ -33,12 +34,17 @@ export function resizeLayout(patch: Partial<Layout>): void {
   persist(store.get().layout);
 }
 
-/** Phone widths: Files is a drawer over the editor, opened for a moment (not saved). */
+/**
+ * Phone widths: Files is a drawer over the editor, opened for a moment (not saved). Must
+ * match the phone breakpoint in the CSS.
+ */
 const PHONE = '(max-width: 600px)';
+let drawerOpen = false;
+const drawer = createEmitter<boolean>();
 
 export function toggleExplorer(): void {
   if (window.matchMedia(PHONE).matches) {
-    setFilesDrawer(!document.body.classList.contains('files-drawer'));
+    setFilesDrawer(!drawerOpen);
     return;
   }
   setLayout({ explorerVisible: !store.get().layout.explorerVisible });
@@ -47,16 +53,14 @@ export function toggleExplorer(): void {
 /** Opens or closes the Files drawer (phone widths only; it closes after a file is picked). */
 export function setFilesDrawer(open: boolean): void {
   const on = open && window.matchMedia(PHONE).matches;
-  document.body.classList.toggle('files-drawer', on);
-  document.removeEventListener('pointerdown', closeOutside, true);
-  if (on) document.addEventListener('pointerdown', closeOutside, true);
+  if (on === drawerOpen) return;
+  drawerOpen = on;
+  drawer.emit(on);
 }
 
-/** A tap outside the drawer (and its button) closes it. */
-function closeOutside(e: PointerEvent): void {
-  const t = e.target as Element | null;
-  if (t?.closest('.explorer, .top-btn[aria-label="Files"], .context-menu')) return;
-  setFilesDrawer(false);
+/** Calls `listener` when the Files drawer opens or closes (the explorer shows it). */
+export function onFilesDrawer(listener: (open: boolean) => void): () => void {
+  return drawer.on(listener);
 }
 
 /** Applies layout and overrides from server state (values of 0 mean "unset"). */

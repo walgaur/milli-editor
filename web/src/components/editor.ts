@@ -1,14 +1,15 @@
 // The editor area body: the selected editor engine (loaded on demand), notice bar, and
 // placeholders. Engine-specific code lives in src/engines/.
 import type { EditorEngineId } from '../api/types';
-import { type EditorEngine, editorFontFamily, loadEngine } from '../engines/engine';
+import { cleanFamily, type EditorEngine, editorFontFamily, loadEngine } from '../engines/engine';
 import { activeTab, showToast, store, type Tab } from '../state/appState';
-import { publishCursor, setEditorFocus, setGoTo } from '../state/cursor';
+import { publishCursor } from '../state/cursor';
 import { attachEngine, getContent, getSession, onDocumentEdit, setDocumentLanguage } from '../state/documents';
+import { connectEditor } from '../state/editorBridge';
 import { setEditorColors } from '../state/editorColors';
-import { changeFontSize, setEditorActionHandler, setEditorRoot } from '../state/keybindings';
+import { changeFontSize } from '../state/keybindings';
 import { highlightLanguageId } from '../state/languages';
-import { EDITOR_ENGINES } from '../state/settingsDefaults';
+import { engineName } from '../state/settingsDefaults';
 import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/tabs';
 import { clearChildren, h } from '../util/dom';
 import { icon } from '../util/icons';
@@ -18,10 +19,6 @@ import { createMinimap, MINIMAP_WIDTH } from './minimap';
 import { renderStart } from './start';
 import { renderWelcome } from './welcome';
 
-function engineName(id: EditorEngineId): string {
-  return EDITOR_ENGINES.find((e) => e.id === id)?.name ?? id;
-}
-
 export function mountEditor(parent: HTMLElement): void {
   const notice = h('div', { class: 'notice-bar' });
   notice.hidden = true;
@@ -29,7 +26,6 @@ export function mountEditor(parent: HTMLElement): void {
   const placeholder = h('div', { class: 'editor-placeholder' });
   const body = h('div', { class: 'editor-body' }, [host, placeholder]);
   parent.append(notice, body);
-  setEditorRoot(body);
 
   // Shared minimap for engines without a built-in one.
   const minimap = createMinimap(() => {
@@ -172,6 +168,8 @@ export function mountEditor(parent: HTMLElement): void {
     colorsPending = /^transparent$|^rgba\(.*,\s*0\)$/.test(colors.background.trim());
     if (colorsPending) return;
     host.style.setProperty('--editor-fg', colors.foreground);
+    // The editor's card takes the code's background, so the tabs and the code are one surface.
+    document.documentElement.style.setProperty('--editor-bg', colors.background);
     setEditorColors(colors);
     requestAnimationFrame(() => minimap.themeChanged());
   }
@@ -187,7 +185,7 @@ export function mountEditor(parent: HTMLElement): void {
         engine?.refreshFonts();
         return;
       }
-      const load = (style: string): Promise<unknown> => document.fonts.load(`${style} 14px "${family.replace(/["\\]/g, '')}"`);
+      const load = (style: string): Promise<unknown> => document.fonts.load(`${style} 14px "${cleanFamily(family)}"`);
       void Promise.allSettled([load('normal'), load('bold'), load('italic')]).then(() => {
         if (store.get().settings.editor.fontFamily === family) engine?.refreshFonts();
       });
@@ -204,15 +202,14 @@ export function mountEditor(parent: HTMLElement): void {
     minimap.setEngine(shared ? engine : null);
   }
 
-  // Editor shortcuts from the keybinding dispatcher run in the active engine.
-  setEditorActionHandler((id) => {
-    if (engine && !engineStatus) engine.runAction(id);
-  });
-  setGoTo((line, column) => {
-    if (engine && !engineStatus) engine.goTo(line, column);
-  });
-  setEditorFocus(() => {
-    if (engine && !engineStatus) engine.focus();
+  // The rest of the page reaches the editor through the bridge (shortcuts run in the active
+  // engine; nothing happens while one loads).
+  const ready = (): EditorEngine | null => (engineStatus ? null : engine);
+  connectEditor({
+    root: body,
+    goTo: (line, column) => ready()?.goTo(line, column),
+    focus: () => ready()?.focus(),
+    runAction: (id) => void ready()?.runAction(id),
   });
 
   // Ctrl+wheel (and trackpad pinch) changes the editor's font size; the terminal has its own.
