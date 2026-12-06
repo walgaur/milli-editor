@@ -1,5 +1,5 @@
 // Package process starts program trees that can be killed as a whole and limits their
-// memory. Milli editor runs on Linux: process groups, /proc for memory and CPU time.
+// memory. Milli runs on Linux: process groups, /proc for memory and CPU time.
 package process
 
 import (

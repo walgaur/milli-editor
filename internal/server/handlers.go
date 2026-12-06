@@ -275,7 +275,7 @@ func (h *handlers) pageClose(w http.ResponseWriter, r *http.Request) {
 }
 
 // openElsewhere is the message for pages that don't have the editor.
-const openElsewhere = "Milli editor is open in another tab, browser or device."
+const openElsewhere = "Milli is open in another tab, browser or device."
 
 // pageClaim: a page asks for the editor; Milli is open in one place at a time. With
 // takeover it takes it from the page that has it, which is told and has its runs stopped.

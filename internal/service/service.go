@@ -44,7 +44,7 @@ func unitPath() (string, error) {
 func Unit(exe, path string) string {
 	var b strings.Builder
 	b.WriteString("[Unit]\n")
-	b.WriteString("Description=Milli editor (code editor and runner on localhost)\n\n")
+	b.WriteString("Description=Milli (code editor and runner on localhost)\n\n")
 	b.WriteString("[Service]\n")
 	fmt.Fprintf(&b, "ExecStart=%s serve\n", quote(exe))
 	if path != "" {

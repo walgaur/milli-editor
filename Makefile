@@ -8,7 +8,7 @@ GORELEASER ?= $(or $(shell command -v goreleaser),$(shell go env GOPATH)/bin/gor
 
 export CGO_ENABLED := 0
 
-.PHONY: all build web go dev test test-short e2e lint fmt release snapshot clean
+.PHONY: all build web go dev test test-short e2e lint fmt icons release snapshot clean
 
 all: build
 
@@ -54,6 +54,10 @@ lint:
 fmt:
 	gofmt -w cmd internal web/embed.go
 	cd web && npm run fmt
+
+## icons: render the PNG icons (app sizes, tray states) from their SVG sources. Needs ImageMagick 7.
+icons:
+	scripts/make-icons.sh
 
 ## release: build every Linux target into bin/ (run `make web` first)
 release:

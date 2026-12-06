@@ -410,7 +410,7 @@ func (s *Store) path(name string) string { return filepath.Join(s.dir, name) }
 var headers = map[string]string{
 	configFile: "# Milli's server: where it listens and how it's reached.\n" +
 		"# Change it with `milli config set <setting> <value>` (or here), then restart Milli.\n",
-	settingsFile: "# Milli editor settings. Change them in Settings (Ctrl+,) or here: Milli picks\n" +
+	settingsFile: "# Milli settings. Change them in Settings (Ctrl+,) or here: Milli picks\n" +
 		"# up changes when the page is reloaded. Milli rewrites this file when a setting\n" +
 		"# changes, so comments of your own aren't kept.\n" +
 		"# Copy it to another computer to set Milli up the same way there.\n",

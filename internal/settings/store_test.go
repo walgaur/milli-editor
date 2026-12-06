@@ -202,7 +202,7 @@ func TestSettingsTOML(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	for _, part := range []string{"# Milli editor settings.", "[editor]\n# 8 to 32\nfont_size = 9\n", "font_family = 'Adwaita Mono'", "[editor.color_themes]\nmonaco = 'dark-2026'", "[languages.c]", "skip = ['*/uv/*']", "[limits]\n# 16 or more\nmemory_limit_mb = 1024", "[keybindings]\ntoggleTimer = 'Alt+Shift+T'"} {
+	for _, part := range []string{"# Milli settings.", "[editor]\n# 8 to 32\nfont_size = 9\n", "font_family = 'Adwaita Mono'", "[editor.color_themes]\nmonaco = 'dark-2026'", "[languages.c]", "skip = ['*/uv/*']", "[limits]\n# 16 or more\nmemory_limit_mb = 1024", "[keybindings]\ntoggleTimer = 'Alt+Shift+T'"} {
 		if !strings.Contains(text, part) {
 			t.Errorf("settings.toml lacks %q:\n%s", part, text)
 		}

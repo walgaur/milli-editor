@@ -94,7 +94,7 @@ func AutostartEntry(exe string) string {
 	return "[Desktop Entry]\n" +
 		"Type=Application\n" +
 		"Name=Milli tray\n" +
-		"Comment=Milli editor in the top bar\n" +
+		"Comment=Milli in the top bar\n" +
 		"Exec=" + quoteExec(exe) + " tray --from-autostart\n" +
 		"NoDisplay=true\n" +
 		"X-GNOME-Autostart-enabled=true\n"

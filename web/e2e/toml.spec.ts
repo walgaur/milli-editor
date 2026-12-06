@@ -16,7 +16,7 @@ test('settings.toml', async ({ app: page, api }) => {
     const size = (await api.call<Settings>('GET', '/api/v1/settings')).editor.fontSize;
     await page.keyboard.press('Control+Equal');
     await expect.poll(() => read('settings.toml')).toContain(`font_size = ${size + 1}`);
-    expect(read('settings.toml')).toMatch(/^# Milli editor settings/);
+    expect(read('settings.toml')).toMatch(/^# Milli settings/);
   });
 
   const zoomed = read('settings.toml');

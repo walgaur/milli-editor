@@ -8,7 +8,7 @@ import (
 func TestUnit(t *testing.T) {
 	got := Unit("/home/me/bin/milli", "/usr/local/bin:/usr/bin")
 	want := `[Unit]
-Description=Milli editor (code editor and runner on localhost)
+Description=Milli (code editor and runner on localhost)
 
 [Service]
 ExecStart=/home/me/bin/milli serve

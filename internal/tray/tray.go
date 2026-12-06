@@ -19,7 +19,8 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// The top-bar icon: Milli's mark in white, with a status dot in the corner.
+// The top-bar icon: Milli's mark (an m and a text cursor) in white, the cursor in the state's
+// colour. Made from SVG by scripts/make-icons.sh.
 var (
 	//go:embed icons/tray-running.png
 	iconRunning []byte
@@ -31,7 +32,7 @@ var (
 	iconBusy []byte
 )
 
-// Status dots for the menu's first line, in the same colours as the icon's dot. Stopped is
+// Status dots for the menu's first line, in the same colours as the icon's cursor. Stopped is
 // grey and darker than the green, so the two differ in lightness, not just hue.
 var (
 	dotRunning = dotPNG(0x3f, 0xb9, 0x50)    // green: running

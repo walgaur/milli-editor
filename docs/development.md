@@ -49,7 +49,8 @@ internal/webui/       serves web/dist (embedded or from a folder)
 web/                  TypeScript + Vite frontend (no framework)
 web/src/engines/      editor engines behind one interface: monaco, codemirror, ace, prism
 site/                 project page (GitHub Pages)
-assets/icons/         app icon (SVG, PNG sizes, symbolic): the ME mark on a dark tile
+assets/icons/         app icon (SVG, PNG sizes, symbolic): an m and a text cursor on a dark tile
+scripts/make-icons.sh renders the PNG icons (app and tray) from SVG: `make icons`
 ```
 
 ## Adding a language
