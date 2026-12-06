@@ -16,7 +16,9 @@ import {
   focusPane,
   hideTerminal,
   leaves,
+  MAX_TAB_NAME,
   newTab,
+  renameTab,
   sessionsOf,
   setActiveTab,
   setDropdownHeight,
@@ -36,6 +38,7 @@ import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
 import { makeResizable } from '../util/resize';
 import { onWheelZoom } from '../util/wheelZoom';
+import { showContextMenu } from './contextMenu';
 
 type ViewModule = typeof import('../terminal/view');
 
@@ -250,14 +253,61 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
   }
 
   let tabsKey = '';
+  /** The tab being renamed (its name is a text box until Enter, Escape or a click away). */
+  let renaming = -1;
+
+  function startRename(index: number): void {
+    renaming = index;
+    tabsKey = '';
+    renderTabs();
+  }
+
+  function renameBox(index: number, current: string): HTMLElement {
+    const input = h('input', {
+      class: 'terminal-tab-input',
+      attrs: { type: 'text', value: current, maxlength: String(MAX_TAB_NAME), spellcheck: 'false', 'aria-label': 'Tab name' },
+    });
+    let done = false;
+    /** Enter and Escape go back to the shell; a click elsewhere leaves focus where it went. */
+    const finish = (save: boolean, backToShell: boolean): void => {
+      if (done) return;
+      done = true;
+      renaming = -1;
+      tabsKey = '';
+      if (save) renameTab(index, input.value);
+      renderTabs();
+      if (backToShell) setActiveTab(index);
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation(); // typing a name, not shortcuts
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        finish(true, true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        finish(false, true);
+      }
+    });
+    input.addEventListener('blur', () => finish(true, false));
+    for (const type of ['click', 'dblclick', 'pointerdown'] as const) input.addEventListener(type, (e) => e.stopPropagation());
+    requestAnimationFrame(() => {
+      input.focus();
+      input.select();
+    });
+    return input;
+  }
+
   function renderTabs(): void {
     const { layout, info } = terminalStore.get();
+    if (renaming >= layout.tabs.length) renaming = -1;
     const labels = layout.tabs.map((t) => {
       const n = sessionsOf(t).length;
-      return `${info[t.focused]?.title || 'Terminal'}${n > 1 ? ` (${n})` : ''}`;
+      return `${t.name || info[t.focused]?.title || 'Terminal'}${n > 1 ? ` (${n})` : ''}`;
     });
-    const key = `${layout.active}|${labels.join('|')}`;
+    const key = `${layout.active}|${renaming}|${labels.join('|')}`;
     if (key === tabsKey) return;
+    // A name being typed isn't swept away by the shell changing its title.
+    if (renaming >= 0 && tabsEl.querySelector('.terminal-tab-input')) return;
     tabsKey = key;
     tabsEl.replaceChildren(
       ...layout.tabs.map((t, i) => {
@@ -274,20 +324,38 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
           },
         });
         close.append(icon('close', 12));
+        // While its name is typed the tab is a plain element: a text box can't sit in a button.
+        const editing = i === renaming;
         return h(
-          'button',
+          editing ? 'div' : 'button',
           {
-            class: `terminal-tab${active ? ' active' : ''}`,
-            title: info[t.focused]?.cwd ?? '',
-            attrs: { type: 'button', role: 'tab', 'aria-selected': String(active) },
+            class: `terminal-tab${active ? ' active' : ''}${editing ? ' renaming' : ''}`,
+            title: editing ? '' : (info[t.focused]?.cwd ?? ''),
+            attrs: editing
+              ? { role: 'tab', 'aria-selected': String(active) }
+              : { type: 'button', role: 'tab', 'aria-selected': String(active) },
             on: {
               click: () => setActiveTab(i),
+              dblclick: () => startRename(i),
               auxclick: (e) => {
                 if (e.button === 1) closeTab(i);
               },
+              contextmenu: (e) => {
+                e.preventDefault();
+                showContextMenu(e.clientX, e.clientY, [
+                  { label: 'Rename…', action: () => startRename(i) },
+                  ...(t.name ? [{ label: 'Use the automatic name', action: () => renameTab(i, '') }] : []),
+                  null,
+                  { label: 'Close', action: () => closeTab(i), danger: true },
+                ]);
+              },
             },
           },
-          [icon('terminal', 13), h('span', { class: 'terminal-tab-name', text: labels[i] }), close],
+          [
+            icon('terminal', 13),
+            editing ? renameBox(i, t.name || info[t.focused]?.title || '') : h('span', { class: 'terminal-tab-name', text: labels[i] }),
+            close,
+          ],
         );
       }),
     );

@@ -591,3 +591,22 @@ func TestNormalizeTerminalFontSize(t *testing.T) {
 		t.Fatalf("out of range: %d", got)
 	}
 }
+
+// A terminal tab's name is kept, trimmed, without control characters and at most 40 characters.
+func TestTerminalTabName(t *testing.T) {
+	pane := api.TerminalPane{Session: "abc"}
+	l := cleanTerminalLayout(api.TerminalLayout{Tabs: []api.TerminalTab{
+		{Name: "  server  ", Root: pane},
+		{Name: "a\x1b[31mb\n", Root: pane},
+		{Name: strings.Repeat("x", 50), Root: pane},
+		{Root: pane},
+	}})
+	got := []string{}
+	for _, tab := range l.Tabs {
+		got = append(got, tab.Name)
+	}
+	want := []string{"server", "a[31mb", strings.Repeat("x", MaxTabNameLength), ""}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

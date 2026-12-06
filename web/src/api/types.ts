@@ -209,6 +209,8 @@ export interface TerminalLayout {
 }
 
 export interface TerminalTab {
+  /** The name the user gave the tab; absent = named after what runs in it. */
+  name?: string;
   root: TerminalPane;
   /** Session of the pane last focused. */
   focused: string;

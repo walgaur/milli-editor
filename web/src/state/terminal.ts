@@ -207,7 +207,8 @@ async function check(): Promise<boolean> {
     }
     if (root) {
       const ids = leaves(root).map((p) => p.session);
-      tabs.push({ root, focused: ids.includes(tab.focused) ? tab.focused : (ids[0] ?? '') });
+      const focused = ids.includes(tab.focused) ? tab.focused : (ids[0] ?? '');
+      tabs.push(tab.name ? { name: tab.name, root, focused } : { root, focused });
     }
   }
   for (const t of list.terminals) {
@@ -340,7 +341,7 @@ export async function splitPane(direction: 'row' | 'column'): Promise<void> {
     root = replaceLeaf(current.root, target, (p) => ({ split: direction, sizes: [0.5, 0.5], children: [p, leaf] })) ?? leaf;
   }
   const tabs = [...now.tabs];
-  tabs[index] = { root, focused: id };
+  tabs[index] = { ...tabs[index], root, focused: id }; // keeps its name
   setLayout({ ...now, tabs, active: index });
   requestFocus();
 }
@@ -361,7 +362,7 @@ export function closePane(session: string, end = true): void {
   const root = replaceLeaf(tabs[index].root, session, () => null);
   if (root) {
     const ids = sessionsOf({ root, focused: '' });
-    tabs[index] = { root, focused: ids.includes(tabs[index].focused) ? tabs[index].focused : (ids[0] ?? '') };
+    tabs[index] = { ...tabs[index], root, focused: ids.includes(tabs[index].focused) ? tabs[index].focused : (ids[0] ?? '') };
   } else {
     tabs.splice(index, 1);
   }
@@ -380,6 +381,21 @@ export function closeTab(index: number): void {
   const tab = terminalStore.get().layout.tabs[index];
   if (!tab) return;
   for (const id of sessionsOf(tab)) closePane(id);
+}
+
+/** The longest tab name (the server keeps the same limit). */
+export const MAX_TAB_NAME = 40;
+
+/** Names a tab; an empty name goes back to naming it after what runs in it. */
+export function renameTab(index: number, name: string): void {
+  const clean = [...name.replace(/\p{Cc}/gu, '').trim()].slice(0, MAX_TAB_NAME).join('').trim();
+  updateLayout((l) => ({
+    tabs: l.tabs.map((t, i) => {
+      if (i !== index) return t;
+      const { name: _old, ...rest } = t;
+      return clean ? { ...rest, name: clean } : rest;
+    }),
+  }));
 }
 
 export function setActiveTab(index: number): void {

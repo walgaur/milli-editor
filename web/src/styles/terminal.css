@@ -153,6 +153,23 @@
   white-space: nowrap;
 }
 
+/* Renaming: the name becomes a small text box in the tab. */
+.terminal-tab.renaming {
+  cursor: default;
+}
+
+.terminal-tab-input {
+  width: 130px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
 .terminal-tab-close {
   display: inline-flex;
   padding: 2px;

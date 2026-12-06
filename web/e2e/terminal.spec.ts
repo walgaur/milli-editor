@@ -363,3 +363,56 @@ for (const mode of ['panel', 'dropdown'] as const) {
     }
   });
 }
+
+test('terminal tabs can be renamed', async ({ api, launch }) => {
+  const page = await launch();
+  const tabs = page.locator('.terminal-tab');
+  const names = () => tabs.locator('.terminal-tab-name').allTextContents();
+  const box = page.locator('.terminal-tab-input');
+  await page.keyboard.press('Control+Backquote');
+  await expect(isOpen(page).locator('.xterm')).toBeVisible();
+  await page.locator('.terminal-btn[title^="New terminal"]').click();
+  await expect(tabs).toHaveCount(2);
+
+  // Double-click (a tab that isn't the active one), type, Enter: back in the shell.
+  await tabs.nth(0).dblclick();
+  await expect(box).toBeFocused();
+  await box.fill('server');
+  await box.press('Enter');
+  await expect.poll(names).toEqual(['server', expect.any(String)]);
+  await expect.poll(() => focusInTerminal(page)).toBe(true);
+
+  // Right-click → Rename…, then click elsewhere: saved, and focus stays where it went.
+  await tabs.nth(1).click({ button: 'right' });
+  await page.locator('.menu-item', { hasText: 'Rename…' }).click();
+  await box.fill('logs');
+  await page.locator('.topbar .logo').click();
+  await expect.poll(names).toEqual(['server', 'logs']);
+  expect(await focusInTerminal(page)).toBe(false);
+
+  // Escape keeps the old name.
+  await tabs.nth(0).dblclick();
+  await box.fill('nope');
+  await box.press('Escape');
+  await expect.poll(names).toEqual(['server', 'logs']);
+
+  // The names are kept, and come back after a reload.
+  await expect
+    .poll(async () =>
+      (await api.call<{ terminal?: { tabs: { name?: string }[] } }>('GET', '/api/v1/state')).terminal?.tabs.map((t) => t.name),
+    )
+    .toEqual(['server', 'logs']);
+  await page.reload();
+  await page.keyboard.press('Control+Backquote');
+  await expect.poll(names).toEqual(['server', 'logs']);
+
+  // Splitting the tab keeps its name.
+  await tabs.nth(0).click();
+  await page.locator('.terminal-btn[title^="Split down"]').click();
+  await expect.poll(names).toEqual(['server (2)', 'logs']);
+
+  // Back to the automatic name.
+  await tabs.nth(1).click({ button: 'right' });
+  await page.locator('.menu-item', { hasText: 'Use the automatic name' }).click();
+  await expect.poll(async () => (await names())[1]).not.toBe('logs');
+});

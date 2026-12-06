@@ -234,6 +234,8 @@ type TerminalLayout struct {
 
 // TerminalTab is one tab: a pane, or panes split side by side or stacked.
 type TerminalTab struct {
+	// Name is the name the user gave the tab; "" = named after what runs in it.
+	Name string       `json:"name,omitempty" toml:"name,omitempty"`
 	Root TerminalPane `json:"root" toml:"root"`
 	// Focused is the session of the pane last focused.
 	Focused string `json:"focused" toml:"focused"`

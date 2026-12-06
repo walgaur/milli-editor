@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -302,6 +303,7 @@ func cleanTerminalLayout(l api.TerminalLayout) api.TerminalLayout {
 		}
 		t.Root = root
 		t.Focused = cleanID(t.Focused)
+		t.Name = cleanTabName(t.Name)
 		tabs = append(tabs, t)
 	}
 	l.Tabs = tabs
@@ -310,6 +312,24 @@ func cleanTerminalLayout(l api.TerminalLayout) api.TerminalLayout {
 		l.Maximized = false
 	}
 	return l
+}
+
+// MaxTabNameLength bounds a terminal tab's name (in characters).
+const MaxTabNameLength = 40
+
+// cleanTabName trims a tab name, drops control characters and keeps it short.
+func cleanTabName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name)
+	name = strings.TrimSpace(name)
+	if r := []rune(name); len(r) > MaxTabNameLength {
+		name = strings.TrimSpace(string(r[:MaxTabNameLength]))
+	}
+	return name
 }
 
 // cleanPane cleans one pane; ok is false if nothing usable is left of it.
