@@ -4,6 +4,12 @@
   position: relative; /* the drop-down terminal slides over it */
 }
 
+/* The drop-down slides in and out from under the top bar: cut off at the desk's top edge
+   (only there), so it never passes over the top bar on the way. */
+.main:has(> .terminal.mode-dropdown) {
+  clip-path: inset(0 -100vw -100vh -100vw);
+}
+
 /* The middle column: the editor's card, and the terminal's card below it. */
 .center {
   display: flex;

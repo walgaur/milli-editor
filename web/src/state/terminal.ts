@@ -248,6 +248,15 @@ export function toggleTerminal(): void {
   else void openTerminal(true);
 }
 
+/**
+ * The top bar's button and the command bar: hides the terminal when it shows, shows it
+ * otherwise. (Clicking moves focus away from the terminal, so Ctrl+`'s rule wouldn't fit.)
+ */
+export function showOrHideTerminal(): void {
+  if (terminalStore.get().layout.open) hideTerminal();
+  else void openTerminal(true);
+}
+
 let terminalRoot: HTMLElement | null = null;
 
 /** The panel registers its element (to tell whether the terminal has focus). */

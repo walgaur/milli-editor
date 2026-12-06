@@ -309,3 +309,57 @@ test('the editor, the terminal and the app each have their own font', async ({ a
   expect(f.editor).not.toContain('App Sans');
   expect(f.terminal).toMatch(/^"?Term Mono/);
 });
+
+test('the drop-down slides in and out under the top bar, never over it', async ({ api, launch }) => {
+  await api.settings((s) => {
+    s.terminal.mode = 'dropdown';
+  });
+  const page = await launch();
+  const run = (await page.locator('.btn-run').boundingBox())!;
+  const topBarOnTop = () =>
+    page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.topbar'), [run.x + run.width / 2, run.y + run.height / 2]);
+  // Slow the slide down so it can be checked halfway.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Animation.enable');
+  await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.05 });
+  for (const step of ['open', 'close']) {
+    await page.keyboard.press('Control+Backquote');
+    for (let i = 0; i < 4; i++) {
+      await page.waitForTimeout(400);
+      expect(await topBarOnTop(), `${step}, ${i}`).toBe(true);
+    }
+    await page.waitForTimeout(2000);
+  }
+});
+
+for (const mode of ['panel', 'dropdown'] as const) {
+  test(`the top bar's terminal button shows and hides it (${mode})`, async ({ api, launch }) => {
+    await api.settings((s) => {
+      s.terminal.mode = mode;
+    });
+    const page = await launch();
+    const button = page.locator('.topbar button[title^="Terminal"]');
+    await button.click();
+    await expect(isOpen(page).locator('.xterm')).toBeVisible();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await button.click();
+    await expect(isOpen(page)).toHaveCount(0);
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+
+    // Also after typing in it (the terminal has focus until the click).
+    await button.click();
+    await expect(isOpen(page).locator('.xterm')).toBeVisible();
+    await expect.poll(() => focusInTerminal(page)).toBe(true);
+    await button.click();
+    await expect(isOpen(page)).toHaveCount(0);
+
+    // The same from Ctrl+K (pressed outside the terminal: in it, Ctrl+K goes to the shell).
+    for (const shown of [true, false]) {
+      await page.locator('.topbar .logo').click();
+      await page.keyboard.press('Control+KeyK');
+      await page.keyboard.type('show or hide the terminal');
+      await page.keyboard.press('Enter');
+      await expect(isOpen(page)).toHaveCount(shown ? 1 : 0);
+    }
+  });
+}

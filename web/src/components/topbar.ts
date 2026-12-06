@@ -7,7 +7,7 @@ import { detectLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } 
 import { toggleExplorer } from '../state/layout';
 import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
-import { terminalStore, toggleTerminal } from '../state/terminal';
+import { showOrHideTerminal, terminalStore } from '../state/terminal';
 import { onZen, toggleZen } from '../state/zen';
 import { clearChildren, h, isMac } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
@@ -55,7 +55,7 @@ export function mountTopbar(parent: HTMLElement): void {
   const island = h('div', { class: 'island' }, [fileBtn, versionBtn, runBtn]);
 
   // --- Right ---
-  const termBtn = iconBtn('terminal', `Terminal (${isMac() ? '⌃`' : 'Ctrl+`'})`, toggleTerminal);
+  const termBtn = iconBtn('terminal', `Terminal (${isMac() ? '⌃`' : 'Ctrl+`'})`, showOrHideTerminal);
   const settingsBtn = iconBtn('settings', 'Settings', () => store.set({ modal: 'settings' }));
   const zenBtn = iconBtn('zen', 'Zen mode: only the code (Alt+Shift+Z)', toggleZen);
   zenBtn.classList.add('zen-btn');

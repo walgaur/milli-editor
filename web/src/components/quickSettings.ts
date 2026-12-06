@@ -23,7 +23,7 @@ import {
   TAB_SIZES,
 } from '../state/settingsDefaults';
 import { openFile } from '../state/tabs';
-import { newTab, toggleTerminal } from '../state/terminal';
+import { newTab, showOrHideTerminal } from '../state/terminal';
 import { isZen, toggleZen } from '../state/zen';
 import { h } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
@@ -278,7 +278,7 @@ function actionItems(): Item[] {
   }
   items.push(
     action('Go to a file…', 'open find search quick', toggleQuickOpen),
-    action('Show or hide the terminal', 'shell console', toggleTerminal),
+    action('Show or hide the terminal', 'shell console', showOrHideTerminal),
     action('New terminal', 'shell tab', () => void newTab()),
     action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
     action(isZen() ? 'Leave Zen mode' : 'Zen mode', 'focus distraction free only code', toggleZen),
