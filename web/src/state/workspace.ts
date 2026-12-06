@@ -1,6 +1,6 @@
 // Workspace actions: open folder, lazy file tree, and file/folder operations.
 import * as api from '../api/client';
-import { ErrorCode, type TreeEntry, type Workspace } from '../api/types';
+import { ErrorCode, type Workspace } from '../api/types';
 import { confirmDialog } from '../components/confirmDialog';
 import { basename, dirname, displayPath, isWithin, joinPath, replacePrefix } from '../util/paths';
 import { showToast, store, type TreeState } from './appState';
@@ -38,7 +38,7 @@ export async function setWorkspace(ws: Workspace): Promise<void> {
 }
 
 /** Fetches one directory level into the tree cache. */
-export async function loadDir(dir: string): Promise<void> {
+async function loadDir(dir: string): Promise<void> {
   const generation = treeGeneration;
   const ask = ++treeAsks;
   latestAsk.set(dir, ask);
@@ -84,10 +84,6 @@ export async function toggleDir(dir: string, expand?: boolean): Promise<void> {
       throw err;
     }
   }
-}
-
-export function childrenOf(dir: string): TreeEntry[] | undefined {
-  return store.get().tree.children[dir];
 }
 
 /** Creating files without answering the startup question means "use temporary files". */

@@ -271,10 +271,6 @@
   min-width: 0;
 }
 
-.language-version-select {
-  height: 30px;
-}
-
 .language-found,
 .language-added {
   display: flex;

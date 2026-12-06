@@ -52,8 +52,7 @@
     padding: 0 6px;
   }
 
-  .run-key,
-  .version-btn .icon {
+  .run-key {
     display: none;
   }
 

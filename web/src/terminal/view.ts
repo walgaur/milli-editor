@@ -38,7 +38,6 @@ export interface TerminalView {
   /** Search the output: next (or previous) match of text; false when there's none. */
   find(text: string, previous?: boolean): boolean;
   clearFind(): void;
-  hasSelection(): boolean;
   dispose(): void;
 }
 
@@ -259,7 +258,6 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
       search.clearDecorations();
       term.clearSelection();
     },
-    hasSelection: () => term.hasSelection(),
     dispose() {
       disposed = true;
       flushAck();

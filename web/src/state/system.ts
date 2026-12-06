@@ -5,7 +5,7 @@ import type { SystemStats } from '../api/types';
 import { store } from './appState';
 
 /** CPU history length: 30 samples ≈ the last minute. */
-export const HISTORY = 30;
+const HISTORY = 30;
 
 export interface SystemState {
   latest: SystemStats | null;

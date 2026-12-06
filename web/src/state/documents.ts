@@ -69,7 +69,8 @@ function closeSession(doc: Doc): void {
 
 /**
  * Replaces the editor engine (null detaches it). Open documents keep their text and dirty
- * state; undo history belongs to the old engine and is lost.
+ * state; undo history belongs to the old engine and is lost. (The editor puts the shown
+ * document's cursor and scroll back; the other documents start at the top.)
  */
 export function attachEngine(next: EditorEngine | null): void {
   for (const doc of docs.values()) closeSession(doc);

@@ -10,7 +10,11 @@ import type {
   GitOriginal,
   GitStatus,
   Language,
+  MoveWorkspaceRequest,
+  OpenWorkspaceRequest,
   PageRunEvent,
+  PathRequest,
+  RenameRequest,
   RunList,
   RunRequest,
   RunStarted,
@@ -46,10 +50,6 @@ export class ApiError extends Error {
 
 export function isApiError(err: unknown, code?: string): err is ApiError {
   return err instanceof ApiError && (code === undefined || err.code === code);
-}
-
-export function isAbortError(err: unknown): boolean {
-  return err instanceof DOMException && err.name === 'AbortError';
 }
 
 /** Human-readable message for any thrown value. */
@@ -93,14 +93,13 @@ export function pageUnloading(): void {
   unloading = true;
 }
 
-async function request<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = {
     method,
     credentials: 'same-origin',
     // The server only accepts changes from the page that has the editor.
     headers: { Accept: 'application/json', 'X-Milli-Page': CLIENT_ID },
   };
-  if (signal) init.signal = signal;
   if (body !== undefined) {
     init.headers = { ...init.headers, 'Content-Type': 'application/json' };
     init.body = JSON.stringify(body);
@@ -111,8 +110,7 @@ async function request<T>(method: Method, path: string, body?: unknown, signal?:
   let res: Response;
   try {
     res = await fetch(BASE + path, init);
-  } catch (err) {
-    if (isAbortError(err)) throw err;
+  } catch {
     throw new ApiError(0, 'network_error', 'Cannot reach the milli server. Is it still running?');
   }
 
@@ -236,17 +234,17 @@ export function getWorkspace(): Promise<Workspace> {
 }
 
 export function openWorkspace(path: string): Promise<Workspace> {
-  return request('PUT', '/workspace', { path });
+  return request('PUT', '/workspace', { path } satisfies OpenWorkspaceRequest);
 }
 
 /** Switches to temporary files (deleted when milli stops). */
 export function useTemporaryWorkspace(): Promise<Workspace> {
-  return request('PUT', '/workspace', { temporary: true });
+  return request('PUT', '/workspace', { temporary: true } satisfies OpenWorkspaceRequest);
 }
 
 /** Moves the temporary files into a folder and opens it. */
 export function moveTemporaryFiles(path: string, overwrite = false): Promise<Workspace> {
-  return request('POST', '/workspace/move', { path, overwrite });
+  return request('POST', '/workspace/move', { path, overwrite } satisfies MoveWorkspaceRequest);
 }
 
 /** Creates a folder (the folder picker's New Folder); returns its absolute path. */
@@ -256,7 +254,7 @@ export async function makeFolder(parent: string, name: string): Promise<string> 
 
 /** Shows a workspace path ("" = the folder) in the OS file manager. */
 export function reveal(path: string): Promise<void> {
-  return request('POST', '/fs/reveal', { path });
+  return request('POST', '/fs/reveal', { path } satisfies PathRequest);
 }
 
 export function browse(path: string): Promise<BrowseResult> {
@@ -276,16 +274,16 @@ export function saveFile(req: SaveFileRequest): Promise<FileVersion> {
 }
 
 export function createFile(path: string): Promise<FileVersion> {
-  return request('POST', '/fs/file', { path });
+  return request('POST', '/fs/file', { path } satisfies PathRequest);
 }
 
 export function createDir(path: string): Promise<void> {
-  return request('POST', '/fs/dir', { path });
+  return request('POST', '/fs/dir', { path } satisfies PathRequest);
 }
 
 /** Copies a file or folder next to itself ("_copy" name); returns the copy's path. */
 export async function duplicateEntry(path: string): Promise<string> {
-  return (await request<{ path: string }>('POST', '/fs/duplicate', { path })).path;
+  return (await request<{ path: string }>('POST', '/fs/duplicate', { path } satisfies PathRequest)).path;
 }
 
 /** Every file in the open folder (relative paths), for quick open. */
@@ -294,7 +292,7 @@ export function listFiles(): Promise<FileList> {
 }
 
 export function renameEntry(from: string, to: string): Promise<void> {
-  return request('POST', '/fs/rename', { from, to });
+  return request('POST', '/fs/rename', { from, to } satisfies RenameRequest);
 }
 
 export function deleteEntry(path: string): Promise<void> {

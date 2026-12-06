@@ -14,7 +14,7 @@ export function toggleZen(): void {
   setZen(!on);
 }
 
-export function setZen(next: boolean): void {
+function setZen(next: boolean): void {
   if (next === on) return;
   on = next;
   document.body.classList.toggle('zen', on);

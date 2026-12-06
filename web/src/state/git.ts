@@ -1,7 +1,7 @@
 // Which files changed since the last commit (when the open folder is in a git repository),
 // for the explorer's markers and Show Changes. The server keeps it current and sends it on
-// the page's event stream; it's also asked for when the folder or the setting changes and
-// when the window gets focus back.
+// the page's event stream (also after the setting changes); it's asked for when the folder
+// changes and when the window gets focus back.
 import * as api from '../api/client';
 import type { GitStatus } from '../api/types';
 import { store } from './appState';
@@ -69,7 +69,7 @@ let asking = false;
 let askAgain = false;
 
 /** Asks the server for the status now (once more after the ask on its way, if there is one). */
-export async function refreshGit(): Promise<void> {
+async function refreshGit(): Promise<void> {
   if (store.get().unauthorized) return;
   if (asking) {
     askAgain = true; // e.g. a folder switch during a refresh: its answer is for the old folder

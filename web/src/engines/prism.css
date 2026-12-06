@@ -10,7 +10,7 @@
   inset: 0;
   overflow: auto;
   padding-top: 8px;
-  font-family: var(--font-code, var(--font-mono));
+  font-family: var(--font-code);
   font-size: inherit;
   line-height: 1.5;
   background: var(--pce-bg);

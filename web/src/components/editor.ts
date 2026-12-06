@@ -160,7 +160,10 @@ export function mountEditor(parent: HTMLElement): void {
     },
   );
 
-  /** The shared minimap takes the colors of the engine's current color theme. */
+  /**
+   * Publishes the engine's current colours: to the shared minimap, and app-wide (the editor's
+   * card and the terminal's "Match editor" theme).
+   */
   function applyEditorColors(): void {
     if (!engine) return;
     const colors = engine.editorColors();
@@ -168,7 +171,6 @@ export function mountEditor(parent: HTMLElement): void {
     // a transparent one would give the card and the terminal the wrong colours.
     colorsPending = /^transparent$|^rgba\(.*,\s*0\)$/.test(colors.background.trim());
     if (colorsPending) return;
-    host.style.setProperty('--editor-bg', colors.background);
     host.style.setProperty('--editor-fg', colors.foreground);
     setEditorColors(colors);
     requestAnimationFrame(() => minimap.themeChanged());
@@ -229,9 +231,9 @@ export function mountEditor(parent: HTMLElement): void {
 
   // Notice bar for conflicts / external changes / deletion of the active file.
   store.select(
-    (s) => {
+    () => {
       const tab = activeTab();
-      return tab ? `${tab.path}|${tab.notice ?? ''}|${tab.deletedOnDisk}|${s.activePath}` : '';
+      return tab ? `${tab.path}|${tab.notice ?? ''}|${tab.deletedOnDisk}` : '';
     },
     () => renderNotice(notice, activeTab()),
   );

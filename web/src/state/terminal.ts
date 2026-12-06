@@ -7,10 +7,11 @@ import { debounce } from '../util/debounce';
 import { store as appStore, showToast } from './appState';
 import { Store } from './store';
 
-export const MAX_TABS = 10;
-export const MAX_PANES = 4;
+const MAX_TABS = 10;
+const MAX_PANES = 4;
 
-export interface TerminalInfo {
+/** What runs in a terminal and its folder (not the API's TerminalInfo). */
+export interface PaneInfo {
   title: string;
   cwd: string;
 }
@@ -18,12 +19,12 @@ export interface TerminalInfo {
 export interface TerminalState {
   layout: TerminalLayout;
   /** Per terminal: what runs in it and its folder. */
-  info: Record<string, TerminalInfo>;
+  info: Record<string, PaneInfo>;
   /** Bumped to ask the panel to focus the active pane. */
   focusRequest: number;
 }
 
-export const DEFAULT_TERMINAL_LAYOUT: TerminalLayout = {
+const DEFAULT_TERMINAL_LAYOUT: TerminalLayout = {
   open: false,
   maximized: false,
   dropdownHeight: 45,
@@ -226,7 +227,7 @@ async function check(): Promise<boolean> {
 }
 
 /** Shows the terminal (starting one if there is none); focuses it unless told not to. */
-export async function openTerminal(focus = true): Promise<void> {
+async function openTerminal(focus = true): Promise<void> {
   if (!(await ensureChecked())) {
     updateLayout(() => ({ open: false }));
     return;
@@ -413,18 +414,6 @@ export function focusPane(session: string): void {
   const tabs = [...l.tabs];
   tabs[index] = { ...tabs[index], focused: session };
   setLayout({ ...l, tabs, active: index });
-}
-
-/** Moves focus to the next (or previous) pane of the active tab. */
-export function cyclePane(step: number): void {
-  const tab = activeTabOf();
-  if (!tab) return;
-  const ids = sessionsOf(tab);
-  const next = ids[(ids.indexOf(tab.focused) + step + ids.length) % ids.length];
-  if (next) {
-    focusPane(next);
-    requestFocus();
-  }
 }
 
 /**

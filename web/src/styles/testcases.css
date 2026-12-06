@@ -107,7 +107,6 @@
 
 .case-add:disabled {
   opacity: 0.4;
-  cursor: default;
 }
 
 .case-summary {
@@ -175,7 +174,7 @@
 
 /* Numbered lines with differences marked (output: red, expected: green). */
 .case-lines {
-  font: 13px / 1.5 var(--font-code, var(--font-mono));
+  font: 13px / 1.5 var(--font-code);
   tab-size: 4;
 }
 

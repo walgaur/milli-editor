@@ -58,7 +58,6 @@
 /* Phones: Files becomes a drawer over the left edge; only the essentials stay in the bars. */
 @media (max-width: 600px) {
   .main {
-    position: relative;
     padding: 0 6px;
   }
 

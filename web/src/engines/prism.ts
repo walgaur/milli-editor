@@ -75,6 +75,7 @@ export const createPrismEngine: EngineFactory = ({ host, settings: initial, onCu
   document.head.append(themeStyle);
   let themeKey = '';
   let disposed = false;
+  /** The look: font size, and the colour theme (loaded once per theme). */
   function applyTheme(s: EditorSettings): void {
     root.style.fontSize = `${s.fontSize}px`;
     const id = colorThemeId(s, 'prism');

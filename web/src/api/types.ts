@@ -1,4 +1,6 @@
-// JSON shapes of the /api/v1 contract. Mirrors the Go types in internal/api exactly.
+// JSON shapes of the /api/v1 contract, as the page uses them: they match the Go types in
+// internal/api. Request bodies the client builds inline (a folder to make, a terminal to
+// start…) aren't all written out here.
 
 export interface ErrorBody {
   error: ErrorDetail;
@@ -180,6 +182,8 @@ export interface LimitSettings {
 
 export interface State {
   lastFolder: string;
+  /** Opened folders, most recent first (the page shows Workspace.recent instead). */
+  recentFolders: string[] | null;
   /** Absolute file path → language id. */
   languageOverrides: Record<string, string>;
   explorerWidth: number;

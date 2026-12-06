@@ -56,7 +56,7 @@ export interface Verdict {
 const comparisons = new WeakMap<CaseOutcome, { expected: string; cmp: Comparison }>();
 
 /** A case's verdict from its last run and its current expected output. */
-export function verdictOf(c: TestCase, o: CaseOutcome | undefined): Verdict {
+function verdictOf(c: TestCase, o: CaseOutcome | undefined): Verdict {
   if (!o) return { kind: 'none', label: 'Not run', tone: 'muted', cmp: null };
   if (o.state === 'queued') return { kind: 'queued', label: 'Waiting…', tone: 'muted', cmp: null };
   if (o.state === 'running') return { kind: 'running', label: 'Running…', tone: 'running', cmp: null };

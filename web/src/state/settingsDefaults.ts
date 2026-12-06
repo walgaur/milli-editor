@@ -19,8 +19,6 @@ export const SCROLLBACK_MIN = RULES.scrollback.min;
 export const SCROLLBACK_MAX = RULES.scrollback.max;
 /** At most this many programs added (and folders skipped) per language. */
 export const MAX_TOOL_PATHS = RULES.maxToolPaths;
-/** The accent until one is picked. */
-export const DEFAULT_ACCENT = DEFAULT_SETTINGS.editor.accent;
 
 /** Editor engines, in the order shown in Settings. Each loads only when selected. */
 export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[] = [

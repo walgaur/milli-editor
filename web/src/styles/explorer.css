@@ -192,7 +192,3 @@
   height: 16px;
   background: center / 16px 16px no-repeat;
 }
-
-.file-icon.folder {
-  color: var(--muted);
-}

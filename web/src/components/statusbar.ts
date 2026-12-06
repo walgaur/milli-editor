@@ -200,7 +200,7 @@ export function mountStatusbar(parent: HTMLElement): void {
 }
 
 /** The status bar's items, ticked when shown: picking one turns it on or off. */
-export function statusBarMenu(): MenuEntry[] {
+function statusBarMenu(): MenuEntry[] {
   const editor = store.get().settings.editor;
   const toggle = (id: string): void =>
     updateSettings((d) => {

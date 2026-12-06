@@ -47,7 +47,7 @@ const SOLARIZED: [Ansi, Ansi] = [
   ['#002b36', '#cb4b16', '#586e75', '#657b83', '#839496', '#6c71c4', '#93a1a1', '#fdf6e3'],
 ];
 
-export const PALETTES: Record<string, ITheme> = {
+const PALETTES: Record<string, ITheme> = {
   'one-dark': palette(
     '#282c34',
     '#abb2bf',
@@ -101,7 +101,7 @@ export const PALETTES: Record<string, ITheme> = {
 };
 
 /** Whether a CSS colour (#rgb, #rrggbb, rgb()) is dark. */
-export function isDark(color: string): boolean {
+function isDark(color: string): boolean {
   const c = color.trim();
   let r = 0;
   let g = 0;

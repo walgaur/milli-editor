@@ -425,6 +425,6 @@ export function setEditorRoot(el: HTMLElement): void {
   editorRoot = el;
 }
 
-export function isInEditor(target: EventTarget | null): boolean {
+function isInEditor(target: EventTarget | null): boolean {
   return !!editorRoot && target instanceof Node && editorRoot.contains(target);
 }

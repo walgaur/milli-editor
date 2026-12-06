@@ -139,7 +139,7 @@ class SettingsView {
 
     // --- Header: title, search, close; then the tab row ---
     this.search = h('input', {
-      class: 'input settings-search-input',
+      class: 'settings-search-input',
       attrs: { type: 'search', placeholder: 'Search settings…', 'aria-label': 'Search settings', spellcheck: 'false', autocomplete: 'off' },
     });
     const searchBox = h('label', { class: 'settings-search' }, [icon('search', 14), this.search]);

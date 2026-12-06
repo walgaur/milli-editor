@@ -79,7 +79,6 @@
 }
 
 .output-collapsed .io-view[data-mode="io"] .output-section .io-header {
-  border-bottom: 0;
   border-top: 1px solid var(--line);
 }
 
@@ -155,7 +154,7 @@
   border: 0;
   resize: none;
   background: var(--surface);
-  font: 13px / 1.5 var(--font-code, var(--font-mono));
+  font: 13px / 1.5 var(--font-code);
   outline: none;
 }
 
@@ -178,10 +177,6 @@
 
 .run-status.warn {
   color: var(--warn);
-}
-
-.run-status.muted {
-  color: var(--muted);
 }
 
 .run-status.running {

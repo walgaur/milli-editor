@@ -148,10 +148,6 @@
   background: var(--hover);
 }
 
-.island-seg:disabled {
-  cursor: default;
-}
-
 .island-file {
   max-width: 280px;
   font-weight: 550;
@@ -428,10 +424,6 @@
   outline: none;
   border-color: var(--accent);
   background: var(--surface-2);
-}
-
-.timer-field::selection {
-  background: var(--accent-soft);
 }
 
 .timer-colon {

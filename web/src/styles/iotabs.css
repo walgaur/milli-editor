@@ -15,22 +15,7 @@
   min-height: 0;
 }
 
-/* Console tab: the input reads like the next line of a terminal. */
-.console-body .console-input-row {
-  margin-top: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.console-body .console-input-row:focus-within {
-  box-shadow: none;
-}
-
-.console-body .console-prompt {
-  display: none;
-}
-
+/* Console tab: the input reads like the next line of a terminal (it shows only there). */
 .console-body .console-input {
   padding: 0;
   caret-color: var(--accent);
@@ -46,10 +31,6 @@
 }
 
 /* Live console: stdout plain, stderr red, typed input echoed. */
-.output-pre.console {
-  margin: 0;
-}
-
 .console-stderr {
   color: var(--bad);
 }
@@ -63,21 +44,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 6px;
-  padding: 4px 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-}
-
-.console-input-row:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
-
-.console-prompt {
-  color: var(--accent-fg);
-  font: 600 13px var(--font-mono);
 }
 
 .console-input {
@@ -87,7 +53,7 @@
   outline: none;
   background: transparent;
   color: var(--text);
-  font: 13px / 1.5 var(--font-code, var(--font-mono));
+  font: 13px / 1.5 var(--font-code);
 }
 
 .console-input::placeholder {
@@ -143,14 +109,10 @@
 
 .output-pre {
   margin: 0;
-  font: 13px / 1.5 var(--font-code, var(--font-mono));
+  font: 13px / 1.5 var(--font-code);
   white-space: pre-wrap;
   word-break: break-all;
   tab-size: 4;
-}
-
-.output-pre.error {
-  color: var(--bad);
 }
 
 .output-pre.warn {
@@ -159,7 +121,6 @@
   background: var(--surface);
 }
 
-.output-block:has(.output-pre.warn) .output-label,
-.output-block:has(.output-pre.error) .output-label {
+.output-block:has(.output-pre.warn) .output-label {
   color: var(--muted);
 }

@@ -22,7 +22,7 @@ export interface MenuItem {
 
 let openMenu: { close(): void } | null = null;
 
-export function closePopupMenu(): void {
+function closePopupMenu(): void {
   openMenu?.close();
 }
 

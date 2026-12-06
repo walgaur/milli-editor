@@ -1,7 +1,6 @@
 /* ---------- Git changes in the explorer ---------- */
 
-.tree-row.git-M .tree-name,
-.tree-row.git-C .tree-name {
+.tree-row.git-M .tree-name {
   color: var(--warn);
 }
 

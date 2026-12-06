@@ -2,7 +2,7 @@
 
 .editor-area {
   flex: 1;
-  background: var(--editor-bg, var(--surface));
+  background: var(--editor-bg);
 }
 
 .tabbar {
@@ -238,7 +238,7 @@
   bottom: 0;
   width: 90px;
   z-index: 2;
-  background: var(--editor-bg, var(--surface));
+  background: var(--editor-bg);
   box-shadow: -1px 0 0 var(--line);
   cursor: default;
 }
@@ -329,10 +329,6 @@
   flex: none;
   margin-top: 2px;
   color: var(--warn);
-}
-
-.welcome-missing code {
-  font-family: var(--font-mono);
 }
 
 .welcome-choices {

@@ -15,7 +15,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 type Art = typeof WORDMARK;
 
 /** The art's SVG markup, `height` px tall. */
-export function logoSVG(art: Art, height: number, className: string): string {
+function logoSVG(art: Art, height: number, className: string): string {
   const width = Math.round(height * art.aspect * 100) / 100;
   return (
     `<svg xmlns="${SVG}" class="${className}" width="${width}" height="${height}" viewBox="${art.viewBox}" aria-hidden="true">` +

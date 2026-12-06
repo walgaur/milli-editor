@@ -6,7 +6,7 @@ import type { Timer } from '../api/types';
 import { store } from './appState';
 
 /** Longest countdown: 99:59:59 (the server's limit is 100 hours). */
-export const COUNTDOWN_MAX_MS = (99 * 3600 + 59 * 60 + 59) * 1000;
+const COUNTDOWN_MAX_MS = (99 * 3600 + 59 * 60 + 59) * 1000;
 
 export const timer = (): Timer => store.get().timer;
 export const isRunning = (t: Timer): boolean => t.startedAt > 0;
@@ -14,7 +14,7 @@ export const isRunning = (t: Timer): boolean => t.startedAt > 0;
 export const isIdle = (t: Timer): boolean => !isRunning(t) && t.elapsed === 0;
 
 /** Time counted so far. */
-export function counted(t: Timer, now = Date.now()): number {
+function counted(t: Timer, now = Date.now()): number {
   return t.elapsed + (isRunning(t) ? Math.max(0, now - t.startedAt) : 0);
 }
 
@@ -32,7 +32,7 @@ export function timerText(t: Timer, now = Date.now()): string {
  * "4:05", "1:02:09", or "−0:12" once a countdown is over. A countdown's time left rounds up,
  * so it shows 30:00 at the start and 0:00 exactly when it ends.
  */
-export function formatTime(ms: number, roundUp = false): string {
+function formatTime(ms: number, roundUp = false): string {
   const total = roundUp && ms > 0 ? Math.ceil(ms / 1000) : Math.floor(Math.abs(ms) / 1000);
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);

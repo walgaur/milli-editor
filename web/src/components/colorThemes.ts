@@ -22,7 +22,7 @@ export function setColorTheme(engine: EditorEngineId, id: string): void {
 }
 
 /** Shows color theme `id` live without saving it (moving through a list of themes). */
-export function previewColorTheme(engine: EditorEngineId, id: string): void {
+function previewColorTheme(engine: EditorEngineId, id: string): void {
   previewSettings(colorThemeChange(engine, id));
 }
 

@@ -78,7 +78,7 @@ function quote(line: string): string {
 }
 
 /** The differing middle of two lines: everything between their common prefix and suffix. */
-export function diffSpans(actual: string, expected: string): { actual: Span; expected: Span } {
+function diffSpans(actual: string, expected: string): { actual: Span; expected: Span } {
   let start = 0;
   const max = Math.min(actual.length, expected.length);
   while (start < max && actual[start] === expected[start]) start++;

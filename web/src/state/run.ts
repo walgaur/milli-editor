@@ -1,6 +1,6 @@
 // Running files with live output. Every file has its own run, output and STDIN, and up to
-// MAX_RUNS_PER_TAB files can run at once from this page. Stop aborts the request (the
-// server kills the process tree); closing a file's tab or reloading the page stops its run.
+// MAX_RUNS_PER_TAB files can run at once from this page. Stop asks the server to stop it
+// (it ends the whole process tree); closing a file's tab or reloading the page stops its run.
 // The right panel's tab decides the input: I/O sends the file's STDIN up front and closes
 // input; Console keeps input open so it can be typed while it runs.
 import * as api from '../api/client';

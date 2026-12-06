@@ -75,7 +75,7 @@ export interface EngineContext {
 export type EngineFactory = (ctx: EngineContext) => EditorEngine;
 
 /** The system monospace stack: the editor's and the terminal's default, and the fallback after a chosen font. */
-export const SYSTEM_MONOSPACE = "ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace";
+const SYSTEM_MONOSPACE = "ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace";
 
 /** CSS font-family for the editor: the chosen installed font, then the system stack. */
 export function editorFontFamily(s: EditorSettings): string {

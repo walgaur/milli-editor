@@ -71,7 +71,7 @@ export function createRunView(mode: IOMode): RunView {
     attrs: { type: 'button' },
     on: { click: () => endInput() },
   });
-  const inputRow = h('div', { class: 'console-input-row' }, [h('span', { class: 'console-prompt', text: '›' }), inputField, eofButton]);
+  const inputRow = h('div', { class: 'console-input-row' }, [inputField, eofButton]);
   const hint = h('div', { class: 'output-hint' });
   body.append(messages, compileBlock, consolePre, inputRow, hint);
   compileBlock.hidden = true;

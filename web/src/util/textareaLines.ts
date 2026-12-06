@@ -20,7 +20,7 @@ export interface LineEdit {
  * selection touches (a selection ending at the very start of a line leaves that line out).
  * Returns null when nothing changes (moving the first line up, for example).
  */
-export function lineEdit(value: string, start: number, end: number, id: LineActionId): LineEdit | null {
+function lineEdit(value: string, start: number, end: number, id: LineActionId): LineEdit | null {
   const lines = value.split('\n');
   const lineAt = (offset: number) => value.slice(0, offset).split('\n').length - 1;
   const lineStart = (i: number) => lines.slice(0, i).reduce((n, l) => n + l.length + 1, 0);

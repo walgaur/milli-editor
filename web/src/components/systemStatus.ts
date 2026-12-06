@@ -132,7 +132,7 @@ export function systemStatus(): HTMLElement {
   function placePanel(): void {
     if (!panel) return;
     const r = button.getBoundingClientRect();
-    const right = Math.max(8, window.innerWidth - button.getBoundingClientRect().right);
+    const right = Math.max(8, window.innerWidth - r.right);
     panel.style.right = `${right}px`;
     panel.style.bottom = `${window.innerHeight - r.top + 6}px`;
   }

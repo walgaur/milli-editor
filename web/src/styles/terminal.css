@@ -21,7 +21,7 @@
 
 .terminal {
   overflow: visible; /* the resize gap sits just above the card */
-  background: var(--term-bg, var(--surface));
+  background: var(--term-bg);
 }
 
 /* Drop-down: slides down from under the top bar, over the cards. */
@@ -216,7 +216,6 @@
 
 .terminal-btn:disabled {
   opacity: 0.35;
-  cursor: default;
 }
 
 .terminal-sep {
@@ -252,7 +251,7 @@
 .terminal-loading {
   margin: auto;
   color: var(--muted);
-  font: 12px var(--term-font, var(--font-mono));
+  font: 12px var(--term-font);
 }
 
 .terminal-split {
@@ -301,7 +300,7 @@
 
 .terminal-pane {
   position: relative;
-  background: var(--term-bg, var(--surface));
+  background: var(--term-bg);
   display: flex;
   flex: 1;
   min-width: 0;
@@ -359,7 +358,7 @@
 .term-view .xterm-viewport {
   scrollbar-width: thin;
   /* xterm.js leaves it black; it shows below the last row. */
-  background-color: var(--term-bg, var(--surface)) !important;
+  background-color: var(--term-bg) !important;
 }
 
 /* Explorer: the folder the terminal is in. */

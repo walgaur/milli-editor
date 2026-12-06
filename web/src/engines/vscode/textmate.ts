@@ -38,7 +38,7 @@ const themeSources = import.meta.glob<string>('./themes/*.json', { query: '?raw'
 export type ThemeKind = 'dark' | 'light' | 'hc-dark' | 'hc-light';
 
 /** milli theme id → VS Code theme file and kind (VS Code's uiTheme). */
-export const VSCODE_THEMES: Record<string, { file: string; kind: ThemeKind }> = {
+const VSCODE_THEMES: Record<string, { file: string; kind: ThemeKind }> = {
   'dark-2026': { file: '2026-dark.json', kind: 'dark' },
   'light-2026': { file: '2026-light.json', kind: 'light' },
   'dark-modern': { file: 'dark_modern.json', kind: 'dark' },
@@ -123,7 +123,7 @@ export interface LoadedTheme {
 
 const loadedThemes = new Map<string, Promise<LoadedTheme>>();
 
-export function loadVSCodeTheme(id: string): Promise<LoadedTheme> {
+function loadVSCodeTheme(id: string): Promise<LoadedTheme> {
   let promise = loadedThemes.get(id);
   if (!promise) {
     promise = (async () => {

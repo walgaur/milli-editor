@@ -2,7 +2,8 @@
 // named scratch.py, scratch-2.py, … (Java: Main.java, Main2.java, … since the class must
 // match). Rename it later, or never.
 import * as api from '../api/client';
-import { showToast, store } from './appState';
+import { showToast } from './appState';
+import { findLanguage } from './languages';
 import { createFile } from './workspace';
 
 /** A little code to start from: it runs as it is, and the cursor's place is obvious. */
@@ -35,7 +36,7 @@ export function starterCode(langId: string, fileName: string): string {
 
 /** Creates a scratch file for a language, with its starter, and opens it. */
 export async function newScratch(langId: string): Promise<void> {
-  const lang = store.get().languages.find((l) => l.id === langId);
+  const lang = findLanguage(langId);
   const ext = lang?.extensions[0];
   if (!lang || !ext) return;
   try {

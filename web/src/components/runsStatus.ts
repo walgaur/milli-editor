@@ -14,7 +14,7 @@ import { basename, dirname, displayPath } from '../util/paths';
 import { level, meter } from './systemStatus';
 
 /** "0:42", "12:05", "1:02:03". */
-export function formatDuration(ms: number): string {
+function formatDuration(ms: number): string {
   const s = Math.floor(ms / 1000);
   const hh = Math.floor(s / 3600);
   const mm = Math.floor((s % 3600) / 60);

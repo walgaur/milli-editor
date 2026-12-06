@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignore": ["src/util/logoArt.ts"],
+  "ignoreDependencies": ["@fontsource-variable/inter"],
+  "ignoreBinaries": ["clang++"],
+  "ignoreExportsUsedInFile": { "interface": true, "type": true }
+}

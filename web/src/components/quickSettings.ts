@@ -58,7 +58,7 @@ interface Base {
 type Item =
   | (Base & { kind: 'toggle'; get: () => boolean; set: (on: boolean) => void })
   | (Base & { kind: 'choice'; value: () => string; options: () => Option[] | Promise<Option[]> })
-  | (Base & { kind: 'number'; value: () => number; unit: string; min: number; max?: number; set: (n: number) => void })
+  | (Base & { kind: 'number'; value: () => number; unit: string; min: number; max: number; set: (n: number) => void })
   | (Base & { kind: 'action'; run: () => void });
 
 const s = (): Settings => store.get().settings;
@@ -366,7 +366,6 @@ interface Row {
 
 let open: (() => void) | null = null; // closes the open palette
 
-/** Opens quick settings, or closes it if it is open (the same shortcut). */
 /** Opens the command bar (or closes it). `settings`: only the settings, as Ctrl+Shift+P. */
 export function toggleQuickSettings(only: 'all' | 'settings' = 'all'): void {
   if (open) {
@@ -605,9 +604,9 @@ function showPalette(only: 'all' | 'settings'): void {
       const { item } = step;
       crumb.textContent = item.label;
       input.placeholder = `${item.label} in ${item.unit}`;
-      const range = item.max !== undefined ? `${item.min}–${item.max}` : `at least ${item.min}`;
+      const range = `${item.min}–${item.max}`;
       const n = Number(input.value);
-      const valid = input.value.trim() !== '' && Number.isInteger(n) && n >= item.min && (item.max === undefined || n <= item.max);
+      const valid = input.value.trim() !== '' && Number.isInteger(n) && n >= item.min && n <= item.max;
       foot.textContent = valid
         ? `Enter: set ${item.label.toLowerCase()} to ${n} ${item.unit} · Esc: back`
         : `Type a whole number, ${range} ${item.unit}.`;
@@ -641,7 +640,7 @@ function showPalette(only: 'all' | 'settings'): void {
         if (step.kind === 'number') {
           const { item } = step;
           const n = Number(input.value);
-          if (!Number.isInteger(n) || n < item.min || (item.max !== undefined && n > item.max)) return;
+          if (!Number.isInteger(n) || n < item.min || n > item.max) return;
           item.set(n);
           done(`${item.label}: ${n} ${item.unit}`);
           return;

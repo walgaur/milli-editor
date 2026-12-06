@@ -98,7 +98,6 @@
   grid-template-columns: 210px minmax(0, 1fr);
   width: min(960px, 100%);
   height: min(700px, 100%);
-  padding: 0;
 }
 
 .settings-nav {
@@ -162,10 +161,6 @@
   outline: none;
 }
 
-.settings-search-input:focus {
-  border: 0;
-}
-
 .settings-tabs {
   display: flex;
   flex-direction: column;
@@ -207,18 +202,12 @@
   color: var(--muted);
 }
 
-.settings-tab:focus-visible {
-  outline: 2px solid var(--accent-ring);
-  outline-offset: -2px;
-}
-
 .settings-results {
   flex: 1;
   color: var(--muted);
   font-size: 12px;
 }
 
-.settings-header .settings-heading + .settings-results[hidden] + .icon-btn,
 .settings-header .icon-btn {
   margin-left: auto;
 }

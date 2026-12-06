@@ -41,12 +41,6 @@ export function clearChildren(el: Element): void {
   while (el.firstChild) el.removeChild(el.firstChild);
 }
 
-/** Toggles a class and returns the element for chaining. */
-export function toggleClass<E extends Element>(el: E, cls: string, on: boolean): E {
-  el.classList.toggle(cls, on);
-  return el;
-}
-
 export function isMac(): boolean {
   return /Mac|iPhone|iPad/.test(navigator.platform);
 }
