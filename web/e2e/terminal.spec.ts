@@ -3,8 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
+import type { Settings } from '../src/api/types';
 import { type Api, expect, test } from './fixtures';
-import { chord, clickTree, sel } from './helpers';
+import { chord, clickTree, openFile, sel } from './helpers';
 
 interface Term {
   id: string;
@@ -221,4 +222,44 @@ test('terminal: light theme, phone width, and Use here keeps the shell', async (
     expect(errors).toEqual([]);
     await page2.close();
   });
+});
+
+test('terminal: its font size is separate from the editor font size', async ({ api, workspace: ws, launch }) => {
+  ws.put('a.py', 'print(1)\n');
+  const page = await launch();
+  const sizes = async () => {
+    const s = await api.call<Settings>('GET', '/api/v1/settings');
+    return `editor ${s.editor.fontSize}, terminal ${s.terminal.fontSize}`;
+  };
+  expect(await sizes()).toBe('editor 14, terminal 14');
+
+  // Zooming the editor (keys, then Ctrl+wheel) leaves the terminal alone.
+  await openFile(page, 'a.py');
+  await page.locator('.editor-host').click();
+  await page.keyboard.press('Control+Equal');
+  await page.keyboard.press('Control+Equal');
+  await expect.poll(sizes).toBe('editor 16, terminal 14');
+  await page.keyboard.press('Control+Backquote');
+  await expect(isOpen(page).locator('.xterm')).toBeVisible();
+  const editorBox = (await page.locator('.editor-host').boundingBox())!;
+  await page.mouse.move(editorBox.x + editorBox.width / 2, editorBox.y + editorBox.height / 2);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, 60);
+  await page.keyboard.up('Control');
+  await expect.poll(sizes).toBe('editor 15, terminal 14');
+
+  // Zooming the terminal (keys, then Ctrl+wheel) leaves the editor alone.
+  await expect.poll(() => focusInTerminal(page)).toBe(true);
+  await page.keyboard.press('Control+Minus');
+  await expect.poll(sizes).toBe('editor 15, terminal 13');
+  const termBox = (await page.locator('.terminal-body').boundingBox())!;
+  await page.mouse.move(termBox.x + termBox.width / 2, termBox.y + termBox.height / 2);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -120);
+  await page.keyboard.up('Control');
+  await expect.poll(sizes).toBe('editor 15, terminal 15');
+
+  // Resetting one (Ctrl+0) doesn't touch the other.
+  await page.keyboard.press('Control+Digit0');
+  await expect.poll(sizes).toBe('editor 15, terminal 14');
 });

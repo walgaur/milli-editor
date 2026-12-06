@@ -178,8 +178,8 @@ type TerminalSettings struct {
 	// Shell is the program (and arguments) to run; "" = the login shell ($SHELL).
 	Shell      string `json:"shell" toml:"shell" comment:"\"\" = your login shell ($SHELL)"`
 	FontFamily string `json:"fontFamily" toml:"font_family" comment:"\"\" = the editor's font"`
-	// FontSize is 8–32; 0 = the editor's.
-	FontSize int `json:"fontSize" toml:"font_size" comment:"8 to 32; 0 = the editor's size"`
+	// FontSize is 8–32, the terminal's own (zooming the editor doesn't change it).
+	FontSize int `json:"fontSize" toml:"font_size" comment:"8 to 32"`
 	// ColorTheme is "editor" (the editor's colours) or a terminal palette id.
 	ColorTheme   string `json:"colorTheme" toml:"color_theme" comment:"\"editor\" matches the editor, or a palette: one-dark, dracula, solarized-dark, solarized-light, gruvbox-dark, nord, tokyo-night, github-light"`
 	CursorStyle  string `json:"cursorStyle" toml:"cursor_style" comment:"\"block\", \"bar\" or \"underline\""`

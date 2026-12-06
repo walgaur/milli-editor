@@ -15,6 +15,7 @@ import (
 const (
 	MinFontSize      = 8
 	MaxFontSize      = 32
+	DefaultFontSize  = 14 // the editor's and the terminal's, each set on its own
 	MinMemoryLimitMB = 16
 	MaxMemoryLimitMB = 1 << 20
 	MinOutputLimitMB = 1
@@ -66,6 +67,7 @@ func DefaultTerminal() api.TerminalSettings {
 	return api.TerminalSettings{
 		Enabled:     true,
 		Mode:        "panel", // docked below the editor; the drop-down is one click away
+		FontSize:    DefaultFontSize,
 		ColorTheme:  "editor",
 		CursorStyle: "block",
 		CursorBlink: true,
@@ -81,7 +83,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 	}
 	return api.Settings{
 		Editor: api.EditorSettings{
-			FontSize:    14,
+			FontSize:    DefaultFontSize,
 			Theme:       "dark",
 			ColorThemes: map[string]string{},
 			WordWrap:    false,
@@ -266,7 +268,7 @@ func Normalize(s api.Settings, langDefaults map[string]string) api.Settings {
 	if s.Keybindings == nil {
 		s.Keybindings = map[string]string{}
 	}
-	s.Terminal = normalizeTerminal(s.Terminal)
+	s.Terminal = normalizeTerminal(s.Terminal, s.Editor.FontSize)
 	return s
 }
 
@@ -275,8 +277,9 @@ func validateTerminal(t api.TerminalSettings) []error {
 	if !slices.Contains(terminalModes, t.Mode) {
 		errs = append(errs, fmt.Errorf("terminal.mode must be one of %v", terminalModes))
 	}
+	// 0 is still accepted from older versions ("same as the editor"); Normalize replaces it.
 	if t.FontSize != 0 && (t.FontSize < MinFontSize || t.FontSize > MaxFontSize) {
-		errs = append(errs, fmt.Errorf("terminal.fontSize must be 0 or between %d and %d", MinFontSize, MaxFontSize))
+		errs = append(errs, fmt.Errorf("terminal.fontSize must be between %d and %d", MinFontSize, MaxFontSize))
 	}
 	if !fontFamilyPattern.MatchString(t.FontFamily) {
 		errs = append(errs, fmt.Errorf("terminal.fontFamily %q is not a valid font family name", t.FontFamily))
@@ -298,16 +301,23 @@ func validateTerminal(t api.TerminalSettings) []error {
 
 // normalizeTerminal puts invalid terminal settings back to their defaults. A settings
 // file from before the terminal has none: every field is then the default.
-func normalizeTerminal(t api.TerminalSettings) api.TerminalSettings {
+//
+// The terminal's font size is its own. Older versions had 0, "same as the editor"; such a
+// terminal keeps the size it showed (the editor's) and from then on changes on its own.
+func normalizeTerminal(t api.TerminalSettings, editorFontSize int) api.TerminalSettings {
 	def := DefaultTerminal()
 	if t == (api.TerminalSettings{}) {
+		def.FontSize = editorFontSize
 		return def
+	}
+	if t.FontSize == 0 {
+		t.FontSize = editorFontSize
 	}
 	if !slices.Contains(terminalModes, t.Mode) {
 		t.Mode = def.Mode
 	}
-	if t.FontSize != 0 && (t.FontSize < MinFontSize || t.FontSize > MaxFontSize) {
-		t.FontSize = 0
+	if t.FontSize < MinFontSize || t.FontSize > MaxFontSize {
+		t.FontSize = def.FontSize
 	}
 	if !fontFamilyPattern.MatchString(t.FontFamily) {
 		t.FontFamily = ""

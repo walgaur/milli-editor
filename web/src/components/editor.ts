@@ -10,15 +10,13 @@ import { changeFontSize, setEditorActionHandler, setEditorRoot } from '../state/
 import { highlightLanguageId } from '../state/languages';
 import { EDITOR_ENGINES } from '../state/settingsDefaults';
 import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/tabs';
-import { clearChildren, h, isMac } from '../util/dom';
+import { clearChildren, h } from '../util/dom';
 import { icon } from '../util/icons';
 import { basename } from '../util/paths';
+import { onWheelZoom } from '../util/wheelZoom';
 import { createMinimap, MINIMAP_WIDTH } from './minimap';
 import { renderStart } from './start';
 import { renderWelcome } from './welcome';
-
-/** Wheel distance (px) per font-size step for Ctrl+wheel / pinch zoom. */
-const WHEEL_ZOOM_STEP = 60;
 
 function engineName(id: EditorEngineId): string {
   return EDITOR_ENGINES.find((e) => e.id === id)?.name ?? id;
@@ -192,26 +190,8 @@ export function mountEditor(parent: HTMLElement): void {
     if (engine && !engineStatus) engine.focus();
   });
 
-  // Ctrl+wheel (and trackpad pinch, which arrives as Ctrl+wheel) changes the font size.
-  let wheelAccum = 0;
-  let wheelReset: ReturnType<typeof setTimeout> | undefined;
-  body.addEventListener(
-    'wheel',
-    (e) => {
-      if (!e.ctrlKey && !(isMac() && e.metaKey)) return;
-      e.preventDefault(); // no page zoom
-      e.stopPropagation(); // no engine scrolling
-      wheelAccum += e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 33 : e.deltaY;
-      clearTimeout(wheelReset);
-      wheelReset = setTimeout(() => (wheelAccum = 0), 300);
-      while (Math.abs(wheelAccum) >= WHEEL_ZOOM_STEP) {
-        const up = wheelAccum < 0;
-        changeFontSize(up ? 1 : -1);
-        wheelAccum += up ? WHEEL_ZOOM_STEP : -WHEEL_ZOOM_STEP;
-      }
-    },
-    { passive: false, capture: true },
-  );
+  // Ctrl+wheel (and trackpad pinch) changes the editor's font size; the terminal has its own.
+  onWheelZoom(body, changeFontSize);
 
   // Languages or overrides changed → refresh each open document's highlighting.
   store.select(

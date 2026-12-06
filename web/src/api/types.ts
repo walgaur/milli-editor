@@ -112,7 +112,7 @@ export interface TerminalSettings {
   shell: string;
   /** "" = the editor's font. */
   fontFamily: string;
-  /** 0 = the editor's size. */
+  /** 8–32, the terminal's own: zooming the editor doesn't change it. */
   fontSize: number;
   /** "editor" matches the editor's colours, or a palette id. */
   colorTheme: string;

@@ -6,7 +6,7 @@ import { isMac } from '../util/dom';
 import { isLineAction, textareaLineAction } from '../util/textareaLines';
 import { store } from './appState';
 import { updateSettings } from './settings';
-import { defaultSettings, FONT_SIZE_MAX, FONT_SIZE_MIN } from './settingsDefaults';
+import { defaultSettings, defaultTerminal, FONT_SIZE_MAX, FONT_SIZE_MIN } from './settingsDefaults';
 import { isInTerminal, newTab, splitPane, toggleTerminal } from './terminal';
 import { toggleTimer } from './timer';
 import { toggleZen } from './zen';
@@ -385,11 +385,11 @@ const TERMINAL_KEYS = new Set<ActionId>([
   'run',
 ]);
 
-/** Changes the terminal's font size by `delta` (0 = back to the editor's size). */
-function changeTerminalFontSize(delta: number): void {
+/** Changes the terminal's own font size by `delta` (0 = reset); the editor's stays as it is. */
+export function changeTerminalFontSize(delta: number): void {
   updateSettings((d) => {
-    const current = d.terminal.fontSize || d.editor.fontSize;
-    d.terminal.fontSize = delta === 0 ? 0 : Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, current + delta));
+    const next = delta === 0 ? defaultTerminal().fontSize : d.terminal.fontSize + delta;
+    d.terminal.fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, next));
   });
 }
 

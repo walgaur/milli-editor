@@ -3,6 +3,8 @@ import type { EditorEngineId, Settings, TerminalSettings, ThemeName } from '../a
 
 export const FONT_SIZE_MIN = 8;
 export const FONT_SIZE_MAX = 32;
+/** The editor's and the terminal's, each set on its own. */
+export const DEFAULT_FONT_SIZE = 14;
 export const TAB_SIZES = [2, 4, 8] as const;
 export const MEMORY_LIMIT_MIN_MB = 16;
 export const OUTPUT_LIMIT_MIN_MB = 1;
@@ -76,7 +78,7 @@ export function defaultTerminal(): TerminalSettings {
     mode: 'panel',
     shell: '',
     fontFamily: '',
-    fontSize: 0,
+    fontSize: DEFAULT_FONT_SIZE,
     colorTheme: 'editor',
     cursorStyle: 'block',
     cursorBlink: true,
@@ -85,11 +87,15 @@ export function defaultTerminal(): TerminalSettings {
   };
 }
 
-function normalizeTerminal(raw: unknown): TerminalSettings {
+/**
+ * The terminal's font size is its own. Older versions had 0, "same as the editor": such a
+ * terminal keeps the editor's size and from then on changes on its own.
+ */
+function normalizeTerminal(raw: unknown, editorFontSize: number): TerminalSettings {
   const d = defaultTerminal();
-  if (!isObject(raw)) return d;
+  if (!isObject(raw)) return { ...d, fontSize: editorFontSize };
   const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
-  const fontSize = intOr(raw.fontSize, 0);
+  const fontSize = intOr(raw.fontSize, 0) || editorFontSize;
   const scrollback = intOr(raw.scrollback, d.scrollback);
   return {
     enabled: bool(raw.enabled, d.enabled),
@@ -97,7 +103,7 @@ function normalizeTerminal(raw: unknown): TerminalSettings {
     mode: raw.mode === 'dropdown' ? 'dropdown' : 'panel',
     shell: typeof raw.shell === 'string' && !/[\n\r\0]/.test(raw.shell) ? raw.shell.trim() : '',
     fontFamily: typeof raw.fontFamily === 'string' && FONT_FAMILY_PATTERN.test(raw.fontFamily) ? raw.fontFamily : '',
-    fontSize: fontSize >= FONT_SIZE_MIN && fontSize <= FONT_SIZE_MAX ? fontSize : 0,
+    fontSize: fontSize >= FONT_SIZE_MIN && fontSize <= FONT_SIZE_MAX ? fontSize : d.fontSize,
     colorTheme: TERMINAL_THEMES.some((t) => t.id === raw.colorTheme) ? (raw.colorTheme as string) : d.colorTheme,
     cursorStyle: raw.cursorStyle === 'bar' || raw.cursorStyle === 'underline' ? raw.cursorStyle : 'block',
     cursorBlink: bool(raw.cursorBlink, d.cursorBlink),
@@ -109,7 +115,7 @@ function normalizeTerminal(raw: unknown): TerminalSettings {
 export function defaultSettings(): Settings {
   return {
     editor: {
-      fontSize: 14,
+      fontSize: DEFAULT_FONT_SIZE,
       theme: 'dark',
       colorThemes: {},
       wordWrap: false,
@@ -182,10 +188,11 @@ export function normalizeSettings(raw: unknown): Settings {
   const tabSize = intOr(editor.tabSize, d.editor.tabSize);
   const engineId = typeof editor.engine === 'string' ? (RENAMED_ENGINES[editor.engine] ?? editor.engine) : '';
   const engine = EDITOR_ENGINES.find((e) => e.id === engineId)?.id ?? d.editor.engine;
+  const fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, intOr(editor.fontSize, d.editor.fontSize)));
 
   return {
     editor: {
-      fontSize: Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, intOr(editor.fontSize, d.editor.fontSize))),
+      fontSize,
       theme,
       colorThemes,
       wordWrap: typeof editor.wordWrap === 'boolean' ? editor.wordWrap : d.editor.wordWrap,
@@ -208,7 +215,7 @@ export function normalizeSettings(raw: unknown): Settings {
       memoryLimitMB: Math.max(MEMORY_LIMIT_MIN_MB, intOr(limits.memoryLimitMB, d.limits.memoryLimitMB)),
       outputLimitMB: Math.max(OUTPUT_LIMIT_MIN_MB, intOr(limits.outputLimitMB, d.limits.outputLimitMB)),
     },
-    terminal: normalizeTerminal(raw.terminal),
+    terminal: normalizeTerminal(raw.terminal, fontSize),
     keybindings,
   };
 }

@@ -7,7 +7,12 @@ import type { Settings } from '../src/api/types';
 import { expect, test } from './fixtures';
 
 const cfg = () => path.join(process.env.MILLI_E2E_HOME ?? '', '.config', 'milli');
-const read = (name: string) => fs.readFileSync(path.join(cfg(), name), 'utf8');
+const read = (name: string) => {
+  const p = path.join(cfg(), name);
+  return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : ''; // written on the first save
+};
+/** The editor's font size in settings.toml (the terminal has a font_size of its own). */
+const editorSize = () => /^\[editor\]\n(?:(?!\[).*\n)*?font_size = (\d+)/m.exec(read('settings.toml'))?.[1];
 const write = (name: string, text: string) => fs.writeFileSync(path.join(cfg(), name), text);
 const toasts = (page: Page) => page.locator('.toast');
 
@@ -15,14 +20,19 @@ test('settings.toml', async ({ app: page, api }) => {
   await test.step('a change in the page lands in settings.toml', async () => {
     const size = (await api.call<Settings>('GET', '/api/v1/settings')).editor.fontSize;
     await page.keyboard.press('Control+Equal');
-    await expect.poll(() => read('settings.toml')).toContain(`font_size = ${size + 1}`);
+    await expect.poll(editorSize).toBe(String(size + 1));
     expect(read('settings.toml')).toMatch(/^# Milli settings/);
   });
 
   const zoomed = read('settings.toml');
 
   await test.step('a hand edit is picked up on reload', async () => {
-    write('settings.toml', zoomed.replace(/font_size = \d+/, 'font_size = 21').replace(/word_wrap = false/, 'word_wrap = true # mine'));
+    write(
+      'settings.toml',
+      zoomed
+        .replace(/(\[editor\]\n(?:(?!\[).*\n)*?)font_size = \d+/, '$1font_size = 21')
+        .replace(/word_wrap = false/, 'word_wrap = true # mine'),
+    );
     await page.reload();
     const s = await api.call<Settings>('GET', '/api/v1/settings');
     expect(s.editor.fontSize).toBe(21);
@@ -45,7 +55,7 @@ test('settings.toml', async ({ app: page, api }) => {
     write('settings.toml', good);
     await page.reload();
     await page.keyboard.press('Control+Digit0');
-    await expect.poll(() => read('settings.toml')).toMatch(/font_size = 14/);
+    await expect.poll(editorSize).toBe('14');
     expect(read('settings.toml')).not.toContain('# mine');
   });
 

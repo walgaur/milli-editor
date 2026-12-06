@@ -570,3 +570,24 @@ func TestNormalizeStatusBarHidden(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+// The terminal's font size is its own; an older "same as the editor" (0) keeps the editor's size.
+func TestNormalizeTerminalFontSize(t *testing.T) {
+	s := Defaults(testLangs)
+	if s.Terminal.FontSize != DefaultFontSize {
+		t.Fatalf("default: %d", s.Terminal.FontSize)
+	}
+	s.Editor.FontSize = 18
+	s.Terminal.FontSize = 0
+	if got := Normalize(s, testLangs).Terminal.FontSize; got != 18 {
+		t.Fatalf("0 should become the editor's size, got %d", got)
+	}
+	s.Terminal.FontSize = 12
+	if got := Normalize(s, testLangs).Terminal.FontSize; got != 12 {
+		t.Fatalf("own size changed: %d", got)
+	}
+	s.Terminal.FontSize = 99
+	if got := Normalize(s, testLangs).Terminal.FontSize; got != DefaultFontSize {
+		t.Fatalf("out of range: %d", got)
+	}
+}

@@ -5,6 +5,7 @@ import type { TerminalPane, TerminalSettings } from '../api/types';
 import { showToast, store } from '../state/appState';
 import { focusEditor, goTo } from '../state/cursor';
 import { editorColors, onEditorColors } from '../state/editorColors';
+import { changeTerminalFontSize } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
 import { openFile } from '../state/tabs';
 import {
@@ -33,6 +34,7 @@ import type { TerminalView, ViewOptions } from '../terminal/view';
 import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
 import { makeResizable } from '../util/resize';
+import { onWheelZoom } from '../util/wheelZoom';
 
 type ViewModule = typeof import('../terminal/view');
 
@@ -73,6 +75,8 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     ]),
   ]);
   const body = h('div', { class: 'terminal-body' });
+  // Ctrl+wheel: the terminal's own font size (the editor's stays as it is).
+  onWheelZoom(body, changeTerminalFontSize);
   const handle = h('div', { class: 'terminal-resize', attrs: { role: 'separator', 'aria-label': 'Resize the terminal' } });
   const root = h('section', { class: 'terminal card', attrs: { 'aria-label': 'Terminal' } }, [header, body, handle]);
   setTerminalRoot(root);
@@ -102,7 +106,7 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     const editorFont = getComputedStyle(document.documentElement).getPropertyValue('--font-code').trim() || 'monospace';
     return {
       fontFamily: t.fontFamily ? `"${t.fontFamily.replace(/["\\]/g, '')}", monospace` : editorFont,
-      fontSize: t.fontSize || editor.fontSize,
+      fontSize: t.fontSize,
       theme: terminalTheme(t.colorTheme, editorColors(), editor.theme === 'dark'),
       cursorStyle: t.cursorStyle,
       cursorBlink: t.cursorBlink,
@@ -419,7 +423,7 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     for (const v of shown.values()) v.setOptions(o);
   };
   store.select(
-    (s) => [s.settings.terminal, s.settings.editor.fontSize, s.settings.editor.fontFamily, s.settings.editor.theme] as const,
+    (s) => [s.settings.terminal, s.settings.editor.fontFamily, s.settings.editor.theme] as const,
     () => requestAnimationFrame(applyOptions),
     (a, b) => a.every((v, i) => v === b[i]),
   );

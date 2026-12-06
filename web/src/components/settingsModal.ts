@@ -794,12 +794,8 @@ class SettingsView {
     for (let n = FONT_SIZE_MIN; n <= FONT_SIZE_MAX; n++) sizes.push(n);
     select.addEventListener('change', () => updateSettings((d) => (d.terminal.fontSize = Number(select.value))));
     this.syncers.push(() => {
-      const s = store.get().settings;
-      select.replaceChildren(
-        h('option', { text: `Same as the editor (${s.editor.fontSize})`, attrs: { value: '0' } }),
-        ...sizes.map((n) => h('option', { text: String(n), attrs: { value: String(n) } })),
-      );
-      select.value = String(s.terminal.fontSize);
+      select.replaceChildren(...sizes.map((n) => h('option', { text: String(n), attrs: { value: String(n) } })));
+      select.value = String(store.get().settings.terminal.fontSize);
     });
     return select;
   }
