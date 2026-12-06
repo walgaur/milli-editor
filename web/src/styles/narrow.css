@@ -51,6 +51,7 @@
 
   .main > .iopanel.collapsed {
     height: 36px;
+    margin-left: 0;
   }
 }
 

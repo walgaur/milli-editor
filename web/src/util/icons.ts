@@ -73,14 +73,29 @@ export function icon(name: IconName, size = 16): SVGElement {
 /**
  * Each language's own logo (devicon, MIT; see THIRD_PARTY.md), drawn as an image so the
  * logos' gradient ids can't clash when a logo shows many times on one page.
+ *
+ * The logos fill their 128-unit boxes very differently (C's solid letter reaches every edge,
+ * Python sits well inside), so each one is re-framed: `ink` is where the logo is drawn and
+ * `fill` how much of the icon's box its longer side takes. Solid shapes look bigger than
+ * open ones, so they get less.
  */
-const LANGUAGE_LOGOS: Record<string, { name: string; svg: string }> = {
-  c: { name: 'C', svg: cLogo },
-  cpp: { name: 'C++', svg: cppLogo },
-  python: { name: 'Python', svg: pythonLogo },
-  javascript: { name: 'JavaScript', svg: jsLogo },
-  java: { name: 'Java', svg: javaLogo },
+type Logo = { name: string; svg: string; ink: [x: number, y: number, w: number, h: number]; fill: number };
+
+const LANGUAGE_LOGOS: Record<string, Logo> = {
+  c: { name: 'C', svg: cLogo, ink: [3, 0, 122, 128], fill: 0.8 },
+  cpp: { name: 'C++', svg: cppLogo, ink: [6.5, 0, 113.75, 128], fill: 0.92 },
+  python: { name: 'Python', svg: pythonLogo, ink: [12.75, 12.25, 102.5, 110.75], fill: 0.88 },
+  javascript: { name: 'JavaScript', svg: jsLogo, ink: [1.25, 1.25, 125.5, 125.5], fill: 0.8 },
+  java: { name: 'Java', svg: javaLogo, ink: [18, 1.5, 92, 125], fill: 1 },
 };
+
+/** A square viewBox with the logo's ink centred in it, taking `fill` of its side. */
+export function logoViewBox(ink: Logo['ink'], fill: number): string {
+  const [x, y, w, h] = ink;
+  const side = Math.max(w, h) / fill;
+  const r = (n: number) => Math.round(n * 100) / 100;
+  return `${r(x + w / 2 - side / 2)} ${r(y + h / 2 - side / 2)} ${r(side)} ${r(side)}`;
+}
 
 const logoUrls = new Map<string, string>();
 
@@ -93,6 +108,7 @@ export function languageLogoUrl(langId: string): string | null {
     const svg = logo.svg
       .replace(/<radialGradient[\s\S]*?<\/radialGradient>/g, '')
       .replace(/<path[^>]*opacity="\.444"[^>]*\/>/g, '')
+      .replace(/viewBox="[^"]*"/, `viewBox="${logoViewBox(logo.ink, logo.fill)}"`)
       .trim();
     url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
     logoUrls.set(langId, url);

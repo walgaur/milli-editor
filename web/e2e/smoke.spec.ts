@@ -88,3 +88,18 @@ test('narrow windows: the run panel goes below; on a phone, Files is a drawer', 
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.locator('.explorer')).toBeVisible();
 });
+
+test('the run panel keeps its gap from the editor, open or folded to a rail', async ({ app: page }) => {
+  const gap = async () => {
+    const center = await page.locator('.center').boundingBox();
+    const panel = await page.locator('.iopanel').boundingBox();
+    return Math.round(panel!.x - (center!.x + center!.width));
+  };
+  expect(await gap()).toBe(8);
+  await page.locator('.io-hide-panel').click();
+  await expect(page.locator('.io-rail')).toBeVisible();
+  expect(await gap()).toBe(8);
+  await page.locator('.io-rail').click();
+  await expect(page.locator('.io-rail')).toBeHidden();
+  expect(await gap()).toBe(8);
+});

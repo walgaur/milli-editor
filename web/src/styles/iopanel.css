@@ -87,9 +87,11 @@
   display: none;
 }
 
-/* Horizontal collapse: the panel becomes a thin rail on the right edge. */
+/* Horizontal collapse: the panel becomes a thin rail on the right edge. The resize gap is
+   hidden then, so the rail keeps the same 8 px gap from the editor itself. */
 .iopanel.collapsed {
   width: 36px;
+  margin-left: 8px;
 }
 
 .iopanel.collapsed > :not(.io-rail) {
