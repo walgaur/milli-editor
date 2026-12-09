@@ -57,9 +57,11 @@ popd
 # releases, isn't downloaded).
 export CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
 export GOPROXY=https://proxy.golang.org,direct
-# main.builtBy: `milli about` says "Fedora COPR".
-go build -trimpath -o milli ./cmd/milli -ldflags "-B gobuildid -s -w -X main.version=v%{version} \
-  -X main.commit=%{milli_commit} -X main.date=%{milli_date} -X main.builtBy=copr"
+# main.builtBy: `milli about` says "Fedora COPR". The flags go before the package: go reads
+# everything after it as more packages.
+go build -trimpath \
+  -ldflags "-B gobuildid -s -w -X main.version=v%{version} -X main.commit=%{milli_commit} -X main.date=%{milli_date} -X main.builtBy=copr" \
+  -o milli ./cmd/milli
 
 %install
 install -Dpm 0755 milli %{buildroot}%{_bindir}/milli
