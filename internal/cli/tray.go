@@ -127,6 +127,7 @@ func (a *app) runTray(cmd *cobra.Command, fromAutostart bool) error {
 	tray.Run(ctx, tray.Options{
 		Controller: tray.NewMilli(store, exe),
 		Exe:        exe,
+		About:      a.about,
 		Log:        log,
 	})
 	return restartIfUpdated(ctx, exe, nil)

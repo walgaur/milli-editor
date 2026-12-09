@@ -17,3 +17,15 @@ type About struct {
 	Homepage string `json:"homepage"`
 	Issues   string `json:"issues"`
 }
+
+// BuildLine says how this copy was built: "Fedora COPR, from commit 1a2b3c4 (2026-12-09)".
+func (a About) BuildLine() string {
+	s := a.BuiltBy
+	if a.Commit != "" {
+		s += ", from commit " + a.Commit
+	}
+	if a.Date != "" {
+		s += " (" + a.Date + ")"
+	}
+	return s
+}

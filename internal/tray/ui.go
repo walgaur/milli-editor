@@ -21,6 +21,7 @@ type ui struct {
 
 	status, stopAll, moreRuns                  *systray.MenuItem
 	open, copyLink, startStop, autostart, exit *systray.MenuItem
+	website, issues                            *systray.MenuItem   // in About Milli
 	slots                                      []*systray.MenuItem // one per running program shown
 
 	mu      sync.Mutex
@@ -69,6 +70,7 @@ func (t *ui) ready() {
 	t.startStop = systray.AddMenuItem("Start Milli", "")
 	t.autostart = systray.AddMenuItemCheckbox("Show in top bar at login", "Start this tray icon every time you log in", AutostartEnabled())
 	systray.AddSeparator()
+	t.addAbout()
 	t.exit = systray.AddMenuItem("Quit tray icon", "Remove the icon; Milli itself keeps running")
 	systray.SetOnTapped(func() { go t.openEditor() }) // a left click, on panels that support it
 
@@ -105,6 +107,18 @@ func (t *ui) ready() {
 		t.mu.Unlock()
 		t.refresh()
 	})
+}
+
+// addAbout adds the About Milli submenu: what `milli about` says (greyed out, to read), and
+// the website and the issues page to open.
+func (t *ui) addAbout() {
+	a := t.o.About
+	about := systray.AddMenuItem("About Milli", "")
+	for _, line := range []string{a.Name + " " + a.Version, a.BuildLine(), "Made by " + a.Author, "License: " + a.License} {
+		about.AddSubMenuItem(line, "").Disable()
+	}
+	t.website = about.AddSubMenuItem("Website", a.Homepage)
+	t.issues = about.AddSubMenuItem("Report a problem", a.Issues)
 }
 
 // refresh asks for a redraw with a fresh state (never waits).
@@ -238,10 +252,21 @@ func (t *ui) clicks() {
 				t.setNote("Couldn't change: " + err.Error())
 			}
 			t.refresh()
+		case <-t.website.ClickedCh:
+			go t.openPage(t.o.About.Homepage)
+		case <-t.issues.ClickedCh:
+			go t.openPage(t.o.About.Issues)
 		case <-t.exit.ClickedCh:
 			systray.Quit()
 			return
 		}
+	}
+}
+
+// openPage opens a web page in the browser, saying so in the menu if it can't.
+func (t *ui) openPage(link string) {
+	if err := openURL(link); err != nil {
+		t.setNote("Couldn't open the browser: " + err.Error())
 	}
 }
 

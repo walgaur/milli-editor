@@ -33,21 +33,9 @@ func (a *app) aboutCmd() *cobra.Command {
 
 func printAbout(w io.Writer, ab api.About) {
 	fmt.Fprintf(w, "%s %s\n%s\n\n", ab.Name, ab.Version, ab.Description)
-	fmt.Fprintf(w, "Build:    %s\n", builtLine(ab))
+	fmt.Fprintf(w, "Build:    %s\n", ab.BuildLine())
 	fmt.Fprintf(w, "Author:   %s\n", ab.Author)
 	fmt.Fprintf(w, "License:  %s\n", ab.License)
 	fmt.Fprintf(w, "Website:  %s\n", ab.Homepage)
 	fmt.Fprintf(w, "Issues:   %s\n", ab.Issues)
-}
-
-// builtLine: "Fedora COPR, from commit 1a2b3c4 (2026-12-09)".
-func builtLine(ab api.About) string {
-	s := ab.BuiltBy
-	if ab.Commit != "" {
-		s += ", from commit " + ab.Commit
-	}
-	if ab.Date != "" {
-		s += " (" + ab.Date + ")"
-	}
-	return s
 }

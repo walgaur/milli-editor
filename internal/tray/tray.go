@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"fyne.io/systray"
+
+	"milli/internal/api"
 )
 
 // State is what the tray shows about Milli.
@@ -52,7 +54,8 @@ type Controller interface {
 // Options configure Run.
 type Options struct {
 	Controller Controller
-	Exe        string // the milli executable, for "Show in top bar at login"
+	Exe        string    // the milli executable, for "Show in top bar at login"
+	About      api.About // for the About Milli submenu (the tray is the same program as Milli)
 	Log        *slog.Logger
 }
 
