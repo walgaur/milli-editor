@@ -34,6 +34,18 @@ jobs:
           (cd web && npm ci)
           make test
 
+      # A stable tag can sit on the same commit as its pre-releases (v0.0.6 and v0.0.6-rc.3):
+      # GoReleaser would pick the pre-release tag, so name the pushed tag. A stable release's
+      # notes start from the previous stable release, not from its own pre-releases.
+      - name: Tags
+        run: |
+          echo "GORELEASER_CURRENT_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          case "$GITHUB_REF_NAME" in
+            *-*) ;;
+            *) prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*-*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
+               [ -z "$prev" ] || echo "GORELEASER_PREVIOUS_TAG=$prev" >> "$GITHUB_ENV" ;;
+          esac
+
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
