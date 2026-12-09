@@ -1,0 +1,72 @@
+# Milli editor, built from source by Fedora COPR (https://copr.fedorainfracloud.org).
+# The page is built with npm and embedded in the Go binary, so the build downloads the npm
+# packages and Go modules: turn on "Enable internet access during builds" in the COPR
+# project's settings. Builds on Fedora 44 and newer (and Rawhide) with Fedora's own Go:
+# go.mod's go line (1.26.0) is the oldest Go that can build Milli; keep it at or below the
+# oldest Fedora's golang, or that release can't build it.
+#
+# .copr/Makefile makes the source RPM from the checked-out commit, with the version from
+# the git tag written into the copy of this file it packs.
+
+# Go binaries carry no separate debug info worth packaging.
+%global debug_package %{nil}
+
+Name:           milli-editor
+# Set by .copr/Makefile from the git tag (packaging/version.sh).
+Version:        0.0.0
+Release:        1%{?dist}
+Summary:        A local code editor for writing and running code by hand
+
+# Milli: MIT. Bundled: Inter font (OFL-1.1); devicon logos, Monaco, CodeMirror, xterm.js and
+# prism-code-editor (MIT); Ace (BSD-3-Clause); Go modules (MIT, Apache-2.0, BSD-2-Clause,
+# BSD-3-Clause, ISC). THIRD_PARTY.md lists the bundled assets.
+License:        MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND OFL-1.1
+URL:            https://github.com/walgaur/milli-editor
+Source0:        %{name}.tar.gz
+
+ExclusiveArch:  x86_64 aarch64
+BuildRequires:  golang >= 1.26
+BuildRequires:  nodejs >= 20.19
+BuildRequires:  npm
+
+# Up to v0.0.2 the package was called "milli": this one replaces it.
+Obsoletes:      milli < 0.0.3
+Provides:       milli = %{version}-%{release}
+
+%description
+A scratchpad for people who still write code: write a few lines, run them. Milli
+runs on your machine and opens in your browser, with your choice of editor engine,
+input and output beside the code, test cases, a terminal and git changes. Nothing
+writes the code for you.
+
+%prep
+%autosetup -n %{name}
+
+%build
+# The page (web/dist), embedded in the binary.
+pushd web
+npm ci --no-audit --no-fund
+npm run build
+popd
+
+# The server, static like the release builds. -B gobuildid gives the binary the build id
+# rpm checks for; Fedora's own Go only (go.mod's toolchain line, for CI and the GitHub
+# releases, isn't downloaded).
+export CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
+export GOPROXY=https://proxy.golang.org,direct
+go build -trimpath -ldflags "-B gobuildid -s -w -X main.version=v%{version}" -o milli ./cmd/milli
+
+%install
+install -Dpm 0755 milli %{buildroot}%{_bindir}/milli
+
+%check
+%{buildroot}%{_bindir}/milli version
+
+%files
+%license LICENSE THIRD_PARTY.md
+%doc README.md
+%{_bindir}/milli
+
+%changelog
+* Wed Dec 09 2026 Gaurav Aggarwal - 0.0.3-1
+- Built by Fedora COPR. Changes in each version: the GitHub releases.

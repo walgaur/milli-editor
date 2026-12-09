@@ -1,0 +1,44 @@
+# Fedora COPR: when a GitHub release is published (the draft release.yml made, after you click
+# Publish), COPR builds that release's tag from source (packaging/milli-editor.spec,
+# .copr/Makefile). Pre-releases, drafts, tag pushes and branch pushes never build there.
+# It can also be run by hand (Actions → copr → Run workflow) for a tag or a branch: to build
+# again after a failure, or before the next release.
+# Needs the COPR_CONFIG secret: the API config shown at https://copr.fedorainfracloud.org/api/
+# (it expires after a few months: get a new one there and replace the secret).
+name: copr
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag or branch to build (e.g. v0.0.4 or mainline)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  copr:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install copr-cli
+        run: pipx install copr-cli
+
+      - name: Build in COPR
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          REF: ${{ github.event.release.tag_name || inputs.ref }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          mkdir -p ~/.config
+          printf '%s\n' "$COPR_CONFIG" > ~/.config/copr
+          owner=$(sed -n 's/^username *= *//p' ~/.config/copr)
+          # Waits for the builds, so a failed one shows here (details: the build's page in COPR).
+          copr-cli buildscm "$owner/milli-editor" \
+            --clone-url "$REPO_URL" \
+            --commit "$REF" \
+            --spec packaging/milli-editor.spec \
+            --method make_srpm

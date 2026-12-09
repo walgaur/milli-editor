@@ -27,3 +27,6 @@ Thumbs.db
 # e2e output
 web/e2e/.report/
 web/e2e/.results/
+
+
+.key
