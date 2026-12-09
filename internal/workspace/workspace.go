@@ -50,6 +50,7 @@ type Service struct {
 	// (switching to a folder and back finds the same files).
 	tempBase  string
 	tempRoot  string
+	keepTemp  bool // Close leaves the temporary files (restarting as a new version)
 	temporary bool
 	prompt    bool
 	missing   string
@@ -79,24 +80,35 @@ func (s *Service) Init() error {
 			return s.Open(st.LastFolder)
 		}
 	}
-	if err := s.useTemporary(); err != nil {
+	kept, err := s.useTemporary()
+	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	s.prompt = true
-	s.missing = st.LastFolder
-	s.mu.Unlock()
+	if !kept { // after a restart as a new version the user was already working here
+		s.mu.Lock()
+		s.prompt = true
+		s.missing = st.LastFolder
+		s.mu.Unlock()
+	}
 	return nil
+}
+
+// KeepTemporary makes Close leave the temporary files: Milli is restarting in place as a
+// new version, which takes them over.
+func (s *Service) KeepTemporary() {
+	s.mu.Lock()
+	s.keepTemp = true
+	s.mu.Unlock()
 }
 
 // Close deletes the temporary files and returns how many files were deleted. Call it
 // when milli stops.
 func (s *Service) Close() (int, error) {
 	s.mu.Lock()
-	base, root := s.tempBase, s.tempRoot
+	base, root, keep := s.tempBase, s.tempRoot, s.keepTemp
 	s.tempBase, s.tempRoot = "", ""
 	s.mu.Unlock()
-	if base == "" {
+	if base == "" || keep {
 		return 0, nil
 	}
 	if s.cases != nil {
@@ -134,7 +146,7 @@ func (s *Service) Open(path string) error {
 
 // UseTemporary switches to the temporary files (created on first use).
 func (s *Service) UseTemporary() error {
-	if err := s.useTemporary(); err != nil {
+	if _, err := s.useTemporary(); err != nil {
 		return err
 	}
 	if err := s.store.SetLastFolder(""); err != nil {
@@ -143,24 +155,29 @@ func (s *Service) UseTemporary() error {
 	return nil
 }
 
-func (s *Service) useTemporary() error {
+// useTemporary switches to the temporary files: this Milli's own if it has them (kept:
+// still there after a restart as a new version), else a new folder.
+func (s *Service) useTemporary() (kept bool, err error) {
 	s.tempMu.Lock() // two at once must not each make a folder
 	defer s.tempMu.Unlock()
 	s.mu.Lock()
 	root := s.tempRoot
 	s.mu.Unlock()
 	if root == "" {
-		base, newRoot, err := createTemporary()
-		if err != nil {
-			return err
+		base, newRoot, ok := ownTemporary()
+		if !ok {
+			if base, newRoot, err = createTemporary(); err != nil {
+				return false, err
+			}
 		}
+		kept = ok
 		s.mu.Lock()
 		s.tempBase, s.tempRoot = base, newRoot
 		s.mu.Unlock()
 		root = newRoot
 	}
 	s.setRoot(root, true)
-	return nil
+	return kept, nil
 }
 
 // setRoot makes root the workspace; any explicit choice ends the startup prompt.

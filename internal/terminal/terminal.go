@@ -159,6 +159,9 @@ func (m *Manager) closeAll(final bool) []*Session {
 	}
 	m.mu.Unlock()
 	for _, s := range all {
+		if final {
+			s.stopping.Store(true)
+		}
 		s.Close()
 	}
 	return all

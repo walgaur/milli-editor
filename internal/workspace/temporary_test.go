@@ -57,6 +57,39 @@ func TestInitWithoutFolderUsesTemporaryAndPrompts(t *testing.T) {
 	}
 }
 
+// Restarting in place as a new version (same process id): the old one leaves the temporary
+// files, the new one takes them over without asking again where to save.
+func TestRestartKeepsTemporaryFiles(t *testing.T) {
+	isolateTemp(t)
+	old := NewService(&memStore{}, nil)
+	must(t, old.Init())
+	_, err := old.CreateFile("a.py")
+	must(t, err)
+	root := old.Info().Root
+	old.KeepTemporary()
+	n, err := old.Close()
+	must(t, err)
+	if n != 0 {
+		t.Fatalf("deleted %d files on a restart", n)
+	}
+
+	next := NewService(&memStore{}, nil)
+	must(t, next.Init())
+	info := next.Info()
+	if info.Root != root || !info.Temporary || info.Prompt {
+		t.Fatalf("after the restart: %+v, want root %q, no prompt", info, root)
+	}
+	if _, err := os.Stat(filepath.Join(root, "a.py")); err != nil {
+		t.Fatalf("the file is gone: %v", err)
+	}
+	// A real stop still deletes them.
+	n, err = next.Close()
+	must(t, err)
+	if n != 1 {
+		t.Fatalf("deleted %d files, want 1", n)
+	}
+}
+
 func TestInitMissingFolderReported(t *testing.T) {
 	isolateTemp(t)
 	gone := filepath.Join(t.TempDir(), "gone")

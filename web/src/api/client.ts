@@ -1,5 +1,6 @@
 // Typed API client: one function per /api/v1 endpoint. All fetch logic lives here.
 import type {
+  About,
   BrowseResult,
   ErrorBody,
   FileContent,
@@ -147,6 +148,11 @@ function query(params: Record<string, string>): string {
 }
 
 // Languages
+
+/** What Milli is, its version and build, who made it. */
+export function getAbout(): Promise<About> {
+  return request('GET', '/about');
+}
 
 /** The languages with the compilers/interpreters found; `refresh` looks for them again. */
 export function getLanguages(refresh = false): Promise<Language[]> {

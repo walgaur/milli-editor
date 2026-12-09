@@ -415,6 +415,22 @@ export interface RunResult {
   message: string;
 }
 
+/** What Milli is, who made it and how this copy was built (GET /about). */
+export interface About {
+  name: string;
+  description: string;
+  version: string;
+  /** The source it was built from: a short commit id and its date (YYYY-MM-DD); "" if unknown. */
+  commit: string;
+  date: string;
+  /** "GitHub release", "Fedora COPR" or "From source". */
+  builtBy: string;
+  license: string;
+  author: string;
+  homepage: string;
+  issues: string;
+}
+
 export interface Workspace {
   root: string;
   name: string;

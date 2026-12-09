@@ -201,6 +201,12 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 					}
 					break
 				}
+				if s.stopping.Load() {
+					// Milli is stopping, maybe to restart as a new version: no "exit", so the
+					// page keeps the pane and gets a new shell in its folder once Milli is back.
+					conn.Close(websocket.StatusGoingAway, "milli is stopping")
+					return
+				}
 				writeJSON(exitMessage{Type: "exit", Code: s.exitStatus()})
 				conn.Close(websocket.StatusNormalClosure, "exited")
 				return

@@ -101,3 +101,18 @@ test('the file tree marks the active file as tabs change', async ({ workspace, a
   await app.locator('.tab', { hasText: 'a.py' }).locator('.tab-close').click();
   await expect(active).toHaveText('b.py');
 });
+
+test('About Milli: who made it and how it was built, in Settings and from Ctrl+K', async ({ api, app }) => {
+  const about = await api.call<{ version: string; author: string; builtBy: string; issues: string }>('GET', '/api/v1/about');
+  expect(about.author).toBe('Gaurav Aggarwal');
+  expect(about.issues).toMatch(/github\.com\/walgaur\/milli-editor\/issues$/);
+  await app.keyboard.press('Control+k');
+  await app.keyboard.type('about milli');
+  await app.keyboard.press('Enter');
+  const block = app.locator('.settings-block', { hasText: 'About Milli' });
+  await expect(block).toBeVisible();
+  await expect(block.locator('dd').first()).toHaveText(about.version);
+  await expect(block).toContainText(about.builtBy);
+  await expect(block).toContainText('Gaurav Aggarwal');
+  await expect(block.locator('a', { hasText: 'issues' })).toHaveAttribute('href', about.issues);
+});

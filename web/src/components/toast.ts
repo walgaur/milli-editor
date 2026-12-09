@@ -1,4 +1,6 @@
-// Transient notification at the bottom of the window (errors from background actions).
+// Notification at the bottom of the window (errors from background actions, notices). It
+// goes after a few seconds, or when clicked; one with a button stays until it's used or
+// dismissed.
 import { store } from '../state/appState';
 import { h } from '../util/dom';
 
@@ -18,10 +20,27 @@ export function mountToast(parent: HTMLElement): void {
         el.hidden = true;
         return;
       }
-      el.textContent = toast.message;
+      el.replaceChildren(h('span', { text: toast.message }));
+      const action = toast.action;
+      if (action) {
+        el.append(
+          h('button', {
+            class: 'btn btn-small btn-primary toast-action',
+            text: action.label,
+            attrs: { type: 'button' },
+            on: {
+              click: (e) => {
+                e.stopPropagation();
+                store.set({ toast: null });
+                action.run();
+              },
+            },
+          }),
+        );
+      }
       el.className = `toast ${toast.kind}`;
       el.hidden = false;
-      timer = setTimeout(() => store.set({ toast: null }), VISIBLE_MS);
+      if (!action) timer = setTimeout(() => store.set({ toast: null }), VISIBLE_MS);
     },
   );
   el.addEventListener('click', () => store.set({ toast: null }));

@@ -21,7 +21,8 @@ builds:
     goarch: [amd64, arm64]
     flags: [-trimpath]
     ldflags:
-      - -s -w -X main.version={{ .Version }}
+      # main.builtBy: `milli about` says "GitHub release" (internal/about).
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .ShortCommit }} -X main.date={{ .CommitDate }} -X main.builtBy=github
     mod_timestamp: "{{ .CommitTimestamp }}"
 
 # The portable download (milli-editor_0.1.0_linux_amd64.tar.gz): unpack and run ./milli.

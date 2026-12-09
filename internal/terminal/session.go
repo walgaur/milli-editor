@@ -35,6 +35,9 @@ type Session struct {
 	done       chan struct{} // closed once its last output was read: the terminal is gone
 	exitCode   int
 	closing    sync.Once
+	// stopping: closed because Milli is stopping (or restarting as a new version), not
+	// ended by the user; the page isn't told it exited.
+	stopping atomic.Bool
 }
 
 // start starts a shell on a new pseudo-terminal. onExit is called once it has ended.

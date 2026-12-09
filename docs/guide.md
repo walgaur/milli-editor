@@ -118,6 +118,9 @@ Left: save state, cursor position (click to go to a line) and tab size. Right: e
 | `milli service start` / `stop` / `restart` / `status` | Control the background service |
 | `milli tray [--autostart on\|off]` | Show Milli in the desktop's top bar ([top bar icon](#top-bar-icon)) |
 | `milli version` | Print the version |
+| `milli about` | Who made Milli, its license, and how this copy was built (GitHub release, Fedora COPR or from source) |
+
+**Upgrades.** After an upgrade (`dnf upgrade`, a new `.rpm` or `.deb`, a new download), a running Milli restarts as the new version by itself, once no program of yours is running; the top bar icon does too. Terminals come back with a new shell in the same folder, temporary files are kept, and the editor offers to reload the page.
 
 **One Milli per user.** Starting a second one prints the running one's link and stops. Milli never changes port by itself: if another program has the port, it says so and suggests a free one. Use `milli serve --port N` once, or `milli config set port N` for good.
 

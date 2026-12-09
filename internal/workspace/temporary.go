@@ -15,6 +15,9 @@ import (
 //	<tmp>/milli-temp-XXXX/       0700, removed when milli stops
 //	    owner                     PID of the milli process that owns it
 //	    files/                    the workspace root
+//
+// Milli restarting in place as a new version (internal/update) isn't a stop: the process
+// id stays, and the new version takes the folder over (ownTemporary).
 const (
 	tempPrefix    = "milli-temp-"
 	tempOwnerFile = "owner"
@@ -44,6 +47,26 @@ func createTemporary() (base, root string, err error) {
 		return "", "", fmt.Errorf("create temporary folder: %w", err)
 	}
 	return base, root, nil
+}
+
+// ownTemporary finds a temporary folder this process already owns: Milli restarted in
+// place as a new version (same process id), and these are the files the user had.
+func ownTemporary() (base, root string, ok bool) {
+	matches, _ := filepath.Glob(filepath.Join(os.TempDir(), tempPrefix+"*"))
+	for _, dir := range matches {
+		data, err := os.ReadFile(filepath.Join(dir, tempOwnerFile))
+		if err != nil || strings.TrimSpace(string(data)) != strconv.Itoa(os.Getpid()) {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = real
+		}
+		files := filepath.Join(dir, tempFilesDir)
+		if info, err := os.Stat(files); err == nil && info.IsDir() {
+			return dir, files, true
+		}
+	}
+	return "", "", false
 }
 
 // cleanStaleTemporary removes temporary folders left behind by a milli that didn't stop

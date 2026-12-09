@@ -12,8 +12,11 @@
 %global debug_package %{nil}
 
 Name:           milli-editor
-# Set by .copr/Makefile from the git tag (packaging/version.sh).
+# Set by .copr/Makefile from git: the tag (packaging/version.sh), and the commit and its
+# date for `milli about` (the source tarball has no git history).
 Version:        0.0.0
+%global milli_commit %{nil}
+%global milli_date %{nil}
 Release:        1%{?dist}
 Summary:        A local code editor for writing and running code by hand
 
@@ -54,7 +57,9 @@ popd
 # releases, isn't downloaded).
 export CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
 export GOPROXY=https://proxy.golang.org,direct
-go build -trimpath -ldflags "-B gobuildid -s -w -X main.version=v%{version}" -o milli ./cmd/milli
+# main.builtBy: `milli about` says "Fedora COPR".
+go build -trimpath -o milli ./cmd/milli -ldflags "-B gobuildid -s -w -X main.version=v%{version} \
+  -X main.commit=%{milli_commit} -X main.date=%{milli_date} -X main.builtBy=copr"
 
 %install
 install -Dpm 0755 milli %{buildroot}%{_bindir}/milli

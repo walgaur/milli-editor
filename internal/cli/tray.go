@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"milli/internal/service"
 	"milli/internal/settings"
 	"milli/internal/tray"
+	"milli/internal/update"
 )
 
 // trayLockFile keeps the tray icon to one per user, like milli.lock does Milli.
@@ -117,12 +119,17 @@ func (a *app) runTray(cmd *cobra.Command, fromAutostart bool) error {
 	if !fromAutostart {
 		fmt.Fprintln(cmd.OutOrStdout(), "Milli is in your top bar. Ctrl+C removes it.")
 	}
-	tray.Run(cmd.Context(), tray.Options{
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	// An upgrade replaces the program: the tray restarts as the new version at once.
+	ctx, cancel := context.WithCancelCause(cmd.Context())
+	defer cancel(nil)
+	go restartWhenUpdated(ctx, cancel, update.Watch(ctx, exe, update.Every), exe, nil, log)
+	tray.Run(ctx, tray.Options{
 		Controller: tray.NewMilli(store, exe),
 		Exe:        exe,
-		Log:        slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		Log:        log,
 	})
-	return nil
+	return restartIfUpdated(ctx, exe, nil)
 }
 
 // trayRunning reports whether a tray icon process already runs for this user.

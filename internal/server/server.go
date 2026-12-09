@@ -116,6 +116,8 @@ type Config struct {
 	Runs   RunsService   // nil: /runs answers 404
 	WebUI  http.Handler
 	Log    *slog.Logger
+	// About is what GET /about answers: the version, how it was built, who made it.
+	About api.About
 }
 
 // Server is milli's HTTP server.

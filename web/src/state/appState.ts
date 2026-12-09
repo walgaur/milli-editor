@@ -79,6 +79,13 @@ export interface Toast {
   id: number;
   message: string;
   kind: 'info' | 'error';
+  /** A button in it; a toast with one stays until it's used or dismissed. */
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  run(): void;
 }
 
 export interface AppState {
@@ -191,6 +198,6 @@ export function setLayout(patch: Partial<Layout>): void {
 
 let toastSeq = 0;
 
-export function showToast(message: string, kind: Toast['kind'] = 'error'): void {
-  store.set({ toast: { id: ++toastSeq, message, kind } });
+export function showToast(message: string, kind: Toast['kind'] = 'error', action?: ToastAction): void {
+  store.set({ toast: { id: ++toastSeq, message, kind, ...(action ? { action } : {}) } });
 }

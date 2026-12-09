@@ -49,6 +49,11 @@ func setupCgroups() (*cgroupRoot, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Restarted in place as a new version (internal/update): still in the "server" leaf of
+	// the cgroup it had; that cgroup is Milli's own.
+	if filepath.Base(own) == "server" {
+		own = filepath.Dir(own)
+	}
 	if _, err := os.Stat(filepath.Join(own, "cgroup.kill")); err != nil {
 		return nil, errors.New("the kernel is older than Linux 5.14")
 	}
@@ -64,15 +69,21 @@ func setupCgroups() (*cgroupRoot, error) {
 		return nil, fmt.Errorf("systemd's user manager doesn't know Milli: %w", err)
 	}
 	id, _ := conn.Object("org.freedesktop.systemd1", unit).GetProperty("org.freedesktop.systemd1.Unit.Id")
-	if name, _ := id.Value().(string); strings.HasSuffix(name, ".service") {
+	name, _ := id.Value().(string)
+	switch {
+	case strings.HasSuffix(name, ".service"):
 		// Running as a service: moving out of it would look to systemd like the service
 		// ended. Its own cgroup can be used if the unit delegates it to Milli.
 		delegate, _ := conn.Object("org.freedesktop.systemd1", unit).GetProperty("org.freedesktop.systemd1.Service.Delegate")
 		if on, _ := delegate.Value().(bool); !on {
 			return nil, fmt.Errorf("the %s unit doesn't delegate its cgroup; run `milli service install` again to update it", name)
 		}
-	} else if own, err = startScope(conn); err != nil {
-		return nil, err
+	case name == scopeName():
+		// Restarted in place: the scope made before (same process id) is still Milli's.
+	default:
+		if own, err = startScope(conn); err != nil {
+			return nil, err
+		}
 	}
 
 	root := &cgroupRoot{dir: own}
@@ -104,10 +115,13 @@ func ownCgroup() (string, error) {
 	return filepath.Join(cgroupFS, path), nil
 }
 
+// scopeName is the name of Milli's scope: milli-<pid>.scope.
+func scopeName() string { return fmt.Sprintf("milli-%d.scope", os.Getpid()) }
+
 // startScope asks systemd's user manager for a scope of Milli's own, delegated to it,
 // and moves Milli into it. It returns the scope's cgroup.
 func startScope(conn *dbus.Conn) (string, error) {
-	name := fmt.Sprintf("milli-%d.scope", os.Getpid())
+	name := scopeName()
 	type property struct {
 		Name  string
 		Value dbus.Variant

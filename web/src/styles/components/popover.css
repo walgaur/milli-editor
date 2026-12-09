@@ -218,6 +218,17 @@
   animation: toast-in var(--dur-slow) var(--ease);
 }
 
+/* A toast with a button (e.g. "Reload" after an update): text and button side by side. */
+.toast:has(.toast-action) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.toast-action {
+  flex: none;
+}
+
 /* A small dot says what kind of note it is. */
 .toast::before {
   content: "";

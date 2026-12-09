@@ -17,9 +17,12 @@ srpm:
 	command -v git >/dev/null || dnf -y install git-core
 	command -v rpmbuild >/dev/null || dnf -y install rpm-build
 	git archive --format=tar.gz --prefix=milli-editor/ -o "$(outdir)/milli-editor.tar.gz" HEAD
-	# The version goes into the spec itself: a --define isn't kept in the source RPM, and
-	# COPR builds the RPMs from that.
-	sed "s/^Version:.*/Version:        $$(sh packaging/version.sh)/" "$(spec)" > "$(outdir)/milli-editor.spec"
+	# The version, commit and date go into the spec itself: a --define isn't kept in the
+	# source RPM, and COPR builds the RPMs from that.
+	sed -e "s/^Version:.*/Version:        $$(sh packaging/version.sh)/" \
+		-e "s/^%global milli_commit .*/%global milli_commit $$(git rev-parse --short HEAD)/" \
+		-e "s/^%global milli_date .*/%global milli_date $$(git log -1 --format=%cs)/" \
+		"$(spec)" > "$(outdir)/milli-editor.spec"
 	rpmbuild -bs "$(outdir)/milli-editor.spec" \
 		--define "_sourcedir $(outdir)" \
 		--define "_srcrpmdir $(outdir)"

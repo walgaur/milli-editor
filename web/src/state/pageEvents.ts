@@ -13,6 +13,8 @@ import { applySystemSample, systemPaused, systemStreamError, systemWanted } from
 export interface EditorEvents {
   taken: () => void;
   handoff: () => void;
+  /** The stream is back after it dropped (Milli restarted, maybe as a new version). */
+  reconnected?: () => void;
 }
 
 let close: (() => void) | null = null;
@@ -49,6 +51,7 @@ function connect(): void {
       // A reconnect: events written to the old connection as it went can be lost. Queued run
       // events arrive first; then end the runs the server no longer has.
       setTimeout(() => void reconcileRuns(), 2000);
+      editor.reconnected?.();
       if (failed) {
         failed = false;
         // File changes aren't queued: look at the open folders and tabs again.

@@ -13,7 +13,9 @@ import (
 
 	"milli/internal/address"
 	"milli/internal/instance"
+	"milli/internal/service"
 	"milli/internal/settings"
+	"milli/internal/update"
 )
 
 type serveOptions struct {
@@ -49,7 +51,9 @@ func (a *app) serveCmd() *cobra.Command {
 
 // serve starts Milli and runs it until ctx ends (Ctrl+C, SIGTERM): where to listen (flags
 // over config.toml), the one-per-user lock and the port, then every part (build.go), then
-// the HTTP server. Programs and terminals are stopped before it returns.
+// the HTTP server. Programs and terminals are stopped before it returns. When the program
+// file is replaced (an upgrade), it stops once no program is running and returns a
+// restartError: the new version then starts in its place (restart.go).
 func (a *app) serve(ctx context.Context, opts serveOptions) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
@@ -77,7 +81,21 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 	if err != nil {
 		return err
 	}
-	return parts.server.Serve(ctx, ln, func() { printStartup(at, token) })
+
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	exe, err := service.Executable()
+	if err == nil {
+		go restartWhenUpdated(ctx, cancel, update.Watch(ctx, exe, update.Every), exe, parts.idle, log)
+	} else {
+		log.Warn("won't restart by itself after an upgrade", "err", err)
+	}
+	err = parts.server.Serve(ctx, ln, func() { printStartup(at, token) })
+	err = restartIfUpdated(ctx, exe, err)
+	if _, ok := errors.AsType[*restartError](err); ok {
+		parts.keepTemporary() // not a stop: the new version takes the temporary files over
+	}
+	return err
 }
 
 // listenAddress is where to listen: the flags, else config.toml, else the defaults.

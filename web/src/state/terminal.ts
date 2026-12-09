@@ -453,6 +453,34 @@ export function terminalEnded(session: string): void {
   closePane(session, false);
 }
 
+/** How long a lost terminal waits for Milli to answer again (tries × wait). */
+const LOST_TRIES = 40;
+const LOST_WAIT_MS = 1500;
+let relinking: Promise<void> | null = null;
+
+/**
+ * A terminal's connection is gone without its shell having exited: Milli stopped (it
+ * restarts by itself as a new version after an upgrade) and its terminals with it. Once
+ * Milli answers again, panes whose terminal is gone get a new one in their folder (check).
+ */
+export function terminalLost(): void {
+  if (relinking) return; // every lost pane is handled by the one check
+  relinking = (async () => {
+    for (let i = 0; i < LOST_TRIES; i++) {
+      try {
+        await api.getTerminals();
+        break;
+      } catch {
+        await new Promise((r) => setTimeout(r, LOST_WAIT_MS));
+      }
+    }
+    checking = null;
+    await ensureChecked();
+  })().finally(() => {
+    relinking = null;
+  });
+}
+
 // Turned off in Settings: the server ends every terminal; the tabs go at once (panes of
 // tabs not shown wouldn't hear of it), and it's checked again when turned back on.
 appStore.select(

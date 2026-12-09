@@ -50,6 +50,8 @@ flowchart TD
 | | `tray` | The top-bar icon and the controller that drives Milli for it. |
 | | `instance` | One Milli per user: `milli.lock` and where the running one listens. |
 | | `service` | The systemd user unit. |
+| | `update` | Notices when the milli program file is replaced (an upgrade), so the server and the tray restart as the new version. |
+| | `about` | What Milli is, who made it and how this copy was built (`milli about`, `GET /about`). |
 | Domain | `runner` | A run from start to finish: work folder, compile, run, test cases, events. |
 | | `process` | Runs a program as a process tree with a memory limit (a cgroup per run, or `/proc` polling). |
 | | `toolchain` | Finds compilers and interpreters and their versions; the language list the page shows. |
@@ -85,6 +87,8 @@ One signal context covers every command (`cli/root.go`). Ctrl+C or SIGTERM (how 
 4. The parts are closed in reverse order: the git tracker, then the workspace (it deletes the temporary files), then the watcher.
 
 A second Ctrl+C ends Milli at once.
+
+**Restarting as a new version.** A package upgrade replaces `/usr/bin/milli`, but a running program keeps running the old version, and the package doesn't know Milli's own user service or the tray. So both watch their program file (`update.Watch`, every 5 s). When it's replaced, the tray restarts at once. The server waits until no program is running, shuts down as above, and then runs the new version in the same process (`cli/restart.go`, `update.Restart`). Because the process id stays the same, systemd sees nothing, the cgroup scope is kept, and the temporary files are taken over (`workspace.ownTemporary`), not deleted. Terminals closed this way don't send "exit": the page gives each pane a new shell in its folder, and offers a reload once it sees the new version in `GET /about`.
 
 ## A request's path
 

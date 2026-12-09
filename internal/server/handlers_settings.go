@@ -14,6 +14,12 @@ type handlers struct {
 	runCtx context.Context // runs started with POST /run/start; cancelled when Milli stops
 }
 
+// about says what this Milli is: its version and build, who made it, where to find it. The
+// page also compares the version after a reconnect, to offer a reload after an update.
+func (h *handlers) about(*http.Request) (api.About, error) {
+	return h.cfg.About, nil
+}
+
 // languages lists the languages with their compilers or interpreters; ?refresh=1 looks
 // for them again (the refresh button by the version).
 func (h *handlers) languages(r *http.Request) ([]api.Language, error) {

@@ -9,13 +9,14 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"milli/internal/about"
 	"milli/internal/language"
 )
 
 // runCLI runs milli with args against a temporary config folder.
 func runCLI(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	a := &app{version: "test", langs: language.MustDefault()}
+	a := &app{about: about.Info(about.Build{Version: "test"}), langs: language.MustDefault()}
 	root := a.rootCmd()
 	var out bytes.Buffer
 	root.SetOut(&out)

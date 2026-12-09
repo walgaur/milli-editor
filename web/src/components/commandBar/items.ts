@@ -241,6 +241,7 @@ export function actionItems(): Item[] {
     action('New terminal', 'shell tab', () => void newTab()),
     action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
     action(isZen() ? 'Leave Zen mode' : 'Zen mode', 'focus distraction free only code', toggleZen),
+    action('About Milli', 'version build author license website report problem bug issues', () => openSettings('general')),
   );
   if (path && canShowChanges(path))
     items.push(action(`Show Changes of ${basename(path)}`, 'git diff compare commit', () => showChanges(path)));

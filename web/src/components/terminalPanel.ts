@@ -30,6 +30,7 @@ import {
   splitPane,
   terminalEnded,
   terminalHasFocus,
+  terminalLost,
   terminalStore,
   toggleMaximize,
 } from '../state/terminal';
@@ -129,10 +130,12 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     if (!v) {
       v = views.createTerminalView(id, options(), {
         onInfo: (title, cwd) => setInfo(id, title, cwd),
-        onExit: () => {
+        onExit: (code) => {
           shown.get(id)?.dispose();
           shown.delete(id);
-          terminalEnded(id);
+          // null: not an exit, the terminal is gone (Milli restarted): a new one comes in its place.
+          if (code === null) terminalLost();
+          else terminalEnded(id);
         },
         onFocus: () => focusPane(id),
         onOpenPath: (path, line, column) => void openPath(id, path, line, column),

@@ -9,6 +9,7 @@ import { icon } from '../../util/icons';
 import { confirmDialog } from '../confirmDialog';
 import { fontPicker } from '../fontPicker';
 import { shortcutsEditor } from '../shortcutsEditor';
+import { aboutBlock } from './about';
 import { SETTINGS, type SettingDef } from './catalog';
 import { Controls, type Syncers } from './controls';
 import { LanguagesPane } from './languages';
@@ -214,6 +215,7 @@ export class SettingsView {
         'In a git repository, files changed since the last commit are marked in the explorer, and right-clicking one offers Show Changes.',
         'git diff modified version control',
       ),
+      aboutBlock(),
       this.c.row(
         'Reset all settings',
         h('button', {

@@ -21,7 +21,8 @@ func (s *Server) routes() http.Handler {
 		mux.HandleFunc(method+" "+apiPrefix+path, handler)
 	}
 
-	// Languages, fonts, settings and what Milli remembers (handlers_settings.go).
+	// About, languages, fonts, settings and what Milli remembers (handlers_settings.go).
+	route("GET /about", answer(h.about))
 	route("GET /languages", answer(h.languages))
 	route("GET /fonts", answer(h.fonts))
 	route("GET /settings", answer(h.getSettings))

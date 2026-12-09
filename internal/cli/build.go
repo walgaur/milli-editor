@@ -29,6 +29,10 @@ const toolchainCacheTTL = 15 * time.Second
 type parts struct {
 	server  *server.Server
 	closers []func()
+	// idle reports that no program is running (an update waits for that to restart).
+	idle func() bool
+	// keepTemporary leaves the temporary files for the new version (restarting in place).
+	keepTemporary func()
 }
 
 // close closes the parts, the last built first.
@@ -60,6 +64,7 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	}
 	p.closers = append(p.closers, func() { _ = watcher.Close() })
 	ws := workspace.NewService(store, watcher)
+	p.keepTemporary = ws.KeepTemporary
 	if cases, err := testcases.OpenDefault(log); err == nil {
 		ws.SetTestCases(cases)
 	} else {
@@ -106,7 +111,9 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 		Fonts:     fonts.NewCatalog(),
 		WebUI:     ui,
 		Log:       log,
+		About:     a.about,
 	})
+	p.idle = func() bool { return len(run.Feed().Snapshot().Runs) == 0 }
 	return p, nil
 }
 
