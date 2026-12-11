@@ -32,5 +32,8 @@ const (
 	CodeTooMany       = "too_many"           // too many of something else, e.g. terminals (429)
 	CodeInvalidPath   = "invalid_path"       // absolute, "..", or escapes the root (400)
 	CodeOpenElsewhere = "open_elsewhere"     // the editor is open in another tab, browser or device (409)
+	CodeSignIn        = "sign_in"            // public mode: sign in first (401)
+	CodeWrongSignIn   = "wrong_sign_in"      // public mode: wrong password or code (401)
+	CodeNotSetUp      = "not_set_up"         // public mode has no password yet (503)
 	CodeInternal      = "internal_error"
 )

@@ -12,8 +12,11 @@ import (
 	"milli/internal/terminal"
 )
 
-// remote reports whether milli can be reached from other machines.
-func (h *handlers) remote() bool { return !address.IsLocal(h.cfg.Host) || h.cfg.PublicURL != nil }
+// remote reports whether milli can be reached from other machines: it listens beyond this
+// machine, has a public URL, or is in public mode (behind a reverse proxy).
+func (h *handlers) remote() bool {
+	return !address.IsLocal(h.cfg.Host) || h.cfg.PublicURL != nil || h.cfg.Auth != nil
+}
 
 // terminalSettings returns the terminal settings, or why terminals can't be used.
 func (h *handlers) terminalSettings() (api.TerminalSettings, string) {

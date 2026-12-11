@@ -12,7 +12,7 @@ func (a *app) urlCmd() *cobra.Command {
 	var port int
 	cmd := &cobra.Command{
 		Use:   "url",
-		Short: "Print the milli link (with the access token)",
+		Short: "Print the milli link (with the access token, in private mode)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			store, err := a.store()
@@ -33,6 +33,9 @@ func (a *app) urlCmd() *cobra.Command {
 			}
 			for _, l := range at.Links(token) {
 				fmt.Fprintln(cmd.OutOrStdout(), l)
+			}
+			if at.PublicMode {
+				fmt.Fprintln(cmd.ErrOrStderr(), "(public mode: opening it asks for the password)")
 			}
 			if !at.Running {
 				fmt.Fprintln(cmd.ErrOrStderr(), "(milli isn't running: start it with `milli serve` or `milli service start`)")

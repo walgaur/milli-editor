@@ -1,5 +1,6 @@
 # CI: checks every pull request (the result of merging it into mainline) and every push to
-# mainline. Builds the frontend and the binary, then runs the linters and all tests.
+# mainline. Builds the frontend and the binary, then runs the linters, all tests and the
+# check for known vulnerabilities.
 name: ci
 
 on:
@@ -39,3 +40,8 @@ jobs:
 
       - name: Test
         run: make test
+
+      # Known security holes in Go itself and the Go modules Milli uses (only those its code
+      # can reach), from the Go vulnerability database.
+      - name: Vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

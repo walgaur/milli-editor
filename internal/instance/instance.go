@@ -31,6 +31,8 @@ type Info struct {
 	Port      int    `json:"port"`
 	Host      string `json:"host,omitempty"`
 	PublicURL string `json:"publicURL,omitempty"`
+	// Mode is "public" when the server asks for a password (its links carry no token).
+	Mode string `json:"mode,omitempty"`
 }
 
 // RunningError is returned by Acquire when another server holds the lock.
@@ -127,28 +129,35 @@ func readInfo(f *os.File) Info {
 
 // Address is where this user's Milli listens and how to reach it.
 type Address struct {
-	Host    string
-	Port    int
-	Public  *url.URL // the public URL, when Milli sits behind a domain or proxy
-	Running bool
+	Host   string
+	Port   int
+	Public *url.URL // the public URL, when Milli sits behind a domain or proxy
+	// PublicMode: Milli asks for a password, so its links carry no token.
+	PublicMode bool
+	Running    bool
 }
 
 // Where returns the running Milli's address, else the one config.toml gives (where it
 // would listen when started).
 func Where(dir string, cfg settings.Config) Address {
-	a := Address{Host: cmp.Or(cfg.Host, address.DefaultHost), Port: cfg.Port}
+	a := Address{Host: cmp.Or(cfg.Host, address.DefaultHost), Port: cfg.Port, PublicMode: cfg.Public()}
 	a.Public, _ = address.ParsePublicURL(cfg.PublicURL)
 	if info, ok := Running(dir); ok {
 		a.Running = true
 		if info.Port != 0 { // where it really runs (it may have been started with flags)
 			a.Host, a.Port = cmp.Or(info.Host, address.DefaultHost), info.Port
 			a.Public, _ = address.ParsePublicURL(info.PublicURL)
+			a.PublicMode = info.Mode == settings.ModePublic
 		}
 	}
 	return a
 }
 
-// Links are the links to open the editor at a, with the token (see address.Links).
+// Links are the links to open the editor at a (see address.Links): with the token, except
+// in public mode, where opening Milli asks for the password instead.
 func (a Address) Links(token string) []string {
+	if a.PublicMode {
+		token = ""
+	}
 	return address.Links(a.Host, a.Port, a.Public, token)
 }

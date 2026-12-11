@@ -16,7 +16,7 @@ Milli is one Go program, `milli`, and one web page written in TypeScript (`web/`
 - **`milli serve`** (also plain `milli`) is the server. There is one per user. It listens on `127.0.0.1:7070` by default, serves the page and the API, runs programs, and owns the terminals. It can run in a terminal or as a systemd user service (`milli service install`).
 - **The page** is the editor. It loads its data over the API, gets everything that happens (run output, file changes, git status, system usage) on a single event stream, and talks to each terminal over a WebSocket.
 - **`milli tray`** is optional. It puts an icon in the desktop's top bar. It finds the server through its lock file and talks to it over the same API.
-- **Other commands** (`url`, `config`, `token`, `lang`, `service`) read the same files in `~/.config/milli` and never need the server to be running.
+- **Other commands** (`url`, `config`, `token`, `password`, `totp`, `signout`, `lang`, `service`) read the same files in `~/.config/milli` and never need the server to be running.
 
 Milli is Linux-only.
 
@@ -26,8 +26,9 @@ All Go code is under `internal/`. Packages are layered: each one imports only pa
 
 ```mermaid
 flowchart TD
-  cli --> server & tray & webui & instance & service
-  server --> runner & workspace & settings & terminal & git & testcases
+  cli --> server & tray & webui & instance & service & auth
+  server --> runner & workspace & settings & terminal & git & testcases & auth
+  auth --> settings
   tray --> instance & service & settings
   instance --> settings & address
   runner --> process & toolchain & language & pubsub
@@ -52,6 +53,7 @@ flowchart TD
 | | `service` | The systemd user unit. |
 | | `update` | Notices when the milli program file is replaced (an upgrade), so the server and the tray restart as the new version. |
 | | `about` | What Milli is, who made it and how this copy was built (`milli about`, `GET /about`). |
+| | `auth` | Public mode's sign-in: the password's hash, TOTP codes (and the QR code to scan), the one signed-in session. |
 | Domain | `runner` | A run from start to finish: work folder, compile, run, test cases, events. |
 | | `process` | Runs a program as a process tree with a memory limit (a cgroup per run, or `/proc` polling). |
 | | `toolchain` | Finds compilers and interpreters and their versions; the language list the page shows. |
@@ -60,7 +62,7 @@ flowchart TD
 | | `testcases` | Each file's test cases, kept in `~/.local/share/milli/cases`. |
 | | `git` | Which files changed since the last commit; a file's committed version. |
 | | `terminal` | Shells on pseudo-terminals, and their WebSocket protocol. |
-| | `settings` | The files in `~/.config/milli`: config, token, settings, state. Also the settings rules. |
+| | `settings` | The files in `~/.config/milli`: config, token, settings, state, public mode's login and session. Also the settings rules. |
 | | `sysinfo` | CPU, memory and folder-size samples for the status bar. |
 | | `fonts` | The installed fonts, for the font pickers. |
 | Foundations | `api` | The contract with the page: request, response and event types. No logic. |
@@ -94,15 +96,16 @@ A second Ctrl+C ends Milli at once.
 
 `server/routes.go` lists every route in one place. A request passes through these layers, outermost first:
 
-1. `securityHeaders`: `nosniff`, no framing, no referrer.
-2. `checkHost`: on localhost, the `Host` must be Milli's own address. This blocks DNS rebinding.
+1. `securityHeaders`: `nosniff`, no framing, no referrer, the Content-Security-Policy (only Milli's own scripts), and in public mode over HTTPS `Strict-Transport-Security`.
+2. `checkHost`: on localhost in private mode, the `Host` must be Milli's own address. This blocks DNS rebinding.
 3. `checkOrigin`: a request with an `Origin` must come from the page's own address.
-4. Under `/api/`:
-   1. `requireAuth`: the token cookie (`milli_token`).
+4. `/api/v1/session` (signing in, `handlers_session.go`) answers without a session.
+5. The rest of `/api/`:
+   1. `requireAuth`: the token cookie (`milli_token`); in public mode the session cookie (`__Host-milli_session` over HTTPS, `milli_session` over plain HTTP), or the token only for what the tray does (`GET /runs`, `POST /run/{id}/stop`) straight from this machine (`trayRequest`). A request with the session runs within the session's context, so it ends (event stream, terminal) when the session does.
    2. `requireEditor`: changes are accepted only from the page that has the editor (see below).
    3. The route.
 
-   Everything else goes to `tokenLogin` (which turns `?token=` into the cookie), then `webui`.
+   Everything else goes to `tokenLogin` (which turns `?token=` into the cookie, in private mode only), then `webui`.
 
 Handlers are built from two helpers in `respond.go`:
 
@@ -172,7 +175,9 @@ Milli stops reading the terminal while more than 2 MiB of output is unacknowledg
 
 | Where | What | Package |
 |---|---|---|
-| `~/.config/milli/config.toml` | Port, host, public URL. Edited with `milli config`. | `settings` |
+| `~/.config/milli/config.toml` | Port, host, public URL, mode. Edited with `milli config`. | `settings` |
+| `~/.config/milli/login.toml` | Public mode: the password's hash, the TOTP key, the last "sign everyone out" mark. Written only by the CLI. | `settings`, `auth` |
+| `~/.config/milli/session.toml` | Public mode: the signed-in session (its id's hash), how the last one ended, the last TOTP step used. Written only by the server. | `settings`, `auth` |
 | `~/.config/milli/settings.toml` | Every setting in the page's Settings. Can also be edited by hand. | `settings` |
 | `~/.config/milli/state.toml` | What Milli remembers: last folder, recent folders, layout. | `settings` |
 | `~/.config/milli/token` | The access token in every link. | `settings` |
@@ -198,12 +203,14 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
 ## Security model
 
 - Milli listens on `127.0.0.1` unless `--host` says otherwise. When it can be reached over plain HTTP, it warns at startup.
-- Every `/api/*` call needs the token cookie: `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS. The token is 192 random bits.
+- **Private mode** (the default): every `/api/*` call needs the token cookie: `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS. The token is 192 random bits.
+- **Public mode** (`config.toml`'s `mode`, set up by `milli config set mode public`): signing in needs the password (PBKDF2-SHA256, 600,000 rounds) and, when TOTP is on, a code (RFC 6238, each step accepted once). HTTPS is up to whoever runs Milli (a reverse proxy in front); sign-in works without it. One session at a time, the newest wins; it ends when unused for the sign-out time, when no page has had it open for a minute, on Log out, or when the CLI signs everyone out (`login.toml`'s mark, which every password or TOTP change sets). The session id (256 random bits) is only in the browser's cookie (`HttpOnly`, `SameSite=Strict`, no expiry; over HTTPS — directly or `X-Forwarded-Proto: https` — it's `Secure` and named `__Host-milli_session`, otherwise `milli_session`); `session.toml` keeps its SHA-256. A sign-in is refused if `login.toml` changed while its password was being checked, so one checked against an old password can't outlive `milli password set`. The token is never in a link, is renewed at each start, and works only for the tray's two requests made straight from this machine (no forwarding headers). Over HTTPS, a change or a terminal must come from an `https://` page. Nothing about signing in can be changed from the page. `TestEveryRouteNeedsSignIn` checks every route in `routes.go` refuses without a session or token.
+- The Content-Security-Policy lets the page run only its own scripts (no inline script, no eval; WebAssembly is allowed for the themes' syntax engine), so text shown by mistake as HTML can't run.
 - On localhost, the `Host` header must be Milli's own address or the `--public-url` host, which blocks DNS rebinding. A request with an `Origin` must come from the page's own address.
 - Paths from the page are relative to the open folder. Absolute paths, `..`, and symlinks that lead outside the folder are rejected.
 - Opening a folder never makes git run commands from it: git's `fsmonitor` is turned off, and repository-defined filters are disabled.
 - Run work folders are private to the user.
-- Milli never runs as root and never handles passwords.
+- Milli never runs as root. The only password it handles is public mode's, kept as a hash.
 
 ## How to add…
 

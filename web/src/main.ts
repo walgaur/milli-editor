@@ -13,6 +13,7 @@ import { mountOpenFolderDialog } from './components/openFolderDialog';
 import { showOpenElsewhere, showUnauthorized } from './components/pageScreens';
 import { initQuickOpen, toggleQuickOpen } from './components/quickOpen';
 import { mountSettingsModal, openSettings } from './components/settings';
+import { showSignIn } from './components/signIn';
 import { mountStatusbar } from './components/statusbar';
 import { mountTabs } from './components/tabs';
 import { mountTerminal } from './components/terminalPanel';
@@ -100,4 +101,5 @@ void startSession({
   },
   openElsewhere: showOpenElsewhere,
   unauthorized: showUnauthorized,
+  signIn: showSignIn,
 });

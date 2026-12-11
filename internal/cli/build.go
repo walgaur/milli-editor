@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"slices"
 	"time"
 
 	"milli/internal/api"
+	"milli/internal/auth"
 	"milli/internal/fonts"
 	"milli/internal/git"
 	"milli/internal/instance"
@@ -95,11 +97,23 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	}, ws.Events, log)
 	p.closers = append(p.closers, tracker.Close)
 
+	var sessions *auth.Sessions
+	if at.PublicMode {
+		sessions, err = auth.NewSessions(store, signOutAfter(store), log)
+		if err != nil {
+			return p, err
+		}
+		ctx, stop := context.WithCancel(context.Background())
+		go sessions.Run(ctx)
+		p.closers = append(p.closers, func() { stop(); sessions.Close() })
+	}
+
 	p.server = server.New(server.Config{
 		Port:      at.Port,
 		Host:      at.Host,
 		PublicURL: at.Public,
 		Token:     store.CurrentToken,
+		Auth:      sessions,
 		Languages: toolchain.NewCatalog(a.langs, detector, languageSettings(store)),
 		Settings:  store,
 		Runner:    run,
@@ -115,6 +129,17 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	})
 	p.idle = func() bool { return len(run.Feed().Snapshot().Runs) == 0 }
 	return p, nil
+}
+
+// signOutAfter reads how long a session may go unused (Settings → General, public mode).
+func signOutAfter(store *settings.Store) func() time.Duration {
+	return func() time.Duration {
+		minutes := settings.DefaultSignOutAfter
+		if st, err := store.Settings(); err == nil {
+			minutes = st.Access.SignOutAfter
+		}
+		return time.Duration(minutes) * time.Minute
+	}
 }
 
 // languageSettings reads the compiler and interpreter choices made in Settings → Languages.

@@ -78,11 +78,12 @@ const RESETS: Record<SettingsTab, TabReset> = {
     },
   },
   general: {
-    what: 'The status bar’s items, system usage and git changes',
+    what: 'The status bar’s items, system usage, git changes and the sign-out time',
     reset(s, d) {
       s.editor.statusBarHidden = [...d.editor.statusBarHidden];
       s.editor.showSystemUsage = d.editor.showSystemUsage;
       s.editor.gitChanges = d.editor.gitChanges;
+      s.access = { ...d.access };
     },
   },
 };

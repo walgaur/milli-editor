@@ -33,6 +33,7 @@ type RuleSet struct {
 	MaxStatusHide int      `json:"maxStatusHidden"`
 	MemoryLimitMB Range    `json:"memoryLimitMB"`
 	OutputLimitMB Range    `json:"outputLimitMB"`
+	SignOutAfter  Range    `json:"signOutAfter"` // minutes without use (public mode)
 
 	TerminalModes   []string `json:"terminalModes"`
 	TerminalCursors []string `json:"terminalCursors"`
@@ -63,6 +64,7 @@ var Rules = RuleSet{
 	MaxStatusHide: 32,
 	MemoryLimitMB: Range{16, 1 << 20},
 	OutputLimitMB: Range{1, 1024},
+	SignOutAfter:  Range{5, 1440},
 
 	TerminalModes:   []string{"dropdown", "panel"},
 	TerminalCursors: []string{"block", "bar", "underline"},
@@ -93,6 +95,8 @@ const (
 	defaultMemoryMB   = 1024
 	defaultOutputMB   = 2
 	defaultScrollback = 5000
+	// DefaultSignOutAfter is how many minutes without use sign a browser out (public mode).
+	DefaultSignOutAfter = 30
 )
 
 // ErrInvalid marks a settings document that failed validation.
@@ -133,6 +137,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 		Languages: langs,
 		Limits:    api.LimitSettings{MemoryLimitMB: defaultMemoryMB, OutputLimitMB: defaultOutputMB},
 		Terminal:  DefaultTerminal(),
+		Access:    api.AccessSettings{SignOutAfter: DefaultSignOutAfter},
 		// Keybindings holds only the shortcuts the user changed; the defaults live with the
 		// action list in the page.
 		Keybindings: map[string]string{},
@@ -211,6 +216,7 @@ var rules = []rule{
 	statusBarRule,
 	number("limits.memoryLimitMB", Rules.MemoryLimitMB, func(s *api.Settings) *int { return &s.Limits.MemoryLimitMB }),
 	number("limits.outputLimitMB", Rules.OutputLimitMB, func(s *api.Settings) *int { return &s.Limits.OutputLimitMB }),
+	number("access.signOutAfter", Rules.SignOutAfter, func(s *api.Settings) *int { return &s.Access.SignOutAfter }),
 	choice("terminal.mode", Rules.TerminalModes, func(s *api.Settings) *string { return &s.Terminal.Mode }),
 	number("terminal.fontSize", Rules.FontSize, func(s *api.Settings) *int { return &s.Terminal.FontSize }),
 	text("terminal.fontFamily", fontFamily, func(s *api.Settings) *string { return &s.Terminal.FontFamily }),

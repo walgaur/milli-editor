@@ -6,6 +6,7 @@ type Settings struct {
 	Languages map[string]LanguageSettings `json:"languages" toml:"languages" comment:"Per language: flags; paths (programs you added); program (the version picked, \"\" = the latest);\nskip (folders or patterns, like */uv/*, whose versions aren't listed)."`
 	Limits    LimitSettings               `json:"limits" toml:"limits"`
 	Terminal  TerminalSettings            `json:"terminal" toml:"terminal"`
+	Access    AccessSettings              `json:"access" toml:"access"`
 	// Keybindings overrides default shortcuts: action id → key combo such as "Mod+Shift+K".
 	// "Mod" is Ctrl (Cmd in a browser on a Mac); an empty combo unbinds the action. Defaults live with
 	// the action list in the frontend.
@@ -86,6 +87,13 @@ type TerminalSettings struct {
 	CopyOnSelect bool   `json:"copyOnSelect" toml:"copy_on_select"`
 	// Scrollback is how many lines each terminal keeps.
 	Scrollback int `json:"scrollback" toml:"scrollback" comment:"lines kept per terminal, 500 to 100000"`
+}
+
+// AccessSettings configure signing in, in public mode (config.toml's mode).
+type AccessSettings struct {
+	// SignOutAfter is how many minutes without typing, clicking or scrolling sign the
+	// browser out.
+	SignOutAfter int `json:"signOutAfter" toml:"sign_out_after" comment:"Public mode: minutes without use before Milli signs you out, 5 to 1440"`
 }
 
 // LimitSettings hold run limits.

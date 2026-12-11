@@ -32,3 +32,79 @@
   font-size: var(--fs-md);
   color: var(--bad);
 }
+
+/* Public mode's sign-in screen (components/signIn.ts): instead of the page, or over it when
+   the browser was signed out while working (the page and its edits stay underneath). */
+
+.sign-in-layer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.sign-in-layer.over {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-popover) + 10);
+  background: var(--backdrop);
+  backdrop-filter: blur(6px);
+  animation: fade-in var(--dur) var(--ease);
+}
+
+.sign-in-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(340px, 100%);
+  text-align: center;
+}
+
+.sign-in-layer.over .sign-in-card {
+  padding: 28px;
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.sign-in-card .logo-hero {
+  align-self: center;
+  margin-bottom: 8px;
+}
+
+.sign-in-card .input {
+  width: 100%;
+  height: 36px;
+}
+
+.sign-in-code:not(:placeholder-shown) {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+}
+
+.sign-in-note {
+  margin: 0 0 4px;
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.sign-in-error {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--bad);
+}
+
+.sign-in-card .btn {
+  height: 36px;
+}
+
+/* Only for password managers, which file the password under a user name. */
+.sign-in-user {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

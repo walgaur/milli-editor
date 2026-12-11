@@ -20,6 +20,7 @@ import type {
   RunRequest,
   RunStarted,
   SaveFileRequest,
+  SessionStatus,
   Settings,
   State,
   StatePatch,
@@ -115,11 +116,10 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     throw new ApiError(0, 'network_error', 'Cannot reach the milli server. Is it still running?');
   }
 
-  if (res.status === 401) {
-    unauthorizedHandler();
-  }
   if (!res.ok) {
     const err = await toApiError(res);
+    // A wrong password is an answer to show on the sign-in screen, not a sign-out.
+    if (res.status === 401 && err.code !== ErrorCode.WrongSignIn) unauthorizedHandler();
     if (err.code === ErrorCode.OpenElsewhere && !path.startsWith('/pages/')) openElsewhereHandler();
     throw err;
   }
@@ -152,6 +152,26 @@ function query(params: Record<string, string>): string {
 /** What Milli is, its version and build, who made it. */
 export function getAbout(): Promise<About> {
   return request('GET', '/about');
+}
+
+/** The mode (private or public) and, in public mode, whether this browser is signed in. */
+export function getSession(): Promise<SessionStatus> {
+  return request('GET', '/session');
+}
+
+/** Public mode: signs in with the password (and the TOTP code); the server sets the cookie. */
+export function signIn(password: string, code: string): Promise<void> {
+  return request('POST', '/session', { password, code });
+}
+
+/** Public mode: Log out (the session ends, the cookie is cleared). */
+export function logOut(): Promise<void> {
+  return request('DELETE', '/session');
+}
+
+/** Public mode: the person here typed, clicked or scrolled (keeps the session from ending as unused). */
+export function reportActivity(): Promise<void> {
+  return request('POST', '/session/active');
 }
 
 /** The languages with the compilers/interpreters found; `refresh` looks for them again. */

@@ -31,8 +31,36 @@ export const ErrorCode = {
   RunNotFound: 'run_not_found',
   StdinClosed: 'stdin_closed',
   OpenElsewhere: 'open_elsewhere',
+  SignIn: 'sign_in',
+  WrongSignIn: 'wrong_sign_in',
+  NotSetUp: 'not_set_up',
   Internal: 'internal_error',
 } as const;
+
+/** Who may use Milli: the link with the token (private), or a password sign-in (public). */
+export type AccessMode = 'private' | 'public';
+
+/** GET /session: the mode, and in public mode what signing in needs and this browser's state. */
+export interface SessionStatus {
+  mode: AccessMode;
+  signedIn: boolean;
+  /** Public mode: signing in also asks for a code from an authenticator app. */
+  totp?: boolean;
+  /** Minutes without use before this browser is signed out (public mode, signed in). */
+  signOutAfter?: number;
+  /** Why this browser was signed out, when Milli still knows. */
+  ended?: SessionEnded;
+}
+
+export type SignedOutReason = 'elsewhere' | 'idle' | 'logout' | 'closed' | 'command' | 'password' | 'totp';
+
+export interface SessionEnded {
+  reason: SignedOutReason;
+  /** When (ISO time). */
+  at: string;
+  /** "elsewhere": where the new sign-in came from. */
+  ip?: string;
+}
 
 export type LanguageKind = 'compiled' | 'interpreted';
 
@@ -86,11 +114,18 @@ export interface AddedPath {
   problem?: string;
 }
 
+/** Signing in, in public mode. */
+export interface AccessSettings {
+  /** Minutes without typing, clicking or scrolling before the browser is signed out. */
+  signOutAfter: number;
+}
+
 export interface Settings {
   editor: EditorSettings;
   languages: Record<string, LanguageSettings>;
   limits: LimitSettings;
   terminal: TerminalSettings;
+  access: AccessSettings;
   /** Shortcut overrides: action id → combo like "Mod+Shift+K" ("" = unbound). */
   keybindings: Record<string, string>;
   /**

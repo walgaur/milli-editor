@@ -1,6 +1,7 @@
 // The Settings window: its sections on the left (a row of tabs on narrow windows), a search
 // box that finds settings across every section, and each section's settings. Changes apply
 // at once. The controls are built by controls.ts; the Languages pane by languages.ts.
+import { isPublicMode } from '../../state/access';
 import { isCapturingShortcut } from '../../state/keybindings';
 import { SCROLLBACK_MAX, SCROLLBACK_MIN, TAB_SIZES } from '../../state/settingsDefaults';
 import { RESET_ALL_TEXT, resetTabs, resetText } from '../../state/settingsReset';
@@ -215,6 +216,7 @@ export class SettingsView {
         'In a git repository, files changed since the last commit are marked in the explorer, and right-clicking one offers Show Changes.',
         'git diff modified version control',
       ),
+      ...(isPublicMode() ? [this.setting(SETTINGS.signOutAfter)] : []),
       aboutBlock(),
       this.c.row(
         'Reset all settings',

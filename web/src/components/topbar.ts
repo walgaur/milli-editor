@@ -1,7 +1,8 @@
 // The top row: on the left the logo, the Files toggle and the folder; in the middle the
-// island (the file, the version it runs with, Run); on the right the timer, the terminal
-// and Settings. The island is the one place to look for "what runs, and how".
+// island (the file, the version it runs with, Run); on the right the timer, the terminal,
+// Zen, Settings and, in public mode, Log out. The island is the one place to look for "what runs, and how".
 import type { Language } from '../api/types';
+import { isPublicMode } from '../state/access';
 import { type AppState, activeRun, activeTab, store } from '../state/appState';
 import { detectLanguage, effectiveLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
 import { toggleExplorer } from '../state/layout';
@@ -14,6 +15,7 @@ import { fileIcon, type IconName, icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
 import { type MenuEntry, togglePicker } from './menu';
+import { logOut } from './signIn';
 import { timerButton } from './timer';
 import { workspaceSwitcher } from './workspaceHeader';
 
@@ -60,6 +62,8 @@ export function mountTopbar(parent: HTMLElement): void {
   const zenBtn = iconBtn('zen', 'Zen mode: only the code (Alt+Shift+Z)', toggleZen);
   zenBtn.classList.add('zen-btn');
   const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, zenBtn, settingsBtn]);
+  // Public mode: one click to log out (on a computer that isn't yours, say).
+  if (isPublicMode()) right.append(iconBtn('logout', 'Log out', () => void logOut()));
   onZen((on) => {
     zenBtn.classList.toggle('on', on);
     zenBtn.setAttribute('aria-pressed', String(on));

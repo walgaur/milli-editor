@@ -9,8 +9,9 @@ import (
 
 const apiPrefix = api.Prefix
 
-// routes builds the handler: the API under /api/v1 (token required; changes only from the
-// page with the editor), and the page itself everywhere else.
+// routes builds the handler: the API under /api/v1 (token or, in public mode, the
+// signed-in session required; changes only from the page with the editor), signing in,
+// and the page itself everywhere else.
 func (s *Server) routes() http.Handler {
 	h := &handlers{cfg: s.cfg, runCtx: s.runCtx}
 	h.pages = newPageHub(pageGrace, h.pageLeft) // a page gone: its runs stop
@@ -83,12 +84,17 @@ func (s *Server) routes() http.Handler {
 	})
 
 	root := http.NewServeMux()
+	// Signing in (public mode) works without a session (handlers_session.go).
+	root.HandleFunc("GET "+apiPrefix+"/session", s.sessionStatus)
+	root.HandleFunc("POST "+apiPrefix+"/session", s.signIn)
+	root.HandleFunc("DELETE "+apiPrefix+"/session", s.logOut)
+	root.HandleFunc("POST "+apiPrefix+"/session/active", s.sessionActive)
 	root.Handle("/api/", s.requireAuth(h.requireEditor(mux)))
 	root.Handle("/", s.tokenLogin(s.cfg.WebUI))
 
 	// Every request: the Host must be Milli's (DNS rebinding), a cross-origin request is
 	// refused, and browsers get the security headers.
-	return securityHeaders(s.checkHost(s.checkOrigin(root)))
+	return s.securityHeaders(s.checkHost(s.checkOrigin(root)))
 }
 
 // allowedMethods lists the methods that have a route for r's path (GET brings HEAD).

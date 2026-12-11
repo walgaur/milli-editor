@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -82,6 +83,28 @@ var configKeys = []configKey{
 		},
 		unset: func(c *settings.Config) { c.PublicURL = "" },
 	},
+	{
+		name:  "mode",
+		about: "who may use milli: private = the link with the token (default), public = a password (and TOTP), for the internet",
+		show: func(c settings.Config) string {
+			if c.Public() {
+				return "public  (signing in needs the password)"
+			}
+			return "private  (the link with the token opens milli)"
+		},
+		set: func(c *settings.Config, v string) error {
+			switch strings.ToLower(v) {
+			case settings.ModePrivate:
+				c.Mode = "" // the default: keep the file minimal
+			case settings.ModePublic:
+				c.Mode = settings.ModePublic
+			default:
+				return fmt.Errorf("mode must be private or public, not %q", v)
+			}
+			return nil
+		},
+		unset: func(c *settings.Config) { c.Mode = "" },
+	},
 }
 
 // findConfigKey accepts the key as shown, or as written in config.toml (public_url).
@@ -101,7 +124,7 @@ func findConfigKey(name string) (configKey, error) {
 func (a *app) configCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Show or change milli's settings (port, host, public-url)",
+		Short: "Show or change milli's settings (port, host, public-url, mode)",
 		Long: "Show or change the settings in config.toml: where milli listens and how it's reached.\n" +
 			"They apply the next time milli starts, including as a service. Flags given to\n" +
 			"`milli serve` override them for that run.",
@@ -120,12 +143,16 @@ func (a *app) configCmd() *cobra.Command {
 		Long:  "Change a setting:\n" + configKeyHelp(),
 		Example: "  milli config set host 0.0.0.0\n" +
 			"  milli config set port 8080\n" +
-			"  milli config set public-url https://milli.example.com",
+			"  milli config set public-url https://milli.example.com\n" +
+			"  milli config set mode public",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key, err := findConfigKey(args[0])
 			if err != nil {
 				return err
+			}
+			if key.name == "mode" && strings.EqualFold(args[1], settings.ModePublic) {
+				return a.switchToPublic(cmd, key)
 			}
 			return a.configUpdate(cmd.OutOrStdout(), key, func(c *settings.Config) error { return key.set(c, args[1]) })
 		},
@@ -167,7 +194,60 @@ func (a *app) configShow(w io.Writer) error {
 	for _, k := range configKeys {
 		fmt.Fprintf(w, "%-11s %s\n", k.name, k.show(cfg))
 	}
+	if cfg.Public() {
+		l, err := store.Login()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "%-11s %s\n", "sign-in", signInSummary(l))
+	}
 	fmt.Fprintf(w, "\nSaved in %s\n", store.ConfigPath())
+	return nil
+}
+
+// signInSummary says what signing in asks for, in public mode.
+func signInSummary(l settings.Login) string {
+	switch {
+	case l.Password == nil:
+		return "not set up: run `milli config set mode public`"
+	case l.TOTP == nil:
+		return "password (TOTP is off: `milli totp setup`)"
+	}
+	return "password + TOTP"
+}
+
+// switchToPublic is `milli config set mode public`: it walks through the password and
+// TOTP first (keeping what's already set up), and switches only once that's done.
+func (a *app) switchToPublic(cmd *cobra.Command, key configKey) error {
+	store, p, err := a.loginTools(cmd)
+	if err != nil {
+		if errors.Is(err, errNoTerminal) {
+			return errors.New("switching to public mode asks for a password: run it in a terminal")
+		}
+		return err
+	}
+	cfg, err := store.Config()
+	if err != nil {
+		return err
+	}
+	if l, err := store.Login(); err == nil && cfg.Public() && l.Password != nil {
+		fmt.Fprintln(p.out, "Milli is already in public mode.")
+		fmt.Fprintln(p.out, "Change the password with `milli password set`, TOTP with `milli totp setup` or `milli totp off`.")
+		return nil
+	}
+	if err := setUpPublic(p, store, accountName()); err != nil {
+		if errors.Is(err, errCancelled) {
+			return errors.New("cancelled: Milli stays in private mode (anything already saved is kept)")
+		}
+		return err
+	}
+	fmt.Fprintln(p.out)
+	if err := a.configUpdate(p.out, key, func(c *settings.Config) error { return key.set(c, settings.ModePublic) }); err != nil {
+		return err
+	}
+	fmt.Fprintln(p.out, "✓ Milli is in public mode: opening it asks for the password. Old links with a token stop working.")
+	fmt.Fprintln(p.out, "For HTTPS, put a reverse proxy (Caddy or nginx) in front:")
+	fmt.Fprintln(p.out, guideRemote)
 	return nil
 }
 

@@ -1,9 +1,10 @@
 // Package cli defines milli's command-line interface: `milli` (= `milli serve`), url,
-// config, token, lang, service, tray, version and about.
+// config, token, password, totp, signout, lang, service, tray, version and about.
 //
 // Files: root.go (Execute and the command tree), serve.go (starting Milli: settings,
 // lock, port, then the parts wired together in build.go), messages.go (what serve prints),
-// url.go (url, token), config.go, lang.go, service.go, tray.go, about.go (version, about),
+// url.go (url, token), login.go (password, totp, signout: public mode's sign-in, with
+// prompt.go asking in the terminal), config.go, lang.go, service.go, tray.go, about.go (version, about),
 // restart.go (restarting as a new version when the program file is replaced).
 package cli
 
@@ -83,6 +84,9 @@ func (a *app) rootCmd() *cobra.Command {
 		a.urlCmd(),
 		a.configCmd(),
 		a.tokenCmd(),
+		a.passwordCmd(),
+		a.totpCmd(),
+		a.signoutCmd(),
 		a.langCmd(),
 		a.serviceCmd(),
 		a.trayCmd(),

@@ -61,8 +61,9 @@ func (m *Milli) State() State {
 		return State{}
 	}
 	// On this machine, localhost is the link to open, unless Milli sits behind a domain.
+	// In public mode the link has no token: opening it asks for the password.
 	link := address.URL(addr.Port, token)
-	if addr.Public != nil {
+	if addr.Public != nil || addr.PublicMode {
 		link = addr.Links(token)[0]
 	}
 	return State{Running: true, Port: addr.Port, Link: link, Runs: m.runs(addr, token)}

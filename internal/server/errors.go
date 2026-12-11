@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"milli/internal/api"
+	"milli/internal/auth"
 	"milli/internal/git"
 	"milli/internal/runner"
 	"milli/internal/settings"
@@ -34,6 +35,8 @@ var errorCodes = []struct {
 	{[]error{testcases.ErrTooLarge}, http.StatusRequestEntityTooLarge, api.CodeCaseTooLarge},
 	{[]error{runner.ErrTooManyClientRuns, runner.ErrTooManyRuns}, http.StatusTooManyRequests, api.CodeTooManyRuns},
 	{[]error{terminal.ErrTooMany}, http.StatusTooManyRequests, api.CodeTooMany},
+	{[]error{auth.ErrWrongSignIn}, http.StatusUnauthorized, api.CodeWrongSignIn},
+	{[]error{auth.ErrNotSetUp}, http.StatusServiceUnavailable, api.CodeNotSetUp},
 }
 
 // writeErr answers with a service error: its status and code (see errorCodes), and its

@@ -79,7 +79,7 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
   term.loadAddon(
     new WebLinksAddon((e, uri) => {
       e.preventDefault();
-      window.open(uri, '_blank', 'noopener');
+      window.open(uri, '_blank', 'noopener,noreferrer');
     }),
   );
   term.open(element);

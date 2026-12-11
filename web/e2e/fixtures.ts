@@ -127,6 +127,10 @@ export const test = base.extend<Fixtures>({
     await use(async () => {
       if (!opened) {
         page.on('pageerror', (e) => errors.push(e.message));
+        // Anything the Content-Security-Policy blocks is a bug: the page needs only its own code.
+        page.on('console', (m) => {
+          if (m.text().includes('Content Security Policy')) errors.push(m.text());
+        });
         page.on('dialog', (d) => void d.accept());
         opened = true;
       }

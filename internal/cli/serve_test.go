@@ -34,6 +34,21 @@ func TestListenAddress(t *testing.T) {
 			t.Errorf("--port %d: %v", p, err)
 		}
 	}
+
+	// The mode: config.toml's, else --mode.
+	if at.PublicMode {
+		t.Error("public mode without asking for it")
+	}
+	_ = store.UpdateConfig(func(c *settings.Config) error { c.Mode = settings.ModePublic; return nil })
+	if at, _ := listenAddress(store, serveOptions{}); !at.PublicMode || len(at.Links("tok")) == 0 || strings.Contains(at.Links("tok")[0], "tok") {
+		t.Errorf("public mode from config.toml: %+v (links %v)", at, at.Links("tok"))
+	}
+	if at, _ := listenAddress(store, serveOptions{mode: "private"}); at.PublicMode {
+		t.Error("--mode private doesn't win")
+	}
+	if _, err := listenAddress(store, serveOptions{mode: "open"}); err == nil {
+		t.Error("--mode open accepted")
+	}
 }
 
 // claim: one Milli per user (the second is told where the first is), and a busy port is

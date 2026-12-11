@@ -21,6 +21,7 @@ const ICONS = {
   dropdown: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M2 7.5h12M6.5 10l1.5 1 1.5-1"/>',
   dockBottom: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M2 9.5h12"/>',
   explorer: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M6.5 3v10"/>',
+  logout: '<path d="M6.5 2.5h-2a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/><path d="M10 5l3 3-3 3M13 8H6.5"/>',
   settings: '<path d="M3 5h6M12 5h1M3 11h1M7 11h6"/><circle cx="10.5" cy="5" r="1.5"/><circle cx="5.5" cy="11" r="1.5"/>',
   newFile:
     '<path d="M9 2.5H5a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 5 13.5h3"/><path d="M9 2.5l3.5 3.5v2.5M9 2.5V6h3.5M12 10.5v4M10 12.5h4"/>',

@@ -10,6 +10,8 @@ import {
   MEMORY_LIMIT_MIN_MB,
   OUTPUT_LIMIT_MAX_MB,
   OUTPUT_LIMIT_MIN_MB,
+  SIGN_OUT_AFTER_MAX,
+  SIGN_OUT_AFTER_MIN,
 } from '../../state/settingsDefaults';
 import type { SettingsTab } from './tabs';
 
@@ -161,6 +163,21 @@ export const SETTINGS = {
     get: (s) => s.limits.outputLimitMB,
     set: (d, n) => {
       d.limits.outputLimitMB = n;
+    },
+  },
+  signOutAfter: {
+    kind: 'number',
+    tab: 'general',
+    label: 'Sign out after (minutes)',
+    quickLabel: 'Sign out after',
+    hint: 'Public mode: minutes without typing, clicking or scrolling before Milli signs this browser out.',
+    keywords: 'public mode session idle unused timeout log out security',
+    min: SIGN_OUT_AFTER_MIN,
+    max: SIGN_OUT_AFTER_MAX,
+    unit: 'min',
+    get: (s) => s.access.signOutAfter,
+    set: (d, n) => {
+      d.access.signOutAfter = n;
     },
   },
   terminalFontSize: {

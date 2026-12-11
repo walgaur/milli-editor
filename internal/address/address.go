@@ -48,19 +48,25 @@ func ParsePublicURL(s string) (*url.URL, error) {
 	return &url.URL{Scheme: u.Scheme, Host: strings.ToLower(u.Host)}, nil
 }
 
-// Links are the addresses to open milli at, each with the access token, best first.
+// Links are the addresses to open milli at, each with the access token ("" = none: public
+// mode signs in with a password), best first.
 //   - With a public URL: that URL.
 //   - Listening on this machine only: http://localhost:<port>.
 //   - Listening on all interfaces (0.0.0.0 or ::): this machine's main network address,
 //     then localhost. Behind NAT (a cloud server) that's the private address.
 //   - Listening on one address: that address.
 func Links(host string, port int, public *url.URL, token string) []string {
-	link := func(base string) string { return base + "/?token=" + token }
+	link := func(base string) string {
+		if token == "" {
+			return base + "/"
+		}
+		return base + "/?token=" + token
+	}
 	if public != nil {
 		return []string{link(public.String())}
 	}
 	if IsLocal(host) {
-		return []string{URL(port, token)}
+		return []string{link("http://localhost:" + strconv.Itoa(port))}
 	}
 	ip := net.ParseIP(strings.Trim(host, "[]"))
 	if ip == nil || !ip.IsUnspecified() {
@@ -70,7 +76,7 @@ func Links(host string, port int, public *url.URL, token string) []string {
 	if a := primaryAddress(); a != "" {
 		links = append(links, link("http://"+net.JoinHostPort(a, strconv.Itoa(port))))
 	}
-	return append(links, URL(port, token))
+	return append(links, link("http://localhost:"+strconv.Itoa(port)))
 }
 
 // primaryAddress is this machine's main network address: the one its default route

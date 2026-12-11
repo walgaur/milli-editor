@@ -4,6 +4,7 @@
 //   - token: the access token in every link (token.go)
 //   - settings.toml: the user's settings (settings.go, checked by rules.go)
 //   - state.toml: what Milli remembers between sessions (state.go)
+//   - login.toml, session.toml: public mode's sign-in and the signed-in session (login.go)
 //
 // The files are meant to be read and edited by hand too, so each starts with a comment
 // saying what it is, and a mistake in one is reported with its line and never
@@ -59,6 +60,7 @@ type Store struct {
 	mu       sync.Mutex // serialises reading and writing the files
 	settings cached[api.Settings]
 	config   cached[Config]
+	login    cached[Login]
 
 	tokMu    sync.Mutex
 	tokCache string
@@ -180,6 +182,10 @@ var headers = map[string]string{
 		"# up changes when the page is reloaded. Milli rewrites this file when a setting\n" +
 		"# changes, so comments of your own aren't kept.\n" +
 		"# Copy it to another computer to set Milli up the same way there.\n",
+	loginFile: "# Milli's sign-in for public mode: the password's hash and the TOTP key.\n" +
+		"# Change them with `milli password set` and `milli totp setup`; keep this file private.\n",
+	sessionFile: "# The browser signed in to Milli in public mode. Milli rewrites this file;\n" +
+		"# `milli signout` signs it out.\n",
 	stateFile: "# What Milli remembers between sessions: the last folder, panel sizes, the timer.\n" +
 		"# Milli rewrites this file as you work; settings are in settings.toml.\n",
 }

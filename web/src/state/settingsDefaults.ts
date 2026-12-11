@@ -15,6 +15,8 @@ export const MEMORY_LIMIT_MIN_MB = RULES.memoryLimitMB.min;
 export const MEMORY_LIMIT_MAX_MB = RULES.memoryLimitMB.max;
 export const OUTPUT_LIMIT_MIN_MB = RULES.outputLimitMB.min;
 export const OUTPUT_LIMIT_MAX_MB = RULES.outputLimitMB.max;
+export const SIGN_OUT_AFTER_MIN = RULES.signOutAfter.min;
+export const SIGN_OUT_AFTER_MAX = RULES.signOutAfter.max;
 export const SCROLLBACK_MIN = RULES.scrollback.min;
 export const SCROLLBACK_MAX = RULES.scrollback.max;
 /** At most this many programs added (and folders skipped) per language. */
@@ -220,6 +222,7 @@ export function normalizeSettings(raw: unknown): Settings {
   if (!isObject(raw)) return d;
   const editor = isObject(raw.editor) ? raw.editor : {};
   const limits = isObject(raw.limits) ? raw.limits : {};
+  const access = isObject(raw.access) ? raw.access : {};
 
   const languages: Settings['languages'] = {};
   if (isObject(raw.languages)) {
@@ -270,6 +273,9 @@ export function normalizeSettings(raw: unknown): Settings {
       outputLimitMB: clampInt(limits.outputLimitMB, RULES.outputLimitMB, d.limits.outputLimitMB),
     },
     terminal: normalizeTerminal(raw.terminal),
+    access: {
+      signOutAfter: clampInt(access.signOutAfter, RULES.signOutAfter, d.access.signOutAfter),
+    },
     keybindings,
   };
   if (typeof raw.version === 'string') settings.version = raw.version;

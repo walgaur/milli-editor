@@ -37,6 +37,10 @@ export const RULES = {
     "min": 1,
     "max": 1024
   },
+  "signOutAfter": {
+    "min": 5,
+    "max": 1440
+  },
   "terminalModes": [
     "dropdown",
     "panel"
@@ -104,6 +108,9 @@ export const DEFAULT_SETTINGS: Settings = {
     "cursorBlink": true,
     "copyOnSelect": false,
     "scrollback": 5000
+  },
+  "access": {
+    "signOutAfter": 30
   },
   "keybindings": {}
 };

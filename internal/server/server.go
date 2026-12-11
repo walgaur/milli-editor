@@ -5,7 +5,8 @@
 // Files:
 //   - server.go: Config (the services), New, Serve and shutdown.
 //   - routes.go: every route, in one list; middleware.go: Host and Origin checks, the
-//     token cookie, security headers, "only the page with the editor changes things".
+//     token cookie (or, in public mode, the session), security headers, "only the page
+//     with the editor changes things"; handlers_session.go: signing in (public mode).
 //   - respond.go: JSON in and out, body limits; errors.go: error → HTTP status table.
 //   - pages.go: each page's event queue (GET /events); editor.go: which page has the
 //     editor (Milli is open in one place at a time); sse.go: Server-Sent Events.
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"milli/internal/api"
+	"milli/internal/auth"
 	"milli/internal/git"
 	"milli/internal/runner"
 	"milli/internal/terminal"
@@ -102,7 +104,10 @@ type Config struct {
 	// proxy (e.g. https://milli.example.com); nil when there is none.
 	PublicURL *url.URL
 	// Token returns the current access token (re-read so regeneration applies live).
-	Token     func() string
+	Token func() string
+	// Auth is public mode's sign-in: a password (and a TOTP code) opens Milli, the token
+	// is never in a link. nil in private mode, where the link with the token opens it.
+	Auth      *auth.Sessions
 	Languages LanguageService
 	Settings  SettingsService
 	Runner    RunService

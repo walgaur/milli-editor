@@ -124,6 +124,12 @@ func (staticUI) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 
 func newTestServer(t *testing.T) (*Server, string) {
 	t.Helper()
+	return newTestServerWith(t, nil)
+}
+
+// newTestServerWith is newTestServer with a last say on the config (e.g. public mode).
+func newTestServerWith(t *testing.T, change func(*Config, *settings.Store)) (*Server, string) {
+	t.Helper()
 	store, err := settings.NewStore(filepath.Join(t.TempDir(), "cfg"), map[string]string{"c": "-O2"})
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +146,7 @@ func newTestServer(t *testing.T) (*Server, string) {
 	if err := ws.Open(root); err != nil {
 		t.Fatal(err)
 	}
-	return New(Config{
+	cfg := Config{
 		Port:      testPort,
 		Token:     func() string { return testToken },
 		Languages: fakeLanguages{},
@@ -150,7 +156,11 @@ func newTestServer(t *testing.T) (*Server, string) {
 		Fonts:     fakeFonts{},
 		WebUI:     staticUI{},
 		Log:       log,
-	}), root
+	}
+	if change != nil {
+		change(&cfg, store)
+	}
+	return New(cfg), root
 }
 
 type req struct {
@@ -159,6 +169,9 @@ type req struct {
 	noCookie           bool
 	cookie             string
 	page               string // X-Milli-Page
+	session            string // the milli_session cookie (public mode)
+	headers            map[string]string
+	remoteAddr         string
 }
 
 func do(t *testing.T, s *Server, r req) *httptest.ResponseRecorder {
@@ -173,6 +186,20 @@ func do(t *testing.T, s *Server, r req) *httptest.ResponseRecorder {
 	}
 	if r.page != "" {
 		hr.Header.Set(pageHeader, r.page)
+	}
+	if r.session != "" {
+		// The browser has the cookie its sign-in set: the HTTPS one or the plain HTTP one.
+		name := api.SessionCookieHTTP
+		if r.headers["X-Forwarded-Proto"] == "https" {
+			name = api.SessionCookie
+		}
+		hr.AddCookie(&http.Cookie{Name: name, Value: r.session})
+	}
+	for k, v := range r.headers {
+		hr.Header.Set(k, v)
+	}
+	if r.remoteAddr != "" {
+		hr.RemoteAddr = r.remoteAddr
 	}
 	if !r.noCookie {
 		val := testToken

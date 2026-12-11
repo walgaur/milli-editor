@@ -37,6 +37,10 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 		defer unsub()
 		gitStatus = ch
 	}
+	if h.cfg.Auth != nil {
+		// A session no page has open ends after a while (the browser was closed).
+		defer h.cfg.Auth.Attach(sessionCookie(r))()
+	}
 	var mine *page
 	var notify chan struct{}
 	client := q.Get("client")
