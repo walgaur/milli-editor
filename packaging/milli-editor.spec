@@ -1,9 +1,10 @@
 # Milli editor, built from source by Fedora COPR (https://copr.fedorainfracloud.org).
 # The page is built with npm and embedded in the Go binary, so the build downloads the npm
 # packages and Go modules: turn on "Enable internet access during builds" in the COPR
-# project's settings. Builds on Fedora 44 and newer (and Rawhide) with Fedora's own Go:
-# go.mod's go line (1.26.0) is the oldest Go that can build Milli; keep it at or below the
-# oldest Fedora's golang, or that release can't build it.
+# project's settings. Builds on Fedora 44 and newer (and Rawhide), and on Amazon Linux 2023
+# and 2027, with the distribution's own Go: go.mod's go line (1.26.0) is the oldest Go that
+# can build Milli; keep it at or below the oldest supported release's golang, or that
+# release can't build it.
 #
 # .copr/Makefile makes the source RPM from the checked-out commit, with the version from
 # the git tag written into the copy of this file it packs.
@@ -29,8 +30,11 @@ Source0:        %{name}.tar.gz
 
 ExclusiveArch:  x86_64 aarch64
 BuildRequires:  golang >= 1.26
-BuildRequires:  nodejs >= 20.19
-BuildRequires:  npm
+# Node.js 24 by name: Fedora and Amazon Linux both package it as nodejs24 (node-24, npm-24),
+# while plain "nodejs" is too old on Amazon Linux 2023. No %%if: the source RPM is made on
+# Fedora, so it must ask for the same thing everywhere.
+BuildRequires:  nodejs24
+BuildRequires:  nodejs24-npm
 
 # Up to v0.0.2 the package was called "milli": this one replaces it.
 Obsoletes:      milli < 0.0.3
@@ -46,6 +50,11 @@ writes the code for you.
 %autosetup -n %{name}
 
 %build
+# node and npm are Node.js 24's, whatever version plain "node" points at on the builder.
+mkdir -p .node-bin
+ln -sf %{_bindir}/node-24 .node-bin/node
+ln -sf %{_bindir}/npm-24 .node-bin/npm
+export PATH="$PWD/.node-bin:$PATH"
 # The page (web/dist), embedded in the binary.
 pushd web
 npm ci --no-audit --no-fund
