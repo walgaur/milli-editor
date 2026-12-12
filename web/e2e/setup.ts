@@ -1,6 +1,8 @@
 // Starts milli for the whole run: its own home folder (settings, state, temp files), its
-// own port, the frontend from web/dist. Workers find it through MILLI_E2E_* variables.
-import { type ChildProcess, spawn } from 'node:child_process';
+// own port, the frontend from web/dist, set up without a password. It signs in once: the
+// tests share that session (Milli has one at a time), and an event stream kept open here
+// keeps it from ending between pages. Workers find it through MILLI_E2E_* variables.
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,6 +32,7 @@ export default async function setup(): Promise<() => Promise<void>> {
     TMPDIR: path.join(dir, 'tmp'),
     SHELL: '/bin/sh', // terminal tests want a plain, quiet shell
   };
+  execFileSync(bin, ['setup', '--defaults'], { env, stdio: 'ignore' });
   const webDir = process.env.MILLI_E2E_WEB_DIR ?? path.join(root, 'web', 'dist');
   const server: ChildProcess = spawn(bin, ['serve', '--port', port, '--web-dir', webDir], {
     env,
@@ -44,10 +47,10 @@ export default async function setup(): Promise<() => Promise<void>> {
     const timer = setTimeout(() => reject(new Error(`milli did not start within 15 s:\n${out}`)), 15_000);
     const read = (chunk: Buffer) => {
       out += chunk.toString();
-      const m = out.match(/http:\/\/\S+token=\S+/);
+      const m = out.match(/milli running at (http:\/\/\S+)/);
       if (m) {
         clearTimeout(timer);
-        resolve(m[0]);
+        resolve(m[1]);
       }
     };
     server.stdout?.on('data', read);
@@ -58,11 +61,27 @@ export default async function setup(): Promise<() => Promise<void>> {
     });
   });
 
+  const origin = new URL(link).origin;
+  const signedIn = await fetch(`${origin}/api/v1/session`, { method: 'POST', body: JSON.stringify({ password: '' }) });
+  const session = (signedIn.headers.get('set-cookie') ?? '').match(/milli_session=([^;]+)/)?.[1];
+  if (!signedIn.ok || !session) throw new Error(`signing in: ${signedIn.status} ${await signedIn.text()}`);
+  // A page with the session open, for the whole run (a session no page has ends after a minute).
+  const stream = new AbortController();
+  void fetch(`${origin}/api/v1/events`, { headers: { Cookie: `milli_session=${session}` }, signal: stream.signal })
+    .then(async (r) => {
+      for await (const _ of r.body ?? []) {
+        // Only kept open.
+      }
+    })
+    .catch(() => {});
+
   process.env.MILLI_E2E_LINK = link;
+  process.env.MILLI_E2E_SESSION = session;
   process.env.MILLI_E2E_DIR = dir;
   process.env.MILLI_E2E_HOME = home;
 
   return async () => {
+    stream.abort();
     server.kill('SIGTERM');
     await new Promise((r) => server.once('exit', r));
     if (!process.env.MILLI_E2E_KEEP) fs.rmSync(dir, { recursive: true, force: true });

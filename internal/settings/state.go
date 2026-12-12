@@ -10,6 +10,9 @@ import (
 // maxRecentFolders is how many recently opened folders are remembered.
 const maxRecentFolders = 10
 
+// maxRecentFiles is how many recently opened files are remembered in each of them.
+const maxRecentFiles = 20
+
 // maxPanelSize bounds the remembered panel sizes (pixels).
 const maxPanelSize = 4000
 
@@ -44,6 +47,13 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 			delete(st.LanguageOverrides, path) // back to detecting it
 		} else {
 			st.LanguageOverrides[path] = lang
+		}
+	}
+	for folder, files := range p.RecentFiles {
+		if len(files) == 0 {
+			delete(st.RecentFiles, folder)
+		} else {
+			st.RecentFiles[folder] = files
 		}
 	}
 	setIf(&st.ExplorerWidth, p.ExplorerWidth)
@@ -95,6 +105,7 @@ func cleanState(st api.State) api.State {
 		}
 	}
 	st.RecentFolders = recent
+	st.RecentFiles = cleanRecentFiles(st.RecentFiles, st.RecentFolders)
 	st.ExplorerWidth = clamp(st.ExplorerWidth, 0, maxPanelSize)
 	st.IOPanelWidth = clamp(st.IOPanelWidth, 0, maxPanelSize)
 	st.StdinHeight = clamp(st.StdinHeight, 0, maxPanelSize)
@@ -104,6 +115,28 @@ func cleanState(st api.State) api.State {
 	st.Timer = cleanTimer(st.Timer)
 	st.Terminal = cleanTerminalLayout(st.Terminal)
 	return st
+}
+
+// cleanRecentFiles keeps the recent files of the recent folders only (the temporary files'
+// folder is a new one each time), at most maxRecentFiles each: relative paths, no
+// repeats.
+func cleanRecentFiles(files map[string][]string, folders []string) map[string][]string {
+	out := map[string][]string{}
+	for folder, list := range files {
+		if !slices.Contains(folders, folder) {
+			continue
+		}
+		kept := []string{}
+		for _, f := range list {
+			if f != "" && !strings.HasPrefix(f, "/") && len(f) < 4096 && !slices.Contains(kept, f) && len(kept) < maxRecentFiles {
+				kept = append(kept, f)
+			}
+		}
+		if len(kept) > 0 {
+			out[folder] = kept
+		}
+	}
+	return out
 }
 
 // cleanTimer keeps a timer's values in range.

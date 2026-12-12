@@ -61,10 +61,9 @@ func (m *Milli) State() State {
 		return State{}
 	}
 	// On this machine, localhost is the link to open, unless Milli sits behind a domain.
-	// In public mode the link has no token: opening it asks for the password.
-	link := address.URL(addr.Port, token)
-	if addr.Public != nil || addr.PublicMode {
-		link = addr.Links(token)[0]
+	link := address.URL(addr.Port)
+	if addr.Public != nil {
+		link = addr.Links()[0]
 	}
 	return State{Running: true, Port: addr.Port, Link: link, Runs: m.runs(addr, token)}
 }
@@ -132,6 +131,9 @@ func apiBase(addr instance.Address) string {
 // tray quits and starts again at login; otherwise it starts `milli serve` on its own,
 // waits until it runs, and when it fails at once, says why.
 func (m *Milli) Start() error {
+	if l, err := m.store.Login(); err == nil && !l.SetUp() {
+		return errors.New("Milli isn't set up yet: run `milli setup` in a terminal")
+	}
 	if st := service.Status(); st.Installed() && st != service.Unknown {
 		return service.Control("start")
 	}

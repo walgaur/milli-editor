@@ -82,7 +82,7 @@ Turn on **Test cases** (the switch at the top of the I/O tab, or Settings → Ru
 - **Keys go to the shell:** <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd> and the rest do what they do in any terminal. Copy and paste are <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> / <kbd>V</kbd>, find is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>, <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>-</kbd> / <kbd>0</kbd> change the terminal's font size. Milli's terminal shortcuts, Run, Settings and Quick settings still work.
 - **Settings → Terminal:** mode, colour theme (**Match editor**, or One Dark, Dracula, Tokyo Night, Nord, Gruvbox, Solarized, GitHub Light), font and size (the editor's by default), cursor, copy on select, scrollback and the shell to run.
 - **Fast with lots of output:** it draws with the graphics card, and a program that prints faster than the page can show is paused for a moment instead of freezing the page.
-- **Remote access:** while Milli can be reached from other machines (and always in public mode), the terminal is off until **Allow over remote access** is on: anyone who gets in gets a shell. It can also be turned off altogether.
+- **From other machines:** in a browser on another machine (or through a reverse proxy), the terminal is off until **Allow in browsers on other machines** is on: it's a shell on the computer Milli runs on. In a browser on that computer it always works. It can also be turned off altogether.
 
 ## Appearance
 
@@ -102,19 +102,20 @@ Left: save state, cursor position (click to go to a line) and tab size. Right: e
 
 ## Commands
 
-`milli` prints a link with an access token. Opening it sets a cookie and takes you to `http://localhost:7070/`, which you can bookmark. (In [public mode](#remote-access) the link has no token: opening it asks for the password.)
+**Before the first start, run `milli setup`.** It asks where Milli listens, the port, the domain of a reverse proxy (if any), the password (or none), TOTP and the terminal, with a default for each: press Enter to take it. Milli won't start until it has run; `milli setup --defaults` sets it up without questions (this machine only, port 7070, no password). Run `milli setup` again any time to change something: Enter keeps what's set.
+
+`milli` prints the link, `http://localhost:7070/` by default. Opening it shows the sign-in screen: type the password, or, without one, just press **Sign in**.
 
 | Command | What it does |
 |---|---|
+| `milli setup [--defaults]` | Set Milli up, or change how it's set up ([remote access](#remote-access)) |
 | `milli` or `milli serve [--port N]` | Start and print the link |
-| `milli serve --host 0.0.0.0` | Accept connections from other machines ([remote access](#remote-access)) |
-| `milli serve --public-url https://…` | The address users open when behind a domain or reverse proxy |
-| `milli serve --mode public` | Ask for a password ([remote access](#remote-access)); `milli config set mode public` sets it up and keeps it |
+| `milli serve --host 0.0.0.0` | Accept connections from other machines, for this run ([remote access](#remote-access)) |
+| `milli serve --public-url https://…` | The address users open when behind a domain or reverse proxy, for this run |
 | `milli url` | Print the link again |
-| `milli config` | Show the settings (port, host, public URL, mode) |
-| `milli config set <setting> <value>` / `unset <setting>` | Change a setting, or put it back to its default |
-| `milli token regenerate` | New token; old links stop working |
-| `milli password set`, `milli totp setup` / `off`, `milli signout` | Public mode's sign-in ([remote access](#remote-access)) |
+| `milli config` | Show the settings (port, host, public URL) and what signing in asks for |
+| `milli config set <setting> <value>` / `unset <setting>` | Change a setting, or put it back to its default; a running Milli restarts to use it |
+| `milli password set`, `milli totp on` / `off`, `milli signout` | Change the sign-in ([remote access](#remote-access)) |
 | `milli lang list` | Every compiler/interpreter found for each language; `*` marks the one Run uses |
 | `milli service install` / `uninstall` | Set up / remove the background service (systemd, starts at login) |
 | `milli service start` / `stop` / `restart` / `status` | Control the background service |
@@ -130,106 +131,85 @@ The service is a normal systemd user unit, so `systemctl --user status milli` an
 
 ## Remote access
 
-By default Milli only accepts connections from the machine it runs on. To use it from other computers, pick one of its two **modes**:
+Milli has no modes: where it listens and whether it has a password are your choices, made in `milli setup`.
 
-| Mode | Who gets in | For |
-|---|---|---|
-| **private** (the default) | anyone with the link `milli url` prints (it carries the access token) | your own computer, or a machine on your home network (a Raspberry Pi, say) |
-| **public** | only someone with the **password**, and the **code from your phone** if you set up TOTP | a server on the internet (an AWS EC2 instance, a VPS), best behind a domain and HTTPS |
+- **Where it listens.** **This machine only** (`127.0.0.1`, the default): only this computer can connect, directly. From elsewhere you reach it through a reverse proxy or an SSH tunnel on this machine. **Every network** (`0.0.0.0`): other machines connect directly, on your home network for instance.
+- **The password.** With one, every browser signs in with it (and with a code from your phone if you turn on TOTP). Without one, signing in is just pressing **Sign in**: anyone who can reach Milli can use it, and run anything as you. That's fine on your own computer; for anything reachable from other machines, set a password. `milli setup` warns when there's none on every network.
+- **HTTPS** is up to you. Milli doesn't deal with certificates; put a reverse proxy in front for HTTPS. Over plain HTTP, the password and your code can be read by anyone on the network in between. On your home network, or through Tailscale or an SSH tunnel (both encrypt), plain HTTP is fine.
 
-Private mode is today's link and nothing more: whoever has the link has your files and can run code as you. **Anything reachable from the internet should be in public mode.**
+### Examples
 
-### Private mode on your home network
+**Your own computer.** `milli setup --defaults`, then `milli`: this machine only, no password.
 
-```sh
-milli config set host 0.0.0.0    # listen on the network, not just this machine
-milli url                        # the link, with this machine's address
-```
+**Your home network** (a Raspberry Pi, say): in `milli setup`, choose **every network** and set a password. Open `http://<its address>:7070/` on your other computers (`milli url` prints it).
 
-Open the link once on each computer or phone at home; the browser remembers it (bookmark `http://<address>:7070/` after that). Over plain HTTP the link and your code travel unencrypted on your network. `milli token regenerate` makes a new link; old ones stop working.
+**From anywhere through an SSH tunnel:** keep Milli on this machine only, and from your laptop run `ssh -L 7070:127.0.0.1:7070 you@server`, then open `http://localhost:7070/`.
 
-When Milli in private mode can be reached from other machines, it says so when it starts and points to public mode. Putting a domain or a reverse proxy in front of private mode opens it to whoever finds the link: that's up to you, and it's what public mode is for.
+**A server on the internet** (an AWS EC2 instance, a VPS):
 
-### Public mode on a server
+1. In `milli setup` (over SSH): **this machine only**, your domain (`https://milli.example.com`), a password, and TOTP (recommended: a QR code appears in the terminal; scan it with an authenticator app such as Aegis, 2FAS, Google Authenticator, Bitwarden or 1Password, or type the key shown under it).
+2. Put a reverse proxy with HTTPS in front. It holds the certificate and passes requests to Milli on `127.0.0.1`. [Caddy](https://caddyserver.com) is the simplest: it gets the certificate by itself. Point the domain at the server, then:
 
-**1. Switch to public mode.** In a terminal on the server (over SSH):
+   ```
+   # /etc/caddy/Caddyfile
+   milli.example.com {
+       reverse_proxy localhost:7070 {
+           flush_interval -1
+       }
+   }
+   ```
 
-```sh
-milli config set mode public
-```
+   With nginx (and a certificate from certbot), the important lines are:
 
-It walks you through it:
+   ```nginx
+   location / {
+       proxy_pass http://127.0.0.1:7070;
+       proxy_http_version 1.1;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-Proto $scheme;   # tells Milli the browser used HTTPS
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # shown when Milli is opened elsewhere
+       proxy_set_header Upgrade $http_upgrade;       # the terminal
+       proxy_set_header Connection "upgrade";
+       proxy_buffering off;        # live output
+       proxy_read_timeout 1h;      # long-running programs
+   }
+   ```
 
-- **A password**: at least 12 characters, with an uppercase and a lowercase letter, a number and a symbol. It isn't shown as you type and is stored only as a slow, salted hash.
-- **Two-factor sign-in (TOTP), recommended:** a QR code appears in the terminal; scan it with an authenticator app (Aegis, 2FAS, Google Authenticator, Bitwarden, 1Password…), or type the key shown under it. Signing in then also needs the 6-digit code your app shows. You can skip it and turn it on later.
+   `X-Forwarded-Proto` tells Milli the browser used HTTPS, which turns on the HTTPS-only protections below. Milli must be at the root of the domain (`milli.example.com/`, not `milli.example.com/milli/`). Keep port 7070 closed in the server's firewall (on AWS, the security group): only the proxy needs it.
+3. Start it as a service (it runs `milli serve` without flags, so it uses what `milli setup` saved):
 
-Nothing switches until both steps are done (Ctrl+C leaves Milli in private mode). When Milli next starts in public mode it makes a new access token, so links from private mode stop working.
+   ```sh
+   milli service install
+   milli service start
+   loginctl enable-linger $USER    # once: keep it running when you're not logged in
+   ```
 
-**2. Put Milli behind a reverse proxy with HTTPS (recommended).** Without HTTPS, your password, code and files cross the network unencrypted; Milli still works, and the choice is yours. Milli doesn't deal with certificates: it stays on `127.0.0.1` and the proxy, which holds the certificate, passes requests to it. [Caddy](https://caddyserver.com) is the simplest: it gets the certificate by itself. Point the domain at the server, then:
-
-```
-# /etc/caddy/Caddyfile
-milli.example.com {
-    reverse_proxy localhost:7070 {
-        flush_interval -1
-    }
-}
-```
-
-With nginx (and a certificate from certbot), the important lines are:
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:7070;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;   # tells Milli the browser used HTTPS
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # shown when someone signs in elsewhere
-    proxy_set_header Upgrade $http_upgrade;       # the terminal
-    proxy_set_header Connection "upgrade";
-    proxy_buffering off;        # live output
-    proxy_read_timeout 1h;      # long-running programs
-}
-```
-
-`X-Forwarded-Proto` tells Milli the browser used HTTPS, which turns on the HTTPS-only protections below. Keep port 7070 closed in the server's firewall (on AWS, the security group): only the proxy needs it. `milli config set public-url https://milli.example.com` is optional; it's only the address Milli prints.
-
-**3. Start it as a service** (it runs `milli serve` without flags, so it uses what `milli config` saved):
-
-```sh
-milli service install
-milli service start
-loginctl enable-linger $USER    # once: keep it running when you're not logged in
-```
-
-The service won't start in public mode until a password is set; it says to run `milli config set mode public`. After changing a setting, run `milli service restart`.
+**Changing where it listens.** `milli setup` or `milli config set` saves the change and restarts a running Milli (the service too); programs running in it stop. If you edit `config.toml` by hand, restart Milli yourself (`milli service restart`, or Ctrl+C and `milli`).
 
 ### Signing in
 
-Open your domain: Milli asks for the password (and the code from your app). A wrong one is refused without saying which part was wrong.
+Open Milli's address: it asks for the password (and the code from your app). A wrong one is refused without saying which part was wrong. Without a password, press **Sign in**.
 
-- **One browser at a time.** Signing in somewhere new signs out the browser that was signed in; that page says where the new sign-in came from and when. If it wasn't you, change the password (below).
+- **One browser at a time.** Signing in from another browser while Milli is open in one asks first: **Open it here?** names the other browser's address and when it signed in. **Open here** closes Milli there (its unsaved changes are lost, and that page says where Milli was opened); **Cancel** leaves it be. If it wasn't you, change the password (below).
 - **Log out** is the icon at the right end of the top bar (and in Ctrl+K). With unsaved changes it asks first.
-- **Signed out by itself** after **30 minutes without typing, clicking or scrolling** (Settings → General → **Sign out after**, 5 to 1440 minutes), and about a minute after the last tab is closed. Restarting Milli, or an upgrade, keeps you signed in.
-- **Signed out while working?** The sign-in screen appears over the page, saying why. Sign in again and the page comes back with your unsaved changes.
-- **The terminal stays off** until you turn on Settings → Terminal → **Allow over remote access**: a terminal is a shell on your server.
+- **Signed out by itself** about a minute after the last tab is closed (reopen it sooner and you're still in), and, with a password, after **30 minutes without typing, clicking or scrolling** in Milli (Settings → General → **Sign out after**, 5 to 1440 minutes). Restarting Milli, or an upgrade, keeps you signed in.
+- **Signed out while working?** The page is cleared, unsaved changes too, so nothing of your code stays in that browser, and the sign-in screen says why.
+- **The terminal** is off in a browser on another machine until you turn on Settings → Terminal → **Allow in browsers on other machines** (also asked in `milli setup`).
 
-Everything about signing in is changed in a terminal on the server, never from the browser. None of these asks for the old password or code: running them on the server, as your user, is the proof. Each one signs out whoever is signed in.
+Everything about signing in is changed in a terminal on the machine, never from the browser. None of these asks for the old password or code: running them there, as your user, is the proof. Each one signs out whoever is signed in.
 
 | Command | What it does |
 |---|---|
-| `milli password set` | Set a new password (forgot it? this is how) |
-| `milli totp setup` | Turn TOTP on, or set it up again on a new phone (the old codes work until the new one is confirmed) |
+| `milli password set` | Set a new password (forgot it? this is how), or leave it empty for none (that turns TOTP off) |
+| `milli totp on` | Turn TOTP on, or set it up again on a new phone (the old codes work until the new one is confirmed); needs a password |
 | `milli totp off` | Turn TOTP off: signing in needs only the password |
 | `milli signout` | Sign out whoever is signed in, at once |
-| `milli config set mode private` | Back to private mode (the password and TOTP are kept for next time) |
 
 ### How it stays safe
 
-- **Public mode:** every request needs the signed-in session, except the sign-in page itself and the page's own files. The session's cookie can't be read by scripts, is sent only to Milli's own address, and ends with the browser. Milli keeps only a hash of it. Each TOTP code works once, so one seen over your shoulder is useless. Over HTTPS, the cookie is also sent only over HTTPS, browsers are told to use only HTTPS for your domain from then on, and a page at your address over plain HTTP can't change anything.
-- **Private mode:** every request needs the token. Its cookie is `HttpOnly` and `SameSite=Strict` (and `Secure` over HTTPS).
-- **Both:** requests must come from Milli's own page, so other sites can't make your browser use it. The page runs only Milli's own code (a strict Content-Security-Policy), so a file name or program output that looks like HTML can't run as code in it.
-- **What's yours to look after:** the server around Milli. If someone has your password and code, they have what your user has on that machine, so don't keep credentials there that reach further (on AWS: no IAM role on the instance, no `~/.aws` keys).
+- **Every request needs the signed-in session,** except the sign-in page itself and the page's own files. The session's cookie can't be read by scripts, is sent only to Milli's own address, and ends with the browser. Milli keeps only a hash of it. Each TOTP code works once, so one seen over your shoulder is useless. Over HTTPS, the cookie is also sent only over HTTPS, browsers are told to use only HTTPS for your domain from then on, and a page at your address over plain HTTP can't change anything.
+- **Requests must come from Milli's own page,** so other sites can't make your browser use it. Without a password, Milli also answers only to `localhost`, an IP address or your `public-url`, so a website can't point a name of its own at your Milli and sign in. The page runs only Milli's own code (a strict Content-Security-Policy), so a file name or program output that looks like HTML can't run as code in it.
+- **What's yours to look after:** the machine around Milli, and who can reach it. If someone has your password and code, they have what your user has on that machine, so don't keep credentials there that reach further (on AWS: no IAM role on the instance, no `~/.aws` keys).
 
 ## Top bar icon
 
@@ -271,13 +251,13 @@ In `~/.config/milli/`:
 
 | File | Contents |
 |---|---|
-| `config.toml` | Port, host, public URL and mode (change them with `milli config`) |
-| `token` | Access token (mode `0600`) |
-| `login.toml` | Public mode: the password's hash and the TOTP key (change them with `milli password set`, `milli totp setup`; mode `0600`) |
-| `session.toml` | Public mode: the signed-in browser (Milli keeps only a hash of its cookie) |
+| `config.toml` | Port, host and public URL (change them with `milli setup` or `milli config`) |
+| `token` | The top bar icon's access token, used only from this machine (mode `0600`) |
+| `login.toml` | The password's hash (or that there is none) and the TOTP key (change them with `milli setup`, `milli password set`, `milli totp on`; mode `0600`) |
+| `session.toml` | The signed-in browser (Milli keeps only a hash of its cookie) |
 | `milli.lock` | Held while Milli runs; records its PID and port |
 | `settings.toml` | Every setting: editor, languages (flags, your paths, skip folders), limits, terminal, shortcuts |
-| `state.toml` | Last folder, recent folders, language overrides, panel sizes, the timer, the terminal's tabs and splits |
+| `state.toml` | Last folder, recent folders and the files opened in them, language overrides, panel sizes, the timer, the terminal's tabs and splits |
 
 The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped. Files from older versions (`settings.json`, …) are converted the first time Milli starts.
 

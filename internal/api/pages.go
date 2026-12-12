@@ -3,8 +3,8 @@ package api
 // Prefix starts every API path: GET /languages is GET /api/v1/languages.
 const Prefix = "/api/v1"
 
-// TokenCookie is the cookie that carries the access token on every request: the server
-// sets it when a link with ?token= is opened, and the tray sends it too.
+// TokenCookie carries the access token (the token file) on the tray's requests from this
+// machine: listing the programs running and stopping one. Browsers sign in instead.
 const TokenCookie = "milli_token"
 
 // PageHeader carries the editor page's client id on API requests, so changes from a page

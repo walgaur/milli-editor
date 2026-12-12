@@ -4,7 +4,7 @@
 //   - token: the access token in every link (token.go)
 //   - settings.toml: the user's settings (settings.go, checked by rules.go)
 //   - state.toml: what Milli remembers between sessions (state.go)
-//   - login.toml, session.toml: public mode's sign-in and the signed-in session (login.go)
+//   - login.toml, session.toml: the sign-in and the signed-in session (login.go)
 //
 // The files are meant to be read and edited by hand too, so each starts with a comment
 // saying what it is, and a mistake in one is reported with its line and never
@@ -177,14 +177,15 @@ func (s *Store) read(name string, v any) (stamp, error) {
 // so these are the only comments that stay).
 var headers = map[string]string{
 	configFile: "# Milli's server: where it listens and how it's reached.\n" +
-		"# Change it with `milli config set <setting> <value>` (or here), then restart Milli.\n",
+		"# Change it with `milli setup` or `milli config set <setting> <value>` (they restart\n" +
+		"# Milli), or here, then restart Milli yourself.\n",
 	settingsFile: "# Milli settings. Change them in Settings (Ctrl+,) or here: Milli picks\n" +
 		"# up changes when the page is reloaded. Milli rewrites this file when a setting\n" +
 		"# changes, so comments of your own aren't kept.\n" +
 		"# Copy it to another computer to set Milli up the same way there.\n",
-	loginFile: "# Milli's sign-in for public mode: the password's hash and the TOTP key.\n" +
-		"# Change them with `milli password set` and `milli totp setup`; keep this file private.\n",
-	sessionFile: "# The browser signed in to Milli in public mode. Milli rewrites this file;\n" +
+	loginFile: "# Milli's sign-in: the password's hash and the TOTP key.\n" +
+		"# Change them with `milli password set` and `milli totp on|off`; keep this file private.\n",
+	sessionFile: "# The browser signed in to Milli. Milli rewrites this file;\n" +
 		"# `milli signout` signs it out.\n",
 	stateFile: "# What Milli remembers between sessions: the last folder, panel sizes, the timer.\n" +
 		"# Milli rewrites this file as you work; settings are in settings.toml.\n",

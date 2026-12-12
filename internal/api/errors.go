@@ -16,7 +16,6 @@ type ErrorDetail struct {
 // Error codes used across the API.
 const (
 	CodeBadRequest    = "bad_request"
-	CodeUnauthorized  = "unauthorized"
 	CodeForbidden     = "forbidden"
 	CodeNotFound      = "not_found"
 	CodeMethod        = "method_not_allowed" // the path exists, not with this method; Allow lists those it takes (405)
@@ -32,8 +31,9 @@ const (
 	CodeTooMany       = "too_many"           // too many of something else, e.g. terminals (429)
 	CodeInvalidPath   = "invalid_path"       // absolute, "..", or escapes the root (400)
 	CodeOpenElsewhere = "open_elsewhere"     // the editor is open in another tab, browser or device (409)
-	CodeSignIn        = "sign_in"            // public mode: sign in first (401)
-	CodeWrongSignIn   = "wrong_sign_in"      // public mode: wrong password or code (401)
-	CodeNotSetUp      = "not_set_up"         // public mode has no password yet (503)
+	CodeSignIn        = "sign_in"            // sign in first (401)
+	CodeWrongSignIn   = "wrong_sign_in"      // wrong password or code (401)
+	CodeNotSetUp      = "not_set_up"         // `milli setup` hasn't run (503)
+	CodeSignInExpired = "sign_in_expired"    // "open it here?" was answered too late: sign in again (401)
 	CodeInternal      = "internal_error"
 )

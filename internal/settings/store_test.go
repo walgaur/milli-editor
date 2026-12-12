@@ -358,7 +358,7 @@ func TestSaveSettingsRoundTrip(t *testing.T) {
 	}
 }
 
-func TestTokenStableAndRegenerate(t *testing.T) {
+func TestTokenStable(t *testing.T) {
 	st := newTestStore(t)
 	a, err := st.Token()
 	if err != nil {
@@ -374,17 +374,6 @@ func TestTokenStableAndRegenerate(t *testing.T) {
 	}
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("token perms = %v, want 0600", info.Mode().Perm())
-	}
-	c, err := st.RegenerateToken()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c == a {
-		t.Fatal("regenerated token equals old one")
-	}
-	d, _ := st.Token()
-	if d != c {
-		t.Fatal("regenerated token not persisted")
 	}
 }
 
@@ -423,6 +412,31 @@ func TestPatchState(t *testing.T) {
 	}
 	if got.LanguageOverrides["/a/y.txt"] != "python" {
 		t.Fatal("other override lost")
+	}
+}
+
+// Quick Open's recent files: kept for the recent folders only, relative, at most 20 each.
+func TestRecentFiles(t *testing.T) {
+	st := newTestStore(t)
+	if err := st.SetLastFolder("/a"); err != nil {
+		t.Fatal(err)
+	}
+	many := []string{"x.c", "x.c", "/etc/passwd", ""}
+	for i := range 30 {
+		many = append(many, fmt.Sprintf("f%d.py", i))
+	}
+	got, err := st.PatchState(api.StatePatch{RecentFiles: map[string][]string{"/a": many, "/tmp/milli-123": {"t.py"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := got.RecentFiles["/a"]; len(list) != 20 || list[0] != "x.c" || list[1] != "f0.py" {
+		t.Errorf("recent files of /a: %v", list)
+	}
+	if _, ok := got.RecentFiles["/tmp/milli-123"]; ok {
+		t.Error("kept the recent files of a folder that isn't a recent one")
+	}
+	if got, _ = st.PatchState(api.StatePatch{RecentFiles: map[string][]string{"/a": {}}}); len(got.RecentFiles) != 0 {
+		t.Errorf("an empty list doesn't remove it: %v", got.RecentFiles)
 	}
 }
 

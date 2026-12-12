@@ -36,6 +36,7 @@ var errorCodes = []struct {
 	{[]error{runner.ErrTooManyClientRuns, runner.ErrTooManyRuns}, http.StatusTooManyRequests, api.CodeTooManyRuns},
 	{[]error{terminal.ErrTooMany}, http.StatusTooManyRequests, api.CodeTooMany},
 	{[]error{auth.ErrWrongSignIn}, http.StatusUnauthorized, api.CodeWrongSignIn},
+	{[]error{auth.ErrTicketExpired}, http.StatusUnauthorized, api.CodeSignInExpired},
 	{[]error{auth.ErrNotSetUp}, http.StatusServiceUnavailable, api.CodeNotSetUp},
 }
 

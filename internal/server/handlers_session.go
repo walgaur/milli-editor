@@ -10,24 +10,17 @@ import (
 	"milli/internal/auth"
 )
 
-// Signing in, in public mode (Config.Auth). These answer without a session; the rest of
-// the API needs one (requireAuth).
+// Signing in (Config.Auth). These answer without a session; the rest of the API needs
+// one (requireAuth).
 
-// sessionStatus is GET /session: the mode, what signing in needs, whether this browser is
-// signed in, and why it was signed out.
+// sessionStatus is GET /session: what signing in needs, whether this browser is signed in,
+// and why it was signed out.
 func (s *Server) sessionStatus(w http.ResponseWriter, r *http.Request) {
-	st := api.SessionStatus{Mode: api.ModePrivate}
-	if s.cfg.Auth == nil {
-		c, err := r.Cookie(cookieName)
-		st.SignedIn = err == nil && s.validToken(c.Value)
-		writeJSON(w, http.StatusOK, st)
-		return
-	}
-	st.Mode = api.ModePublic
-	st.TOTP = s.cfg.Auth.NeedsCode()
+	var st api.SessionStatus
+	st.Password, st.TOTP = s.cfg.Auth.Needs()
 	_, ok, ended := s.cfg.Auth.Check(sessionCookie(r))
 	st.SignedIn = ok
-	if ok {
+	if ok && st.Password {
 		st.SignOutAfter = int(s.cfg.Auth.SignOutAfter().Minutes())
 	}
 	if ended != nil {
@@ -37,33 +30,68 @@ func (s *Server) sessionStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-// signIn is POST /session: the password (and the TOTP code) start a session, ending the
-// one before. HTTPS is up to whoever runs Milli (a reverse proxy in front); over it, the
-// cookie is HTTPS-only too.
+// signIn is POST /session: the password (and the TOTP code) start a session, or, while
+// another browser's session is active, get a ticket to take it over (takeOver). HTTPS is
+// up to whoever runs Milli (a reverse proxy in front); over it, the cookie is HTTPS-only
+// too.
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
-	if s.cfg.Auth == nil {
-		writeError(w, http.StatusBadRequest, api.CodeBadRequest, "Milli is in private mode: open it with the link from `milli url`.")
-		return
-	}
 	var req api.SignInRequest
 	if err := decode(w, r, maxSmallBody, &req); err != nil {
 		writeErr(w, err)
 		return
 	}
-	id, err := s.cfg.Auth.SignIn(req.Password, req.Code, clientIP(r))
-	switch {
-	case errors.Is(err, auth.ErrWrongSignIn), errors.Is(err, auth.ErrNotSetUp):
-		writeErr(w, err)
-		return
-	case err != nil:
-		// Anything else (login.toml can't be read, say) stays in the log: the message could
-		// quote the file, and this answers people who aren't signed in.
-		s.cfg.Log.Error("sign-in failed", "err", err)
-		writeError(w, http.StatusInternalServerError, api.CodeInternal, "Milli couldn't check the sign-in: its log says why.")
+	res, err := s.cfg.Auth.SignIn(req.Password, req.Code, clientIP(r), sessionCookie(r))
+	if s.signInFailed(w, err) {
 		return
 	}
-	// No expiry: the cookie ends with the browser. The server ends the session sooner when
-	// it goes unused or no page has it open.
+	w.Header().Set("Cache-Control", "no-store")
+	if res.Cookie == "" {
+		writeJSON(w, http.StatusOK, api.SignInResult{TakeOver: &api.TakeOver{
+			Ticket: res.Ticket, IP: res.Other.IP, Since: res.Other.Since,
+		}})
+		return
+	}
+	setSessionCookie(w, r, res.Cookie)
+	writeJSON(w, http.StatusOK, api.SignInResult{SignedIn: true})
+}
+
+// takeOver is POST /session/takeover: "open it here" after signIn's question. The other
+// browser's session ends; this one starts.
+func (s *Server) takeOver(w http.ResponseWriter, r *http.Request) {
+	var req api.TakeOverRequest
+	if err := decode(w, r, maxSmallBody, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	cookie, err := s.cfg.Auth.TakeOver(req.Ticket, clientIP(r))
+	if s.signInFailed(w, err) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	setSessionCookie(w, r, cookie)
+	writeJSON(w, http.StatusOK, api.SignInResult{SignedIn: true})
+}
+
+// signInFailed answers a failed sign-in (false when err is nil). An unexpected error
+// (login.toml can't be read, say) stays in the log: its message could quote the file, and
+// this answers people who aren't signed in.
+func (s *Server) signInFailed(w http.ResponseWriter, err error) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, auth.ErrWrongSignIn), errors.Is(err, auth.ErrNotSetUp), errors.Is(err, auth.ErrTicketExpired):
+		writeErr(w, err)
+	default:
+		s.cfg.Log.Error("sign-in failed", "err", err)
+		writeError(w, http.StatusInternalServerError, api.CodeInternal, "Milli couldn't check the sign-in: its log says why.")
+	}
+	return true
+}
+
+// setSessionCookie gives the browser its session. No expiry: the cookie ends with the
+// browser. The server ends the session sooner when no page has it open (or, with a
+// password, it goes unused).
+func setSessionCookie(w http.ResponseWriter, r *http.Request, id string) {
 	secure := overHTTPS(r)
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName(secure),
@@ -73,27 +101,19 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,
 	})
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // logOut is DELETE /session: Log out. The session ends on the server; the browser keeps
 // its (now useless) cookie, so the sign-in screen can still say "You logged out", until
 // the next sign-in replaces it or the browser closes.
 func (s *Server) logOut(w http.ResponseWriter, r *http.Request) {
-	if s.cfg.Auth != nil {
-		s.cfg.Auth.LogOut(sessionCookie(r))
-	}
+	s.cfg.Auth.LogOut(sessionCookie(r))
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // sessionActive is POST /session/active: the page reports typing, clicking or scrolling,
 // which keeps the session from being signed out as unused.
 func (s *Server) sessionActive(w http.ResponseWriter, r *http.Request) {
-	if s.cfg.Auth == nil {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
 	if !s.cfg.Auth.Active(sessionCookie(r)) {
 		writeError(w, http.StatusUnauthorized, api.CodeSignIn, signInMessage)
 		return

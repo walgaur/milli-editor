@@ -6,6 +6,9 @@ type State struct {
 	LastFolder string `json:"lastFolder" toml:"last_folder"` // "" = temporary files
 	// RecentFolders are opened folders, most recent first.
 	RecentFolders []string `json:"recentFolders" toml:"recent_folders"`
+	// RecentFiles are the files opened in each recent folder (by its path), most recent
+	// first, relative to it: Quick Open lists them before anything is typed.
+	RecentFiles map[string][]string `json:"recentFiles" toml:"recent_files"`
 	// LanguageOverrides maps an absolute file path to a language id.
 	LanguageOverrides map[string]string `json:"languageOverrides" toml:"language_overrides"`
 	ExplorerWidth     int               `json:"explorerWidth" toml:"explorer_width"`
@@ -74,14 +77,16 @@ type Timer struct {
 // In LanguageOverrides an empty string value removes that override (reset to auto).
 type StatePatch struct {
 	LanguageOverrides map[string]string `json:"languageOverrides,omitempty"`
-	ExplorerWidth     *int              `json:"explorerWidth,omitempty"`
-	IOPanelWidth      *int              `json:"ioPanelWidth,omitempty"`
-	StdinHeight       *int              `json:"stdinHeight,omitempty"`
-	IOPanelCollapsed  *bool             `json:"ioPanelCollapsed,omitempty"`
-	StdinCollapsed    *bool             `json:"stdinCollapsed,omitempty"`
-	OutputCollapsed   *bool             `json:"outputCollapsed,omitempty"`
-	IOMode            *string           `json:"ioMode,omitempty"`
-	TestCases         *bool             `json:"testCases,omitempty"`
-	Timer             *Timer            `json:"timer,omitempty"`
-	Terminal          *TerminalLayout   `json:"terminal,omitempty"`
+	// RecentFiles replaces the list of each folder given (an empty list removes it).
+	RecentFiles      map[string][]string `json:"recentFiles,omitempty"`
+	ExplorerWidth    *int                `json:"explorerWidth,omitempty"`
+	IOPanelWidth     *int                `json:"ioPanelWidth,omitempty"`
+	StdinHeight      *int                `json:"stdinHeight,omitempty"`
+	IOPanelCollapsed *bool               `json:"ioPanelCollapsed,omitempty"`
+	StdinCollapsed   *bool               `json:"stdinCollapsed,omitempty"`
+	OutputCollapsed  *bool               `json:"outputCollapsed,omitempty"`
+	IOMode           *string             `json:"ioMode,omitempty"`
+	TestCases        *bool               `json:"testCases,omitempty"`
+	Timer            *Timer              `json:"timer,omitempty"`
+	Terminal         *TerminalLayout     `json:"terminal,omitempty"`
 }

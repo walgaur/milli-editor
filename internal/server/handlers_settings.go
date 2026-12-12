@@ -38,7 +38,7 @@ func (h *handlers) getSettings(*http.Request) (api.Settings, error) { return h.c
 
 // putSettings saves the settings (a conflict if settings.toml changed since the page read
 // it) and applies what takes effect at once.
-func (h *handlers) putSettings(_ *http.Request, in api.Settings) (int, any, error) {
+func (h *handlers) putSettings(r *http.Request, in api.Settings) (int, any, error) {
 	saved, err := h.cfg.Settings.SaveSettings(in)
 	if err != nil {
 		return 0, nil, err
@@ -46,8 +46,9 @@ func (h *handlers) putSettings(_ *http.Request, in api.Settings) (int, any, erro
 	if h.cfg.Git != nil {
 		h.cfg.Git.Touch() // git changes may have been turned on or off
 	}
-	// Turning the terminal off (or remote use) ends the terminals that are open.
-	if h.cfg.Terminals != nil && h.terminalOff(saved.Terminal) != "" {
+	// Turning the terminal off (or, from another machine, remote use) ends the terminals
+	// that are open.
+	if h.cfg.Terminals != nil && terminalOff(saved.Terminal, !fromThisMachine(r)) != "" {
 		h.cfg.Terminals.CloseAll()
 	}
 	return http.StatusOK, saved, nil

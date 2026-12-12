@@ -7,19 +7,13 @@ import (
 
 	"github.com/coder/websocket"
 
-	"milli/internal/address"
 	"milli/internal/api"
 	"milli/internal/terminal"
 )
 
-// remote reports whether milli can be reached from other machines: it listens beyond this
-// machine, has a public URL, or is in public mode (behind a reverse proxy).
-func (h *handlers) remote() bool {
-	return !address.IsLocal(h.cfg.Host) || h.cfg.PublicURL != nil || h.cfg.Auth != nil
-}
-
-// terminalSettings returns the terminal settings, or why terminals can't be used.
-func (h *handlers) terminalSettings() (api.TerminalSettings, string) {
+// terminalSettings returns the terminal settings, or why terminals can't be used by the
+// browser that sent r.
+func (h *handlers) terminalSettings(r *http.Request) (api.TerminalSettings, string) {
 	if h.cfg.Terminals == nil {
 		return api.TerminalSettings{}, "Terminals aren't available here."
 	}
@@ -27,22 +21,23 @@ func (h *handlers) terminalSettings() (api.TerminalSettings, string) {
 	if err != nil {
 		return api.TerminalSettings{}, err.Error()
 	}
-	return st.Terminal, h.terminalOff(st.Terminal)
+	return st.Terminal, terminalOff(st.Terminal, !fromThisMachine(r))
 }
 
-// terminalOff says why terminals with these settings can't be used ("" = they can).
-func (h *handlers) terminalOff(t api.TerminalSettings) string {
+// terminalOff says why terminals with these settings can't be used ("" = they can), in a
+// browser on another machine (or through a reverse proxy) when remote.
+func terminalOff(t api.TerminalSettings, remote bool) string {
 	switch {
 	case !t.Enabled:
 		return "The terminal is turned off (Settings → Terminal)."
-	case h.remote() && !t.AllowRemote:
-		return "Milli can be reached from other machines, so the terminal is off until you allow it in Settings → Terminal."
+	case remote && !t.AllowRemote:
+		return "This browser is on another machine, so the terminal is off until you allow it in Settings → Terminal."
 	}
 	return ""
 }
 
-func (h *handlers) terminals(w http.ResponseWriter, _ *http.Request) {
-	_, disabled := h.terminalSettings()
+func (h *handlers) terminals(w http.ResponseWriter, r *http.Request) {
+	_, disabled := h.terminalSettings(r)
 	list := api.TerminalList{Terminals: []api.TerminalInfo{}, Disabled: disabled}
 	if h.cfg.Terminals != nil && disabled == "" {
 		list.Terminals = h.cfg.Terminals.List()
@@ -51,7 +46,7 @@ func (h *handlers) terminals(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *handlers) newTerminal(w http.ResponseWriter, r *http.Request) {
-	ts, disabled := h.terminalSettings()
+	ts, disabled := h.terminalSettings(r)
 	if disabled != "" {
 		writeError(w, http.StatusForbidden, api.CodeForbidden, disabled)
 		return
@@ -92,7 +87,7 @@ func (h *handlers) closeTerminal(w http.ResponseWriter, r *http.Request) {
 // connectTerminal connects the page with the editor to a terminal over a WebSocket.
 // Browsers can't add headers to a WebSocket, so the page says who it is in ?page=.
 func (h *handlers) connectTerminal(w http.ResponseWriter, r *http.Request) {
-	if _, disabled := h.terminalSettings(); disabled != "" {
+	if _, disabled := h.terminalSettings(r); disabled != "" {
 		writeError(w, http.StatusForbidden, api.CodeForbidden, disabled)
 		return
 	}

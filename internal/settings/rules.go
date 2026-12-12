@@ -33,7 +33,7 @@ type RuleSet struct {
 	MaxStatusHide int      `json:"maxStatusHidden"`
 	MemoryLimitMB Range    `json:"memoryLimitMB"`
 	OutputLimitMB Range    `json:"outputLimitMB"`
-	SignOutAfter  Range    `json:"signOutAfter"` // minutes without use (public mode)
+	SignOutAfter  Range    `json:"signOutAfter"` // minutes without use (with a password)
 
 	TerminalModes   []string `json:"terminalModes"`
 	TerminalCursors []string `json:"terminalCursors"`
@@ -95,7 +95,7 @@ const (
 	defaultMemoryMB   = 1024
 	defaultOutputMB   = 2
 	defaultScrollback = 5000
-	// DefaultSignOutAfter is how many minutes without use sign a browser out (public mode).
+	// DefaultSignOutAfter is how many minutes without use sign a browser out (with a password).
 	DefaultSignOutAfter = 30
 )
 

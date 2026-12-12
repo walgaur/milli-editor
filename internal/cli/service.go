@@ -23,6 +23,9 @@ func (a *app) serviceCmd() *cobra.Command {
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				if action == "start" || action == "restart" {
+					if err := a.checkSetUp(); err != nil {
+						return err
+					}
 					if err := checkNotRunningElsewhere(); err != nil {
 						return err
 					}
@@ -51,6 +54,22 @@ func (a *app) serviceCmd() *cobra.Command {
 		},
 	})
 	return cmd
+}
+
+// checkSetUp fails before `milli setup` has run: the service would stop at once.
+func (a *app) checkSetUp() error {
+	store, err := a.store()
+	if err != nil {
+		return err
+	}
+	l, err := store.Login()
+	if err != nil {
+		return err
+	}
+	if !l.SetUp() {
+		return errNotSetUp
+	}
+	return nil
 }
 
 // checkNotRunningElsewhere fails when milli runs outside the service (in a terminal):

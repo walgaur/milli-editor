@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,39 +16,38 @@ import (
 	"milli/internal/settings"
 )
 
-const publicPassword = "Correct-Horse-9"
+const testPassword = "Correct-Horse-9"
 
-// newPublicServer is a test server in public mode with a password (no TOTP).
-func newPublicServer(t *testing.T) *Server {
+// newPasswordServer is a test server with a password (no TOTP); nobody is signed in.
+func newPasswordServer(t *testing.T) *Server {
 	t.Helper()
 	s, _ := newTestServerWith(t, func(cfg *Config, store *settings.Store) {
-		h, err := auth.HashPassword(publicPassword)
+		h, err := auth.HashPassword(testPassword)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := store.UpdateLogin(func(l *settings.Login) error { l.Password = h; return nil }); err != nil {
+		if err := store.UpdateLogin(func(l *settings.Login) error { l.Password, l.NoPassword = h, false; return nil }); err != nil {
 			t.Fatal(err)
 		}
-		sessions, err := auth.NewSessions(store, func() time.Duration { return 30 * time.Minute },
-			slog.New(slog.NewTextHandler(io.Discard, nil)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(sessions.Close)
-		cfg.Auth = sessions
 	})
 	return s
 }
 
-// overHTTPS is what a reverse proxy with HTTPS on this machine adds.
+// overHTTPSHeaders is what a reverse proxy with HTTPS on this machine adds.
 var overHTTPSHeaders = map[string]string{"X-Forwarded-Proto": "https"}
 
-// signIn signs in over HTTPS and returns the session cookie.
-func signIn(t *testing.T, s *Server, ip string) string {
+// signInAs posts the password over HTTPS (through a proxy, from ip) and returns the answer.
+func signInAs(t *testing.T, s *Server, ip string) *httptest.ResponseRecorder {
 	t.Helper()
-	rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":"` + publicPassword + `"}`,
-		noCookie: true, headers: map[string]string{"X-Forwarded-Proto": "https", "X-Real-IP": ip}, remoteAddr: "127.0.0.1:40000"})
-	if rec.Code != http.StatusNoContent {
+	return do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":"` + testPassword + `"}`,
+		noCookie: true, headers: map[string]string{"X-Forwarded-Proto": "https", "X-Real-IP": ip}})
+}
+
+// sessionFrom checks a signed-in answer and returns its session cookie.
+func sessionFrom(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var res api.SignInResult
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &res) != nil || !res.SignedIn {
 		t.Fatalf("sign in: %d %s", rec.Code, rec.Body)
 	}
 	for _, c := range rec.Result().Cookies() {
@@ -64,6 +62,12 @@ func signIn(t *testing.T, s *Server, ip string) string {
 	return ""
 }
 
+// signIn signs in over HTTPS where nobody else is signed in, and returns the session.
+func signIn(t *testing.T, s *Server, ip string) string {
+	t.Helper()
+	return sessionFrom(t, signInAs(t, s, ip))
+}
+
 func sessionStatus(t *testing.T, s *Server, r req) api.SessionStatus {
 	t.Helper()
 	r.method, r.path = "GET", "/api/v1/session"
@@ -75,20 +79,24 @@ func sessionStatus(t *testing.T, s *Server, r req) api.SessionStatus {
 	return st
 }
 
-func TestPublicModeSignIn(t *testing.T) {
-	s := newPublicServer(t)
+func TestSignInWithPassword(t *testing.T) {
+	s := newPasswordServer(t)
 
 	st := sessionStatus(t, s, req{noCookie: true})
-	if st.Mode != api.ModePublic || st.SignedIn || st.TOTP {
+	if st.SignedIn || !st.Password || st.TOTP {
 		t.Fatalf("status before signing in: %+v", st)
 	}
 	rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":"nope"}`, noCookie: true, headers: overHTTPSHeaders})
 	if rec.Code != http.StatusUnauthorized || errCode(t, rec) != api.CodeWrongSignIn || len(rec.Result().Cookies()) != 0 {
 		t.Fatalf("wrong password: %d %s", rec.Code, rec.Body)
 	}
+	rec = do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":""}`, noCookie: true, headers: overHTTPSHeaders})
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("no password typed: %d %s", rec.Code, rec.Body)
+	}
 
 	first := signIn(t, s, "203.0.113.5")
-	if st := sessionStatus(t, s, req{noCookie: true, session: first, headers: overHTTPSHeaders}); !st.SignedIn || st.SignOutAfter != 30 {
+	if st := sessionStatus(t, s, req{session: first, headers: overHTTPSHeaders}); !st.SignedIn || st.SignOutAfter != 30 {
 		t.Fatalf("status when signed in: %+v", st)
 	}
 
@@ -98,11 +106,11 @@ func TestPublicModeSignIn(t *testing.T) {
 		r    req
 		want int
 	}{
-		{"session", req{session: first, noCookie: true}, 200},
+		{"session", req{session: first}, 200},
 		{"nothing", req{noCookie: true}, 401},
-		{"made-up session", req{session: "abc", noCookie: true}, 401},
-		{"token, not what the tray does", req{}, 401},
-		{"another domain (behind a proxy)", req{session: first, noCookie: true, host: "milli.example.com"}, 200},
+		{"made-up session", req{session: "abc"}, 401},
+		{"token, not what the tray does", req{noCookie: true, token: testToken}, 401},
+		{"another domain (behind a proxy)", req{session: first, host: "milli.example.com"}, 200},
 	} {
 		tc.r.method, tc.r.path = "GET", "/api/v1/languages"
 		if rec := do(t, s, tc.r); rec.Code != tc.want {
@@ -119,51 +127,70 @@ func TestPublicModeSignIn(t *testing.T) {
 		r       req
 		through bool
 	}{
-		{"tray lists the runs", req{method: "GET", path: "/api/v1/runs", remoteAddr: "127.0.0.1:5000"}, true},
-		{"tray stops a run", req{method: "POST", path: "/api/v1/run/r1/stop", remoteAddr: "127.0.0.1:5000"}, true},
-		{"through the proxy", req{method: "GET", path: "/api/v1/runs", remoteAddr: "127.0.0.1:5000", headers: map[string]string{"X-Forwarded-For": "203.0.113.5"}}, false},
+		{"tray lists the runs", req{method: "GET", path: "/api/v1/runs"}, true},
+		{"tray stops a run", req{method: "POST", path: "/api/v1/run/r1/stop"}, true},
+		{"through the proxy", req{method: "GET", path: "/api/v1/runs", headers: map[string]string{"X-Forwarded-For": "203.0.113.5"}}, false},
 		{"from another machine", req{method: "GET", path: "/api/v1/runs", remoteAddr: "203.0.113.5:5000"}, false},
-		{"files", req{method: "GET", path: "/api/v1/fs/tree", remoteAddr: "127.0.0.1:5000"}, false},
-		{"terminals", req{method: "POST", path: "/api/v1/terminals", body: "{}", remoteAddr: "127.0.0.1:5000"}, false},
+		{"files", req{method: "GET", path: "/api/v1/fs/tree"}, false},
+		{"terminals", req{method: "POST", path: "/api/v1/terminals", body: "{}"}, false},
 	} {
+		tc.r.noCookie, tc.r.token = true, testToken
 		if rec := do(t, s, tc.r); (rec.Code != http.StatusUnauthorized) != tc.through {
 			t.Errorf("token, %s: %d (%s)", tc.name, rec.Code, rec.Body)
 		}
 	}
 
-	// The newest sign-in wins: the old browser is told where it came from.
-	second := signIn(t, s, "198.51.100.7")
-	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages", session: first, noCookie: true}); rec.Code != 401 {
+	// Another browser while the first is signed in: asked first; nothing changes yet.
+	rec = signInAs(t, s, "198.51.100.7")
+	var res api.SignInResult
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &res) != nil || res.SignedIn || res.TakeOver == nil ||
+		res.TakeOver.IP != "203.0.113.5" || res.TakeOver.Ticket == "" || len(rec.Result().Cookies()) != 0 {
+		t.Fatalf("second browser: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages", session: first}); rec.Code != 200 {
+		t.Errorf("the first browser lost its session before the question was answered: %d", rec.Code)
+	}
+	rec = do(t, s, req{method: "POST", path: "/api/v1/session/takeover", body: `{"ticket":"made-up"}`, noCookie: true, headers: overHTTPSHeaders})
+	if rec.Code != http.StatusUnauthorized || errCode(t, rec) != api.CodeSignInExpired {
+		t.Errorf("a made-up ticket: %d %s", rec.Code, rec.Body)
+	}
+	// "Open it here": the old browser is told where the new sign-in came from.
+	second := sessionFrom(t, do(t, s, req{method: "POST", path: "/api/v1/session/takeover",
+		body: `{"ticket":"` + res.TakeOver.Ticket + `"}`, noCookie: true,
+		headers: map[string]string{"X-Forwarded-Proto": "https", "X-Real-IP": "198.51.100.7"}}))
+	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages", session: first}); rec.Code != 401 {
 		t.Errorf("old session still works: %d", rec.Code)
 	}
-	if st := sessionStatus(t, s, req{noCookie: true, session: first}); st.SignedIn || st.Ended == nil ||
+	if st := sessionStatus(t, s, req{session: first}); st.SignedIn || st.Ended == nil ||
 		st.Ended.Reason != settings.SignedOutElsewhere || st.Ended.IP != "198.51.100.7" {
 		t.Errorf("old browser told %+v / %+v", st, st.Ended)
 	}
 
 	// Log out ends it; the browser is told why afterwards.
-	rec = do(t, s, req{method: "DELETE", path: "/api/v1/session", session: second, noCookie: true})
+	rec = do(t, s, req{method: "DELETE", path: "/api/v1/session", session: second})
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("log out: %d", rec.Code)
 	}
-	if st := sessionStatus(t, s, req{noCookie: true, session: second}); st.SignedIn || st.Ended == nil || st.Ended.Reason != settings.SignedOutLogOut {
+	if st := sessionStatus(t, s, req{session: second}); st.SignedIn || st.Ended == nil || st.Ended.Reason != settings.SignedOutLogOut {
 		t.Errorf("after logging out: %+v", st)
 	}
-	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages", session: second, noCookie: true}); rec.Code != 401 {
+	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages", session: second}); rec.Code != 401 {
 		t.Errorf("session works after logging out: %d", rec.Code)
 	}
-	if rec := do(t, s, req{method: "POST", path: "/api/v1/session/active", session: second, noCookie: true}); rec.Code != 401 {
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/session/active", session: second}); rec.Code != 401 {
 		t.Errorf("activity after logging out: %d", rec.Code)
 	}
+	// Nobody signed in now: the next sign-in isn't asked anything.
+	signIn(t, s, "198.51.100.7")
 }
 
-func TestPublicModeRules(t *testing.T) {
-	s := newPublicServer(t)
+func TestSignInRules(t *testing.T) {
+	s := newPasswordServer(t)
 
-	// A link with the token doesn't sign in: it's only taken off the address.
+	// A link with a token is just the page: nothing signs in.
 	rec := do(t, s, req{method: "GET", path: "/?token=" + testToken, noCookie: true})
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" || len(rec.Result().Cookies()) != 0 {
-		t.Fatalf("token link: %d %q %v", rec.Code, rec.Header().Get("Location"), rec.Result().Cookies())
+	if rec.Code != http.StatusOK || len(rec.Result().Cookies()) != 0 {
+		t.Fatalf("token link: %d %v", rec.Code, rec.Result().Cookies())
 	}
 	// Over HTTPS, browsers are told to keep to HTTPS.
 	if rec := do(t, s, req{method: "GET", path: "/", headers: overHTTPSHeaders}); rec.Header().Get("Strict-Transport-Security") == "" {
@@ -174,7 +201,7 @@ func TestPublicModeRules(t *testing.T) {
 	}
 	// Requests from other sites are still refused.
 	cookie := signIn(t, s, "203.0.113.5")
-	rec = do(t, s, req{method: "POST", path: "/api/v1/run/start", body: `{}`, session: cookie, noCookie: true, origin: "https://evil.example"})
+	rec = do(t, s, req{method: "POST", path: "/api/v1/run/start", body: `{}`, session: cookie, origin: "https://evil.example"})
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("cross-origin request: %d", rec.Code)
 	}
@@ -187,23 +214,17 @@ func TestPublicModeRules(t *testing.T) {
 		{"PUT", "https://milli.example.com", 400}, // through to the handler (an empty body)
 		{"GET", "http://milli.example.com", 200},  // reading: it can't see the answer anyway
 	} {
-		rec = do(t, s, req{method: tc.method, path: "/api/v1/settings", session: cookie, noCookie: true, host: "milli.example.com",
+		rec = do(t, s, req{method: tc.method, path: "/api/v1/settings", session: cookie, host: "milli.example.com",
 			origin: tc.origin, headers: overHTTPSHeaders})
 		if rec.Code != tc.want {
 			t.Errorf("%s from %s over HTTPS: %d, want %d", tc.method, tc.origin, rec.Code, tc.want)
 		}
 	}
-	// The terminal stays off until it's allowed for remote use.
-	var list api.TerminalList
-	rec = do(t, s, req{method: "GET", path: "/api/v1/terminals", session: cookie, noCookie: true})
-	if json.Unmarshal(rec.Body.Bytes(), &list) != nil || list.Disabled == "" {
-		t.Errorf("terminal in public mode: %s", rec.Body)
-	}
 }
 
 // A session that ends closes the requests running within it (its event stream).
-func TestPublicModeEndsOpenStreams(t *testing.T) {
-	s := newPublicServer(t)
+func TestSignOutEndsOpenStreams(t *testing.T) {
+	s := newPasswordServer(t)
 	cookie := signIn(t, s, "203.0.113.5")
 	srv := httptest.NewServer(s.handler)
 	defer srv.Close()
@@ -218,7 +239,7 @@ func TestPublicModeEndsOpenStreams(t *testing.T) {
 	done := make(chan struct{})
 	go func() { _, _ = io.Copy(io.Discard, res.Body); close(done) }()
 
-	do(t, s, req{method: "DELETE", path: "/api/v1/session", session: cookie, noCookie: true})
+	do(t, s, req{method: "DELETE", path: "/api/v1/session", session: cookie})
 	select {
 	case <-done:
 	case <-time.After(3 * time.Second):
@@ -226,17 +247,32 @@ func TestPublicModeEndsOpenStreams(t *testing.T) {
 	}
 }
 
-func TestPrivateModeSessionStatus(t *testing.T) {
-	s, _ := newTestServer(t)
-	if st := sessionStatus(t, s, req{}); st.Mode != api.ModePrivate || !st.SignedIn {
-		t.Errorf("with the token: %+v", st)
+// Without a password, Sign in alone signs in, and only by a name nobody else controls.
+func TestSignInWithoutPassword(t *testing.T) {
+	s, _ := newTestServer(t) // set up without a password; a browser is signed in
+	if st := sessionStatus(t, s, req{noCookie: true}); st.SignedIn || st.Password || st.TOTP {
+		t.Errorf("status: %+v", st)
 	}
-	if st := sessionStatus(t, s, req{noCookie: true}); st.SignedIn {
-		t.Errorf("without the token: %+v", st)
+	if st := sessionStatus(t, s, req{}); !st.SignedIn || st.SignOutAfter != 0 {
+		t.Errorf("status when signed in: %+v (no password: never signed out for going unused)", st)
 	}
-	rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":"x"}`, headers: overHTTPSHeaders})
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("signing in, in private mode: %d", rec.Code)
+	// Another browser is asked first, like with a password.
+	rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":""}`, noCookie: true})
+	var res api.SignInResult
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &res) != nil || res.TakeOver == nil {
+		t.Fatalf("another browser: %d %s", rec.Code, rec.Body)
+	}
+	// A page on another site's name for this machine (DNS rebinding) can't sign in.
+	for _, h := range []string{"evil.example", "evil.example:7070", "localhost.evil.example"} {
+		rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":""}`, noCookie: true, host: h})
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("signing in from %s: %d", h, rec.Code)
+		}
+	}
+	for _, h := range []string{"localhost:7070", "127.0.0.1:7070", "[::1]:7070", "192.168.1.20:7070", "203.0.113.5"} {
+		if rec := do(t, s, req{method: "GET", path: "/api/v1/session", noCookie: true, host: h}); rec.Code != http.StatusOK {
+			t.Errorf("%s: %d", h, rec.Code)
+		}
 	}
 }
 
@@ -265,9 +301,8 @@ func TestClientIP(t *testing.T) {
 	}
 }
 
-// Every API route refuses a request that isn't signed in: in public mode without the
-// session, in private mode without the token. The routes are read from routes.go itself,
-// so a route added later is checked too.
+// Every API route refuses a request that isn't signed in, with a password or without. The
+// routes are read from routes.go itself, so a route added later is checked too.
 func TestEveryRouteNeedsSignIn(t *testing.T) {
 	src, err := os.ReadFile("routes.go")
 	if err != nil {
@@ -278,8 +313,8 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 		t.Fatalf("found only %d routes in routes.go: has the way routes are written changed?", len(found))
 	}
 	params := regexp.MustCompile(`\{[^}]+\}`)
-	public := newPublicServer(t)
-	private, _ := newTestServer(t)
+	password := newPasswordServer(t)
+	none, _ := newTestServer(t)
 	for _, m := range found {
 		method, path := m[1], "/api/v1"+params.ReplaceAllString(m[2], "x1")
 		for _, tc := range []struct {
@@ -287,11 +322,12 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 			s    *Server
 			r    req
 		}{
-			{"public, nothing", public, req{noCookie: true}},
-			{"public, a made-up session", public, req{noCookie: true, session: "0123456789abcdef"}},
-			{"public, a wrong token", public, req{cookie: "nope"}},
-			{"private, nothing", private, req{noCookie: true}},
-			{"private, a wrong token", private, req{cookie: "nope"}},
+			{"password, nothing", password, req{noCookie: true}},
+			{"password, a made-up session", password, req{session: "0123456789abcdef"}},
+			{"password, a wrong token", password, req{noCookie: true, token: "nope"}},
+			{"password, the token from another machine", password, req{noCookie: true, token: testToken, remoteAddr: "203.0.113.5:4000"}},
+			{"no password, nothing", none, req{noCookie: true}},
+			{"no password, a made-up session", none, req{session: "0123456789abcdef"}},
 		} {
 			tc.r.method, tc.r.path, tc.r.body = method, path, "{}"
 			if rec := do(t, tc.s, tc.r); rec.Code != http.StatusUnauthorized {
@@ -305,15 +341,7 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 // sign-in page: the message could hold the TOTP key.
 func TestSignInDoesNotQuoteLoginFile(t *testing.T) {
 	var dir string
-	s, _ := newTestServerWith(t, func(cfg *Config, store *settings.Store) {
-		sessions, err := auth.NewSessions(store, func() time.Duration { return 30 * time.Minute },
-			slog.New(slog.NewTextHandler(io.Discard, nil)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		cfg.Auth = sessions
-		dir = store.Dir()
-	})
+	s, _ := newTestServerWith(t, func(_ *Config, store *settings.Store) { dir = store.Dir() })
 	if err := os.WriteFile(dir+"/login.toml", []byte("[totp]\nsecret = JBSWY3DPEHPK3PXP\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -326,10 +354,10 @@ func TestSignInDoesNotQuoteLoginFile(t *testing.T) {
 // HTTPS is up to whoever runs Milli: signing in works over plain HTTP too, with a cookie
 // that isn't HTTPS-only. Over HTTPS only the __Host- cookie counts, which nothing else can
 // have set.
-func TestPublicModeOverPlainHTTP(t *testing.T) {
-	s := newPublicServer(t)
-	rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":"` + publicPassword + `"}`, noCookie: true})
-	if rec.Code != http.StatusNoContent {
+func TestSignInOverPlainHTTP(t *testing.T) {
+	s := newPasswordServer(t)
+	rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":"` + testPassword + `"}`, noCookie: true})
+	if rec.Code != http.StatusOK {
 		t.Fatalf("sign in over HTTP: %d %s", rec.Code, rec.Body)
 	}
 	cookies := rec.Result().Cookies()
@@ -340,7 +368,7 @@ func TestPublicModeOverPlainHTTP(t *testing.T) {
 		t.Error("Strict-Transport-Security over plain HTTP")
 	}
 	plain := cookies[0].Value
-	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages", session: plain, noCookie: true}); rec.Code != 200 {
+	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages", session: plain}); rec.Code != 200 {
 		t.Errorf("API over HTTP with the session: %d", rec.Code)
 	}
 	// The plain-HTTP cookie doesn't count over HTTPS (only the __Host- one does).
@@ -348,6 +376,7 @@ func TestPublicModeOverPlainHTTP(t *testing.T) {
 	r.Host = host
 	r.Header.Set("X-Forwarded-Proto", "https")
 	r.AddCookie(&http.Cookie{Name: api.SessionCookieHTTP, Value: plain})
+	r.RemoteAddr = "127.0.0.1:50000"
 	rec = httptest.NewRecorder()
 	s.handler.ServeHTTP(rec, r)
 	if rec.Code != http.StatusUnauthorized {

@@ -45,3 +45,24 @@ func TestNoRestartWhenStopped(t *testing.T) {
 		t.Fatalf("a normal stop asked for %v", err)
 	}
 }
+
+// After an upgrade, a Milli that was never set up keeps running (the new version would
+// refuse to start) until `milli setup` has run.
+func TestRestartWaitsForSetup(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	replaced := make(chan struct{})
+	var setUp atomic.Bool
+	go restartWhenReady(ctx, cancel, replaced, "/usr/bin/milli", nil, setUp.Load, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	close(replaced)
+	time.Sleep(50 * time.Millisecond)
+	if ctx.Err() != nil {
+		t.Fatal("restarted before setup")
+	}
+	setUp.Store(true)
+	select {
+	case <-ctx.Done():
+	case <-time.After(idleEvery + time.Second):
+		t.Fatal("didn't restart once set up")
+	}
+}

@@ -4,12 +4,13 @@ import (
 	"time"
 )
 
-// Public mode's sign-in lives in two files, each written by one side only, so neither
-// overwrites the other's change:
+// Signing in lives in two files, each written by one side only, so neither overwrites the
+// other's change:
 //
-//   - login.toml (written by the CLI: `milli password set`, `milli totp setup`, `milli
-//     signout`): the password's hash, the TOTP key, and when everyone was last signed out
-//     from the command line. The server only reads it.
+//   - login.toml (written by the CLI: `milli setup`, `milli password set`, `milli totp
+//     on|off`, `milli signout`): the password's hash (or that there is none), the TOTP key,
+//     and when everyone was last signed out from the command line. The server only reads
+//     it. Milli doesn't start until it exists (`milli setup`).
 //   - session.toml (written by the server): the one signed-in session, how the one before
 //     it ended (for the page that had it), and the last TOTP code used.
 //
@@ -23,11 +24,18 @@ const (
 // Login is login.toml: what signing in checks.
 type Login struct {
 	Password *PasswordHash `toml:"password,omitempty"`
-	TOTP     *TOTPKey      `toml:"totp,omitempty"`
+	// NoPassword: set up without a password (signing in is pressing Sign in). TOTP can't be
+	// on then.
+	NoPassword bool     `toml:"no_password,omitempty"`
+	TOTP       *TOTPKey `toml:"totp,omitempty"`
 	// SignOut ends every session started before it: set whenever the password or the TOTP
 	// changes, and by `milli signout`.
 	SignOut *SignOutMark `toml:"sign_out,omitempty"`
 }
+
+// SetUp reports whether `milli setup` (or `milli password set`) has run: there is a
+// password, or there is deliberately none.
+func (l Login) SetUp() bool { return l.Password != nil || l.NoPassword }
 
 // PasswordHash is a password stored as a slow, salted hash (the password itself is never
 // kept). Algorithm names how: "pbkdf2-sha256".
@@ -58,7 +66,7 @@ const (
 	SignedOutClosed    = "closed"    // no page had it open for a while
 	SignedOutCommand   = "command"   // `milli signout`
 	SignedOutPassword  = "password"  // the password changed
-	SignedOutTOTP      = "totp"      // TOTP was set up again or turned off
+	SignedOutTOTP      = "totp"      // TOTP was turned on (again) or off
 )
 
 // SessionFile is session.toml.

@@ -20,6 +20,7 @@ import (
 
 	"milli/internal/address"
 	"milli/internal/api"
+	"milli/internal/auth"
 	"milli/internal/git"
 	"milli/internal/runner"
 	"milli/internal/settings"
@@ -127,7 +128,25 @@ func newTestServer(t *testing.T) (*Server, string) {
 	return newTestServerWith(t, nil)
 }
 
-// newTestServerWith is newTestServer with a last say on the config (e.g. public mode).
+// sessions are the test servers' signed-in sessions, by their Auth (servers made from
+// another one's config share it): what do sends unless told otherwise.
+var sessions sync.Map // *auth.Sessions → string
+
+// sessionOf is the session newTestServerWith signed in with ("" when it has a password).
+func sessionOf(s *Server) string {
+	v, _ := sessions.Load(s.cfg.Auth)
+	id, _ := v.(string)
+	return id
+}
+
+// sessionCookieOf is that session as a plain-HTTP cookie, for requests made without do.
+func sessionCookieOf(s *Server) *http.Cookie {
+	return &http.Cookie{Name: api.SessionCookieHTTP, Value: sessionOf(s)}
+}
+
+// newTestServerWith is newTestServer with a last say on the config and login.toml (e.g. a
+// password). Milli is set up without a password and, unless change gave it one, a browser
+// is signed in (sessionOf).
 func newTestServerWith(t *testing.T, change func(*Config, *settings.Store)) (*Server, string) {
 	t.Helper()
 	store, err := settings.NewStore(filepath.Join(t.TempDir(), "cfg"), map[string]string{"c": "-O2"})
@@ -146,9 +165,18 @@ func newTestServerWith(t *testing.T, change func(*Config, *settings.Store)) (*Se
 	if err := ws.Open(root); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.UpdateLogin(func(l *settings.Login) error { l.NoPassword = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	signIns, err := auth.NewSessions(store, func() time.Duration { return 30 * time.Minute }, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(signIns.Close)
 	cfg := Config{
 		Port:      testPort,
 		Token:     func() string { return testToken },
+		Auth:      signIns,
 		Languages: fakeLanguages{},
 		Settings:  store,
 		Runner:    fakeRunner{},
@@ -160,18 +188,30 @@ func newTestServerWith(t *testing.T, change func(*Config, *settings.Store)) (*Se
 	if change != nil {
 		change(&cfg, store)
 	}
-	return New(cfg), root
+	srv := New(cfg)
+	if password, _ := cfg.Auth.Needs(); !password {
+		rec := do(t, srv, req{method: "POST", path: "/api/v1/session", body: `{"password":""}`, noCookie: true})
+		var id string
+		for _, c := range rec.Result().Cookies() {
+			id = c.Value
+		}
+		if rec.Code != http.StatusOK || id == "" {
+			t.Fatalf("sign in: %d %s", rec.Code, rec.Body)
+		}
+		sessions.Store(cfg.Auth, id)
+	}
+	return srv, root
 }
 
 type req struct {
 	method, path, body string
 	host, origin       string
-	noCookie           bool
-	cookie             string
+	noCookie           bool   // no session (unless session says one)
+	session            string // the session cookie, in place of the test server's
+	token              string // the tray's token cookie
 	page               string // X-Milli-Page
-	session            string // the milli_session cookie (public mode)
 	headers            map[string]string
-	remoteAddr         string
+	remoteAddr         string // default: this machine
 }
 
 func do(t *testing.T, s *Server, r req) *httptest.ResponseRecorder {
@@ -187,26 +227,27 @@ func do(t *testing.T, s *Server, r req) *httptest.ResponseRecorder {
 	if r.page != "" {
 		hr.Header.Set(pageHeader, r.page)
 	}
-	if r.session != "" {
+	session := r.session
+	if session == "" && !r.noCookie {
+		session = sessionOf(s)
+	}
+	if session != "" {
 		// The browser has the cookie its sign-in set: the HTTPS one or the plain HTTP one.
 		name := api.SessionCookieHTTP
 		if r.headers["X-Forwarded-Proto"] == "https" {
 			name = api.SessionCookie
 		}
-		hr.AddCookie(&http.Cookie{Name: name, Value: r.session})
+		hr.AddCookie(&http.Cookie{Name: name, Value: session})
+	}
+	if r.token != "" {
+		hr.AddCookie(&http.Cookie{Name: cookieName, Value: r.token})
 	}
 	for k, v := range r.headers {
 		hr.Header.Set(k, v)
 	}
+	hr.RemoteAddr = "127.0.0.1:50000"
 	if r.remoteAddr != "" {
 		hr.RemoteAddr = r.remoteAddr
-	}
-	if !r.noCookie {
-		val := testToken
-		if r.cookie != "" {
-			val = r.cookie
-		}
-		hr.AddCookie(&http.Cookie{Name: cookieName, Value: val})
 	}
 	rec := httptest.NewRecorder()
 	s.handler.ServeHTTP(rec, hr)
@@ -232,10 +273,13 @@ func TestSecurityMiddleware(t *testing.T) {
 	}{
 		{"api with cookie", req{method: "GET", path: "/api/v1/languages"}, 200, ""},
 		{"127.0.0.1 host", req{method: "GET", path: "/api/v1/languages", host: "127.0.0.1:7070"}, 200, ""},
-		{"api without cookie", req{method: "GET", path: "/api/v1/languages", noCookie: true}, 401, api.CodeUnauthorized},
-		{"api wrong cookie", req{method: "GET", path: "/api/v1/languages", cookie: "nope"}, 401, api.CodeUnauthorized},
+		{"api without cookie", req{method: "GET", path: "/api/v1/languages", noCookie: true}, 401, api.CodeSignIn},
+		{"api wrong cookie", req{method: "GET", path: "/api/v1/languages", session: "nope"}, 401, api.CodeSignIn},
+		{"api with the token", req{method: "GET", path: "/api/v1/languages", noCookie: true, token: testToken}, 401, api.CodeSignIn},
 		{"rebinding host", req{method: "GET", path: "/api/v1/languages", host: "evil.example:7070"}, 403, api.CodeForbidden},
-		{"wrong port host", req{method: "GET", path: "/api/v1/languages", host: "localhost:9999"}, 403, api.CodeForbidden},
+		{"rebinding host, signing in", req{method: "POST", path: "/api/v1/session", body: `{"password":""}`, noCookie: true, host: "evil.example:7070"}, 403, api.CodeForbidden},
+		{"another port", req{method: "GET", path: "/api/v1/languages", host: "localhost:9999"}, 200, ""},
+		{"an IP address", req{method: "GET", path: "/api/v1/languages", host: "192.168.1.20:7070"}, 200, ""},
 		{"same origin", req{method: "GET", path: "/api/v1/languages", origin: "http://localhost:7070"}, 200, ""},
 		{"cross origin", req{method: "POST", path: "/api/v1/run/start", origin: "http://evil.example", body: `{}`}, 403, api.CodeForbidden},
 		{"null origin", req{method: "GET", path: "/api/v1/languages", origin: "null"}, 403, api.CodeForbidden},
@@ -254,28 +298,6 @@ func TestSecurityMiddleware(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestTokenLogin(t *testing.T) {
-	s, _ := newTestServer(t)
-
-	rec := do(t, s, req{method: "GET", path: "/?token=" + testToken, noCookie: true})
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
-		t.Fatalf("status %d location %q", rec.Code, rec.Header().Get("Location"))
-	}
-	cookies := rec.Result().Cookies()
-	if len(cookies) != 1 {
-		t.Fatalf("cookies = %v", cookies)
-	}
-	c := cookies[0]
-	if c.Name != cookieName || c.Value != testToken || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
-		t.Fatalf("bad cookie: %+v", c)
-	}
-
-	rec = do(t, s, req{method: "GET", path: "/?token=wrong", noCookie: true})
-	if rec.Code != http.StatusSeeOther || len(rec.Result().Cookies()) != 0 {
-		t.Fatalf("invalid token: status %d cookies %v", rec.Code, rec.Result().Cookies())
 	}
 }
 
@@ -409,10 +431,10 @@ func TestFileEventsOnEventStream(t *testing.T) {
 	ts := httptest.NewServer(s.handler)
 	t.Cleanup(ts.Close) // after the stream is cancelled (cleanups run last-first)
 
-	stream := openEvents(t, ts, "")
+	stream := openEvents(t, s, ts, "")
 	create, _ := http.NewRequest("POST", ts.URL+"/api/v1/fs/file", strings.NewReader(`{"path":"new.py"}`))
 	create.Host = host
-	create.AddCookie(&http.Cookie{Name: cookieName, Value: testToken})
+	create.AddCookie(sessionCookieOf(s))
 	if cr, err := http.DefaultClient.Do(create); err != nil || cr.StatusCode != 201 {
 		t.Fatalf("create: %v %v", err, cr)
 	}
@@ -427,13 +449,13 @@ type eventStream struct {
 
 // openEvents opens the event stream with the given query ("" for none) and checks it is
 // Server-Sent Events.
-func openEvents(t *testing.T, ts *httptest.Server, query string) *eventStream {
+func openEvents(t *testing.T, s *Server, ts *httptest.Server, query string) *eventStream {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	r, _ := http.NewRequestWithContext(ctx, "GET", ts.URL+"/api/v1/events"+query, nil)
 	r.Host = host
-	r.AddCookie(&http.Cookie{Name: cookieName, Value: testToken})
+	r.AddCookie(sessionCookieOf(s))
 	resp, err := http.DefaultClient.Do(r)
 	if err != nil {
 		t.Fatal(err)
@@ -549,7 +571,7 @@ func TestSystemOnEventStream(t *testing.T) {
 	s.handler = s.routes()
 	ts := httptest.NewServer(s.handler)
 	t.Cleanup(ts.Close) // after the stream is cancelled (cleanups run last-first)
-	stream := openEvents(t, ts, "?system=1")
+	stream := openEvents(t, s, ts, "?system=1")
 	stream.waitFor(t, "event: system\ndata: {")
 	if !strings.Contains(stream.got, `"time":2`) {
 		t.Fatalf("stream = %q", stream.got)
@@ -567,7 +589,7 @@ func TestRunStartAndPageEvents(t *testing.T) {
 		t.Helper()
 		r, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+path, nil)
 		r.Host = host
-		r.AddCookie(&http.Cookie{Name: "milli_token", Value: testToken})
+		r.AddCookie(sessionCookieOf(s))
 		res, err := http.DefaultClient.Do(r)
 		if err != nil {
 			t.Fatal(err)
@@ -670,22 +692,25 @@ func newServerWith(t *testing.T, host, public string) *Server {
 func TestRemoteAccess(t *testing.T) {
 	exposed := newServerWith(t, "0.0.0.0", "")
 	proxied := newServerWith(t, "", "https://milli.example.com")
+	withPassword := newPasswordServer(t)
+	signedIn := signIn(t, withPassword, "203.0.113.5")
 	tests := []struct {
 		name   string
 		s      *Server
 		r      req
 		status int
 	}{
-		// Listening on every interface: any address reaches it, the token still guards it.
+		// Listening on every interface, no password: by IP address only (a domain could be
+		// someone else's name for this machine: DNS rebinding).
 		{"exposed: public IP", exposed, req{method: "GET", path: "/api/v1/languages", host: "203.0.113.5:7070"}, 200},
-		{"exposed: domain", exposed, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com:7070"}, 200},
+		{"exposed: domain", exposed, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com:7070"}, 403},
 		{"exposed: same-origin POST", exposed, req{method: "POST", path: "/api/v1/run/start", host: "203.0.113.5:7070",
 			origin: "http://203.0.113.5:7070", body: `{"client":"c1"}`}, 202},
 		{"exposed: cross-origin POST", exposed, req{method: "POST", path: "/api/v1/run/start", host: "203.0.113.5:7070",
 			origin: "http://evil.example", body: `{}`}, 403},
-		{"exposed: no cookie", exposed, req{method: "GET", path: "/api/v1/languages", host: "203.0.113.5:7070", noCookie: true}, 401},
+		{"exposed: no session", exposed, req{method: "GET", path: "/api/v1/languages", host: "203.0.113.5:7070", noCookie: true}, 401},
 
-		// Behind a reverse proxy on this machine: its domain is accepted, others aren't.
+		// Behind a reverse proxy, no password: its domain (public-url) is accepted, others aren't.
 		{"proxy passes the Host", proxied, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com",
 			origin: "https://milli.example.com"}, 200},
 		{"proxy rewrites the Host", proxied, req{method: "GET", path: "/api/v1/languages", host: "127.0.0.1:7070",
@@ -694,6 +719,12 @@ func TestRemoteAccess(t *testing.T) {
 		{"proxy: cross origin", proxied, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com",
 			origin: "https://evil.example"}, 403},
 		{"proxy: still works locally", proxied, req{method: "GET", path: "/api/v1/languages"}, 200},
+
+		// With a password, any domain: the session guards everything.
+		{"password: any domain", withPassword, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com",
+			session: signedIn, headers: overHTTPSHeaders}, 200},
+		{"password: cross origin", withPassword, req{method: "POST", path: "/api/v1/run/start", host: "milli.example.com",
+			origin: "https://evil.example", session: signedIn, headers: overHTTPSHeaders, body: `{}`}, 403},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -701,22 +732,6 @@ func TestRemoteAccess(t *testing.T) {
 				t.Fatalf("status = %d, want %d; body %s", rec.Code, tt.status, rec.Body)
 			}
 		})
-	}
-}
-
-func TestSecureCookieOverHTTPS(t *testing.T) {
-	s := newServerWith(t, "", "https://milli.example.com")
-	hr := httptest.NewRequest("GET", "/?token="+testToken, nil)
-	hr.Host = "milli.example.com"
-	hr.Header.Set("X-Forwarded-Proto", "https")
-	rec := httptest.NewRecorder()
-	s.handler.ServeHTTP(rec, hr)
-	if c := rec.Result().Cookies(); len(c) != 1 || !c[0].Secure {
-		t.Fatalf("cookie over HTTPS should be Secure: %+v", c)
-	}
-	rec = do(t, s, req{method: "GET", path: "/?token=" + testToken, noCookie: true})
-	if c := rec.Result().Cookies(); len(c) != 1 || c[0].Secure {
-		t.Fatalf("cookie over plain HTTP must not be Secure (it would never be sent): %+v", c)
 	}
 }
 
@@ -866,7 +881,7 @@ func TestTerminals(t *testing.T) {
 	dialFrom := func(origin, page string) (*websocket.Conn, int) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		t.Cleanup(cancel)
-		hdr := http.Header{"Cookie": {cookieName + "=" + testToken}, "Origin": {origin}}
+		hdr := http.Header{"Cookie": {sessionCookieOf(s).String()}, "Origin": {origin}}
 		u := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/terminals/" + info.ID + "/connect?page=" + page
 		c, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: hdr, Host: host})
 		if err != nil {
@@ -944,7 +959,8 @@ func TestTerminals(t *testing.T) {
 	}
 }
 
-// Reachable from other machines: off until allowed.
+// A browser on another machine (or through a reverse proxy): off until allowed. On this
+// machine it works either way.
 func TestTerminalsOverRemoteAccess(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("no sh")
@@ -954,17 +970,59 @@ func TestTerminalsOverRemoteAccess(t *testing.T) {
 	exposed.cfg.Terminals = terminal.NewManager()
 	t.Cleanup(exposed.cfg.Terminals.Shutdown)
 	exposed = New(exposed.cfg)
-	rec := do(t, exposed, req{method: "POST", path: "/api/v1/terminals", body: `{}`})
-	if rec.Code != 403 || !strings.Contains(rec.Body.String(), "other machines") {
-		t.Fatalf("remote, not allowed: %d %s", rec.Code, rec.Body)
+	newTerminal := func(r req) *httptest.ResponseRecorder {
+		r.method, r.path, r.body = "POST", "/api/v1/terminals", `{}`
+		return do(t, exposed, r)
+	}
+	for name, r := range map[string]req{
+		"another machine":  {remoteAddr: "203.0.113.5:4000"},
+		"through a proxy":  {headers: map[string]string{"X-Forwarded-For": "203.0.113.5"}},
+		"proxy says HTTPS": {headers: overHTTPSHeaders},
+	} {
+		if rec := newTerminal(r); rec.Code != 403 || !strings.Contains(rec.Body.String(), "another machine") {
+			t.Fatalf("%s, not allowed: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	if rec := newTerminal(req{}); rec.Code != 200 {
+		t.Fatalf("this machine: %d %s", rec.Code, rec.Body)
 	}
 	st, _ := exposed.cfg.Settings.Settings()
 	st.Terminal.AllowRemote = true
 	if _, err := exposed.cfg.Settings.SaveSettings(st); err != nil {
 		t.Fatal(err)
 	}
-	if rec := do(t, exposed, req{method: "POST", path: "/api/v1/terminals", body: `{}`}); rec.Code != 200 {
-		t.Fatalf("remote, allowed: %d %s", rec.Code, rec.Body)
+	if rec := newTerminal(req{remoteAddr: "203.0.113.5:4000"}); rec.Code != 200 {
+		t.Fatalf("another machine, allowed: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A reverse proxy on this machine that adds no forwarding headers (nginx's plain
+// proxy_pass): the browser's Host or Origin still shows it isn't on this machine.
+func TestTerminalsThroughABareProxy(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	t.Setenv("SHELL", "/bin/sh")
+	s := newPasswordServer(t)
+	cfg := s.cfg
+	cfg.PublicURL, _ = address.ParsePublicURL("https://milli.example.com")
+	cfg.Terminals = terminal.NewManager()
+	t.Cleanup(cfg.Terminals.Shutdown)
+	s = New(cfg)
+	id := signIn(t, s, "203.0.113.5")
+	for name, r := range map[string]req{
+		"Host passed on":     {host: "milli.example.com", origin: "https://milli.example.com"},
+		"Host rewritten":     {host: "127.0.0.1:7070", origin: "https://milli.example.com"},
+		"no Origin, Host on": {host: "milli.example.com"},
+	} {
+		r.method, r.path, r.body, r.session = "POST", "/api/v1/terminals", `{}`, id
+		if rec := do(t, s, r); rec.Code != 403 || !strings.Contains(rec.Body.String(), "another machine") {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	rec := do(t, s, req{method: "POST", path: "/api/v1/terminals", body: `{}`, session: id, origin: "http://localhost:7070"})
+	if rec.Code != 200 {
+		t.Errorf("this machine: %d %s", rec.Code, rec.Body)
 	}
 }
 

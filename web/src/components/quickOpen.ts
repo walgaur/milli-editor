@@ -31,55 +31,58 @@ async function refreshFiles(): Promise<void> {
   listedRoot = root;
 }
 
-/** Recently opened files, most recent first (kept per folder in this browser). */
+/**
+ * Recently opened files, most recent first. The server keeps them per folder (state.toml),
+ * not this browser: a browser that signed out keeps no file names.
+ */
 let recent: string[] = [];
 let recentRoot: string | null = null;
 
-function recentKey(root: string): string {
-  return `milli.recentFiles:${root}`;
-}
-
-function loadRecent(root: string | null): void {
+function loadRecent(): void {
+  const root = store.get().workspace?.root ?? null;
   recentRoot = root;
-  recent = [];
-  if (!root) return;
-  try {
-    const raw = localStorage.getItem(recentKey(root));
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed)) recent = parsed.filter((p): p is string => typeof p === 'string').slice(0, MAX_RECENT);
-  } catch {
-    // A convenience only.
-  }
+  recent = root ? (store.get().recentFiles[root] ?? []).slice(0, MAX_RECENT) : [];
 }
 
 function rememberOpened(path: string): void {
-  if (!recentRoot) return;
+  const root = recentRoot;
+  if (!root || recent[0] === path) return;
   recent = [path, ...recent.filter((p) => p !== path)].slice(0, MAX_RECENT);
-  try {
-    localStorage.setItem(recentKey(recentRoot), JSON.stringify(recent));
-  } catch {
-    // A convenience only.
-  }
+  store.set({ recentFiles: { ...store.get().recentFiles, [root]: recent } });
+  void api.patchState({ recentFiles: { [root]: recent } }).catch(() => {}); // a convenience only
 }
 
 /** Starts tracking opened files (call once). */
 export function initQuickOpen(): void {
+  forgetBrowserRecents();
   store.select(
     (s) => s.workspace?.root ?? null,
     (root) => {
-      loadRecent(root);
+      loadRecent();
       if (root !== listedRoot) {
         files = [];
         truncated = false;
       }
     },
   );
+  store.select((s) => s.recentFiles, loadRecent);
   store.select(
     (s) => s.activePath,
     (path) => {
       if (path) rememberOpened(path);
     },
   );
+}
+
+/** Older versions kept the recent files in this browser: file names that outlived signing out. */
+function forgetBrowserRecents(): void {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('milli.recentFiles:')) localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage off: nothing kept there either.
+  }
 }
 
 // ---------------------------------------------------------------- matching

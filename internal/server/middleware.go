@@ -6,10 +6,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
-	"milli/internal/address"
 	"milli/internal/api"
 )
 
@@ -19,7 +17,7 @@ const (
 	pageHeader = api.PageHeader
 )
 
-// signInMessage answers API requests without a session in public mode.
+// signInMessage answers API requests without a session.
 const signInMessage = "Sign in to use Milli."
 
 // contentSecurityPolicy lets the page run only Milli's own scripts: no inline script, no
@@ -33,9 +31,9 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self' 'wasm-unsaf
 	"form-action 'self'; frame-ancestors 'none'"
 
 // securityHeaders asks browsers not to guess content types, not to show Milli inside
-// another site's frame, not to pass Milli's address (with the token of a first link) on to
-// sites it links to, and to run only Milli's own scripts (contentSecurityPolicy). In public mode over HTTPS, browsers are also told to use only
-// HTTPS for this address from now on.
+// another site's frame, not to pass Milli's address on to sites it links to, and to run
+// only Milli's own scripts (contentSecurityPolicy). Over HTTPS, browsers are also told to
+// use only HTTPS for this address from now on.
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -43,43 +41,48 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Content-Security-Policy", contentSecurityPolicy)
 		h.Set("Referrer-Policy", "no-referrer")
-		if s.cfg.Auth != nil && overHTTPS(r) {
+		if overHTTPS(r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-// allowedHosts are the Host values accepted (DNS rebinding protection), or nil to accept
-// any: when milli listens beyond this machine, users reach it by whatever address or
-// domain points at it, and the token still guards everything. In public mode, the
-// session does: a browser never sends it to another site, so any address is fine (and
-// the reverse proxy's domain needn't be configured).
-func (s *Server) allowedHosts() map[string]bool {
-	if !address.IsLocal(s.cfg.Host) || s.cfg.Auth != nil {
-		return nil
-	}
-	port := strconv.Itoa(s.cfg.Port)
-	allowed := map[string]bool{"localhost:" + port: true, "127.0.0.1:" + port: true, "[::1]:" + port: true}
-	if s.cfg.Port == 80 { // browsers leave the default port out of the Host
-		allowed["localhost"], allowed["127.0.0.1"], allowed["[::1]"] = true, true, true
-	}
-	if u := s.cfg.PublicURL; u != nil {
-		allowed[u.Host] = true // a reverse proxy that passes the browser's Host through
-	}
-	return allowed
-}
-
-// checkHost rejects requests whose Host header milli doesn't answer to.
+// checkHost refuses a request whose Host could be another site's name pointing at this
+// machine (DNS rebinding: a page on evil.example, its name now resolving to 127.0.0.1, is
+// "the same site" as Milli to the browser). That matters only without a password, when
+// such a page could sign in: then the Host must be localhost, an IP address (a page can't
+// be at an address it doesn't have), or the public URL's host. With a password, any
+// address or domain the user reaches Milli by is fine: the session guards everything, and
+// a browser never sends it to another site.
 func (s *Server) checkHost(next http.Handler) http.Handler {
-	allowed := s.allowedHosts()
+	public := ""
+	if u := s.cfg.PublicURL; u != nil {
+		public = u.Host
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if allowed != nil && !allowed[r.Host] {
-			writeError(w, http.StatusForbidden, api.CodeForbidden, "invalid Host header")
+		if password, _ := s.cfg.Auth.Needs(); !password && !trustedHost(r.Host, public) {
+			writeError(w, http.StatusForbidden, api.CodeForbidden,
+				"Milli has no password, so it only answers to localhost, an IP address or its public-url: "+
+					"set public-url to this domain (`milli config set public-url`), or set a password (`milli password set`).")
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// trustedHost reports whether a Host header can't be a name someone else controls:
+// localhost, an IP address, or the public URL's host.
+func trustedHost(hostport, public string) bool {
+	if public != "" && strings.EqualFold(hostport, public) {
+		return true
+	}
+	h := hostport
+	if host, _, err := net.SplitHostPort(hostport); err == nil {
+		h = host
+	}
+	h = strings.Trim(h, "[]")
+	return strings.EqualFold(h, "localhost") || net.ParseIP(h) != nil
 }
 
 // checkOrigin rejects cross-origin requests: a present Origin must be the page's own
@@ -109,43 +112,31 @@ func (s *Server) checkOrigin(next http.Handler) http.Handler {
 	})
 }
 
-// requireAuth requires the token cookie on API routes, or in public mode the signed-in
-// session (the tray and the CLI on this machine still use the token, which public mode
-// never puts in a link). A request with the session runs within it: when the session
-// ends, its event stream and terminals close at once.
+// requireAuth requires the signed-in session on API routes (the tray, on this machine,
+// uses the token for what it does). A request with the session runs within it: when the
+// session ends, its event stream and terminals close at once.
 func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.cfg.Auth != nil {
-			if session, ok, _ := s.cfg.Auth.Check(sessionCookie(r)); ok {
-				ctx, cancel := context.WithCancel(r.Context())
-				defer cancel()
-				stop := context.AfterFunc(session, cancel)
-				defer stop()
-				next.ServeHTTP(w, r.WithContext(ctx))
-				return
-			}
-			if c, err := r.Cookie(cookieName); err == nil && s.validToken(c.Value) && trayRequest(r) {
-				next.ServeHTTP(w, r)
-				return
-			}
-			writeError(w, http.StatusUnauthorized, api.CodeSignIn, signInMessage)
+		if session, ok, _ := s.cfg.Auth.Check(sessionCookie(r)); ok {
+			ctx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			stop := context.AfterFunc(session, cancel)
+			defer stop()
+			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
-		c, err := r.Cookie(cookieName)
-		if err != nil || !s.validToken(c.Value) {
-			writeError(w, http.StatusUnauthorized, api.CodeUnauthorized,
-				"Open milli using the link printed in your terminal (milli url).")
+		if c, err := r.Cookie(cookieName); err == nil && s.validToken(c.Value) && trayRequest(r) {
+			next.ServeHTTP(w, r)
 			return
 		}
-		next.ServeHTTP(w, r)
+		writeError(w, http.StatusUnauthorized, api.CodeSignIn, signInMessage)
 	})
 }
 
-// trayRequest reports whether a request may use the token in public mode: what the tray
-// does (list the programs running, stop one), straight from this machine, not through the
-// reverse proxy (which adds forwarding headers). Everything else needs the session, so the
-// token file alone (a backup, say) opens nothing that matters.
-func trayRequest(r *http.Request) bool {
+// fromThisMachine reports whether a request came straight from this machine: a loopback
+// address, not through a reverse proxy (which adds forwarding headers, or, when it adds
+// none, still passes on the browser's Host or Origin), and from a page at a loopback name.
+func fromThisMachine(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
 		return false
@@ -155,6 +146,38 @@ func trayRequest(r *http.Request) bool {
 			return false
 		}
 	}
+	if !loopbackName(r.Host) {
+		return false
+	}
+	if origin := r.Header.Get("Origin"); origin != "" {
+		u, err := url.Parse(origin)
+		return err == nil && loopbackName(u.Host)
+	}
+	return true
+}
+
+// loopbackName reports whether a Host (with or without a port) names this machine only:
+// localhost or a loopback address.
+func loopbackName(hostport string) bool {
+	h := hostport
+	if host, _, err := net.SplitHostPort(hostport); err == nil {
+		h = host
+	}
+	h = strings.Trim(h, "[]")
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+// trayRequest reports whether a request may use the token: what the tray does (list the
+// programs running, stop one), straight from this machine. Everything else needs the
+// session, so the token file alone (a backup, say) opens nothing that matters.
+func trayRequest(r *http.Request) bool {
+	if !fromThisMachine(r) {
+		return false
+	}
 	p := strings.TrimPrefix(r.URL.Path, apiPrefix)
 	switch {
 	case r.Method == http.MethodGet && p == "/runs":
@@ -163,35 +186,6 @@ func trayRequest(r *http.Request) bool {
 		return true
 	}
 	return false
-}
-
-// tokenLogin turns ?token=<valid> into an HttpOnly cookie and redirects to the clean URL.
-// Pages are served without auth; the UI shows a "use the link" page when the API says 401.
-// Public mode signs in with a password instead: a ?token= is only taken off the address.
-func (s *Server) tokenLogin(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		if !q.Has("token") {
-			next.ServeHTTP(w, r)
-			return
-		}
-		if s.cfg.Auth == nil && s.validToken(q.Get("token")) {
-			http.SetCookie(w, &http.Cookie{
-				Name:     cookieName,
-				Value:    s.cfg.Token(),
-				Path:     "/",
-				HttpOnly: true,
-				SameSite: http.SameSiteStrictMode,
-				Secure:   overHTTPS(r),
-				MaxAge:   400 * 24 * 60 * 60, // browsers cap cookie lifetime at ~400 days
-			})
-		}
-		q.Del("token")
-		clean := *r.URL
-		clean.RawQuery = q.Encode()
-		w.Header().Set("Cache-Control", "no-store")
-		http.Redirect(w, r, clean.RequestURI(), http.StatusSeeOther)
-	})
 }
 
 // requireEditor refuses changes from an editor page that doesn't have the editor (one
@@ -214,7 +208,8 @@ func (s *Server) validToken(tok string) bool {
 }
 
 // overHTTPS reports whether the browser reached milli over HTTPS, directly or through a
-// reverse proxy that says so. The cookie is then marked Secure: never sent over plain HTTP.
+// reverse proxy that says so. The session cookie is then marked Secure: never sent over
+// plain HTTP.
 func overHTTPS(r *http.Request) bool {
 	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }

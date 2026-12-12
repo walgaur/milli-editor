@@ -77,6 +77,7 @@ export function applyServerState(state: State): void {
   });
   store.set({
     overrides: { ...(state.languageOverrides ?? {}) },
+    recentFiles: { ...(state.recentFiles ?? {}) },
     timer: state.timer?.mode
       ? { ...DEFAULT_TIMER, ...state.timer, duration: state.timer.duration || DEFAULT_TIMER.duration }
       : { ...DEFAULT_TIMER },

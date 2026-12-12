@@ -162,7 +162,7 @@ test('terminal, end to end', async ({ api, workspace: ws, launch }) => {
     const labels = page.locator('.settings-pane[data-tab="terminal"] .settings-row .settings-label > span');
     await expect(labels.filter({ hasText: /^Mode$/ })).toHaveCount(1);
     await expect(labels.filter({ hasText: /^Color theme$/ })).toHaveCount(1);
-    await expect(labels.filter({ hasText: /^Allow over remote access$/ })).toHaveCount(1);
+    await expect(labels.filter({ hasText: /^Allow in browsers on other machines$/ })).toHaveCount(1);
     await page.locator('.settings-pane[data-tab="terminal"] select').first().selectOption('dracula');
     await expect
       .poll(async () => (await api.call<{ terminal: { colorTheme: string } }>('GET', '/api/v1/settings')).terminal.colorTheme)
@@ -212,7 +212,7 @@ test('terminal: light theme, phone width, and Use here keeps the shell', async (
     const page2 = await context.newPage();
     const errors: string[] = [];
     page2.on('pageerror', (e) => errors.push(e.message));
-    await page2.goto((process.env.MILLI_E2E_LINK ?? '').replace(/\?.*/, ''));
+    await page2.goto(process.env.MILLI_E2E_LINK ?? '');
     await page2.getByRole('button', { name: /use here/i }).click();
     await expect(page2.locator('.terminal.open .xterm')).toBeVisible({ timeout: 10_000 });
     expect((await terminals(api)).map((t) => t.id)).toEqual([id]);

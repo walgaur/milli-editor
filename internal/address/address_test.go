@@ -71,21 +71,21 @@ func TestLinks(t *testing.T) {
 		public *url.URL
 		want   string
 	}{
-		{"", nil, "http://localhost:7070/?token=t"},
-		{"127.0.0.1", nil, "http://localhost:7070/?token=t"},
-		{"", pub, "https://milli.example.com/?token=t"},
-		{"0.0.0.0", pub, "https://milli.example.com/?token=t"},
-		{"10.1.2.3", nil, "http://10.1.2.3:7070/?token=t"},
-		{"::5", nil, "http://[::5]:7070/?token=t"},
+		{"", nil, "http://localhost:7070/"},
+		{"127.0.0.1", nil, "http://localhost:7070/"},
+		{"", pub, "https://milli.example.com/"},
+		{"0.0.0.0", pub, "https://milli.example.com/"},
+		{"10.1.2.3", nil, "http://10.1.2.3:7070/"},
+		{"::5", nil, "http://[::5]:7070/"},
 	}
 	for _, c := range cases {
-		if got := Links(c.host, 7070, c.public, "t"); got[0] != c.want {
+		if got := Links(c.host, 7070, c.public); got[0] != c.want {
 			t.Errorf("Links(%q, %v) = %v, want first %q", c.host, c.public, got, c.want)
 		}
 	}
 	// Every interface: the machine's addresses, then localhost last.
-	all := Links("0.0.0.0", 7070, nil, "t")
-	if all[len(all)-1] != "http://localhost:7070/?token=t" {
+	all := Links("0.0.0.0", 7070, nil)
+	if all[len(all)-1] != "http://localhost:7070/" {
 		t.Errorf("Links(0.0.0.0) = %v, want localhost last", all)
 	}
 }

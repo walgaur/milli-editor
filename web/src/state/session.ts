@@ -3,7 +3,7 @@
 // or hands the editor to another page. (Milli is open in one place at a time: oneEditor.)
 import * as api from '../api/client';
 import type { SessionStatus } from '../api/types';
-import { checkAccess, isPublicMode, reportActivity } from './access';
+import { checkAccess, reportActivity } from './access';
 import { showToast, store } from './appState';
 import { watchGit } from './git';
 import { applyLanguages } from './languages';
@@ -22,13 +22,8 @@ export interface SessionUI {
   build(): void;
   /** Milli is open in another tab or browser (`note`: what happened to this page's work). */
   openElsewhere(note: string): void;
-  /** The page was opened without its sign-in link. */
-  unauthorized(): void;
-  /**
-   * Public mode: sign in with the password. `over`: the page is built and stays underneath
-   * (it was signed out while in use), so its unsaved edits aren't lost.
-   */
-  signIn(status: SessionStatus, over: boolean): void;
+  /** This browser isn't signed in: the sign-in screen, in place of the page. */
+  signIn(status: SessionStatus): void;
 }
 
 /** The page is being left on purpose (Log out): no "unsaved changes" warning. */
@@ -44,27 +39,24 @@ export function leavePage(): void {
  * held for a few seconds only), then load settings, languages, state and the folder.
  */
 export async function startSession(ui: SessionUI): Promise<void> {
-  // Asking for the mode and claiming the editor go out together (the claim isn't held up).
-  // A browser that isn't signed in is told how to get in before anything else (its claim
-  // is just refused, before anyone listens for that).
+  // Asking whether this browser is signed in and claiming the editor go out together (the
+  // claim isn't held up). A browser that isn't signed in gets the sign-in screen before
+  // anything else (its claim is just refused, before anyone listens for that).
   const claimed = claimEditor();
   const access = await checkAccess();
   if (access && !access.signedIn) {
     store.set({ unauthorized: true });
-    if (access.mode === 'public') ui.signIn(access, false);
-    else ui.unauthorized();
+    ui.signIn(access);
     return;
   }
-  let built = false;
   api.onUnauthorized(() => {
     if (store.get().unauthorized) return;
     store.set({ unauthorized: true });
-    if (!isPublicMode()) {
-      ui.unauthorized();
-      return;
-    }
-    // Signed out while here: say why, and sign in over the page (its edits stay).
-    void checkAccess().then((st) => ui.signIn(st ?? { mode: 'public', signedIn: false }, built));
+    // Signed out while here: the page goes, with everything in it (unsaved edits too), so
+    // nothing of the code is left in this browser for someone who isn't signed in. The
+    // reload shows the sign-in screen, saying why.
+    leavePage();
+    location.reload();
   });
   const leave = (): void =>
     void leaveEditor().then((note) => {
@@ -80,7 +72,6 @@ export async function startSession(ui: SessionUI): Promise<void> {
   if (store.get().unauthorized) return;
 
   ui.build();
-  built = true;
   reportActivity();
   watchPageExit();
   const loaded = load();

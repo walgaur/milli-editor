@@ -97,16 +97,13 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	}, ws.Events, log)
 	p.closers = append(p.closers, tracker.Close)
 
-	var sessions *auth.Sessions
-	if at.PublicMode {
-		sessions, err = auth.NewSessions(store, signOutAfter(store), log)
-		if err != nil {
-			return p, err
-		}
-		ctx, stop := context.WithCancel(context.Background())
-		go sessions.Run(ctx)
-		p.closers = append(p.closers, func() { stop(); sessions.Close() })
+	sessions, err := auth.NewSessions(store, signOutAfter(store), log)
+	if err != nil {
+		return p, err
 	}
+	ctx, stop := context.WithCancel(context.Background())
+	go sessions.Run(ctx)
+	p.closers = append(p.closers, func() { stop(); sessions.Close() })
 
 	p.server = server.New(server.Config{
 		Port:      at.Port,
@@ -131,7 +128,7 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	return p, nil
 }
 
-// signOutAfter reads how long a session may go unused (Settings → General, public mode).
+// signOutAfter reads how long a session may go unused (Settings → General, with a password).
 func signOutAfter(store *settings.Store) func() time.Duration {
 	return func() time.Duration {
 		minutes := settings.DefaultSignOutAfter

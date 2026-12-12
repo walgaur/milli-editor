@@ -1,6 +1,6 @@
-// Public mode: a Milli of its own (its own home folder and port), set up the way `milli
-// config set mode public` leaves it: a password and a TOTP key in login.toml, behind a
-// small HTTPS reverse proxy (a throwaway certificate), the way it runs on a server.
+// Signing in with a password: a Milli of its own (its own home folder and port), set up the
+// way `milli setup` leaves it with a password and TOTP (login.toml), behind a small HTTPS
+// reverse proxy (a throwaway certificate), the way it runs on a server.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { createHmac, pbkdf2Sync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -104,7 +104,7 @@ test.beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'milli-e2e-public-'));
   const config = path.join(dir, 'config', 'milli');
   fs.mkdirSync(config, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(path.join(config, 'config.toml'), `port = ${port}\nmode = 'public'\n`);
+  fs.writeFileSync(path.join(config, 'config.toml'), `port = ${port}\n`);
   const salt = randomBytes(16);
   const hash = pbkdf2Sync(PASSWORD, salt, 1000, 32, 'sha256'); // fewer rounds than Milli's own: a quick test
   fs.writeFileSync(
@@ -160,13 +160,13 @@ async function openPage(browser: Browser, errors: string[], overHTTPS = true): P
 }
 
 async function signIn(page: Page, password = PASSWORD): Promise<void> {
-  await page.locator('.sign-in-card input[type="password"]').fill(password);
+  await page.locator('.sign-in-form input[type="password"]').fill(password);
   await page.locator('.sign-in-code').fill(await freshCode());
-  await page.locator('.sign-in-card button[type="submit"]').click();
+  await page.locator('.sign-in-form button[type="submit"]').click();
 }
 
-test('public mode: sign in, signed out while working keeps the edits, log out', async ({ browser }) => {
-  test.setTimeout(120_000);
+test('sign in with a password, signed out from the command line, log out, another browser', async ({ browser }) => {
+  test.setTimeout(180_000);
   const errors: string[] = [];
   const page = await openPage(browser, errors);
 
@@ -185,23 +185,23 @@ test('public mode: sign in, signed out while working keeps the edits, log out', 
   await expect(page.locator('.tree-name', { hasText: 'scratch.py' })).toBeVisible();
   await page.locator('.monaco-editor').first().click();
   await page.keyboard.press('Control+End');
-  await page.keyboard.type('\nprint("kept")');
+  await page.keyboard.type('\nprint("gone")');
 
-  // Signed out from the command line: the sign-in screen goes over the page, saying why...
+  // Signed out from the command line: the page is cleared (the unsaved edit with it, so
+  // nothing of the code is left in the browser), and the sign-in screen says why.
   execFileSync(bin, ['signout'], { env });
-  await expect(page.locator('.sign-in-layer.over .sign-in-note')).toHaveText('You were signed out from the command line (milli signout).', {
+  await expect(page.locator('.sign-in-layer .sign-in-note')).toHaveText('You were signed out from the command line (milli signout).', {
     timeout: 20_000,
   });
-  // ...and after signing in, the page comes back with the edit.
+  expect(await page.content()).not.toContain('gone');
   await signIn(page);
   await expect(page.locator('.topbar')).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('print("kept")');
 
-  // The terminal is off until it's allowed for remote use; then it works through the proxy
-  // (its WebSocket too).
+  // The terminal is off in a browser on another machine (here: through the proxy) until
+  // it's allowed; then it works through the proxy (its WebSocket too).
   await page.locator('.top-btn[aria-label="Settings"]').click();
   await page.locator('.settings-tab', { hasText: 'Terminal' }).click();
-  const allow = page.locator('.settings-row', { hasText: 'Allow over remote access' }).getByRole('switch');
+  const allow = page.locator('.settings-row', { hasText: 'Allow in browsers on other machines' }).getByRole('switch');
   const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/settings') && r.request().method() === 'PUT');
   await allow.click();
   await saved; // settings are saved a moment after a change
@@ -215,15 +215,23 @@ test('public mode: sign in, signed out while working keeps the edits, log out', 
     expect(fs.readFileSync(proof, 'utf8').trim()).toBe('42');
   }).toPass({ timeout: 15_000 });
 
-  // Log out asks about the unsaved edit, then says what happened.
+  // Log out says what happened.
   await logOutButton.click();
-  await page.getByRole('button', { name: 'Log Out', exact: true }).click();
   await expect(page.locator('.sign-in-note')).toHaveText('You logged out.', { timeout: 15_000 });
 
   // HTTPS is up to whoever runs Milli: straight to it over plain HTTP, signing in works too.
   const plain = await openPage(browser, errors, false);
   await signIn(plain);
   await expect(plain.locator('.topbar')).toBeVisible({ timeout: 15_000 });
+
+  // Another browser signs in while that one is open: asked first, then Milli moves there,
+  // and the first browser is told where it went.
+  const other = await openPage(browser, errors);
+  await signIn(other);
+  await expect(other.locator('.sign-in-ask')).toContainText('Milli is active in another browser');
+  await other.getByRole('button', { name: 'Open here' }).click();
+  await expect(other.locator('.topbar')).toBeVisible({ timeout: 15_000 });
+  await expect(plain.locator('.sign-in-layer .sign-in-note')).toContainText('Milli was opened in another browser', { timeout: 20_000 });
 
   expect(errors, 'errors in the page').toEqual([]);
 });

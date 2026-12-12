@@ -34,21 +34,6 @@ func TestListenAddress(t *testing.T) {
 			t.Errorf("--port %d: %v", p, err)
 		}
 	}
-
-	// The mode: config.toml's, else --mode.
-	if at.PublicMode {
-		t.Error("public mode without asking for it")
-	}
-	_ = store.UpdateConfig(func(c *settings.Config) error { c.Mode = settings.ModePublic; return nil })
-	if at, _ := listenAddress(store, serveOptions{}); !at.PublicMode || len(at.Links("tok")) == 0 || strings.Contains(at.Links("tok")[0], "tok") {
-		t.Errorf("public mode from config.toml: %+v (links %v)", at, at.Links("tok"))
-	}
-	if at, _ := listenAddress(store, serveOptions{mode: "private"}); at.PublicMode {
-		t.Error("--mode private doesn't win")
-	}
-	if _, err := listenAddress(store, serveOptions{mode: "open"}); err == nil {
-		t.Error("--mode open accepted")
-	}
 }
 
 // claim: one Milli per user (the second is told where the first is), and a busy port is
@@ -63,7 +48,7 @@ func TestClaim(t *testing.T) {
 	defer busy.Close()
 	busyPort := busy.Addr().(*net.TCPAddr).Port
 
-	_, _, err = claim(dir, instance.Address{Host: "127.0.0.1", Port: busyPort}, "tok", log)
+	_, _, err = claim(dir, instance.Address{Host: "127.0.0.1", Port: busyPort}, log)
 	if err == nil || !strings.Contains(err.Error(), "already in use") || !strings.Contains(err.Error(), "--port") {
 		t.Fatalf("busy port: %v", err)
 	}
@@ -71,13 +56,13 @@ func TestClaim(t *testing.T) {
 		t.Fatal("the lock was kept after the port failed")
 	}
 
-	lock, ln, err := claim(dir, instance.Address{Host: "127.0.0.1", Port: 0}, "tok", log)
+	lock, ln, err := claim(dir, instance.Address{Host: "127.0.0.1", Port: 0}, log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lock.Release()
 	defer ln.Close()
-	_, _, err = claim(dir, instance.Address{Host: "127.0.0.1", Port: 0}, "tok", log)
+	_, _, err = claim(dir, instance.Address{Host: "127.0.0.1", Port: 0}, log)
 	if err == nil || !strings.Contains(err.Error(), "already running") {
 		t.Fatalf("second: %v", err)
 	}

@@ -1,7 +1,5 @@
 package settings
 
-import "milli/internal/api"
-
 // DefaultPort is the port Milli listens on when neither --port nor config.toml says.
 const DefaultPort = 7070
 
@@ -14,20 +12,7 @@ type Config struct {
 	// PublicURL is the address users open when Milli is behind a domain or a reverse
 	// proxy, e.g. "https://milli.example.com".
 	PublicURL string `json:"publicURL,omitempty" toml:"public_url,omitempty"`
-	// Mode is who may use Milli: ModePrivate ("" too) opens with the link that carries the
-	// access token; ModePublic asks for a password (and a TOTP code) and is meant for a
-	// Milli reachable from the internet behind a reverse proxy with HTTPS.
-	Mode string `json:"mode,omitempty" toml:"mode,omitempty"`
 }
-
-// The modes (Config.Mode).
-const (
-	ModePrivate = api.ModePrivate
-	ModePublic  = api.ModePublic
-)
-
-// Public reports whether Milli asks for a password: Mode is ModePublic.
-func (c Config) Public() bool { return c.Mode == ModePublic }
 
 // Config returns config.toml with defaults for what it doesn't set (a port out of range
 // is the default port). The tray asks every couple of seconds, so the parsed file is kept

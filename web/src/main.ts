@@ -10,7 +10,7 @@ import { mountEditor } from './components/editor';
 import { mountExplorer } from './components/explorer';
 import { mountIOPanel } from './components/iopanel';
 import { mountOpenFolderDialog } from './components/openFolderDialog';
-import { showOpenElsewhere, showUnauthorized } from './components/pageScreens';
+import { showOpenElsewhere } from './components/pageScreens';
 import { initQuickOpen, toggleQuickOpen } from './components/quickOpen';
 import { mountSettingsModal, openSettings } from './components/settings';
 import { showSignIn } from './components/signIn';
@@ -100,6 +100,5 @@ void startSession({
     initQuickOpen();
   },
   openElsewhere: showOpenElsewhere,
-  unauthorized: showUnauthorized,
   signIn: showSignIn,
 });

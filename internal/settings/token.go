@@ -12,8 +12,8 @@ import (
 	"milli/internal/fsutil"
 )
 
-// Token returns the access token, creating one the first time. Every link to Milli
-// carries it, and every request must present it (as a cookie).
+// Token returns the access token, creating one the first time. Only the tray uses it, from
+// this machine, for what it does (list the programs running, stop one): browsers sign in.
 func (s *Store) Token() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -42,8 +42,8 @@ func (s *Store) tokenLocked() (string, error) {
 }
 
 // CurrentToken returns the token for checking requests. It re-reads the file only when it
-// changed on disk, so `milli token regenerate` applies to a running server at once. It
-// returns "" (rejecting every request) if the token can't be read.
+// changed on disk (deleted, say: a new one is made). It returns "" (rejecting every
+// request) if the token can't be read.
 func (s *Store) CurrentToken() string {
 	st, exists := s.statFile(tokenFile)
 	if !exists {
@@ -60,13 +60,6 @@ func (s *Store) CurrentToken() string {
 	}
 	s.tokCache, s.tokStamp = tok, st
 	return tok
-}
-
-// RegenerateToken replaces the token: links printed before stop working.
-func (s *Store) RegenerateToken() (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.replaceToken()
 }
 
 func newToken() (string, error) {

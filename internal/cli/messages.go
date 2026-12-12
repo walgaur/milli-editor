@@ -7,54 +7,49 @@ import (
 
 	"milli/internal/address"
 	"milli/internal/instance"
-	"milli/internal/settings"
 )
 
 // guideRemote is the guide's section on using Milli from other machines.
 const guideRemote = "https://github.com/walgaur/milli-editor/blob/mainline/docs/guide.md#remote-access"
 
-// printStartup prints the link(s) to open, and a warning when Milli can be reached from
-// other machines without HTTPS. In public mode the links carry no token: opening them
-// asks for the password.
-func printStartup(at instance.Address, token string) {
-	links := at.Links(token)
+// printStartup prints the link(s) to open, and what to know when Milli can be reached from
+// other machines: a warning without a password, and that plain HTTP can be read on the
+// network.
+func printStartup(at instance.Address, hasPassword bool) {
+	links := at.Links()
 	fmt.Printf("milli running at %s\n", links[0])
 	for _, l := range links[1:] {
 		fmt.Printf("             or %s\n", l)
 	}
-	if at.PublicMode {
-		fmt.Println("Public mode: opening it asks for the password. For HTTPS, put a reverse proxy")
-		fmt.Println("(Caddy or nginx) in front: " + guideRemote)
-		if !address.IsLocal(at.Host) {
-			fmt.Printf("Milli also listens beyond this machine: keep port %d closed in the firewall.\n", at.Port)
+	if address.IsLocal(at.Host) {
+		if !hasPassword && at.Public != nil {
+			fmt.Println("Milli has no password: anyone who can open " + at.Public.String() + " can use it.")
+			fmt.Println("Set one with `milli password set`.")
 		}
 		return
 	}
-	if address.IsLocal(at.Host) && at.Public == nil {
-		return
-	}
-	defer fmt.Println("Milli can be reached from other machines. For access from the internet, use public mode:\n" +
-		"`milli config set mode public`.")
 	if ip := net.ParseIP(at.Host); ip != nil && ip.IsUnspecified() && at.Public == nil {
 		fmt.Println("On a cloud server, use its public IP or domain in place of these addresses,")
 		fmt.Printf("and allow port %d in its firewall.\n", at.Port)
 	}
-	if at.Public == nil || at.Public.Scheme != "https" || !address.IsLocal(at.Host) {
+	if !hasPassword {
 		fmt.Println()
-		fmt.Println("Warning: milli can be reached from other machines over plain HTTP.")
-		fmt.Println("Anyone with the link can run code as you, and the link can be read on the network.")
-		fmt.Println("For anything beyond a quick test, put it behind HTTPS:")
-		fmt.Println(guideRemote)
+		fmt.Printf("Warning: Milli has no password and listens on every network: anyone who can reach\n")
+		fmt.Printf("port %d can use it. Set one with `milli password set`.\n", at.Port)
+	}
+	if at.Public == nil || at.Public.Scheme != "https" {
+		fmt.Println("Over plain HTTP, what you type (the password too) can be read on the network. For HTTPS,")
+		fmt.Println("put a reverse proxy in front: " + guideRemote)
 	}
 }
 
 // alreadyRunning explains that this user's milli is running and how to reach or stop it.
-func alreadyRunning(r *instance.RunningError, token string) error {
+func alreadyRunning(r *instance.RunningError) error {
 	where := "Run `milli url` for its link."
 	if r.Info.Port != 0 {
 		public, _ := address.ParsePublicURL(r.Info.PublicURL)
-		at := instance.Address{Host: r.Info.Host, Port: r.Info.Port, Public: public, PublicMode: r.Info.Mode == settings.ModePublic}
-		where = "Its link: " + at.Links(token)[0]
+		at := instance.Address{Host: r.Info.Host, Port: r.Info.Port, Public: public}
+		where = "Its link: " + at.Links()[0]
 	}
 	//lint:ignore ST1005 printed to the terminal as a whole message
 	return fmt.Errorf("%w\n%s\nTo start a new one, stop it first: Ctrl+C in its terminal, or `milli service stop`.",

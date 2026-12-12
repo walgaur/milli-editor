@@ -15,13 +15,14 @@ import (
 	"milli/internal/settings"
 )
 
-// Sessions is public mode's one signed-in browser. Signing in (password, and a TOTP code
-// when it's set up) starts a session and ends the one before it: the newest sign-in wins,
-// and the page that had the old one is told where the new one came from. A session ends
-// when:
-//   - it goes unused (no typing, clicking or scrolling reported) for the sign-out time
-//     set in Settings;
+// Sessions is Milli's one signed-in browser. Signing in (the password, or none when Milli
+// was set up without one, and a TOTP code when it's on) starts a session. While another
+// browser's session is still active, signing in asks first: SignIn hands out a ticket,
+// and TakeOver with it ends the other session (whose page is told where the new one came
+// from) and starts this one. A session ends when:
 //   - no page has it open for ClosedAfter (the tab or the browser was closed);
+//   - with a password, it goes unused (no typing, clicking or scrolling reported) for the
+//     sign-out time set in Settings;
 //   - the page logs out, or `milli signout`, `milli password set` or `milli totp …` signs
 //     everyone out (login.toml's sign-out mark).
 //
@@ -41,6 +42,16 @@ type Sessions struct {
 	// saved is the LastActive last written to session.toml (activity is saved at most
 	// once per activitySave).
 	saved time.Time
+	// ticket is a sign-in waiting for "open it here?" (nil when none): only the newest.
+	ticket *ticket
+}
+
+// ticket is a sign-in that passed the checks while another session was active: TakeOver
+// with its id, before it expires, starts the session.
+type ticket struct {
+	idHash  string
+	expires time.Time
+	login   settings.Login // as checked: a change since (a new password) voids the ticket
 }
 
 // live is what only the running server knows about the current session.
@@ -63,15 +74,33 @@ const (
 	// checkEvery: sessions are checked this often for the sign-out time and `milli
 	// signout`, so open connections close without waiting for a request.
 	checkEvery = 5 * time.Second
-	// sessionIDBytes is the size of a session id (only the browser has it).
+	// sessionIDBytes is the size of a session id, and of a ticket (only the browser has it).
 	sessionIDBytes = 32
+	// TicketExpires: "open it here?" must be answered within this.
+	TicketExpires = time.Minute
 )
 
-// Errors from SignIn.
+// Errors from SignIn and TakeOver.
 var (
-	ErrWrongSignIn = errors.New("wrong password or code")
-	ErrNotSetUp    = errors.New("public mode isn't set up: run `milli config set mode public`")
+	ErrWrongSignIn   = errors.New("wrong password or code")
+	ErrNotSetUp      = errors.New("milli isn't set up: run `milli setup`")
+	ErrTicketExpired = errors.New("that took too long: sign in again")
 )
+
+// SignInResult is a sign-in that passed the checks: either signed in (Cookie, the new
+// session's id), or another browser's session is still active and Ticket confirms taking
+// it over (TakeOver).
+type SignInResult struct {
+	Cookie string
+	Ticket string
+	Other  Other
+}
+
+// Other is the session that's active elsewhere: where it signed in from, and when.
+type Other struct {
+	IP    string
+	Since time.Time
+}
 
 // NewSessions loads the signed-in session (if any) from session.toml.
 func NewSessions(store *settings.Store, signOutAfter func() time.Duration, log *slog.Logger) (*Sessions, error) {
@@ -158,34 +187,40 @@ func (s *Sessions) saveLocked() {
 	}
 }
 
-// expireLocked ends the current session if it should end: unused for too long, or signed
-// out from the command line (or by a new password or TOTP) since it started.
+// expireLocked ends the current session if it should end: signed out from the command line
+// (or by a new password or TOTP) since it started, or, with a password, unused for too long.
 func (s *Sessions) expireLocked() {
 	cur := s.file.Current
 	if cur == nil {
 		return
 	}
-	if l, err := s.store.Login(); err == nil && l.SignOut != nil && l.SignOut.At.After(cur.Started) {
+	l, err := s.store.Login()
+	if err == nil && l.SignOut != nil && l.SignOut.At.After(cur.Started) {
 		s.endLocked(l.SignOut.Reason, "")
 		return
 	}
-	if s.now().Sub(cur.LastActive) > s.signOutAfter() {
+	// Without a password anyone can sign in again at once: signing out unused protects
+	// nothing. (When login.toml can't be read, it might have one.)
+	hasPassword := err != nil || l.Password != nil
+	if hasPassword && s.now().Sub(cur.LastActive) > s.signOutAfter() {
 		s.endLocked(settings.SignedOutIdle, "")
 	}
 }
 
-// SignIn checks the password (and the TOTP code, when TOTP is on) and starts a new
-// session, ending the one before. It returns the session id for the browser's cookie.
-func (s *Sessions) SignIn(password, code, ip string) (string, error) {
+// SignIn checks the password (none when Milli was set up without one: whatever is typed
+// is fine) and the TOTP code, when TOTP is on. cookie is the session id the browser
+// already has ("" when none). When another browser's session is still active, the result
+// has a Ticket for TakeOver instead of a session: the person is asked first.
+func (s *Sessions) SignIn(password, code, ip, cookie string) (SignInResult, error) {
 	login, err := s.store.Login()
 	if err != nil {
-		return "", err
+		return SignInResult{}, err
 	}
-	if login.Password == nil {
-		return "", ErrNotSetUp
+	if !login.SetUp() {
+		return SignInResult{}, ErrNotSetUp
 	}
 	// Slow on purpose (the password hash); done before taking the lock.
-	passwordOK := VerifyPassword(login.Password, password)
+	passwordOK := login.Password == nil || VerifyPassword(login.Password, password)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -194,7 +229,7 @@ func (s *Sessions) SignIn(password, code, ip string) (string, error) {
 	// a sign-in checked against the old ones must not outlive that change.
 	if now, err := s.store.Login(); err != nil || !sameLogin(login, now) {
 		s.log.Warn("sign-in refused: the password or TOTP changed meanwhile", "ip", ip)
-		return "", ErrWrongSignIn
+		return SignInResult{}, ErrWrongSignIn
 	}
 	codeOK, step := true, int64(0)
 	if login.TOTP != nil {
@@ -202,24 +237,68 @@ func (s *Sessions) SignIn(password, code, ip string) (string, error) {
 	}
 	if !passwordOK || !codeOK {
 		s.log.Warn("sign-in failed: wrong password or code", "ip", ip)
-		return "", ErrWrongSignIn
+		return SignInResult{}, ErrWrongSignIn
+	}
+	if login.TOTP != nil {
+		s.file.TOTPStep = step // the code is used up, whatever happens next
 	}
 
+	s.expireLocked()
+	if cur := s.file.Current; cur != nil && !s.matchLocked(cookie) {
+		id, err := newID()
+		if err != nil {
+			return SignInResult{}, err
+		}
+		s.ticket = &ticket{idHash: hashID(id), expires: s.now().Add(TicketExpires), login: login}
+		s.saveLocked()
+		s.log.Info("sign-in waits: Milli is active in another browser", "ip", ip)
+		return SignInResult{Ticket: id, Other: Other{IP: cur.IP, Since: cur.Started}}, nil
+	}
+	cookie, err = s.startNewLocked(ip, login)
+	return SignInResult{Cookie: cookie}, err
+}
+
+// TakeOver is "open it here": the sign-in that got the ticket ends the other session and
+// starts its own. It returns the new session id.
+func (s *Sessions) TakeOver(id, ip string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.ticket
+	if t == nil || id == "" || !sameHash(hashID(id), t.idHash) || !s.now().Before(t.expires) {
+		return "", ErrTicketExpired
+	}
+	s.ticket = nil
+	// Checked against a password (or TOTP, or sign-out mark) that has changed since.
+	if now, err := s.store.Login(); err != nil || !sameLogin(t.login, now) {
+		return "", ErrTicketExpired
+	}
+	return s.startNewLocked(ip, t.login)
+}
+
+// startNewLocked ends the current session (signed in elsewhere: from ip) and starts a new
+// one, returning its id.
+func (s *Sessions) startNewLocked(ip string, login settings.Login) (string, error) {
+	cookie, err := newID()
+	if err != nil {
+		return "", err
+	}
+	s.ticket = nil
+	s.endLocked(settings.SignedOutElsewhere, ip)
+	now := s.now().UTC()
+	s.file.Current = &settings.Session{IDHash: hashID(cookie), Started: now, LastActive: now, IP: ip}
+	s.startLocked(s.closedAfter)
+	s.saveLocked()
+	s.log.Info("signed in", "ip", ip, "password", login.Password != nil)
+	return cookie, nil
+}
+
+// newID is a new random session id or ticket.
+func newID() (string, error) {
 	id := make([]byte, sessionIDBytes)
 	if _, err := rand.Read(id); err != nil {
 		return "", fmt.Errorf("start a session: %w", err)
 	}
-	cookie := hex.EncodeToString(id)
-	s.endLocked(settings.SignedOutElsewhere, ip)
-	now := s.now().UTC()
-	s.file.Current = &settings.Session{IDHash: hashID(cookie), Started: now, LastActive: now, IP: ip}
-	if login.TOTP != nil {
-		s.file.TOTPStep = step
-	}
-	s.startLocked(s.closedAfter)
-	s.saveLocked()
-	s.log.Info("signed in", "ip", ip)
-	return cookie, nil
+	return hex.EncodeToString(id), nil
 }
 
 // Check returns the context of the session the cookie names, cancelled when it ends; ok
@@ -314,9 +393,11 @@ func (s *Sessions) Close() {
 }
 
 // sameLogin reports whether two reads of login.toml would check a sign-in the same way and
-// leave a session started now in place: same password, same TOTP key, same sign-out mark.
+// leave a session started now in place: same password (or none), same TOTP key, same
+// sign-out mark.
 func sameLogin(a, b settings.Login) bool {
-	samePassword := (a.Password == nil) == (b.Password == nil) && (a.Password == nil || *a.Password == *b.Password)
+	samePassword := a.NoPassword == b.NoPassword && (a.Password == nil) == (b.Password == nil) &&
+		(a.Password == nil || *a.Password == *b.Password)
 	sameTOTP := (a.TOTP == nil) == (b.TOTP == nil) && (a.TOTP == nil || *a.TOTP == *b.TOTP)
 	sameMark := (a.SignOut == nil) == (b.SignOut == nil) &&
 		(a.SignOut == nil || (a.SignOut.At.Equal(b.SignOut.At) && a.SignOut.Reason == b.SignOut.Reason))
@@ -330,11 +411,15 @@ func hashID(cookie string) string {
 
 func sameHash(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
-// NeedsCode reports whether signing in asks for a TOTP code (TOTP is set up).
-func (s *Sessions) NeedsCode() bool {
+// Needs says what signing in asks for: a password (false when Milli was set up without
+// one, or login.toml can't be read) and a TOTP code.
+func (s *Sessions) Needs() (password, code bool) {
 	l, err := s.store.Login()
-	return err == nil && l.TOTP != nil
+	if err != nil {
+		return false, false
+	}
+	return l.Password != nil, l.TOTP != nil
 }
 
-// SignOutAfter is how long a session may go unused.
+// SignOutAfter is how long a session may go unused (with a password).
 func (s *Sessions) SignOutAfter() time.Duration { return s.signOutAfter() }

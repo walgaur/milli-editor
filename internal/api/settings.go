@@ -68,10 +68,9 @@ type LanguageSettings struct {
 // TerminalSettings configure the built-in terminal.
 type TerminalSettings struct {
 	Enabled bool `json:"enabled" toml:"enabled"`
-	// AllowRemote lets the terminal work while milli accepts connections from other
-	// machines (--host other than this machine, or a public URL). Off by default: a
-	// terminal is a shell for whoever has the link.
-	AllowRemote bool `json:"allowRemote" toml:"allow_remote" comment:"Allow the terminal while Milli is reachable from other machines"`
+	// AllowRemote lets the terminal work in a browser on another machine (or through a
+	// reverse proxy). Off by default: a terminal is a shell on this machine.
+	AllowRemote bool `json:"allowRemote" toml:"allow_remote" comment:"Allow the terminal in browsers on other machines (or through a reverse proxy)"`
 	// Mode is where it opens: "dropdown" slides down over the editor, "panel" sits below it.
 	Mode string `json:"mode" toml:"mode" comment:"\"dropdown\" (slides down over the editor) or \"panel\" (below the editor)"`
 	// Shell is the program (and arguments) to run; "" = the login shell ($SHELL).
@@ -89,11 +88,11 @@ type TerminalSettings struct {
 	Scrollback int `json:"scrollback" toml:"scrollback" comment:"lines kept per terminal, 500 to 100000"`
 }
 
-// AccessSettings configure signing in, in public mode (config.toml's mode).
+// AccessSettings configure signing in.
 type AccessSettings struct {
 	// SignOutAfter is how many minutes without typing, clicking or scrolling sign the
-	// browser out.
-	SignOutAfter int `json:"signOutAfter" toml:"sign_out_after" comment:"Public mode: minutes without use before Milli signs you out, 5 to 1440"`
+	// browser out, when Milli has a password.
+	SignOutAfter int `json:"signOutAfter" toml:"sign_out_after" comment:"With a password: minutes without use before Milli signs you out, 5 to 1440"`
 }
 
 // LimitSettings hold run limits.

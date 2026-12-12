@@ -22,6 +22,7 @@ import type {
   SaveFileRequest,
   SessionStatus,
   Settings,
+  SignInResult,
   State,
   StatePatch,
   StdinRequest,
@@ -118,8 +119,8 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
 
   if (!res.ok) {
     const err = await toApiError(res);
-    // A wrong password is an answer to show on the sign-in screen, not a sign-out.
-    if (res.status === 401 && err.code !== ErrorCode.WrongSignIn) unauthorizedHandler();
+    // A wrong password (or a late "open it here") is an answer for the sign-in screen, not a sign-out.
+    if (res.status === 401 && err.code !== ErrorCode.WrongSignIn && err.code !== ErrorCode.SignInExpired) unauthorizedHandler();
     if (err.code === ErrorCode.OpenElsewhere && !path.startsWith('/pages/')) openElsewhereHandler();
     throw err;
   }
@@ -139,7 +140,7 @@ async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     // Not a JSON error body; fall through.
   }
-  const code = res.status === 401 ? ErrorCode.Unauthorized : ErrorCode.Internal;
+  const code = res.status === 401 ? ErrorCode.SignIn : ErrorCode.Internal;
   return new ApiError(res.status, code, `${res.status} ${res.statusText}`.trim());
 }
 
@@ -154,22 +155,30 @@ export function getAbout(): Promise<About> {
   return request('GET', '/about');
 }
 
-/** The mode (private or public) and, in public mode, whether this browser is signed in. */
+/** What signing in needs, and whether this browser is signed in. */
 export function getSession(): Promise<SessionStatus> {
   return request('GET', '/session');
 }
 
-/** Public mode: signs in with the password (and the TOTP code); the server sets the cookie. */
-export function signIn(password: string, code: string): Promise<void> {
+/**
+ * Signs in with the password (and the TOTP code): the server sets the cookie, or, while
+ * another browser is signed in, answers with a ticket for takeOver.
+ */
+export function signIn(password: string, code: string): Promise<SignInResult> {
   return request('POST', '/session', { password, code });
 }
 
-/** Public mode: Log out (the session ends, the cookie is cleared). */
+/** "Open it here": ends the other browser's session and signs this one in. */
+export function takeOver(ticket: string): Promise<SignInResult> {
+  return request('POST', '/session/takeover', { ticket });
+}
+
+/** Log out (the session ends on the server). */
 export function logOut(): Promise<void> {
   return request('DELETE', '/session');
 }
 
-/** Public mode: the person here typed, clicked or scrolled (keeps the session from ending as unused). */
+/** The person here typed, clicked or scrolled (keeps the session from ending as unused, with a password). */
 export function reportActivity(): Promise<void> {
   return request('POST', '/session/active');
 }

@@ -15,7 +15,6 @@ export interface ErrorDetail {
 
 export const ErrorCode = {
   BadRequest: 'bad_request',
-  Unauthorized: 'unauthorized',
   Forbidden: 'forbidden',
   NotFound: 'not_found',
   MethodNotAllowed: 'method_not_allowed',
@@ -34,22 +33,36 @@ export const ErrorCode = {
   SignIn: 'sign_in',
   WrongSignIn: 'wrong_sign_in',
   NotSetUp: 'not_set_up',
+  SignInExpired: 'sign_in_expired',
   Internal: 'internal_error',
 } as const;
 
-/** Who may use Milli: the link with the token (private), or a password sign-in (public). */
-export type AccessMode = 'private' | 'public';
-
-/** GET /session: the mode, and in public mode what signing in needs and this browser's state. */
+/** GET /session: what signing in needs, and this browser's state. */
 export interface SessionStatus {
-  mode: AccessMode;
   signedIn: boolean;
-  /** Public mode: signing in also asks for a code from an authenticator app. */
+  /** Milli has a password (without one, Sign in alone signs in). */
+  password: boolean;
+  /** Signing in also asks for a code from an authenticator app. */
   totp?: boolean;
-  /** Minutes without use before this browser is signed out (public mode, signed in). */
+  /** Minutes without use before this browser is signed out (signed in, with a password). */
   signOutAfter?: number;
   /** Why this browser was signed out, when Milli still knows. */
   ended?: SessionEnded;
+}
+
+/** POST /session: signed in, or Milli is active in another browser and takeOver asks first. */
+export interface SignInResult {
+  signedIn: boolean;
+  takeOver?: TakeOver;
+}
+
+/** The other browser's session, and the ticket that opens Milli here instead (within a minute). */
+export interface TakeOver {
+  ticket: string;
+  /** Where the other browser signed in from. */
+  ip: string;
+  /** When it signed in (ISO time). */
+  since: string;
 }
 
 export type SignedOutReason = 'elsewhere' | 'idle' | 'logout' | 'closed' | 'command' | 'password' | 'totp';
@@ -114,9 +127,9 @@ export interface AddedPath {
   problem?: string;
 }
 
-/** Signing in, in public mode. */
+/** Signing in. */
 export interface AccessSettings {
-  /** Minutes without typing, clicking or scrolling before the browser is signed out. */
+  /** With a password: minutes without typing, clicking or scrolling before the browser is signed out. */
   signOutAfter: number;
 }
 
@@ -219,6 +232,8 @@ export interface State {
   lastFolder: string;
   /** Opened folders, most recent first (the page shows Workspace.recent instead). */
   recentFolders: string[] | null;
+  /** Each recent folder's opened files, most recent first, relative to it (Quick Open). */
+  recentFiles: Record<string, string[]> | null;
   /** Absolute file path → language id. */
   languageOverrides: Record<string, string>;
   explorerWidth: number;
@@ -315,6 +330,8 @@ export type IOMode = 'io' | 'console';
 /** Body of PATCH /state. In languageOverrides an empty string removes the override. */
 export interface StatePatch {
   languageOverrides?: Record<string, string>;
+  /** Replaces the list of each folder given (an empty list removes it). */
+  recentFiles?: Record<string, string[]>;
   explorerWidth?: number;
   ioPanelWidth?: number;
   stdinHeight?: number;

@@ -19,13 +19,14 @@ func TestCheckPassword(t *testing.T) {
 	}{
 		{"Correct-Horse-9", ""},
 		{"Ünïcødé pässwörd 1!X", ""},
-		{"Short-1a", "at least 12 characters"},
+		{"Short-1a", ""}, // 8 is enough
+		{"Shrt-1a", "at least 8 characters"},
 		{"no-uppercase-123", "an uppercase letter"},
 		{"NO-LOWERCASE-123", "a lowercase letter"},
 		{"No-Numbers-Here", "a number"},
 		{"NoSymbolsHere123", "a symbol"},
 		{"has spaces only 1A", "a symbol"}, // a space isn't a symbol
-		{"", "at least 12 characters, an uppercase letter, a lowercase letter, a number and a symbol"},
+		{"", "at least 8 characters, an uppercase letter, a lowercase letter, a number and a symbol"},
 		{"Tab\tInside-1234", "control characters"},
 	} {
 		err := CheckPassword(tc.pw)
@@ -192,40 +193,67 @@ func signedIn(t *testing.T, ss *Sessions, cookie string) bool {
 	return ok
 }
 
+// signInNow signs in where nobody else is signed in: a session at once.
+func signInNow(t *testing.T, ss *Sessions, password, code, ip string) string {
+	t.Helper()
+	res, err := ss.SignIn(password, code, ip, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Cookie == "" {
+		t.Fatalf("asked to take over instead of signing in: %+v", res)
+	}
+	return res.Cookie
+}
+
 func TestSignIn(t *testing.T) {
 	store := storeIn(t)
 	c := &clock{t: time.Unix(1111111111, 0)}
 	ss := newTestSessions(t, store, c, time.Hour)
-	if _, err := ss.SignIn(testPassword, "", "1.2.3.4"); err != ErrNotSetUp {
+	if _, err := ss.SignIn(testPassword, "", "1.2.3.4", ""); err != ErrNotSetUp {
 		t.Fatalf("sign-in before setup: %v", err)
 	}
 	setUp(t, store, true) // code at this time: 050471
+	if password, code := ss.Needs(); !password || !code {
+		t.Errorf("Needs() = %v, %v", password, code)
+	}
 
-	if _, err := ss.SignIn("wrong-Password-1", "050471", "1.2.3.4"); err != ErrWrongSignIn {
+	if _, err := ss.SignIn("wrong-Password-1", "050471", "1.2.3.4", ""); err != ErrWrongSignIn {
 		t.Errorf("wrong password: %v", err)
 	}
-	if _, err := ss.SignIn(testPassword, "123456", "1.2.3.4"); err != ErrWrongSignIn {
+	if _, err := ss.SignIn(testPassword, "123456", "1.2.3.4", ""); err != ErrWrongSignIn {
 		t.Errorf("wrong code: %v", err)
 	}
-	if _, err := ss.SignIn(testPassword, "", "1.2.3.4"); err != ErrWrongSignIn {
+	if _, err := ss.SignIn(testPassword, "", "1.2.3.4", ""); err != ErrWrongSignIn {
 		t.Errorf("no code: %v", err)
 	}
-	first, err := ss.SignIn(testPassword, "050471", "1.2.3.4")
-	if err != nil {
-		t.Fatal(err)
-	}
+	first := signInNow(t, ss, testPassword, "050471", "1.2.3.4")
 	if !signedIn(t, ss, first) || signedIn(t, ss, "") || signedIn(t, ss, "abc") {
 		t.Fatal("Check doesn't tell the session from others")
 	}
 	// The same code can't be used again, even by the right person.
-	if _, err := ss.SignIn(testPassword, "050471", "5.6.7.8"); err != ErrWrongSignIn {
+	if _, err := ss.SignIn(testPassword, "050471", "5.6.7.8", ""); err != ErrWrongSignIn {
 		t.Errorf("a code used twice: %v", err)
 	}
 
-	// The newest sign-in wins; the old page learns where it came from.
+	// Another browser, while the first session is active: asked first, nothing ends yet.
 	ctx, _, _ := ss.Check(first)
 	c.add(30 * time.Second)
-	second, err := ss.SignIn(testPassword, totpCode([]byte("12345678901234567890"), c.now().Unix()/30, 6), "5.6.7.8")
+	res, err := ss.SignIn(testPassword, totpCode([]byte("12345678901234567890"), c.now().Unix()/30, 6), "5.6.7.8", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Cookie != "" || res.Ticket == "" || res.Other.IP != "1.2.3.4" || res.Other.Since.IsZero() {
+		t.Fatalf("another browser signing in: %+v, want a ticket naming the first session", res)
+	}
+	if !signedIn(t, ss, first) {
+		t.Fatal("the first session ended before the other browser said to open it there")
+	}
+	if _, err := ss.TakeOver("wrong", "5.6.7.8"); err != ErrTicketExpired {
+		t.Errorf("a made-up ticket: %v", err)
+	}
+	// "Open it here": the old session ends, and its page learns where the new one came from.
+	second, err := ss.TakeOver(res.Ticket, "5.6.7.8")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,6 +265,9 @@ func TestSignIn(t *testing.T) {
 	}
 	if _, _, ended := ss.Check(first); ended == nil || ended.Reason != settings.SignedOutElsewhere || ended.IP != "5.6.7.8" {
 		t.Errorf("old page told %+v", ended)
+	}
+	if _, err := ss.TakeOver(res.Ticket, "5.6.7.8"); err != ErrTicketExpired {
+		t.Errorf("a ticket used twice: %v", err)
 	}
 
 	// A restart keeps the session.
@@ -251,6 +282,67 @@ func TestSignIn(t *testing.T) {
 	}
 }
 
+func TestTakeOver(t *testing.T) {
+	store := storeIn(t)
+	setUp(t, store, false)
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	ss := newTestSessions(t, store, c, time.Hour)
+	first := signInNow(t, ss, testPassword, "", "1.2.3.4")
+
+	// The browser that has the session signs in again: no question.
+	res, err := ss.SignIn(testPassword, "", "1.2.3.4", first)
+	if err != nil || res.Cookie == "" {
+		t.Fatalf("signing in again from the same browser: %+v %v", res, err)
+	}
+	first = res.Cookie
+
+	// "Open it here?" answered too late.
+	res, err = ss.SignIn(testPassword, "", "5.6.7.8", "")
+	if err != nil || res.Ticket == "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	c.add(TicketExpires + time.Second)
+	if _, err := ss.TakeOver(res.Ticket, "5.6.7.8"); err != ErrTicketExpired {
+		t.Errorf("a ticket after a minute: %v", err)
+	}
+
+	// The password changed between the question and the answer.
+	res, err = ss.SignIn(testPassword, "", "5.6.7.8", "")
+	if err != nil || res.Ticket == "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	setUp(t, store, false) // a new hash of the same password counts as a change
+	if _, err := ss.TakeOver(res.Ticket, "5.6.7.8"); err != ErrTicketExpired {
+		t.Errorf("a ticket from before the password changed: %v", err)
+	}
+	if !signedIn(t, ss, first) {
+		t.Error("a refused takeover ended the session")
+	}
+}
+
+func TestNoPassword(t *testing.T) {
+	store := storeIn(t)
+	if err := store.UpdateLogin(func(l *settings.Login) error { l.NoPassword = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	ss := newTestSessions(t, store, c, time.Hour)
+	if password, code := ss.Needs(); password || code {
+		t.Errorf("Needs() = %v, %v", password, code)
+	}
+	cookie := signInNow(t, ss, "", "", "1.2.3.4")
+	// Unused for hours: still signed in (anyone could sign in again at once anyway).
+	c.add(5 * time.Hour)
+	if !signedIn(t, ss, cookie) {
+		t.Error("signed out for going unused, without a password")
+	}
+	// Whatever is typed is fine; another browser is still asked first.
+	res, err := ss.SignIn("an old password", "", "5.6.7.8", "")
+	if err != nil || res.Ticket == "" {
+		t.Errorf("another browser without a password: %+v %v", res, err)
+	}
+}
+
 func TestSignOutReasons(t *testing.T) {
 	store := storeIn(t)
 	setUp(t, store, false)
@@ -258,11 +350,7 @@ func TestSignOutReasons(t *testing.T) {
 	ss := newTestSessions(t, store, c, time.Hour)
 	signIn := func() string {
 		t.Helper()
-		cookie, err := ss.SignIn(testPassword, "", "1.2.3.4")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return cookie
+		return signInNow(t, ss, testPassword, "", "1.2.3.4")
 	}
 	reason := func(cookie string) string {
 		t.Helper()
@@ -315,10 +403,7 @@ func TestClosedPageSignsOut(t *testing.T) {
 	setUp(t, store, false)
 	c := &clock{t: time.Unix(1_800_000_000, 0)}
 	ss := newTestSessions(t, store, c, 50*time.Millisecond)
-	cookie, err := ss.SignIn(testPassword, "", "1.2.3.4")
-	if err != nil {
-		t.Fatal(err)
-	}
+	cookie := signInNow(t, ss, testPassword, "", "1.2.3.4")
 	release := ss.Attach(cookie)
 	time.Sleep(150 * time.Millisecond)
 	if !signedIn(t, ss, cookie) {
@@ -344,7 +429,7 @@ func TestSignInRacingAPasswordChange(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := ss.SignIn(testPassword, "", "203.0.113.5")
+		_, err := ss.SignIn(testPassword, "", "203.0.113.5", "")
 		done <- err
 	}()
 	time.Sleep(20 * time.Millisecond) // the password check takes far longer than this

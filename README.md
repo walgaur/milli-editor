@@ -29,8 +29,11 @@ On Windows, use WSL2.
 ## Run it
 
 ```sh
+milli setup             # once: where it listens, the password (or none), and the rest
 milli                   # start, then open the link it prints (Ctrl+C stops it)
 ```
+
+`milli setup --defaults` skips the questions: this machine only, port 7070, no password.
 
 Or keep it running in the background, starting at every login:
 
@@ -43,7 +46,7 @@ milli service stop      # stop it
 
 On a desktop? `milli tray --autostart on` puts Milli in your top bar.
 
-On your home network? `milli config set host 0.0.0.0` makes it reachable from your other machines, with the link `milli url` prints. On a server on the internet? `milli config set mode public` sets up a password (and, if you like, two-factor codes from your phone) (best with a reverse proxy for HTTPS in front): see [Remote access](docs/guide.md#remote-access).
+On your home network, or a server on the internet? In `milli setup`, choose where Milli listens and set a password (and, if you like, two-factor codes from your phone); on a server, put a reverse proxy with HTTPS in front. See [Remote access](docs/guide.md#remote-access).
 
 ## Languages
 

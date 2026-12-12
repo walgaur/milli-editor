@@ -95,6 +95,8 @@ export interface AppState {
   settings: Settings;
   /** Absolute file path → language id. */
   overrides: Record<string, string>;
+  /** Folder → its recently opened files, most recent first (Quick Open; kept by the server). */
+  recentFiles: Record<string, string[]>;
   layout: Layout;
   tree: TreeState;
   tabs: Tab[];
@@ -127,6 +129,7 @@ export const store = new Store<AppState>({
   languages: [],
   settings: defaultSettings(),
   overrides: {},
+  recentFiles: {},
   layout: { ...DEFAULT_LAYOUT },
   tree: { children: {}, expanded: {} },
   tabs: [],

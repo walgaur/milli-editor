@@ -1,4 +1,4 @@
-// Package auth is public mode's sign-in: the password (password.go), TOTP codes from an
+// Package auth is Milli's sign-in: the password (password.go), TOTP codes from an
 // authenticator app (totp.go, with the QR code to scan in qr.go), and the one signed-in
 // session (sessions.go). The CLI sets the password and TOTP up; the server checks them.
 package auth
@@ -19,7 +19,7 @@ import (
 
 const (
 	// MinPasswordLength is the shortest password accepted (in characters).
-	MinPasswordLength = 12
+	MinPasswordLength = 8
 	// maxPasswordLength bounds what's hashed.
 	maxPasswordLength = 1024
 

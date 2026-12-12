@@ -1,11 +1,12 @@
-// Package cli defines milli's command-line interface: `milli` (= `milli serve`), url,
-// config, token, password, totp, signout, lang, service, tray, version and about.
+// Package cli defines milli's command-line interface: `milli` (= `milli serve`), setup,
+// url, config, password, totp, signout, lang, service, tray, version and about.
 //
 // Files: root.go (Execute and the command tree), serve.go (starting Milli: settings,
 // lock, port, then the parts wired together in build.go), messages.go (what serve prints),
-// url.go (url, token), login.go (password, totp, signout: public mode's sign-in, with
-// prompt.go asking in the terminal), config.go, lang.go, service.go, tray.go, about.go (version, about),
-// restart.go (restarting as a new version when the program file is replaced).
+// setup.go (`milli setup`: where Milli listens, the password, TOTP), login.go (password,
+// totp, signout, with prompt.go asking in the terminal), url.go, config.go, lang.go,
+// service.go, tray.go, about.go (version, about), restart.go (restarting in place: a new
+// version of the program file, or new settings).
 package cli
 
 import (
@@ -56,7 +57,7 @@ func Execute(build about.Build) int {
 	err := root.ExecuteContext(ctx)
 	if r, ok := errors.AsType[*restartError](err); ok {
 		stop()
-		err = fmt.Errorf("restart as the new version: %w", update.Restart(r.exe)) // returns only on failure
+		err = fmt.Errorf("restart milli: %w", update.Restart(r.exe)) // returns only on failure
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "milli:", err)
@@ -81,9 +82,9 @@ func (a *app) rootCmd() *cobra.Command {
 	opts.bind(root)
 	root.AddCommand(
 		a.serveCmd(),
+		a.setupCmd(),
 		a.urlCmd(),
 		a.configCmd(),
-		a.tokenCmd(),
 		a.passwordCmd(),
 		a.totpCmd(),
 		a.signoutCmd(),

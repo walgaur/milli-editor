@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test as base, expect, type Page } from '@playwright/test';
+import { type BrowserContext, test as base, expect, type Page } from '@playwright/test';
 import type { Settings, State } from '../src/api/types';
 
 export { expect };
@@ -61,17 +61,22 @@ function patchableState(s: State): Partial<State> {
   return Object.fromEntries(PATCHABLE.filter((k) => s[k] !== undefined).map((k) => [k, s[k]]));
 }
 
-let loginCookie: Promise<string> | null = null;
+/** The session setup.ts signed in with: the API client's and every page's. */
+const session = (): string => {
+  const s = process.env.MILLI_E2E_SESSION;
+  if (!s) throw new Error('MILLI_E2E_SESSION is not set: run through playwright.config.ts');
+  return s;
+};
 
-async function cookie(): Promise<string> {
-  loginCookie ??= fetch(link(), { redirect: 'manual' }).then((r) => (r.headers.get('set-cookie') ?? '').split(';')[0]);
-  return loginCookie;
+/** Gives a browser context the session: its pages are signed in. */
+async function signedIn(context: BrowserContext): Promise<void> {
+  await context.addCookies([{ name: 'milli_session', value: session(), url: new URL(link()).origin }]);
 }
 
 export const test = base.extend<Fixtures>({
   api: async ({}, use) => {
     const origin = new URL(link()).origin;
-    const c = await cookie();
+    const c = `milli_session=${session()}`;
     const call = async <T>(method: string, apiPath: string, body?: unknown): Promise<T> => {
       const r = await fetch(origin + apiPath, {
         method,
@@ -135,6 +140,7 @@ export const test = base.extend<Fixtures>({
         opened = true;
       }
       await api.call('PUT', '/api/v1/workspace', { path: workspace.dir });
+      await signedIn(page.context());
       await page.goto(link());
       await expect(page.locator('.topbar')).toBeVisible();
       return page;

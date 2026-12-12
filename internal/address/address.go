@@ -1,6 +1,6 @@
 // Package address knows where Milli can be reached: the host it listens on, the links to
-// open it at (with the access token), its public URL behind a proxy, and opening the
-// listening socket. The server, the CLI and the tray share it.
+// open it at, its public URL behind a proxy, and opening the listening socket. The server,
+// the CLI and the tray share it.
 package address
 
 import (
@@ -48,20 +48,14 @@ func ParsePublicURL(s string) (*url.URL, error) {
 	return &url.URL{Scheme: u.Scheme, Host: strings.ToLower(u.Host)}, nil
 }
 
-// Links are the addresses to open milli at, each with the access token ("" = none: public
-// mode signs in with a password), best first.
+// Links are the addresses to open milli at, best first.
 //   - With a public URL: that URL.
 //   - Listening on this machine only: http://localhost:<port>.
 //   - Listening on all interfaces (0.0.0.0 or ::): this machine's main network address,
 //     then localhost. Behind NAT (a cloud server) that's the private address.
 //   - Listening on one address: that address.
-func Links(host string, port int, public *url.URL, token string) []string {
-	link := func(base string) string {
-		if token == "" {
-			return base + "/"
-		}
-		return base + "/?token=" + token
-	}
+func Links(host string, port int, public *url.URL) []string {
+	link := func(base string) string { return base + "/" }
 	if public != nil {
 		return []string{link(public.String())}
 	}
@@ -95,7 +89,7 @@ func primaryAddress() string {
 	return a.IP.String()
 }
 
-// URL is the link to Milli on this machine, with the access token.
-func URL(port int, token string) string {
-	return fmt.Sprintf("http://localhost:%d/?token=%s", port, token)
+// URL is the link to Milli on this machine.
+func URL(port int) string {
+	return fmt.Sprintf("http://localhost:%d/", port)
 }

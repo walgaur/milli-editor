@@ -1,42 +1,29 @@
-// Public mode's sign-in screen (the password, and the TOTP code when it's on) and Log out.
-// The screen replaces the page when this browser isn't signed in yet. When it was signed
-// out while working (unused for too long, signed in elsewhere), the screen goes over the
-// page instead, so unsaved edits aren't lost: after signing in, they move to the reopened
-// page the way "Use here" moves them.
+// The sign-in screen (the password, and the TOTP code when it's on) and Log out. The screen
+// replaces the page whenever this browser isn't signed in: when it was signed out while
+// working, the page was reloaded first (session.ts), so nothing of the code is left. While
+// Milli is open in another browser, signing in asks first: "Open it here?" ends the
+// session there.
 import * as api from '../api/client';
-import { ErrorCode, type SessionStatus } from '../api/types';
-import { signedOutMessage } from '../state/access';
-import { leaveEditor, useHere } from '../state/oneEditor';
+import { ErrorCode, type SessionStatus, type TakeOver } from '../api/types';
+import { signedOutMessage, when } from '../state/access';
 import { flushPending, leavePage } from '../state/session';
 import { hasUnsavedTabs } from '../state/tabs';
 import { h, trapFocus } from '../util/dom';
 import { logo } from '../util/logo';
 import { confirmDialog } from './confirmDialog';
 
-/** Shows the sign-in screen: instead of the page, or (`over`) on top of it. */
-export function showSignIn(status: SessionStatus, over: boolean): void {
-  document.querySelector('.sign-in-layer')?.remove();
+/** Shows the sign-in screen in place of the page. */
+export function showSignIn(status: SessionStatus): void {
   const note = signedOutMessage(status.ended);
-  const card = h('form', { class: 'sign-in-card', attrs: { novalidate: '' } }, [
-    logo('hero'),
-    note ? h('p', { class: 'sign-in-note', text: note }) : null,
-  ]);
-  const layer = h('div', { class: `sign-in-layer${over ? ' over' : ''}` }, [card]);
-
-  buildForm(card, status, over);
-
-  if (over) {
-    // The page stays underneath, out of reach until signed in.
-    document.getElementById('app')?.setAttribute('inert', '');
-    document.body.append(layer);
-    trapFocus(layer);
-  } else {
-    document.body.replaceChildren(layer);
-  }
-  card.querySelector<HTMLInputElement>('input[type="password"]')?.focus();
+  const card = h('div', { class: 'sign-in-card' }, [logo('hero')]);
+  const layer = h('div', { class: 'sign-in-layer' }, [card]);
+  document.body.replaceChildren(layer);
+  trapFocus(layer);
+  showForm(card, status, note);
 }
 
-function buildForm(card: HTMLElement, status: SessionStatus, over: boolean): void {
+/** The form: password (always: it may be left empty when Milli has none), code, Sign in. */
+function showForm(card: HTMLElement, status: SessionStatus, note: string): void {
   // Password managers file the password under a user name: Milli has one user.
   const user = h('input', {
     class: 'sign-in-user',
@@ -62,14 +49,22 @@ function buildForm(card: HTMLElement, status: SessionStatus, over: boolean): voi
     : null;
   const error = h('p', { class: 'sign-in-error', attrs: { role: 'alert' } });
   const button = h('button', { class: 'btn btn-primary', text: 'Sign in', attrs: { type: 'submit' } });
-  card.append(user, password);
-  if (code) card.append(code);
-  card.append(error, button);
+  const form = h('form', { class: 'sign-in-form', attrs: { novalidate: '' } }, [
+    note ? h('p', { class: 'sign-in-note', text: note }) : null,
+    user,
+    password,
+    code,
+    error,
+    button,
+  ]);
+  card.querySelector('.sign-in-form, .sign-in-ask')?.remove();
+  card.append(form);
+  password.focus();
 
-  card.addEventListener('submit', (e) => {
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (button.disabled) return;
-    if (!password.value) {
+    if (status.password && !password.value) {
       password.focus();
       return;
     }
@@ -81,7 +76,10 @@ function buildForm(card: HTMLElement, status: SessionStatus, over: boolean): voi
     error.textContent = '';
     void api
       .signIn(password.value, code?.value.trim() ?? '')
-      .then(() => signedIn(over))
+      .then((res) => {
+        if (res.takeOver) askToTakeOver(card, status, res.takeOver);
+        else location.reload();
+      })
       .catch((err: unknown) => {
         button.disabled = false;
         error.textContent = signInError(err);
@@ -95,20 +93,42 @@ function buildForm(card: HTMLElement, status: SessionStatus, over: boolean): voi
   });
 }
 
-function signInError(err: unknown): string {
-  if (api.isApiError(err, ErrorCode.WrongSignIn)) return 'Wrong password or code.';
-  if (api.isApiError(err, ErrorCode.NotSetUp)) return 'Public mode isn’t set up on the server: run milli config set mode public there.';
-  return api.errorMessage(err);
+/** Milli is open in another browser: open it here (ending it there), or not. */
+function askToTakeOver(card: HTMLElement, status: SessionStatus, other: TakeOver): void {
+  const error = h('p', { class: 'sign-in-error', attrs: { role: 'alert' } });
+  const open = h('button', { class: 'btn btn-primary', text: 'Open here', attrs: { type: 'button' } });
+  const cancel = h('button', { class: 'btn', text: 'Cancel', attrs: { type: 'button' } });
+  const ask = h('div', { class: 'sign-in-ask' }, [
+    h('p', { class: 'sign-in-note', text: `Milli is active in another browser (${other.ip}, since ${when(other.since)}).` }),
+    h('p', { text: 'Open it here? It closes there, and unsaved changes there are lost.' }),
+    error,
+    h('div', { class: 'sign-in-actions' }, [cancel, open]),
+  ]);
+  card.querySelector('.sign-in-form, .sign-in-ask')?.remove();
+  card.append(ask);
+  open.focus();
+
+  cancel.addEventListener('click', () => showForm(card, status, ''));
+  open.addEventListener('click', () => {
+    open.disabled = true;
+    void api
+      .takeOver(other.ticket)
+      .then(() => location.reload())
+      .catch((err: unknown) => {
+        if (api.isApiError(err, ErrorCode.SignInExpired)) {
+          showForm(card, status, 'That took too long: sign in again.');
+          return;
+        }
+        open.disabled = false;
+        error.textContent = api.errorMessage(err);
+      });
+  });
 }
 
-/** Signed in: open the page (with this page's unsaved edits when it was signed out while working). */
-async function signedIn(over: boolean): Promise<void> {
-  if (!over) {
-    location.reload();
-    return;
-  }
-  await leaveEditor(); // hands the open files and unsaved edits over through the server
-  useHere();
+function signInError(err: unknown): string {
+  if (api.isApiError(err, ErrorCode.WrongSignIn)) return 'Wrong password or code.';
+  if (api.isApiError(err, ErrorCode.NotSetUp)) return 'Milli isn’t set up on the server: run milli setup there.';
+  return api.errorMessage(err);
 }
 
 /** Log out (asks first when there are unsaved edits, which would be lost). */

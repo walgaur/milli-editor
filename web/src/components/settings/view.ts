@@ -1,7 +1,7 @@
 // The Settings window: its sections on the left (a row of tabs on narrow windows), a search
 // box that finds settings across every section, and each section's settings. Changes apply
 // at once. The controls are built by controls.ts; the Languages pane by languages.ts.
-import { isPublicMode } from '../../state/access';
+import { hasPassword } from '../../state/access';
 import { isCapturingShortcut } from '../../state/keybindings';
 import { SCROLLBACK_MAX, SCROLLBACK_MIN, TAB_SIZES } from '../../state/settingsDefaults';
 import { RESET_ALL_TEXT, resetTabs, resetText } from '../../state/settingsReset';
@@ -188,13 +188,13 @@ export class SettingsView {
         'bash zsh fish program',
       ),
       this.c.row(
-        'Allow over remote access',
+        'Allow in browsers on other machines',
         this.c.toggle(
           (s) => s.terminal.allowRemote,
           (d, v) => (d.terminal.allowRemote = v),
         ),
-        'While Milli can be reached from other machines, the terminal stays off unless this is on: anyone with the link gets a shell on this computer.',
-        'remote security network host',
+        'In a browser on another machine (or through a reverse proxy), the terminal stays off unless this is on: it is a shell on the computer Milli runs on.',
+        'remote security network host proxy',
       ),
     ]);
     this.addPane('keyboard', [this.shortcuts.element]);
@@ -216,7 +216,7 @@ export class SettingsView {
         'In a git repository, files changed since the last commit are marked in the explorer, and right-clicking one offers Show Changes.',
         'git diff modified version control',
       ),
-      ...(isPublicMode() ? [this.setting(SETTINGS.signOutAfter)] : []),
+      ...(hasPassword() ? [this.setting(SETTINGS.signOutAfter)] : []),
       aboutBlock(),
       this.c.row(
         'Reset all settings',

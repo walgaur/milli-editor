@@ -1,5 +1,5 @@
-// The two screens that replace the whole page: Milli is open somewhere else (with "Use
-// here"), and the page was opened without its sign-in link.
+// The screen that replaces the whole page when Milli is open in another tab of this
+// browser (with "Use here"). Signing in is components/signIn.ts.
 import { useHere } from '../state/oneEditor';
 import { h } from '../util/dom';
 import { logo } from '../util/logo';
@@ -23,16 +23,4 @@ export function showOpenElsewhere(note = ''): void {
     ]),
   );
   button.focus();
-}
-
-/** The page was opened without the token: say how to open it. */
-export function showUnauthorized(): void {
-  document.body.replaceChildren(
-    h('div', { class: 'unauthorized' }, [
-      h('div', { class: 'unauthorized-card' }, [
-        logo('hero'),
-        h('p', {}, ['Open Milli using the link printed in your terminal (', h('code', { text: 'milli url' }), ').']),
-      ]),
-    ]),
-  );
 }

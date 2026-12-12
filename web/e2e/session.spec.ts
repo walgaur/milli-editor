@@ -20,8 +20,7 @@ test('one editor at a time, and "Use here" moves the session', async ({ app: A, 
   await ioMode(A, 'input');
   await A.locator(sel.stdin).fill('5\n1 2 3 4 5');
 
-  const link = process.env.MILLI_E2E_LINK ?? '';
-  const base = link.replace(/\?.*$/, '');
+  const base = process.env.MILLI_E2E_LINK ?? '';
 
   // A second tab in the same browser is refused.
   const B = await context.newPage();
@@ -29,12 +28,17 @@ test('one editor at a time, and "Use here" moves the session', async ({ app: A, 
   await expect(B.locator(sel.elsewhere)).toBeVisible();
   await expect(B.locator(sel.editorUp)).toHaveCount(0);
 
-  // So is another browser (an incognito window, as far as Milli knows).
+  // Another browser (an incognito window, as far as Milli knows) signs in first, and is asked
+  // before Milli is taken away from this one: Cancel leaves everything as it was.
   const other = await browser.newContext();
   const C = await other.newPage();
-  await C.goto(link);
-  await expect(C.locator(sel.elsewhere)).toBeVisible();
+  await C.goto(base);
+  await C.locator('.sign-in-form button[type="submit"]').click(); // no password
+  await expect(C.locator('.sign-in-ask')).toContainText('Milli is active in another browser');
+  await C.getByRole('button', { name: 'Cancel' }).click();
+  await expect(C.locator('.sign-in-form')).toBeVisible();
   await other.close();
+  await expect(A.locator(sel.editorUp)).toBeVisible();
 
   // A page without the editor can't change anything.
   const status = await B.evaluate(async () => {

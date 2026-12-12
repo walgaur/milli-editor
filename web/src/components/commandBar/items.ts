@@ -2,7 +2,6 @@
 // new scratch files, the terminal, Files, Show Changes) and the open folder's files.
 import type { EditorEngineId, Settings } from '../../api/types';
 import { colorThemeName } from '../../engines/themes';
-import { isPublicMode } from '../../state/access';
 import { activeRun, store } from '../../state/appState';
 import { installedFonts } from '../../state/fonts';
 import { canShowChanges } from '../../state/git';
@@ -245,7 +244,7 @@ export function actionItems(): Item[] {
     action(isZen() ? 'Leave Zen mode' : 'Zen mode', 'focus distraction free only code', toggleZen),
     action('About Milli', 'version build author license website report problem bug issues', () => openSettings('general')),
   );
-  if (isPublicMode()) items.push(action('Log out', 'sign out signout logout leave', () => void logOut()));
+  items.push(action('Log out', 'sign out signout logout leave', () => void logOut()));
   if (path && canShowChanges(path))
     items.push(action(`Show Changes of ${basename(path)}`, 'git diff compare commit', () => showChanges(path)));
   return items;
