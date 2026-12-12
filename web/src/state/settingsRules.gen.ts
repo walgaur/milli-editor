@@ -24,6 +24,15 @@ export const RULES = {
     "ace",
     "prism"
   ],
+  "autoSaves": [
+    "off",
+    "delay",
+    "focus"
+  ],
+  "autoSaveDelay": {
+    "min": 100,
+    "max": 10000
+  },
   "colorThemeId": "^[a-z0-9][a-z0-9_-]{0,63}$",
   "fontFamily": "^[\\p{L}\\p{N} ._\\-+&'()!,]{0,100}$",
   "accent": "^#[0-9a-fA-F]{6}$",
@@ -89,7 +98,9 @@ export const DEFAULT_SETTINGS: Settings = {
     "gitChanges": true,
     "accent": "#7c8cff",
     "statusBarHidden": [],
-    "uiFont": ""
+    "uiFont": "",
+    "autoSave": "delay",
+    "autoSaveDelay": 1000
   },
   "languages": {},
   "limits": {

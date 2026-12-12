@@ -49,6 +49,11 @@ type EditorSettings struct {
 	StatusBarHidden []string `json:"statusBarHidden" toml:"status_bar_hidden" comment:"Status bar items to hide: save, cursor, indent, runs, engine, colors, theme, font-size"`
 	// UIFont is the font of the app itself (menus, panels, buttons); "" = Inter, built in.
 	UIFont string `json:"uiFont" toml:"ui_font" comment:"Font for the app itself; \"\" = Inter (built in)"`
+	// AutoSave saves edited files by themselves: "off", "delay" (AutoSaveDelay after the
+	// last change) or "focus" (when another file, tab or window is chosen).
+	AutoSave string `json:"autoSave" toml:"auto_save" comment:"\"off\", \"delay\" (a moment after you stop typing) or \"focus\" (when you switch to another file or window)"`
+	// AutoSaveDelay is how long after the last change "delay" saves, in milliseconds.
+	AutoSaveDelay int `json:"autoSaveDelay" toml:"auto_save_delay" comment:"With \"delay\": milliseconds after the last change, 100 to 10000"`
 }
 
 // LanguageSettings hold per-language user settings.

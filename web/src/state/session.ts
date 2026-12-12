@@ -5,6 +5,7 @@ import * as api from '../api/client';
 import type { SessionStatus } from '../api/types';
 import { checkAccess, reportActivity } from './access';
 import { showToast, store } from './appState';
+import { initAutoSave } from './autoSave';
 import { watchGit } from './git';
 import { applyLanguages } from './languages';
 import { applyServerState, flushLayout } from './layout';
@@ -73,6 +74,7 @@ export async function startSession(ui: SessionUI): Promise<void> {
 
   ui.build();
   reportActivity();
+  initAutoSave();
   watchPageExit();
   const loaded = load();
   void rememberVersion();

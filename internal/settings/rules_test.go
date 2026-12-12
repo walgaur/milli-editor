@@ -193,3 +193,19 @@ func equalJSON(t *testing.T, a, b any) bool {
 	}
 	return string(ja) == string(jb)
 }
+
+// Autosave is on by default (a sign-out clears the page, unsaved edits too), and a
+// settings.toml from before it existed gets the default.
+func TestAutoSaveDefault(t *testing.T) {
+	st := newTestStore(t)
+	if err := os.WriteFile(filepath.Join(st.Dir(), settingsFile), []byte("[editor]\nfont_size = 15\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := st.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Editor.AutoSave != "delay" || s.Editor.AutoSaveDelay != DefaultAutoSaveDelay {
+		t.Errorf("autosave = %q, %d ms", s.Editor.AutoSave, s.Editor.AutoSaveDelay)
+	}
+}

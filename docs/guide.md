@@ -39,6 +39,8 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 
 Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a test case's input and expected output), with the same shortcuts. Multiple cursors aren't available in the Lightweight engine (a native textarea has one cursor). Shortcuts can be changed in Settings → Keyboard and work the same in every engine (in a browser on a Mac, Ctrl is ⌘).
 
+**Autosave** (Settings → Editor, on by default): **After a delay** saves a file a moment after you stop typing (1 second; **Autosave delay** changes it), **When focus leaves** saves it when you switch to another file, tab or window, and **Off** leaves saving to <kbd>Ctrl</kbd>+<kbd>S</kbd> (Run saves too). With either of the first two, hiding the tab or switching windows saves at once. A file that changed or was deleted on disk meanwhile isn't saved by itself: the notice above the editor asks what to keep.
+
 **Go to file** (<kbd>Ctrl</kbd>+<kbd>P</kbd>): type part of a name (`bfs`; letters in order also match, so `bfsit` finds `bfs_iterative.cpp`). Put a folder first to search only inside it: `hello/test` looks for `test` under `hello/`. With nothing typed, recently opened files come first. `.git`, `node_modules`, `__pycache__`, virtual environments and the like are skipped; huge folders list the first 20,000 files.
 
 **Quick settings** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>): a search box like VS Code's command palette. Type to find a setting (loose matching: "wwr" finds Word wrap). Enter toggles a switch, opens a choice (theme, colour theme, font, editor engine, tab size) or takes a number. Escape goes back a step, then closes. <kbd>Ctrl</kbd>+<kbd>,</kbd> opens the full Settings with its search box ready.
@@ -193,7 +195,7 @@ Open Milli's address: it asks for the password (and the code from your app). A w
 - **One browser at a time.** Signing in from another browser while Milli is open in one asks first: **Open it here?** names the other browser's address and when it signed in. **Open here** closes Milli there (its unsaved changes are lost, and that page says where Milli was opened); **Cancel** leaves it be. If it wasn't you, change the password (below).
 - **Log out** is the icon at the right end of the top bar (and in Ctrl+K). With unsaved changes it asks first.
 - **Signed out by itself** about a minute after the last tab is closed (reopen it sooner and you're still in), and, with a password, after **30 minutes without typing, clicking or scrolling** in Milli (Settings → General → **Sign out after**, 5 to 1440 minutes). Restarting Milli, or an upgrade, keeps you signed in.
-- **Signed out while working?** The page is cleared, unsaved changes too, so nothing of your code stays in that browser, and the sign-in screen says why.
+- **Signed out while working?** The page is cleared, unsaved changes too, so nothing of your code stays in that browser, and the sign-in screen says why. With autosave on (the default), there's rarely anything unsaved to lose.
 - **The terminal** is off in a browser on another machine until you turn on Settings → Terminal → **Allow in browsers on other machines** (also asked in `milli setup`).
 
 Everything about signing in is changed in a terminal on the machine, never from the browser. None of these asks for the old password or code: running them there, as your user, is the proof. Each one signs out whoever is signed in.

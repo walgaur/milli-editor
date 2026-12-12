@@ -3,7 +3,7 @@
 // at once. The controls are built by controls.ts; the Languages pane by languages.ts.
 import { hasPassword } from '../../state/access';
 import { isCapturingShortcut } from '../../state/keybindings';
-import { SCROLLBACK_MAX, SCROLLBACK_MIN, TAB_SIZES } from '../../state/settingsDefaults';
+import { AUTO_SAVES, SCROLLBACK_MAX, SCROLLBACK_MIN, TAB_SIZES } from '../../state/settingsDefaults';
 import { RESET_ALL_TEXT, resetTabs, resetText } from '../../state/settingsReset';
 import { h, trapFocus } from '../../util/dom';
 import { icon } from '../../util/icons';
@@ -103,6 +103,16 @@ export class SettingsView {
       this.setting(SETTINGS.wordWrap),
       this.setting(SETTINGS.minimap),
       this.setting(SETTINGS.smoothCaret),
+      this.setting(
+        SETTINGS.autoSave,
+        this.c.segmented(
+          AUTO_SAVES.map((a) => a.id),
+          AUTO_SAVES.map((a) => a.name),
+          (s) => s.editor.autoSave,
+          (d, v) => (d.editor.autoSave = v),
+        ),
+      ),
+      this.setting(SETTINGS.autoSaveDelay),
       h('div', { class: 'settings-block', dataset: { keywords: SETTINGS.editorFont.keywords } }, [
         h('div', { class: 'settings-label' }, [
           h('span', { text: SETTINGS.editorFont.label }),

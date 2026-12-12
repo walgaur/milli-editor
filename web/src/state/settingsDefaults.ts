@@ -3,7 +3,7 @@
 // server never disagree about what a setting accepts. Normalizing follows the server's
 // policy: numbers are clamped into range, unknown choices take their default, and invalid
 // list entries are dropped.
-import type { EditorEngineId, LanguageSettings, Settings, TerminalSettings } from '../api/types';
+import type { AutoSave, EditorEngineId, LanguageSettings, Settings, TerminalSettings } from '../api/types';
 import { DEFAULT_SETTINGS, RULES } from './settingsRules.gen';
 
 export const FONT_SIZE_MIN = RULES.fontSize.min;
@@ -15,6 +15,14 @@ export const MEMORY_LIMIT_MIN_MB = RULES.memoryLimitMB.min;
 export const MEMORY_LIMIT_MAX_MB = RULES.memoryLimitMB.max;
 export const OUTPUT_LIMIT_MIN_MB = RULES.outputLimitMB.min;
 export const OUTPUT_LIMIT_MAX_MB = RULES.outputLimitMB.max;
+export const AUTO_SAVE_DELAY_MIN = RULES.autoSaveDelay.min;
+export const AUTO_SAVE_DELAY_MAX = RULES.autoSaveDelay.max;
+/** The autosave choices, as the Settings window and the command bar name them. */
+export const AUTO_SAVES: readonly { id: AutoSave; name: string; hint: string }[] = [
+  { id: 'off', name: 'Off', hint: 'Only Ctrl+S (and Run) save' },
+  { id: 'delay', name: 'After a delay', hint: 'A moment after you stop typing' },
+  { id: 'focus', name: 'When focus leaves', hint: 'Switching to another file, tab or window' },
+];
 export const SIGN_OUT_AFTER_MIN = RULES.signOutAfter.min;
 export const SIGN_OUT_AFTER_MAX = RULES.signOutAfter.max;
 export const SCROLLBACK_MIN = RULES.scrollback.min;
@@ -265,6 +273,8 @@ export function normalizeSettings(raw: unknown): Settings {
       gitChanges: bool(editor.gitChanges, d.editor.gitChanges),
       accent: matching(editor.accent, ACCENT, d.editor.accent).toLowerCase(),
       uiFont: matching(editor.uiFont, FONT_FAMILY, d.editor.uiFont),
+      autoSave: oneOf(editor.autoSave, RULES.autoSaves, d.editor.autoSave) as AutoSave,
+      autoSaveDelay: clampInt(editor.autoSaveDelay, RULES.autoSaveDelay, d.editor.autoSaveDelay),
       statusBarHidden: cleanList(strings(editor.statusBarHidden), (id) => STATUS_ITEM_ID.test(id), RULES.maxStatusHidden),
     },
     languages,

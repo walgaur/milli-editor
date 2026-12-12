@@ -9,7 +9,7 @@ import { resizeLayout, toggleExplorer } from '../../state/layout';
 import { toggleRun } from '../../state/run';
 import { newScratch } from '../../state/scratch';
 import { previewSettings, updateSettings } from '../../state/settings';
-import { EDITOR_ENGINES, engineName, TAB_SIZES } from '../../state/settingsDefaults';
+import { AUTO_SAVES, EDITOR_ENGINES, engineName, TAB_SIZES } from '../../state/settingsDefaults';
 import { openFile } from '../../state/tabs';
 import { newTab, showOrHideTerminal } from '../../state/terminal';
 import { isZen, toggleZen } from '../../state/zen';
@@ -193,6 +193,23 @@ export const ITEMS: Item[] = [
   toggleOf(SETTINGS.wordWrap),
   toggleOf(SETTINGS.minimap),
   toggleOf(SETTINGS.smoothCaret),
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.autoSave),
+    value: () => AUTO_SAVES.find((a) => a.id === s().editor.autoSave)?.name ?? '',
+    options: () =>
+      AUTO_SAVES.map((a) => ({
+        label: a.name,
+        hint: a.hint,
+        checked: s().editor.autoSave === a.id,
+        apply: () => updateSettings((d) => (d.editor.autoSave = a.id)),
+      })),
+  },
+  {
+    kind: 'number',
+    ...texts(SETTINGS.autoSaveDelay),
+    ...numberOf(SETTINGS.autoSaveDelay),
+  },
   toggle(
     quickLabel(SETTINGS.testCases),
     tabLabel(SETTINGS.testCases.tab),

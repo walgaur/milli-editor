@@ -75,6 +75,18 @@ export default async function setup(): Promise<() => Promise<void>> {
     })
     .catch(() => {});
 
+  // Autosave is on by default; the tests count on edits staying unsaved until they save
+  // (autosave.spec.ts turns it on where it's tested).
+  const headers = { Cookie: `milli_session=${session}`, 'Content-Type': 'application/json', Origin: origin };
+  const settings = await (await fetch(`${origin}/api/v1/settings`, { headers })).json();
+  settings.editor.autoSave = 'off';
+  const put = await fetch(`${origin}/api/v1/settings`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ ...settings, version: undefined }),
+  });
+  if (!put.ok) throw new Error(`turning autosave off: ${put.status} ${await put.text()}`);
+
   process.env.MILLI_E2E_LINK = link;
   process.env.MILLI_E2E_SESSION = session;
   process.env.MILLI_E2E_DIR = dir;

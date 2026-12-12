@@ -4,6 +4,8 @@
 // themselves stay where they're drawn (settings/controls.ts, quickSettings.ts).
 import type { Settings } from '../../api/types';
 import {
+  AUTO_SAVE_DELAY_MAX,
+  AUTO_SAVE_DELAY_MIN,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   MEMORY_LIMIT_MAX_MB,
@@ -118,6 +120,27 @@ export const SETTINGS = {
     get: (s) => s.editor.smoothCaret,
     set: (d, on) => {
       d.editor.smoothCaret = on;
+    },
+  },
+  autoSave: {
+    kind: 'other',
+    tab: 'editor',
+    label: 'Autosave',
+    hint: 'Saves edited files by themselves. Ctrl+S always saves.',
+    keywords: 'auto save autosave saving delay focus',
+  },
+  autoSaveDelay: {
+    kind: 'number',
+    tab: 'editor',
+    label: 'Autosave delay',
+    hint: 'With After a delay: how long after you stop typing.',
+    keywords: 'auto save autosave delay milliseconds',
+    min: AUTO_SAVE_DELAY_MIN,
+    max: AUTO_SAVE_DELAY_MAX,
+    unit: 'ms',
+    get: (s) => s.editor.autoSaveDelay,
+    set: (d, n) => {
+      d.editor.autoSaveDelay = n;
     },
   },
   editorFont: {

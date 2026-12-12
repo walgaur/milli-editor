@@ -26,10 +26,12 @@ type RuleSet struct {
 	TabSizes      []int    `json:"tabSizes"`
 	Themes        []string `json:"themes"`
 	Engines       []string `json:"engines"`
-	ColorThemeID  string   `json:"colorThemeId"` // pattern of a colour theme id
-	FontFamily    string   `json:"fontFamily"`   // pattern of a font name (used inside CSS strings)
-	Accent        string   `json:"accent"`       // pattern of the accent colour
-	StatusItemID  string   `json:"statusItemId"` // pattern of a status bar item id
+	AutoSaves     []string `json:"autoSaves"`
+	AutoSaveDelay Range    `json:"autoSaveDelay"` // milliseconds
+	ColorThemeID  string   `json:"colorThemeId"`  // pattern of a colour theme id
+	FontFamily    string   `json:"fontFamily"`    // pattern of a font name (used inside CSS strings)
+	Accent        string   `json:"accent"`        // pattern of the accent colour
+	StatusItemID  string   `json:"statusItemId"`  // pattern of a status bar item id
 	MaxStatusHide int      `json:"maxStatusHidden"`
 	MemoryLimitMB Range    `json:"memoryLimitMB"`
 	OutputLimitMB Range    `json:"outputLimitMB"`
@@ -57,6 +59,8 @@ var Rules = RuleSet{
 	TabSizes:      []int{2, 4, 8},
 	Themes:        []string{"light", "dark"},
 	Engines:       []string{"monaco", "codemirror", "ace", "prism"},
+	AutoSaves:     []string{"off", "delay", "focus"},
+	AutoSaveDelay: Range{100, 10000},
 	ColorThemeID:  `^[a-z0-9][a-z0-9_-]{0,63}$`,
 	FontFamily:    `^[\p{L}\p{N} ._\-+&'()!,]{0,100}$`,
 	Accent:        `^#[0-9a-fA-F]{6}$`,
@@ -95,6 +99,8 @@ const (
 	defaultMemoryMB   = 1024
 	defaultOutputMB   = 2
 	defaultScrollback = 5000
+	// DefaultAutoSaveDelay is how long after the last change a file is saved (milliseconds).
+	DefaultAutoSaveDelay = 1000
 	// DefaultSignOutAfter is how many minutes without use sign a browser out (with a password).
 	DefaultSignOutAfter = 30
 )
@@ -133,6 +139,8 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			GitChanges:      true,
 			Accent:          defaultAccent,
 			StatusBarHidden: []string{},
+			AutoSave:        "delay", // a sign-out (which clears the page) or a closed tab loses nothing
+			AutoSaveDelay:   DefaultAutoSaveDelay,
 		},
 		Languages: langs,
 		Limits:    api.LimitSettings{MemoryLimitMB: defaultMemoryMB, OutputLimitMB: defaultOutputMB},
@@ -205,6 +213,8 @@ var rules = []rule{
 	choice("editor.theme", Rules.Themes, func(s *api.Settings) *string { return &s.Editor.Theme }),
 	choice("editor.tabSize", Rules.TabSizes, func(s *api.Settings) *int { return &s.Editor.TabSize }),
 	choice("editor.engine", Rules.Engines, func(s *api.Settings) *string { return &s.Editor.Engine }),
+	choice("editor.autoSave", Rules.AutoSaves, func(s *api.Settings) *string { return &s.Editor.AutoSave }),
+	number("editor.autoSaveDelay", Rules.AutoSaveDelay, func(s *api.Settings) *int { return &s.Editor.AutoSaveDelay }),
 	text("editor.fontFamily", fontFamily, func(s *api.Settings) *string { return &s.Editor.FontFamily }),
 	text("editor.uiFont", fontFamily, func(s *api.Settings) *string { return &s.Editor.UIFont }),
 	text("editor.accent", accentColour, func(s *api.Settings) *string { return &s.Editor.Accent }),

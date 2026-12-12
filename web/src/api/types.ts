@@ -201,7 +201,13 @@ export interface EditorSettings {
   statusBarHidden: string[];
   /** Font of the app itself; "" = Inter (built in). */
   uiFont: string;
+  /** Saving by itself: off, a moment after the last change (autoSaveDelay), or when focus moves to another file or window. */
+  autoSave: AutoSave;
+  /** With "delay": milliseconds after the last change. */
+  autoSaveDelay: number;
 }
+
+export type AutoSave = 'off' | 'delay' | 'focus';
 
 /** An installed font family (GET /fonts). */
 export interface Font {

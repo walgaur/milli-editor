@@ -28,7 +28,7 @@ const RESETS: Record<SettingsTab, TabReset> = {
     },
   },
   editor: {
-    what: 'Editor engine, color themes, font, font size, tab size, word wrap, minimap and smooth caret',
+    what: 'Editor engine, color themes, font, font size, tab size, word wrap, minimap, smooth caret and autosave',
     reset(s, d) {
       s.editor.engine = d.editor.engine;
       s.editor.colorThemes = { ...d.editor.colorThemes };
@@ -38,6 +38,8 @@ const RESETS: Record<SettingsTab, TabReset> = {
       s.editor.wordWrap = d.editor.wordWrap;
       s.editor.minimap = d.editor.minimap;
       s.editor.smoothCaret = d.editor.smoothCaret;
+      s.editor.autoSave = d.editor.autoSave;
+      s.editor.autoSaveDelay = d.editor.autoSaveDelay;
     },
   },
   running: {
