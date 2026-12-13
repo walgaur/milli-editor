@@ -158,6 +158,13 @@ export const SETTINGS = {
     hint: 'I/O tab: several inputs per file, each with its own output and an optional expected output to check it against. Same as the switch above the panel.',
     keywords: 'leetcode expected output input stdin',
   },
+  orphanCases: {
+    kind: 'other',
+    tab: 'running',
+    label: 'Test cases whose file is gone',
+    hint: 'A file renamed, moved or deleted outside Milli (in a terminal, with git) leaves its test cases behind. Give them to a file, or delete them.',
+    keywords: 'orphans lost missing renamed moved deleted test cases tests .milli',
+  },
   memoryLimit: {
     kind: 'number',
     tab: 'running',

@@ -89,7 +89,10 @@ type (
 		Duplicate(rel string) (string, error)
 		Delete(rel string) error
 		TestCases(rel string) (api.TestCases, error)
-		SaveTestCases(in api.TestCases) error
+		SaveTestCases(in api.TestCases) (string, error)
+		DeleteTestCases(rel string) error
+		OrphanTestCases() api.OrphanCases
+		AttachTestCases(in api.AttachTestCases) error
 		Events() (<-chan api.FSEvent, func())
 	}
 )

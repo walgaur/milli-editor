@@ -70,8 +70,30 @@ Turn on **Test cases** (the switch at the top of the I/O tab, or Settings → Ru
 - **Run** compiles once and runs every case in order; ▶ in the INPUT header runs only the shown case. A failing case doesn't stop the others.
 - Case tabs show the result: passed (green), wrong answer or error (red), no expected output (green ring). Each case shows its time and peak memory; the summary reads e.g. `2/3 passed · max 41 ms, 12 MB`.
 - **Checked like a judge:** line by line, ignoring `\r`, trailing spaces and empty lines at the end. A wrong answer says where (`Line 3 differs: expected "5", got "4".`) and marks the differing lines. Editing the expected output re-checks without running again.
-- Cases belong to the file, not your project. They survive restarts, follow renames and moves, and are deleted with the file.
 - Up to 50 cases per file, 500 KB each. Right-click a case tab (or ⋯) to run, duplicate or delete it.
+
+### Where test cases are saved
+
+A file's test cases are saved **in the open folder**, next to your code: `src/sum.cpp`'s are in `.milli/tests/src/sum.cpp.toml`. So they go into git with the code, and a clone on another machine has them too. Files doesn't show `.milli`, like `.git`; the top of the test panel says *Saved in .milli/tests*. If you don't want them in git, add `.milli/` to `.gitignore`.
+
+```toml
+[[case]]
+input = '''
+3
+bob 50
+'''
+expected = '''
+bob 50
+'''
+```
+
+- The file is plain TOML, saved exactly as typed, so it can be read in a diff or edited by hand. `.milli` appears only once a case is saved, and goes away when the last one is deleted.
+- Renaming, moving, duplicating or deleting a file **in Milli** takes its test cases along.
+- When the test cases change on disk (a `git pull`, a branch switch, an edit by hand), the panel shows the new ones. If you were editing them at that moment, Milli doesn't save over the change: it asks whether to keep yours or load the ones on disk.
+- A test case file that can't be read (a typo, or a merge conflict left in it) is reported in the panel with **Open It**, and never overwritten. Fix it, then **Try Again**.
+- A file renamed, moved or deleted **outside Milli** (in a terminal, with `git mv`) leaves its test cases behind, since Milli can't tell what happened. Settings → Running → *Test cases whose file is gone* (also in the command bar) lists them: give them to a file (added after its own cases) or delete them.
+- The temporary files (no folder open) keep their test cases in Milli's data folder, and they're deleted with the temporary files.
+- Test cases saved by an earlier Milli (in its data folder) move into the folder the first time their file is opened.
 
 ## Terminal
 
@@ -237,7 +259,7 @@ gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com   # then log out 
 | What | Where | Moved by |
 |---|---|---|
 | Settings, token, state | `~/.config/milli/` | `XDG_CONFIG_HOME` |
-| Test cases | `~/.local/share/milli/cases/` | `XDG_DATA_HOME` |
+| Test cases | `.milli/tests/` in the open folder; the temporary files' in `~/.local/share/milli/cases/` | `XDG_DATA_HOME` (the data folder) |
 | Runs and temporary files | `/tmp/milli-runs-<your user id>/`, `/tmp/milli-temp-*/` | `TMPDIR` |
 | Log of a Milli started from the top bar icon | `~/.local/state/milli/serve.log` | `XDG_STATE_HOME` |
 

@@ -14,6 +14,7 @@ import { aboutBlock } from './about';
 import { SETTINGS, type SettingDef } from './catalog';
 import { Controls, type Syncers } from './controls';
 import { LanguagesPane } from './languages';
+import { orphanCasesBlock } from './orphanCases';
 import { rememberTab, type SettingsTab, TABS, tabLabel } from './tabs';
 
 /** Searchable pieces of a section: a setting row, a language, a shortcut. */
@@ -125,6 +126,7 @@ export class SettingsView {
       this.setting(SETTINGS.testCases, this.c.testCasesToggle()),
       this.setting(SETTINGS.memoryLimit),
       this.setting(SETTINGS.outputLimit),
+      orphanCasesBlock(),
     ]);
     this.addPane('languages', [h('div', { class: 'languages-split' }, [this.languages.nav, this.languages.list])]);
     this.addPane('terminal', [

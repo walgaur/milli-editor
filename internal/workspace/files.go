@@ -22,7 +22,7 @@ import (
 const MaxFileSize = 5 << 20
 
 // hiddenInTree are names never shown in the explorer.
-var hiddenInTree = []string{".git"}
+var hiddenInTree = []string{".git", CasesDir}
 
 // Files performs file operations relative to a root directory.
 type Files struct {

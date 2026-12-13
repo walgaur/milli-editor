@@ -44,7 +44,7 @@ internal/process/     process trees with memory limits: a cgroup per run, or /pr
 internal/toolchain/   finding compilers/interpreters and their versions; the language list
 internal/language/    language definitions and command templates
 internal/workspace/   the open folder: path checks, file operations, temporary files, watcher
-internal/testcases/   per-file test cases (data folder)
+internal/testcases/   per-file test cases (.milli/tests in the folder; data folder for temporary files)
 internal/git/         changed files and committed versions (runs git, never changes the repo)
 internal/terminal/    shells on pseudo-terminals and their WebSocket protocol
 internal/settings/    ~/.config/milli: config, token, settings (+ rules), state

@@ -68,7 +68,14 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	ws := workspace.NewService(store, watcher)
 	p.keepTemporary = ws.KeepTemporary
 	if cases, err := testcases.OpenDefault(log); err == nil {
-		ws.SetTestCases(cases)
+		// A folder keeps its files' test cases in itself (.milli/tests); the temporary
+		// files keep theirs in Milli's data folder.
+		ws.SetTestCases(func(root string, temporary bool) workspace.CaseStore {
+			if temporary {
+				return cases
+			}
+			return cases.InFolder(root)
+		})
 	} else {
 		log.Warn("test cases won't be kept", "err", err)
 	}

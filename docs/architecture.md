@@ -59,7 +59,7 @@ flowchart TD
 | | `toolchain` | Finds compilers and interpreters and their versions; the language list the page shows. |
 | | `language` | The language definitions (extensions, command templates). Data only. |
 | | `workspace` | The open folder: path checks, file operations, temporary files, the file watcher. |
-| | `testcases` | Each file's test cases, kept in `~/.local/share/milli/cases`. |
+| | `testcases` | Each file's test cases: in the open folder (`.milli/tests/<file>.toml`), or for the temporary files in `~/.local/share/milli/cases`. |
 | | `git` | Which files changed since the last commit; a file's committed version. |
 | | `terminal` | Shells on pseudo-terminals, and their WebSocket protocol. |
 | | `settings` | The files in `~/.config/milli`: config, token, settings, state, the login and the session. Also the settings rules. |
@@ -185,7 +185,8 @@ Milli stops reading the terminal while more than 2 MiB of output is unacknowledg
 | `~/.config/milli/state.toml` | What Milli remembers: last folder, recent folders and their recent files (Quick Open), layout. | `settings` |
 | `~/.config/milli/token` | The tray's access token, accepted only for its two requests from this machine. | `settings` |
 | `~/.config/milli/milli.lock`, `tray.lock` | One server and one tray per user. Locked with `flock`, so a lock dies with its process. | `instance` |
-| `~/.local/share/milli/cases/` | Test cases, one JSON file per source file. | `testcases` |
+| `<open folder>/.milli/tests/` | The folder's test cases, one TOML file per source file at the same path (`src/a.cpp` → `src/a.cpp.toml`). Hidden in the file tree and quick open; created by the first saved case, removed with the last. | `testcases` |
+| `~/.local/share/milli/cases/` | The temporary files' test cases, one JSON file per source file (named by a hash of its path). Cases an earlier Milli kept here for files in a folder move into the folder when first read. | `testcases` |
 | `~/.local/state/milli/serve.log` | The log of a Milli started by the tray. | `tray` |
 | `$TMPDIR/milli-runs-<uid>/` | Run work folders. | `runner` |
 | `$TMPDIR/milli-temp-…/` | The temporary files used when no folder is open. Deleted when Milli stops; a crashed Milli's are cleaned at the next start. | `workspace` |

@@ -305,3 +305,20 @@
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
+
+/* Where the cases are saved (.milli/tests, or by Milli for the temporary files). */
+.case-where {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.case-summary:empty + .case-where {
+  margin-left: auto;
+}
+
+/* The saved cases changed on disk or can't be read (the editor's notice bar, in the panel). */
+.case-notice {
+  flex: none;
+}

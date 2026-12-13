@@ -62,6 +62,9 @@ func (s *Server) routes() http.Handler {
 	route("POST /fs/reveal", withBody(maxSmallBody, h.reveal))
 	route("GET /cases", answer(h.getCases))
 	route("PUT /cases", withBody(maxRunBody, h.putCases))
+	route("DELETE /cases", h.deleteCases)
+	route("GET /cases/orphans", answer(h.orphanCases))
+	route("POST /cases/attach", withBody(maxSmallBody, h.attachCases))
 
 	// Git (handlers_git.go) and terminals (handlers_terminal.go).
 	route("GET /git/status", h.gitStatus)

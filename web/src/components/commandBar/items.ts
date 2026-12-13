@@ -260,6 +260,7 @@ export function actionItems(): Item[] {
     action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
     action(isZen() ? 'Leave Zen mode' : 'Zen mode', 'focus distraction free only code', toggleZen),
     action('About Milli', 'version build author license website report problem bug issues', () => openSettings('general')),
+    action(SETTINGS.orphanCases.label, SETTINGS.orphanCases.keywords, () => openSettings('running')),
   );
   items.push(action('Log out', 'sign out signout logout leave', () => void logOut()));
   if (path && canShowChanges(path))

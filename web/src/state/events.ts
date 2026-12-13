@@ -3,9 +3,25 @@ import type { FSEvent } from '../api/types';
 import { dirname } from '../util/paths';
 import { getTab, store } from './appState';
 import { checkDiskChange, markDeletedOnDisk } from './tabs';
+import { casesChangedOnDisk } from './testcases';
 import { refreshDir } from './workspace';
 
 const TREE_REFRESH_DELAY_MS = 120;
+const CASES_RELOAD_DELAY_MS = 150;
+
+/** Milli's folder in the open folder: the test cases (.milli/tests), hidden in the tree. */
+const MILLI_DIR = '.milli';
+
+let casesTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Test case files changed on disk (a git pull, an edit by hand): read them again, once per batch. */
+function scheduleCasesReload(): void {
+  if (casesTimer !== undefined) return;
+  casesTimer = setTimeout(() => {
+    casesTimer = undefined;
+    casesChangedOnDisk();
+  }, CASES_RELOAD_DELAY_MS);
+}
 
 const pendingDirs = new Set<string>();
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -23,6 +39,7 @@ function scheduleTreeRefresh(dir: string): void {
 
 /** A file change from the page's event stream. */
 export function handleFSEvent(event: FSEvent): void {
+  if (event.path === MILLI_DIR || event.path.startsWith(`${MILLI_DIR}/`)) scheduleCasesReload();
   switch (event.type) {
     case 'created':
       scheduleTreeRefresh(dirname(event.path));
@@ -38,6 +55,7 @@ export function handleFSEvent(event: FSEvent): void {
     case 'resync':
       for (const dir of Object.keys(store.get().tree.children)) scheduleTreeRefresh(dir);
       for (const tab of store.get().tabs) void checkDiskChange(tab.path);
+      scheduleCasesReload();
       break;
   }
 }

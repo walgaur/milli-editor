@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -19,18 +21,38 @@ type FolderStore interface {
 	SetLastFolder(path string) error
 }
 
-// CaseStore keeps each file's test cases, by the file's absolute path (internal/testcases
-// is the real one). The workspace moves, copies and deletes them along with their files.
+// CaseStore keeps the test cases of the files of one folder, by each file's absolute path
+// (internal/testcases has the real ones). The workspace moves, copies and deletes them
+// along with their files.
 type CaseStore interface {
-	Get(path string) []api.TestCase
-	Put(path string, cases []api.TestCase) error
+	// Get returns a file's cases, their version and where they're kept (Path unset).
+	Get(path string) (api.TestCases, error)
+	// Put saves a file's cases if the saved ones are still at version base, and returns
+	// the new version.
+	Put(path string, cases []api.TestCase, base string) (string, error)
 	Move(from, to string)
 	Copy(from, to string)
 	Delete(path string)
 }
 
+// OrphanStore is a CaseStore that can list the cases whose file is gone (by absolute
+// path) and give them to another file. The open folder's store is one; the temporary
+// files' isn't (nothing renames those outside Milli).
+type OrphanStore interface {
+	Orphans() []api.OrphanFile
+	Attach(from, to string) error
+}
+
+// CaseStores gives the store of test cases for an open folder, or for the temporary
+// files (temporary true) at root.
+type CaseStores func(root string, temporary bool) CaseStore
+
 // errNoCases is returned when there is no CaseStore.
 var errNoCases = errors.New("test cases aren't kept here")
+
+// CasesDir is Milli's folder inside an open folder (its test cases are in .milli/tests).
+// It's hidden in the file tree and quick open, and files in it have no test cases.
+const CasesDir = ".milli"
 
 // maxRecentShown is how many recent folders Info lists.
 const maxRecentShown = 8
@@ -41,7 +63,7 @@ type Service struct {
 	store   FolderStore
 	watcher *Watcher
 	home    string
-	cases   CaseStore // nil: test cases aren't kept
+	cases   CaseStores // nil: test cases aren't kept
 
 	tempMu sync.Mutex // creating the temporary folder
 	mu     sync.RWMutex
@@ -63,9 +85,20 @@ func NewService(store FolderStore, watcher *Watcher) *Service {
 	return &Service{store: store, watcher: watcher, home: home}
 }
 
-// SetTestCases keeps test cases in store and moves or deletes them along with their files.
-// Call it before Init.
-func (s *Service) SetTestCases(store CaseStore) { s.cases = store }
+// SetTestCases keeps test cases in the stores given by stores, and moves or deletes them
+// along with their files. Call it before Init.
+func (s *Service) SetTestCases(stores CaseStores) { s.cases = stores }
+
+// caseStore is the store of the test cases of the open folder (nil without stores).
+func (s *Service) caseStore() CaseStore {
+	if s.cases == nil {
+		return nil
+	}
+	s.mu.RLock()
+	root, temporary := s.root, s.temporary
+	s.mu.RUnlock()
+	return s.cases(root, temporary)
+}
 
 // Init reopens the last folder. Without one (first launch, temporary files last time, or
 // the folder is gone) it starts with temporary files and asks the user (Info.Prompt).
@@ -112,7 +145,7 @@ func (s *Service) Close() (int, error) {
 		return 0, nil
 	}
 	if s.cases != nil {
-		s.cases.Delete(root) // temporary files' cases go with them
+		s.cases(root, true).Delete(root) // temporary files' cases go with them
 	}
 	n := countFiles(root)
 	return n, os.RemoveAll(base)
@@ -234,7 +267,8 @@ func (s *Service) MoveTemporary(path string, overwrite bool) error {
 		return fmt.Errorf("move files: %w", err)
 	}
 	if s.cases != nil {
-		s.cases.Move(src, dst)
+		// Re-keyed in the data folder; they move into the folder's own when first read.
+		s.cases(src, true).Move(src, dst)
 	}
 	return s.Open(dst)
 }
@@ -340,11 +374,11 @@ func (s *Service) Rename(from, to string) error {
 	if err := (Files{root: root}).Rename(from, to); err != nil {
 		return err
 	}
-	if s.cases != nil {
+	if cases := s.caseStore(); cases != nil {
 		fromAbs, err1 := Resolve(root, from)
 		toAbs, err2 := Resolve(root, to)
 		if err1 == nil && err2 == nil {
-			s.cases.Move(fromAbs, toAbs)
+			cases.Move(fromAbs, toAbs)
 		}
 	}
 	return nil
@@ -359,11 +393,11 @@ func (s *Service) Duplicate(rel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if s.cases != nil {
+	if cases := s.caseStore(); cases != nil {
 		srcAbs, err1 := Resolve(root, rel)
 		dstAbs, err2 := Resolve(root, dst)
 		if err1 == nil && err2 == nil {
-			s.cases.Copy(srcAbs, dstAbs)
+			cases.Copy(srcAbs, dstAbs)
 		}
 	}
 	return dst, nil
@@ -376,38 +410,118 @@ func (s *Service) Delete(rel string) error {
 	if err := (Files{root: root}).Delete(rel); err != nil {
 		return err
 	}
-	if s.cases != nil && resolveErr == nil && abs != root {
-		s.cases.Delete(abs)
+	if cases := s.caseStore(); cases != nil && resolveErr == nil && abs != root {
+		cases.Delete(abs)
 	}
 	return nil
 }
 
-// TestCases returns a file's saved test cases.
+// TestCases returns a file's saved test cases, their version and where they're kept.
 func (s *Service) TestCases(rel string) (api.TestCases, error) {
 	abs, err := s.casePath(rel)
 	if err != nil {
 		return api.TestCases{}, err
 	}
-	out := api.TestCases{Path: rel, Cases: []api.TestCase{}}
-	if s.cases != nil {
-		out.Cases = s.cases.Get(abs)
+	out := api.TestCases{Cases: []api.TestCase{}}
+	if cases := s.caseStore(); cases != nil {
+		out, err = cases.Get(abs)
+		s.watchCases(out.File) // an unreadable file too: fixing it is a change
+		if err != nil {
+			return api.TestCases{}, err
+		}
 	}
+	out.Path = rel
 	return out, nil
 }
 
-// SaveTestCases replaces a file's saved test cases.
-func (s *Service) SaveTestCases(in api.TestCases) error {
+// watchCases watches the folders holding a test case file (hidden in the file tree, so
+// not watched otherwise), as far down as they exist: the page reloads the cases when they
+// change outside Milli, e.g. with a git pull. A folder created later shows up as a change
+// in its parent, which the page answers by reading the cases again (watching it then).
+func (s *Service) watchCases(file string) {
+	if file == "" || s.watcher == nil {
+		return
+	}
+	root := s.Root()
+	dir := root
+	for seg := range strings.SplitSeq(path.Dir(file), "/") {
+		dir = filepath.Join(dir, seg)
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			return
+		}
+		s.watcher.Watch(dir)
+	}
+}
+
+// SaveTestCases replaces a file's saved test cases (from the version in.Version), and
+// returns the new version.
+func (s *Service) SaveTestCases(in api.TestCases) (string, error) {
 	abs, err := s.casePath(in.Path)
+	if err != nil {
+		return "", err
+	}
+	cases := s.caseStore()
+	if cases == nil {
+		return "", errNoCases
+	}
+	return cases.Put(abs, in.Cases, in.Version)
+}
+
+// DeleteTestCases removes a file's saved test cases (a file that's gone: see Orphans).
+func (s *Service) DeleteTestCases(rel string) error {
+	abs, err := s.casePath(rel)
 	if err != nil {
 		return err
 	}
-	if s.cases == nil {
-		return errNoCases
+	if cases := s.caseStore(); cases != nil {
+		cases.Delete(abs)
 	}
-	return s.cases.Put(abs, in.Cases)
+	return nil
 }
 
-// casePath is the absolute path test cases are keyed by: a file in the open folder.
+// OrphanTestCases lists the saved test cases whose file is gone: renamed, moved or deleted
+// outside Milli, which can't tell.
+func (s *Service) OrphanTestCases() api.OrphanCases {
+	out := api.OrphanCases{Files: []api.OrphanFile{}}
+	store, ok := s.caseStore().(OrphanStore)
+	if !ok {
+		return out
+	}
+	root := s.Root()
+	for _, o := range store.Orphans() {
+		if rel, ok := toRel(root, o.Path); ok && rel != "" {
+			o.Path = rel
+			out.Files = append(out.Files, o)
+		}
+	}
+	slices.SortFunc(out.Files, func(a, b api.OrphanFile) int { return strings.Compare(a.Path, b.Path) })
+	return out
+}
+
+// AttachTestCases gives the test cases of a file that's gone to another file.
+func (s *Service) AttachTestCases(in api.AttachTestCases) error {
+	from, err := s.casePath(in.From)
+	if err != nil {
+		return err
+	}
+	to, err := s.casePath(in.To)
+	if err != nil {
+		return err
+	}
+	if info, err := os.Stat(to); err != nil {
+		return mapFSError(err, in.To)
+	} else if info.IsDir() {
+		return fmt.Errorf("%s: %w", in.To, ErrIsDir)
+	}
+	store, ok := s.caseStore().(OrphanStore)
+	if !ok {
+		return errNoCases
+	}
+	return store.Attach(from, to)
+}
+
+// casePath is the absolute path test cases are keyed by: a file in the open folder, not
+// in Milli's own folder.
 func (s *Service) casePath(rel string) (string, error) {
 	root := s.Root()
 	abs, err := Resolve(root, rel)
@@ -416,6 +530,9 @@ func (s *Service) casePath(rel string) (string, error) {
 	}
 	if abs == root {
 		return "", fmt.Errorf("%w: test cases belong to a file", ErrInvalidPath)
+	}
+	if r, _ := toRel(root, abs); r == CasesDir || strings.HasPrefix(r, CasesDir+"/") {
+		return "", fmt.Errorf("%w: files in %s have no test cases", ErrInvalidPath, CasesDir)
 	}
 	return abs, nil
 }

@@ -13,12 +13,14 @@ import type {
   Language,
   MoveWorkspaceRequest,
   OpenWorkspaceRequest,
+  OrphanCases,
   PageRunEvent,
   PathRequest,
   RenameRequest,
   RunList,
   RunRequest,
   RunStarted,
+  SavedTestCases,
   SaveFileRequest,
   SessionStatus,
   Settings,
@@ -194,8 +196,23 @@ export function getTestCases(path: string): Promise<TestCases> {
   return request('GET', `/cases?path=${encodeURIComponent(path)}`);
 }
 
-export function saveTestCases(body: TestCases): Promise<void> {
+export function saveTestCases(body: TestCases): Promise<SavedTestCases> {
   return request('PUT', '/cases', body);
+}
+
+/** Deletes a file's saved test cases (a file that's gone). */
+export function deleteTestCases(path: string): Promise<void> {
+  return request('DELETE', `/cases${query({ path })}`);
+}
+
+/** Saved test cases whose file is gone. */
+export function getOrphanCases(): Promise<OrphanCases> {
+  return request('GET', '/cases/orphans');
+}
+
+/** Gives the test cases of a file that's gone to another file. */
+export function attachTestCases(from: string, to: string): Promise<void> {
+  return request('POST', '/cases/attach', { from, to });
 }
 
 // Fonts

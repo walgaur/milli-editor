@@ -287,7 +287,7 @@ func TestTestCasesFollowFiles(t *testing.T) {
 	isolateTemp(t)
 	cases := testcases.NewStore(filepath.Join(t.TempDir(), "cache"))
 	svc := NewService(&memStore{}, nil)
-	svc.SetTestCases(cases)
+	svc.SetTestCases(stores(cases))
 	must(t, svc.Init())
 	defer svc.Close()
 	tempRoot := svc.Root()
@@ -295,7 +295,7 @@ func TestTestCasesFollowFiles(t *testing.T) {
 	for _, f := range []string{"a.py", "g/b.py"} {
 		_, err := svc.CreateFile(f)
 		must(t, err)
-		must(t, svc.SaveTestCases(api.TestCases{Path: f, Cases: []api.TestCase{{ID: "1", Input: f}}}))
+		saveCases(t, svc, f, f)
 	}
 	get := func(rel string) string {
 		t.Helper()
@@ -329,24 +329,34 @@ func TestTestCasesFollowFiles(t *testing.T) {
 		t.Fatal("deleted folder's cases kept")
 	}
 
-	// Saving the temporary files to a folder takes the cases along.
+	inData := func(abs string) int {
+		got, _ := cases.Get(abs)
+		return len(got.Cases)
+	}
+	// Saving the temporary files to a folder takes the cases along, into the folder.
 	dst := newRoot(t)
 	must(t, svc.MoveTemporary(dst, false))
-	if get("c.py") != "a.py" || len(cases.Get(filepath.Join(tempRoot, "c.py"))) != 0 {
+	if get("c.py") != "a.py" || inData(filepath.Join(tempRoot, "c.py")) != 0 || inData(filepath.Join(dst, "c.py")) != 0 {
 		t.Fatal("cases didn't follow Save to a Folder")
+	}
+	if _, err := os.Stat(filepath.Join(dst, ".milli", "tests", "c.py.toml")); err != nil {
+		t.Fatalf("not in the folder: %v", err)
 	}
 
 	// Temporary files' cases are deleted when milli stops.
 	must(t, svc.UseTemporary())
 	_, err := svc.CreateFile("t.py")
 	must(t, err)
-	must(t, svc.SaveTestCases(api.TestCases{Path: "t.py", Cases: []api.TestCase{{ID: "1"}}}))
+	saveCases(t, svc, "t.py", "t")
+	if inData(filepath.Join(tempRoot, "t.py")) != 1 {
+		t.Fatal("the temporary files' cases aren't in the data folder")
+	}
 	_, err = svc.Close()
 	must(t, err)
-	if len(cases.Get(filepath.Join(tempRoot, "t.py"))) != 0 {
+	if inData(filepath.Join(tempRoot, "t.py")) != 0 {
 		t.Fatal("temporary file's cases survived Close")
 	}
-	if len(cases.Get(filepath.Join(dst, "c.py"))) != 1 {
+	if _, err := os.Stat(filepath.Join(dst, ".milli", "tests", "c.py.toml")); err != nil {
 		t.Fatal("folder file's cases deleted by Close")
 	}
 }

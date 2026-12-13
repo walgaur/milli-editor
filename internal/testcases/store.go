@@ -1,8 +1,13 @@
-// Package testcases keeps each source file's test cases in milli's data folder
-// (~/.local/share/milli/cases, or $XDG_DATA_HOME/milli/cases), one JSON file per source
-// file, named by a hash of the file's absolute path. Cases are the user's own work, so
-// they live with user data, not in the cache. An unreadable entry means "no cases", and
-// nothing is ever written into the user's folders.
+// Package testcases keeps each source file's test cases. A file in an open folder keeps
+// them in that folder, in .milli/tests/<file>.toml (Folder, folder.go), so they go into
+// git with the code. The temporary files keep theirs in Milli's data folder
+// (~/.local/share/milli/cases, or $XDG_DATA_HOME/milli/cases; Store, this file): one JSON
+// file per source file, named by a hash of its absolute path. An unreadable entry there
+// means "no cases" (it's Milli's own file); an unreadable file in a folder is reported and
+// never overwritten.
+//
+// Cases saved in the data folder by earlier versions, for files in a folder, move into
+// the folder the first time they're read.
 package testcases
 
 import (
@@ -22,13 +27,6 @@ import (
 	"milli/internal/fsutil"
 )
 
-// Errors returned by Put.
-var (
-	ErrTooMany  = fmt.Errorf("at most %d test cases per file", api.MaxTestCases)
-	ErrTooLarge = fmt.Errorf("a test case can be at most %d KB (input and expected output together)", api.MaxTestCaseBytes/1024)
-	ErrBadID    = errors.New("test case ids must be unique and non-empty")
-)
-
 // file is the on-disk format of one source file's cases.
 type file struct {
 	Path    string         `json:"path"` // absolute path of the source file
@@ -36,11 +34,14 @@ type file struct {
 	Updated time.Time      `json:"updated"`
 }
 
-// Store reads and writes test cases. It is safe for concurrent use.
+// Store keeps test cases in Milli's data folder. It is safe for concurrent use.
 type Store struct {
 	dir string
 
-	mu sync.Mutex
+	// folderMu serialises the Folder stores' writes (they have no state of their own).
+	// It is taken before mu, never after.
+	folderMu sync.Mutex
+	mu       sync.Mutex
 	// index maps each source file with cases to its entry's file name. It is built on
 	// first use, so renaming a folder reads only the entries under it, not every one.
 	index map[string]string
@@ -139,64 +140,45 @@ func OpenDefault(log *slog.Logger) (*Store, error) {
 	return NewStore(dir), nil
 }
 
-// Validate checks the case limits.
-func Validate(cases []api.TestCase) error {
-	if len(cases) > api.MaxTestCases {
-		return ErrTooMany
-	}
-	seen := make(map[string]bool, len(cases))
-	for _, c := range cases {
-		if c.ID == "" || len(c.ID) > 64 || seen[c.ID] {
-			return ErrBadID
-		}
-		seen[c.ID] = true
-		if len(c.Input)+len(c.Expected) > api.MaxTestCaseBytes {
-			return ErrTooLarge
-		}
-	}
-	return nil
-}
-
 func (s *Store) name(abs string) string {
 	sum := sha256.Sum256([]byte(abs))
 	return filepath.Join(s.dir, hex.EncodeToString(sum[:16])+".json")
 }
 
 // Get returns the cases of a source file (none when there are none or its entry is
-// unreadable).
-func (s *Store) Get(abs string) []api.TestCase {
+// unreadable) and their Version.
+func (s *Store) Get(abs string) (api.TestCases, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	f, ok := s.read(s.name(abs))
-	if !ok || f.Path != abs {
-		return []api.TestCase{}
-	}
-	return f.Cases
+	cases := s.get(abs)
+	return api.TestCases{Cases: cases, Version: Version(cases)}, nil
 }
 
-// Put replaces a source file's cases; no cases removes its entry.
-func (s *Store) Put(abs string, cases []api.TestCase) error {
+// Put replaces a source file's cases, if what's saved is still at version base (else
+// ErrChanged), and returns their new version. Blank cases remove its entry.
+func (s *Store) Put(abs string, cases []api.TestCase, base string) (string, error) {
 	if err := Validate(cases); err != nil {
-		return err
+		return "", err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(cases) == 0 {
-		return s.remove(abs, s.name(abs))
+	v := Version(cases)
+	if now := Version(s.get(abs)); now != base && now != v {
+		return "", ErrChanged
 	}
-	return s.write(file{Path: abs, Cases: cases, Updated: time.Now().UTC()})
+	return v, s.put(abs, cases)
 }
 
 // Move re-keys the cases of a renamed or moved file, or of every file under a renamed
-// or moved folder. Best effort: entries that can't be moved are left behind.
+// or moved folder. Cases already saved for the new path are kept, the moved ones added
+// after them. Best effort: entries that can't be moved are left behind.
 func (s *Store) Move(from, to string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.each(from, func(name string, f file) {
-		old := f.Path
-		f.Path = to + strings.TrimPrefix(f.Path, from)
-		if s.write(f) == nil && s.name(f.Path) != name {
-			_ = s.remove(old, name)
+		dst := to + strings.TrimPrefix(f.Path, from)
+		if s.add(dst, f.Cases) == nil && s.name(dst) != name {
+			_ = s.remove(f.Path, name)
 		}
 	})
 }
@@ -207,8 +189,7 @@ func (s *Store) Copy(from, to string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.each(from, func(_ string, f file) {
-		f.Path = to + strings.TrimPrefix(f.Path, from)
-		_ = s.write(f)
+		_ = s.add(to+strings.TrimPrefix(f.Path, from), f.Cases)
 	})
 }
 
@@ -217,6 +198,58 @@ func (s *Store) Delete(abs string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.each(abs, func(name string, f file) { _ = s.remove(f.Path, name) })
+}
+
+// orphans lists the saved cases under root whose file is gone (absolute paths).
+func (s *Store) orphans(root string) []api.OrphanFile {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []api.OrphanFile
+	s.each(root, func(_ string, f file) {
+		if !isFile(f.Path) && !blank(f.Cases) {
+			out = append(out, api.OrphanFile{Path: f.Path, Cases: len(f.Cases)})
+		}
+	})
+	return out
+}
+
+// drop removes a file's cases (only the file's, not those of files under it).
+func (s *Store) drop(abs string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !blank(s.get(abs)) {
+		_ = s.remove(abs, s.name(abs))
+	}
+}
+
+func (s *Store) get(abs string) []api.TestCase {
+	f, ok := s.read(s.name(abs))
+	if !ok || f.Path != abs {
+		return []api.TestCase{}
+	}
+	return f.Cases
+}
+
+func (s *Store) put(abs string, cases []api.TestCase) error {
+	if blank(cases) {
+		return s.remove(abs, s.name(abs))
+	}
+	return s.write(file{Path: abs, Cases: cases, Updated: time.Now().UTC()})
+}
+
+// add adds cases after those already saved for abs (see merge).
+func (s *Store) add(abs string, cases []api.TestCase) error {
+	merged, err := merge(s.get(abs), cases)
+	if err != nil {
+		return err
+	}
+	return s.put(abs, merged)
+}
+
+// isFile reports whether path is a file (not missing, not a folder).
+func isFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }
 
 // each calls fn for every entry whose source path is abs or lies under it.

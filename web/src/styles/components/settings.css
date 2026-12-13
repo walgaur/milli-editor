@@ -793,3 +793,59 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Running → "Test cases whose file is gone": one row per file, with what to do. */
+.orphan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.orphan-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.orphan-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.orphan-path {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+}
+
+.orphan-name small,
+.orphan-empty {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.orphan-empty {
+  margin: 0;
+}
+
+.orphan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.orphan-target {
+  width: 240px;
+  max-width: 100%;
+}
+
+.orphan-error {
+  flex-basis: 100%;
+  color: var(--bad);
+}

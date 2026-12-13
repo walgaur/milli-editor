@@ -101,5 +101,22 @@ func (h *handlers) getCases(r *http.Request) (api.TestCases, error) {
 }
 
 func (h *handlers) putCases(_ *http.Request, in api.TestCases) (int, any, error) {
-	return 0, nil, h.cfg.Workspace.SaveTestCases(in)
+	v, err := h.cfg.Workspace.SaveTestCases(in)
+	return http.StatusOK, api.SavedTestCases{Version: v}, err
+}
+
+func (h *handlers) deleteCases(w http.ResponseWriter, r *http.Request) {
+	if err := h.cfg.Workspace.DeleteTestCases(r.URL.Query().Get("path")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handlers) orphanCases(_ *http.Request) (api.OrphanCases, error) {
+	return h.cfg.Workspace.OrphanTestCases(), nil
+}
+
+func (h *handlers) attachCases(_ *http.Request, in api.AttachTestCases) (int, any, error) {
+	return http.StatusOK, in, h.cfg.Workspace.AttachTestCases(in)
 }

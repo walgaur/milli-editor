@@ -6,6 +6,7 @@ import type { RunResult, TestCase } from '../api/types';
 import { MAX_TEST_CASE_BYTES, MAX_TEST_CASES } from '../api/types';
 import { activeTab, runOf, store } from '../state/appState';
 import { runOneCase } from '../state/run';
+import { openFile } from '../state/tabs';
 import {
   addCase,
   type CaseOutcome,
@@ -14,10 +15,13 @@ import {
   ensureCases,
   type FileCases,
   fileCases,
+  keepMyCases,
   type OutputSegment,
   onCasesChange,
+  reloadCases,
   selectCase,
   updateCase,
+  useSavedCases,
 } from '../state/testcases';
 import { type Comparison, compareOutput, normalizedLines } from '../util/compare';
 import { h } from '../util/dom';
@@ -92,7 +96,9 @@ export function createCasesView(): CasesView {
     [icon('plus', 13)],
   );
   const summary = h('span', { class: 'case-summary' });
-  const bar = h('div', { class: 'case-bar' }, [tabs, summary]);
+  // Where the cases are saved: in the folder (.milli/tests) or by Milli (temporary files).
+  const where = h('span', { class: 'case-where' });
+  const bar = h('div', { class: 'case-bar' }, [tabs, summary, where]);
 
   // --- Input ---
   const runBtn = h(
@@ -137,7 +143,11 @@ export function createCasesView(): CasesView {
   // After a wrong answer: the expected output with the differences marked; click to edit.
   const expectedView = h('div', { class: 'case-expected-view', title: 'Click to edit the expected output', attrs: { tabindex: '0' } });
   const inputNote = h('div', { class: 'case-note' });
+  // The saved cases changed on disk, or can't be read: what to do.
+  const notice = h('div', { class: 'notice-bar case-notice', attrs: { role: 'status' } });
+  notice.hidden = true;
   const input = h('div', { class: 'case-input-wrap' }, [
+    notice,
     h('div', { class: 'case-io' }, [
       h('div', { class: 'case-col' }, [h('div', { class: 'case-col-label', text: 'Input' }), inputBox]),
       h('div', { class: 'case-col expected' }, [h('div', { class: 'case-col-label', text: 'Expected output' }), expectedView, expectedBox]),
@@ -204,8 +214,61 @@ export function createCasesView(): CasesView {
 
   function renderAll(): void {
     renderBar();
+    renderWhere();
+    renderNotice();
     syncInput();
     renderOutput(false);
+  }
+
+  function renderWhere(): void {
+    const e = entry();
+    if (e?.status !== 'ready') {
+      where.textContent = '';
+      where.title = '';
+      return;
+    }
+    if (e.file) {
+      where.textContent = 'Saved in .milli/tests';
+      where.title = `Saved in ${e.file}, inside this folder: commit it to keep the test cases with the code.`;
+    } else {
+      where.textContent = 'Saved by Milli';
+      where.title = "Saved in Milli's data folder with the temporary files, and deleted with them when Milli stops.";
+    }
+  }
+
+  let noticeKey = '';
+  function renderNotice(): void {
+    const e = entry();
+    const p = path;
+    const kind = e?.status === 'unreadable' ? 'unreadable' : (e?.notice ?? '');
+    const key = `${p}|${kind}|${e?.status}|${e?.problem?.message ?? ''}`;
+    if (key === noticeKey) return;
+    noticeKey = key;
+    notice.replaceChildren();
+    notice.hidden = !e || !p || kind === '';
+    if (!e || !p || kind === '') return;
+    const button = (label: string, action: () => void, primary = false): HTMLButtonElement =>
+      h('button', {
+        class: `btn btn-small${primary ? ' btn-primary' : ''}`,
+        text: label,
+        attrs: { type: 'button' },
+        on: { click: action },
+      });
+    const file = e.problem?.file ?? '';
+    const openIt = file ? [button('Open It', () => void openFile(file))] : [];
+    let message: string;
+    let actions: HTMLButtonElement[];
+    if (e.status === 'unreadable') {
+      message = `${e.problem?.message ?? "These test cases can't be read"}. Fix it, then try again.`;
+      actions = [...openIt, button('Try Again', () => void reloadCases(p, true), true)];
+    } else if (e.notice === 'changed') {
+      message = "These test cases changed on disk (a git pull, or an edit outside Milli). Your edits aren't saved yet.";
+      actions = [button('Keep Mine', () => void keepMyCases(p), true), button('Load from Disk', () => useSavedCases(p))];
+    } else {
+      message = `${e.problem?.message ?? "These test cases can't be read"}. Your edits aren't saved until it's fixed.`;
+      actions = [...openIt, button('Keep Mine', () => void keepMyCases(p), true), button('Load from Disk', () => useSavedCases(p))];
+    }
+    notice.append(icon('warning', 14), h('span', { class: 'notice-text', text: message }), h('div', { class: 'notice-actions' }, actions));
   }
 
   let barKey = '';
@@ -314,7 +377,13 @@ export function createCasesView(): CasesView {
     inputBox.disabled = !c;
     runBtn.disabled = !c || runOf(path).running;
     moreBtn.disabled = !c;
-    inputBox.placeholder = c ? 'Input for this case' : path ? 'Loading test cases…' : 'Open a file to add test cases';
+    inputBox.placeholder = c
+      ? 'Input for this case'
+      : entry()?.status === 'unreadable'
+        ? 'These test cases can’t be read'
+        : path
+          ? 'Loading test cases…'
+          : 'Open a file to add test cases';
     if (!c) {
       inputBox.value = '';
       inputBox.dataset.case = '';
@@ -363,7 +432,7 @@ export function createCasesView(): CasesView {
 
     updateStatus(c, o);
     if (!c || !e) {
-      setHint(path ? 'Loading test cases…' : 'Open a file to use test cases.');
+      setHint(e?.status === 'unreadable' ? '' : path ? 'Loading test cases…' : 'Open a file to use test cases.');
       renderExpected(undefined, null);
       return;
     }
@@ -507,6 +576,8 @@ export function createCasesView(): CasesView {
     if (change.path !== path) return;
     if (change.kind === 'cases') {
       clearTimeout(recheck);
+      renderWhere();
+      renderNotice();
       if (document.activeElement === expectedBox) {
         recheck = setTimeout(() => {
           renderBar();

@@ -1,8 +1,20 @@
-// Per-file test cases (I/O tab, test case mode). Cases live in the server's data folder and
-// are loaded when a file is shown, saved ~0.5 s after an edit. Run results (outputs) are
-// kept here in memory only. Keys are workspace-relative paths, like tabs.
+// Per-file test cases (I/O tab, test case mode). The server keeps them in the open folder
+// (.milli/tests, so they go into git) or, for the temporary files, in Milli's data folder.
+// They're loaded when a file is shown and saved ~0.5 s after an edit, from the version
+// they were read at: when they changed on disk meanwhile (a git pull), the save is refused
+// and the person chooses (notice). A change on disk is read again when nothing is waiting
+// to be saved. Run results (outputs) are kept here in memory only. Keys are
+// workspace-relative paths, like tabs.
 import * as api from '../api/client';
-import { ErrorCode, MAX_TEST_CASE_BYTES, MAX_TEST_CASES, type OutputStream, type RunResult, type TestCase } from '../api/types';
+import {
+  ErrorCode,
+  MAX_TEST_CASE_BYTES,
+  MAX_TEST_CASES,
+  type OutputStream,
+  type RunResult,
+  type TestCase,
+  type TestCases,
+} from '../api/types';
 import { createEmitter } from '../util/emitter';
 import { isWithin, replacePrefix } from '../util/paths';
 import { showToast } from './appState';
@@ -27,8 +39,20 @@ export interface CompileOutcome {
 }
 
 export interface FileCases {
-  status: 'loading' | 'ready';
+  /** unreadable: the saved cases can't be read (a typo, a merge conflict); see problem. */
+  status: 'loading' | 'ready' | 'unreadable';
   cases: TestCase[];
+  /** The version of the saved cases these started from ('' = none saved). */
+  version: string;
+  /** Where they're kept, relative to the open folder ('' = Milli's data folder). */
+  file: string;
+  /**
+   * Saving stopped: the saved cases changed on disk since they were read ('changed'), or
+   * can't be read ('unreadable'). Edits stay here until the person picks.
+   */
+  notice: 'changed' | 'unreadable' | null;
+  /** Why they can't be read (status or notice 'unreadable'), and which file. */
+  problem: { message: string; file: string } | null;
   selected: string;
   outcomes: Map<string, CaseOutcome>;
   compile: CompileOutcome | null;
@@ -45,6 +69,9 @@ const files = new Map<string, FileCases>();
 const changes = createEmitter<CasesChange>();
 const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>();
 const SAVE_DELAY = 500;
+/** Saves on their way to the server, and files to read again once theirs is done. */
+const savesInFlight = new Map<string, Promise<void>>();
+const reloadAfterSave = new Set<string>();
 
 export function onCasesChange(listener: (change: CasesChange) => void): () => void {
   return changes.on(listener);
@@ -81,6 +108,10 @@ export async function ensureCases(path: string): Promise<FileCases> {
   const entry: FileCases = {
     status: 'loading',
     cases: [],
+    version: '',
+    file: '',
+    notice: null,
+    problem: null,
     selected: '',
     outcomes: new Map(),
     compile: null,
@@ -88,22 +119,125 @@ export async function ensureCases(path: string): Promise<FileCases> {
   };
   files.set(path, entry);
   changed(path);
-  let cases: TestCase[] = [];
+  let saved: TestCases | null = null;
+  let problem: FileCases['problem'] = null;
   try {
-    cases = (await api.getTestCases(path)).cases;
-  } catch {
-    // Unreadable means "no cases yet".
+    saved = await api.getTestCases(path);
+  } catch (err) {
+    problem = unreadable(err); // anything else: no cases yet
   }
   if (files.get(path) !== entry) return files.get(path) ?? entry; // dropped meanwhile
+  if (problem) {
+    entry.status = 'unreadable';
+    entry.problem = problem;
+    changed(path);
+    return entry;
+  }
+  let cases = saved?.cases ?? [];
   if (cases.length === 0) {
     cases = [emptyCase(stdinOf(path))];
     if (cases[0].input) scheduleSave(path);
   }
   entry.cases = cases;
+  entry.version = saved?.version ?? '';
+  entry.file = saved?.file ?? '';
   entry.selected = cases[0].id;
   entry.status = 'ready';
   changed(path);
   return entry;
+}
+
+/** The file named by a cases_unreadable error, and why (null for any other error). */
+function unreadable(err: unknown): FileCases['problem'] {
+  if (!api.isApiError(err, ErrorCode.CasesUnreadable)) return null;
+  return { message: api.errorMessage(err), file: err.paths[0] ?? '' };
+}
+
+/**
+ * Reads a file's saved cases again (they changed on disk). Cases that say the same keep
+ * their ids, so their last results stay. Waits while edits are waiting to be saved: the
+ * save then finds out about the change itself.
+ */
+export async function reloadCases(path: string, force = false): Promise<void> {
+  const entry = files.get(path);
+  if (!entry || entry.status === 'loading') return;
+  if (entry.notice && !force) return; // edits that weren't saved: the person picks (notice)
+  if (pendingSaves.has(path) || savesInFlight.has(path)) {
+    reloadAfterSave.add(path);
+    return;
+  }
+  let saved: TestCases;
+  try {
+    saved = await api.getTestCases(path);
+  } catch (err) {
+    const problem = unreadable(err);
+    if (problem && files.get(path) === entry) {
+      entry.status = 'unreadable';
+      entry.problem = problem;
+      entry.notice = null;
+      changed(path);
+    }
+    return;
+  }
+  if (files.get(path) !== entry || pendingSaves.has(path) || savesInFlight.has(path)) return; // edited meanwhile
+  entry.file = saved.file ?? '';
+  if (!force && entry.status === 'ready' && !entry.notice && saved.version === entry.version) return; // nothing new (often our own save)
+  const old = entry.cases;
+  const cases = saved.cases.length > 0 ? saved.cases : [emptyCase()];
+  // The same case at the same place keeps its id (and last result); any other gets a new
+  // one, so an old result never shows on a different case.
+  cases.forEach((c, i) => {
+    c.id = old[i] && old[i].input === c.input && old[i].expected === c.expected ? old[i].id : newId();
+  });
+  const ids = new Set(cases.map((c) => c.id));
+  for (const id of entry.outcomes.keys()) if (!ids.has(id)) entry.outcomes.delete(id);
+  entry.tooLarge.clear();
+  const at = old.findIndex((c) => c.id === entry.selected);
+  entry.cases = cases;
+  entry.selected = ids.has(entry.selected) ? entry.selected : cases[Math.max(0, Math.min(at, cases.length - 1))].id;
+  entry.version = saved.version;
+  entry.status = 'ready';
+  entry.notice = null;
+  entry.problem = null;
+  changed(path);
+}
+
+/** Something in Milli's folder (.milli) changed on disk: every loaded file's cases are read again. */
+export function casesChangedOnDisk(): void {
+  for (const path of files.keys()) void reloadCases(path);
+}
+
+/** After a refused save: keep these edits, saving them over what changed on disk. */
+export async function keepMyCases(path: string): Promise<void> {
+  const entry = ready(path);
+  if (!entry) return;
+  try {
+    entry.version = (await api.getTestCases(path)).version;
+  } catch (err) {
+    const problem = unreadable(err);
+    if (problem) {
+      entry.notice = 'unreadable';
+      entry.problem = problem;
+      changed(path);
+    } else {
+      showToast(`Couldn't keep the test cases: ${api.errorMessage(err)}`);
+    }
+    return;
+  }
+  entry.notice = null;
+  entry.problem = null;
+  changed(path);
+  await save(path);
+}
+
+/** After a refused save: drop these edits and show what's saved. */
+export function useSavedCases(path: string): void {
+  const entry = files.get(path);
+  if (!entry) return;
+  clearTimeout(pendingSaves.get(path));
+  pendingSaves.delete(path);
+  entry.notice = null;
+  void reloadCases(path, true);
 }
 
 function ready(path: string): FileCases | undefined {
@@ -187,11 +321,38 @@ function scheduleSave(path: string): void {
 
 async function save(path: string): Promise<void> {
   pendingSaves.delete(path);
+  // One save of a file at a time: the next starts from the version this one saved.
+  for (let busy = savesInFlight.get(path); busy; busy = savesInFlight.get(path)) await busy;
   const entry = ready(path);
-  if (!entry || entry.tooLarge.size > 0) return; // too large: kept here until it fits
+  // Too large: kept here until it fits. A notice: kept here until the person picks.
+  if (!entry || entry.tooLarge.size > 0 || entry.notice) return;
+  const done = send(path, entry);
+  savesInFlight.set(path, done);
   try {
-    await api.saveTestCases({ path, cases: entry.cases.map(({ id, input, expected }) => ({ id, input, expected })) });
+    await done;
+  } finally {
+    savesInFlight.delete(path);
+    if (reloadAfterSave.delete(path) && !pendingSaves.has(path)) void reloadCases(path);
+  }
+}
+
+async function send(path: string, entry: FileCases): Promise<void> {
+  try {
+    const cases = entry.cases.map(({ id, input, expected }) => ({ id, input, expected }));
+    entry.version = (await api.saveTestCases({ path, cases, version: entry.version })).version;
   } catch (err) {
+    if (api.isApiError(err, ErrorCode.Conflict)) {
+      entry.notice = 'changed';
+      changed(path);
+      return;
+    }
+    const problem = unreadable(err);
+    if (problem) {
+      entry.notice = 'unreadable';
+      entry.problem = problem;
+      changed(path);
+      return;
+    }
     if (api.isApiError(err, ErrorCode.CaseTooLarge)) return;
     if (api.isApiError(err, ErrorCode.InvalidPath) || api.isApiError(err, ErrorCode.NotFound)) return;
     showToast(`Couldn't keep the test cases: ${api.errorMessage(err)}`);
@@ -225,12 +386,14 @@ export function forgetCases(path: string): void {
   }
 }
 
-/** Re-keys loaded cases after a rename (the server moved the saved ones). */
+/** Re-keys loaded cases after a rename (the server moved the saved ones, to a new file). */
 export function renameCases(from: string, to: string): void {
   for (const [p, entry] of [...files.entries()]) {
     if (!isWithin(p, from)) continue;
     files.delete(p);
-    files.set(replacePrefix(p, from, to), entry);
+    const moved = replacePrefix(p, from, to);
+    files.set(moved, entry);
+    void reloadCases(moved); // learns where they're kept now
   }
 }
 
@@ -238,6 +401,7 @@ export function renameCases(from: string, to: string): void {
 export function resetCases(): void {
   for (const t of pendingSaves.values()) clearTimeout(t);
   pendingSaves.clear();
+  reloadAfterSave.clear();
   files.clear();
 }
 

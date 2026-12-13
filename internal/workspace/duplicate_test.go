@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"milli/internal/api"
 	"milli/internal/testcases"
 )
 
@@ -35,7 +34,7 @@ func TestDuplicate(t *testing.T) {
 	root := newRoot(t)
 	cases := testcases.NewStore(filepath.Join(t.TempDir(), "cases"))
 	svc := NewService(&memStore{}, nil)
-	svc.SetTestCases(cases)
+	svc.SetTestCases(stores(cases))
 	must(t, svc.Open(root))
 	write := func(rel, content string, perm os.FileMode) {
 		t.Helper()
@@ -47,8 +46,8 @@ func TestDuplicate(t *testing.T) {
 	write("graphs/dfs.cpp", "dfs", 0o644)
 	write("graphs/deep/run.sh", "#!/bin/sh", 0o755)
 	must(t, os.Symlink("dfs.cpp", filepath.Join(root, "graphs", "link.cpp")))
-	must(t, svc.SaveTestCases(api.TestCases{Path: "bfs.cpp", Cases: []api.TestCase{{ID: "1", Input: "5"}}}))
-	must(t, svc.SaveTestCases(api.TestCases{Path: "graphs/dfs.cpp", Cases: []api.TestCase{{ID: "1", Input: "7"}}}))
+	saveCases(t, svc, "bfs.cpp", "5")
+	saveCases(t, svc, "graphs/dfs.cpp", "7")
 
 	// A file: "_copy", then "_copy2"; content and cases copied.
 	got, err := svc.Duplicate("bfs.cpp")

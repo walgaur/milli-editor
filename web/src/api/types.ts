@@ -24,6 +24,7 @@ export const ErrorCode = {
   BinaryFile: 'binary_file',
   FileTooLarge: 'file_too_large',
   CaseTooLarge: 'case_too_large',
+  CasesUnreadable: 'cases_unreadable',
   TooManyRuns: 'too_many_runs',
   TooMany: 'too_many',
   InvalidPath: 'invalid_path',
@@ -417,6 +418,31 @@ export interface TestCase {
 export interface TestCases {
   path: string;
   cases: TestCase[];
+  /**
+   * Identifies the saved cases by what they say ('' = none). GET returns it; PUT sends the
+   * version its edits started from and is refused (409 conflict) when they changed meanwhile.
+   */
+  version: string;
+  /** Where they're kept, relative to the open folder ('.milli/tests/a.cpp.toml'), or '' in Milli's data folder (temporary files). */
+  file?: string;
+}
+
+/** PUT /cases: the version of what was saved. */
+export interface SavedTestCases {
+  version: string;
+}
+
+/** GET /cases/orphans: saved test cases whose file is gone (renamed, moved or deleted outside Milli). */
+export interface OrphanCases {
+  files: OrphanFile[];
+}
+
+export interface OrphanFile {
+  /** Where the file was, relative to the open folder. */
+  path: string;
+  cases: number;
+  /** Why its test case file can't be read (absent if it can). */
+  unreadable?: string;
 }
 
 export type RunPhase = 'compiling' | 'running';

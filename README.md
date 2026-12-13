@@ -85,10 +85,10 @@ Every shortcut can be changed in Settings → Keyboard.
 | What | Where |
 |---|---|
 | Settings | `~/.config/milli/` |
-| Test cases | `~/.local/share/milli/` |
+| Test cases | `.milli/tests/` in the open folder, so they go into git |
 | Runs and temporary files | `/tmp` (deleted automatically) |
 
-Milli writes into your folders only what you create or save.
+Milli writes into your folders only what you create or save, and the test cases you save (in `.milli/`).
 
 ## More
 

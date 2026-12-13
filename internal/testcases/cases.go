@@ -1,0 +1,115 @@
+package testcases
+
+import (
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+
+	"milli/internal/api"
+)
+
+// Errors returned by Put (and Folder.Attach).
+var (
+	ErrTooMany  = fmt.Errorf("at most %d test cases per file", api.MaxTestCases)
+	ErrTooLarge = fmt.Errorf("a test case can be at most %d KB (input and expected output together)", api.MaxTestCaseBytes/1024)
+	ErrBadID    = errors.New("test case ids must be unique and non-empty")
+	// ErrChanged: the saved cases changed since the page read them (edited outside Milli,
+	// a git pull); they aren't overwritten.
+	ErrChanged = errors.New("the test cases changed on disk")
+	// ErrUnreadable: a test case file can't be read (a typo, a merge conflict). It is
+	// never overwritten; UnreadableError says which file and why.
+	ErrUnreadable = errors.New("test cases can't be read")
+)
+
+// UnreadableError is a test case file that can't be read.
+type UnreadableError struct {
+	File   string // where it is, relative to the open folder
+	Reason string
+}
+
+func (e *UnreadableError) Error() string {
+	return fmt.Sprintf("%s can't be read: %s", e.File, e.Reason)
+}
+
+func (e *UnreadableError) Is(target error) bool { return target == ErrUnreadable }
+
+// Validate checks the case limits.
+func Validate(cases []api.TestCase) error {
+	if len(cases) > api.MaxTestCases {
+		return ErrTooMany
+	}
+	seen := make(map[string]bool, len(cases))
+	for _, c := range cases {
+		if c.ID == "" || len(c.ID) > 64 || seen[c.ID] {
+			return ErrBadID
+		}
+		seen[c.ID] = true
+		if len(c.Input)+len(c.Expected) > api.MaxTestCaseBytes {
+			return ErrTooLarge
+		}
+	}
+	return nil
+}
+
+// Version identifies a list of cases by what they say: their inputs and expected outputs,
+// in order (not their ids, nor how the file is laid out). No cases is "".
+func Version(cases []api.TestCase) string {
+	if blank(cases) {
+		return ""
+	}
+	h := sha256.New()
+	var n [8]byte
+	for _, c := range cases {
+		for _, s := range []string{c.Input, c.Expected} {
+			binary.LittleEndian.PutUint64(n[:], uint64(len(s)))
+			h.Write(n[:])
+			h.Write([]byte(s))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)[:12])
+}
+
+// blank reports whether cases say nothing: none, or only empty ones (the page always
+// shows one case, empty at first). Blank cases aren't kept.
+func blank(cases []api.TestCase) bool {
+	for _, c := range cases {
+		if c.Input != "" || c.Expected != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// merge adds the cases of add after those of to, skipping ones to already has (same
+// input and expected output). Ids are made unique. ErrTooMany when they don't fit.
+func merge(to, add []api.TestCase) ([]api.TestCase, error) {
+	if blank(to) {
+		to = nil
+	}
+	out := append([]api.TestCase{}, to...)
+	type key struct{ in, exp string }
+	have := map[key]bool{}
+	ids := map[string]bool{}
+	for _, c := range to {
+		have[key{c.Input, c.Expected}] = true
+		ids[c.ID] = true
+	}
+	for _, c := range add {
+		k := key{c.Input, c.Expected}
+		if have[k] || (c.Input == "" && c.Expected == "") {
+			continue
+		}
+		have[k] = true
+		for i := 2; ids[c.ID]; i++ {
+			c.ID = fmt.Sprintf("%s-%d", c.ID, i)
+		}
+		ids[c.ID] = true
+		out = append(out, c)
+	}
+	if len(out) > api.MaxTestCases {
+		return nil, ErrTooMany
+	}
+	return out, nil
+}

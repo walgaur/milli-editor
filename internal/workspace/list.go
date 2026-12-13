@@ -23,6 +23,7 @@ var skippedInList = map[string]bool{
 	".git": true, ".hg": true, ".svn": true,
 	"node_modules": true, "__pycache__": true, ".venv": true, "venv": true,
 	".mypy_cache": true, ".pytest_cache": true, ".idea": true, ".vscode": true,
+	CasesDir: true,
 }
 
 var errListFull = errors.New("list full")

@@ -161,7 +161,13 @@ func newTestServerWith(t *testing.T, change func(*Config, *settings.Store)) (*Se
 	}
 	t.Cleanup(func() { w.Close() })
 	ws := workspace.NewService(store, w)
-	ws.SetTestCases(testcases.NewStore(filepath.Join(t.TempDir(), "cases")))
+	cases := testcases.NewStore(filepath.Join(t.TempDir(), "cases"))
+	ws.SetTestCases(func(root string, temporary bool) workspace.CaseStore {
+		if temporary {
+			return cases
+		}
+		return cases.InFolder(root)
+	})
 	if err := ws.Open(root); err != nil {
 		t.Fatal(err)
 	}
@@ -531,16 +537,51 @@ func TestTestCasesAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := do(t, s, req{method: "GET", path: "/api/v1/cases?path=a.py"})
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"path":"a.py","cases":[]}` {
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"path":"a.py","cases":[],"version":"","file":".milli/tests/a.py.toml"}` {
 		t.Fatalf("empty: %d %s", rec.Code, rec.Body)
 	}
-	body := `{"path":"a.py","cases":[{"id":"x1","input":"5\n","expected":"10\n"}]}`
-	if rec = do(t, s, req{method: "PUT", path: "/api/v1/cases", body: body}); rec.Code != http.StatusNoContent {
+	body := `{"path":"a.py","cases":[{"id":"x1","input":"5\n","expected":"10\n"}],"version":""}`
+	rec = do(t, s, req{method: "PUT", path: "/api/v1/cases", body: body})
+	var saved api.SavedTestCases
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &saved) != nil || saved.Version == "" {
 		t.Fatalf("put: %d %s", rec.Code, rec.Body)
 	}
-	if rec = do(t, s, req{method: "GET", path: "/api/v1/cases?path=a.py"}); strings.TrimSpace(rec.Body.String()) != body {
+	// Kept in the folder; read back with ids by position.
+	file := filepath.Join(root, ".milli", "tests", "a.py.toml")
+	if data, _ := os.ReadFile(file); !strings.Contains(string(data), "input = '''\n5\n'''") {
+		t.Fatalf("file: %s", data)
+	}
+	want := `{"path":"a.py","cases":[{"id":"1","input":"5\n","expected":"10\n"}],"version":"` + saved.Version + `","file":".milli/tests/a.py.toml"}`
+	if rec = do(t, s, req{method: "GET", path: "/api/v1/cases?path=a.py"}); strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("get: %s", rec.Body)
 	}
+	// From an old version: refused.
+	rec = do(t, s, req{method: "PUT", path: "/api/v1/cases", body: `{"path":"a.py","cases":[{"id":"1","input":"6","expected":""}],"version":""}`})
+	if rec.Code != http.StatusConflict || errCode(t, rec) != api.CodeConflict {
+		t.Fatalf("old version: %d %s", rec.Code, rec.Body)
+	}
+	// A file that can't be read (a merge left markers in it) is reported, and kept.
+	_ = os.WriteFile(file, []byte("<<<<<<< HEAD\n"), 0o644)
+	if rec = do(t, s, req{method: "GET", path: "/api/v1/cases?path=a.py"}); rec.Code != http.StatusUnprocessableEntity || errCode(t, rec) != api.CodeCasesUnreadable ||
+		!strings.Contains(rec.Body.String(), `"paths":[".milli/tests/a.py.toml"]`) {
+		t.Fatalf("unreadable: %d %s", rec.Code, rec.Body)
+	}
+	// Its file gone (renamed outside Milli): listed, given to another file.
+	_ = os.WriteFile(file, []byte("[[case]]\ninput = 'x'\n"), 0o644)
+	_ = os.Rename(filepath.Join(root, "a.py"), filepath.Join(root, "b.py"))
+	if rec = do(t, s, req{method: "GET", path: "/api/v1/cases/orphans"}); strings.TrimSpace(rec.Body.String()) != `{"files":[{"path":"a.py","cases":1}]}` {
+		t.Fatalf("orphans: %s", rec.Body)
+	}
+	if rec = do(t, s, req{method: "POST", path: "/api/v1/cases/attach", body: `{"from":"a.py","to":"b.py"}`}); rec.Code != http.StatusOK {
+		t.Fatalf("attach: %d %s", rec.Code, rec.Body)
+	}
+	if rec = do(t, s, req{method: "DELETE", path: "/api/v1/cases?path=b.py"}); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".milli")); !os.IsNotExist(err) {
+		t.Fatalf(".milli left: %v", err)
+	}
+	_ = os.WriteFile(filepath.Join(root, "a.py"), nil, 0o644)
 	big := strings.Repeat("x", api.MaxTestCaseBytes+1)
 	rec = do(t, s, req{method: "PUT", path: "/api/v1/cases", body: `{"path":"a.py","cases":[{"id":"1","input":"` + big + `","expected":""}]}`})
 	if rec.Code != http.StatusRequestEntityTooLarge || errCode(t, rec) != api.CodeCaseTooLarge {

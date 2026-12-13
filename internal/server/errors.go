@@ -27,12 +27,13 @@ var errorCodes = []struct {
 	{[]error{errTooLarge, runner.ErrStdinFull}, http.StatusRequestEntityTooLarge, api.CodeBadRequest},
 	{[]error{workspace.ErrNotFound}, http.StatusNotFound, api.CodeNotFound},
 	{[]error{runner.ErrRunNotFound}, http.StatusNotFound, api.CodeRunNotFound},
-	{[]error{workspace.ErrConflict, settings.ErrChanged}, http.StatusConflict, api.CodeConflict},
+	{[]error{workspace.ErrConflict, settings.ErrChanged, testcases.ErrChanged}, http.StatusConflict, api.CodeConflict},
 	{[]error{workspace.ErrExists}, http.StatusConflict, api.CodeExists},
 	{[]error{runner.ErrStdinClosed}, http.StatusConflict, api.CodeStdinClosed},
 	{[]error{workspace.ErrBinary}, http.StatusUnprocessableEntity, api.CodeBinaryFile},
 	{[]error{workspace.ErrTooLarge}, http.StatusUnprocessableEntity, api.CodeFileTooLarge},
 	{[]error{testcases.ErrTooLarge}, http.StatusRequestEntityTooLarge, api.CodeCaseTooLarge},
+	{[]error{testcases.ErrUnreadable}, http.StatusUnprocessableEntity, api.CodeCasesUnreadable},
 	{[]error{runner.ErrTooManyClientRuns, runner.ErrTooManyRuns}, http.StatusTooManyRequests, api.CodeTooManyRuns},
 	{[]error{terminal.ErrTooMany}, http.StatusTooManyRequests, api.CodeTooMany},
 	{[]error{auth.ErrWrongSignIn}, http.StatusUnauthorized, api.CodeWrongSignIn},
@@ -41,11 +42,18 @@ var errorCodes = []struct {
 }
 
 // writeErr answers with a service error: its status and code (see errorCodes), and its
-// message. Moving temporary files onto existing ones also lists them.
+// message. Moving temporary files onto existing ones also lists them, and a test case
+// file that can't be read is named (the page offers to open it).
 func writeErr(w http.ResponseWriter, err error) {
 	if conflict, ok := errors.AsType[*workspace.MoveConflictError](err); ok {
 		writeJSON(w, http.StatusConflict, api.ErrorBody{Error: api.ErrorDetail{
 			Code: api.CodeExists, Message: conflict.Error(), Paths: conflict.Paths,
+		}})
+		return
+	}
+	if bad, ok := errors.AsType[*testcases.UnreadableError](err); ok {
+		writeJSON(w, http.StatusUnprocessableEntity, api.ErrorBody{Error: api.ErrorDetail{
+			Code: api.CodeCasesUnreadable, Message: bad.Error(), Paths: []string{bad.File},
 		}})
 		return
 	}
