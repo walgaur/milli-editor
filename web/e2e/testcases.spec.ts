@@ -19,6 +19,8 @@ test('saved in the folder, in .milli/tests, which Files doesn’t show', async (
     .poll(() => fs.existsSync(path.join(workspace.dir, casesFile)) && workspace.read(casesFile))
     .toBe("[[case]]\ninput = '''\n1 2\n'''\n");
   await expect(page.locator('.case-where')).toHaveText('Saved in .milli/tests');
+  // No count on the Tests tab: it read 1 for a file without tests (GitHub issue #1).
+  await expect(page.locator('.io-mode-btn[data-mode="tests"]')).toHaveText('Tests');
   await expect(page.locator(sel.treeName, { hasText: '.milli' })).toHaveCount(0);
 });
 

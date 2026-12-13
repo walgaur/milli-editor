@@ -7,7 +7,6 @@
 import { activeRun, type Layout, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
 import { onStdinTaken, setStdin, stdinOf } from '../state/stdin';
-import { fileCases, onCasesChange } from '../state/testcases';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { clamp, makeResizable } from '../util/resize';
@@ -44,7 +43,6 @@ export function mountIOPanel(parent: HTMLElement): void {
   const handle = h('div', { class: 'resize-handle resize-x', attrs: { 'aria-hidden': 'true' } });
 
   // --- Header: the mode, and hide ---
-  const caseCount = h('span', { class: 'count' });
   const modeButtons = MODES.map((m) =>
     h(
       'button',
@@ -55,7 +53,7 @@ export function mountIOPanel(parent: HTMLElement): void {
         attrs: { type: 'button', role: 'tab' },
         on: { click: () => setPanelMode(m.mode) },
       },
-      [h('span', { text: m.label }), m.mode === 'tests' ? caseCount : null],
+      [h('span', { text: m.label })],
     ),
   );
   const hidePanel = h('button', {
@@ -70,15 +68,6 @@ export function mountIOPanel(parent: HTMLElement): void {
     h('div', { class: 'spacer' }),
     hidePanel,
   ]);
-
-  // How many cases the active file has (shown once they are loaded).
-  const showCount = (): void => {
-    const path = store.get().activePath;
-    const n = path ? (fileCases(path)?.cases.length ?? 0) : 0;
-    caseCount.textContent = n > 0 ? String(n) : '';
-  };
-  onCasesChange(showCount);
-  store.select((s) => s.activePath, showCount);
 
   // --- I/O tab: STDIN over STDOUT ---
   const stdin = h('textarea', {

@@ -1,5 +1,5 @@
 /* Controls: buttons (.btn and its kinds, .icon-btn, .link-btn), text inputs and selects,
-   segmented choices, the switch, the stepper and counts. */
+   segmented choices, the switch and the stepper. */
 
 .btn {
   display: inline-flex;
@@ -216,14 +216,4 @@
   min-width: 28px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-}
-
-.count {
-  color: var(--faint);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.count:empty {
-  display: none;
 }
