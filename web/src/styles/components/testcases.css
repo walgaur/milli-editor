@@ -245,11 +245,24 @@
   opacity: 0.6;
 }
 
-/* Input and expected output side by side (.case-input-wrap is the container); stacked when the panel is narrow. */
+/* Input and expected output side by side (.case-input-wrap is the container); stacked when the panel is narrow.
+   The input takes --case-split of the width; the handle over the line between them drags it. */
 .case-io {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
+}
+
+.case-io > .case-col:first-child {
+  flex: 0 0 var(--case-split, 50%);
+}
+
+.case-split.resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--case-split, 50%) - 4px);
 }
 
 .case-col {
@@ -285,6 +298,14 @@
 @container (max-width: 380px) {
   .case-io {
     flex-direction: column;
+  }
+
+  .case-io > .case-col:first-child {
+    flex: 1 1 0;
+  }
+
+  .case-split.resize-handle {
+    display: none;
   }
 
   .case-col.expected {
@@ -323,4 +344,39 @@
 /* The saved cases changed on disk or can't be read (the editor's notice bar, in the panel). */
 .case-notice {
   flex: none;
+}
+
+/* The case's note: no box or label, just a quiet line ("Add a note…") that grows with what's
+   written, up to about four lines; outlined only while it's edited. */
+.case-note-input {
+  flex: none;
+  display: block;
+  width: 100%;
+  max-height: calc(4 * 1.45em + 8px);
+  margin: 0;
+  padding: 4px 11px; /* + the 1px border: lines up with the Input label */
+  overflow-y: auto;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  resize: none;
+  outline: none;
+}
+
+.case-note-input::placeholder {
+  color: var(--faint);
+}
+
+.case-note-input:hover {
+  color: var(--text);
+}
+
+.case-note-input:focus {
+  border-color: var(--line-strong);
+  color: var(--text);
 }

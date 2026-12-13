@@ -17,6 +17,7 @@ const persist = debounce((layout: Layout) => {
       outputCollapsed: layout.outputCollapsed,
       ioMode: layout.ioMode,
       testCases: layout.testCases,
+      caseSplit: layout.caseSplit,
     })
     .catch(() => {
       // Layout is cosmetic; a failed save is not worth interrupting the user.
@@ -74,6 +75,7 @@ export function applyServerState(state: State): void {
     outputCollapsed: state.outputCollapsed === true,
     ioMode: state.ioMode === 'console' ? 'console' : 'io',
     testCases: state.testCases === true,
+    caseSplit: state.caseSplit > 0 ? state.caseSplit : DEFAULT_LAYOUT.caseSplit,
   });
   store.set({
     overrides: { ...(state.languageOverrides ?? {}) },

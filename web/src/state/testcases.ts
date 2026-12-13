@@ -187,7 +187,8 @@ export async function reloadCases(path: string, force = false): Promise<void> {
   // The same case at the same place keeps its id (and last result); any other gets a new
   // one, so an old result never shows on a different case.
   cases.forEach((c, i) => {
-    c.id = old[i] && old[i].input === c.input && old[i].expected === c.expected ? old[i].id : newId();
+    const same = old[i] && old[i].input === c.input && old[i].expected === c.expected && (old[i].note ?? '') === (c.note ?? '');
+    c.id = same ? old[i].id : newId();
   });
   const ids = new Set(cases.map((c) => c.id));
   for (const id of entry.outcomes.keys()) if (!ids.has(id)) entry.outcomes.delete(id);
@@ -285,8 +286,8 @@ export function deleteCase(path: string, id: string): void {
   changed(path);
 }
 
-/** Edits a case's input or expected output (saved shortly after). */
-export function updateCase(path: string, id: string, patch: Partial<Pick<TestCase, 'input' | 'expected'>>): void {
+/** Edits a case's input, expected output or note (saved shortly after). */
+export function updateCase(path: string, id: string, patch: Partial<Pick<TestCase, 'input' | 'expected' | 'note'>>): void {
   const entry = ready(path);
   const c = entry?.cases.find((x) => x.id === id);
   if (!entry || !c) return;
@@ -296,7 +297,8 @@ export function updateCase(path: string, id: string, patch: Partial<Pick<TestCas
   if (tooLarge) entry.tooLarge.add(id);
   else entry.tooLarge.delete(id);
   scheduleSave(path);
-  if (tooLarge !== wasTooLarge || 'expected' in patch) changed(path); // expected edits re-check the verdict
+  // Expected edits re-check the verdict; a note shows on the case's tab.
+  if (tooLarge !== wasTooLarge || 'expected' in patch || 'note' in patch) changed(path);
 }
 
 const encoder = new TextEncoder();
@@ -338,7 +340,7 @@ async function save(path: string): Promise<void> {
 
 async function send(path: string, entry: FileCases): Promise<void> {
   try {
-    const cases = entry.cases.map(({ id, input, expected }) => ({ id, input, expected }));
+    const cases = entry.cases.map(({ id, input, expected, note }) => ({ id, input, expected, note: note || undefined }));
     entry.version = (await api.saveTestCases({ path, cases, version: entry.version })).version;
   } catch (err) {
     if (api.isApiError(err, ErrorCode.Conflict)) {

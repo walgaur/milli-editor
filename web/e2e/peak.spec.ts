@@ -70,11 +70,11 @@ test('peak memory', async ({ app: page, workspace: ws }) => {
     await openFile(page, 'big.cpp');
     await ioMode(page, 'tests');
     await expect(page.locator('.case-tab').first()).toBeVisible();
-    const caseInput = page.locator('.case-input-wrap textarea').first();
+    const caseInput = page.locator('.case-input-wrap textarea.case-input');
     await caseInput.fill('10');
     await page.locator('.case-add').click();
     await expect(page.locator('.case-tab')).toHaveCount(2);
-    await page.locator('.case-input-wrap textarea').first().fill('80');
+    await page.locator('.case-input-wrap textarea.case-input').fill('80');
     await page.waitForTimeout(600); // case edits are saved after a pause
     await run(page);
     await expect(page.locator('.case-summary')).toHaveText(/max \d+ ms, (8\d|9\d) MB/);

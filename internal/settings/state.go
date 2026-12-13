@@ -16,6 +16,12 @@ const maxRecentFiles = 20
 // maxPanelSize bounds the remembered panel sizes (pixels).
 const maxPanelSize = 4000
 
+// minCaseSplit and maxCaseSplit bound a test case's input width (percent; 0 = half).
+const (
+	minCaseSplit = 20
+	maxCaseSplit = 80
+)
+
 // maxTimer bounds the timer's times (100 hours, in milliseconds).
 const maxTimer = 100 * 60 * 60 * 1000
 
@@ -66,6 +72,7 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 		st.IOMode = *p.IOMode // anything else (a page from another version) is ignored
 	}
 	setIf(&st.TestCases, p.TestCases)
+	setIf(&st.CaseSplit, p.CaseSplit)
 	setIf(&st.Timer, p.Timer)
 	setIf(&st.Terminal, p.Terminal)
 	st = cleanState(st)
@@ -109,6 +116,9 @@ func cleanState(st api.State) api.State {
 	st.ExplorerWidth = clamp(st.ExplorerWidth, 0, maxPanelSize)
 	st.IOPanelWidth = clamp(st.IOPanelWidth, 0, maxPanelSize)
 	st.StdinHeight = clamp(st.StdinHeight, 0, maxPanelSize)
+	if st.CaseSplit != 0 {
+		st.CaseSplit = clamp(st.CaseSplit, minCaseSplit, maxCaseSplit)
+	}
 	if st.IOMode != "io" && st.IOMode != "console" {
 		st.IOMode = "" // the default, "io"
 	}

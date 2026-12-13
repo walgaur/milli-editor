@@ -9,12 +9,18 @@ import (
 )
 
 func TestTOMLLayout(t *testing.T) {
+	noted := tc("x", "3\nbob 50\n", "bob 50\n")
+	noted.Note = "ties keep\nthe input order"
 	got := string(encodeTOML([]api.TestCase{
-		tc("x", "3\nbob 50\n", "bob 50\n"),
+		noted,
 		tc("y", "5", ""),
 		tc("z", "", "it's\r\n"),
+		{ID: "n", Note: "only a note"},
 	}))
 	want := `[[case]]
+note = '''
+ties keep
+the input order'''
 input = '''
 3
 bob 50
@@ -30,6 +36,9 @@ input = '5'
 expected = """
 it's\r
 """
+
+[[case]]
+note = 'only a note'
 `
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
@@ -55,11 +64,13 @@ func TestTOMLRoundTrip(t *testing.T) {
 	for _, in := range texts {
 		for _, exp := range []string{"", in, "out\n"} {
 			cases := []api.TestCase{tc("1", in, exp), tc("2", exp, in)}
+			cases[0].Note, cases[1].Note = exp, in
 			got, err := decodeTOML(encodeTOML(cases))
 			if err != nil {
 				t.Fatalf("%q / %q: %v\n%s", in, exp, err, encodeTOML(cases))
 			}
-			if len(got) != 2 || got[0].Input != in || got[0].Expected != exp || got[1].Input != exp || got[1].Expected != in {
+			if len(got) != 2 || got[0].Input != in || got[0].Expected != exp || got[1].Input != exp || got[1].Expected != in ||
+				got[0].Note != exp || got[1].Note != in {
 				t.Fatalf("%q / %q came back as %+v\n%s", in, exp, got, encodeTOML(cases))
 			}
 		}

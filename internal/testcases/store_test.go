@@ -246,6 +246,12 @@ func TestPutChecksTheVersion(t *testing.T) {
 	if Version([]api.TestCase{tc("x", "a", "")}) != v1 || Version([]api.TestCase{tc("1", "", "")}) != "" {
 		t.Error("the version depends on ids, or blank cases have one")
 	}
+	// A note is part of what's saved: changing only it is a change, and a case with only a
+	// note is kept.
+	noted := []api.TestCase{{ID: "1", Input: "a", Note: "why"}}
+	if Version(noted) == v1 || blank([]api.TestCase{{ID: "1", Note: "why"}}) {
+		t.Error("the note isn't part of the version, or a note-only case is blank")
+	}
 }
 
 // A file renamed onto a path that has cases (left by a file deleted earlier) keeps both.

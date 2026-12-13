@@ -87,3 +87,48 @@ test('test cases whose file is gone are given to another file from Settings', as
   expect(workspace.read('.milli/tests/new.py.toml')).toContain("input = 'kept'");
   expect(fs.existsSync(path.join(workspace.dir, '.milli/tests/old.py.toml'))).toBe(false);
 });
+
+test('a note says what a case checks: saved with the case, shown on its tab', async ({ workspace, launch }) => {
+  workspace.put('sum.py', 'print(1)\n');
+  const page = await launch();
+  await openFile(page, 'sum.py');
+  await ioMode(page, 'tests');
+  const note = page.locator('.case-note-input');
+  await expect(note).toHaveAttribute('placeholder', 'Add a note…');
+  await note.fill('ties keep\nthe input order');
+  await expect
+    .poll(() => fs.existsSync(path.join(workspace.dir, casesFile)) && workspace.read(casesFile))
+    .toBe("[[case]]\nnote = '''\nties keep\nthe input order'''\n");
+  await expect(page.locator('.case-tab.active')).toHaveAttribute('title', /ties keep\nthe input order$/);
+
+  // Read back after a reload; a new case starts without one.
+  await page.reload();
+  await openFile(page, 'sum.py');
+  await ioMode(page, 'tests');
+  await expect(page.locator('.case-note-input')).toHaveValue('ties keep\nthe input order');
+  await page.locator('.case-add').click();
+  await expect(page.locator('.case-note-input')).toHaveValue('');
+});
+
+test('the line between Input and Expected output can be dragged', async ({ api, workspace, launch }) => {
+  workspace.put('sum.py', 'print(1)\n');
+  const page = await launch();
+  await openFile(page, 'sum.py');
+  await ioMode(page, 'tests');
+  const inputCol = page.locator('.case-io > .case-col').first();
+  const ioBox = await page.locator('.case-io').boundingBox();
+  const before = (await inputCol.boundingBox())?.width ?? 0;
+  const handle = await page.locator('.case-split').boundingBox();
+  if (!ioBox || !handle) throw new Error('no case columns');
+  expect(Math.abs(before - ioBox.width / 2)).toBeLessThan(2); // half each at first
+
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 - ioBox.width * 0.2, handle.y + handle.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await inputCol.boundingBox())?.width ?? 0).toBeLessThan(before - ioBox.width * 0.15);
+  await expect.poll(async () => (await api.call<{ caseSplit: number }>('GET', '/api/v1/state')).caseSplit).toBe(30);
+
+  await page.locator('.case-split').dblclick();
+  await expect.poll(async () => (await api.call<{ caseSplit: number }>('GET', '/api/v1/state')).caseSplit).toBe(50);
+});

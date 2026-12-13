@@ -53,6 +53,7 @@ const PATCHABLE = [
   'outputCollapsed',
   'ioMode',
   'testCases',
+  'caseSplit',
   'timer',
   'terminal',
 ] as const;

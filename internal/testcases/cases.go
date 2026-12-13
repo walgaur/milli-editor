@@ -53,8 +53,8 @@ func Validate(cases []api.TestCase) error {
 	return nil
 }
 
-// Version identifies a list of cases by what they say: their inputs and expected outputs,
-// in order (not their ids, nor how the file is laid out). No cases is "".
+// Version identifies a list of cases by what they say: their inputs, expected outputs and
+// notes, in order (not their ids, nor how the file is laid out). No cases is "".
 func Version(cases []api.TestCase) string {
 	if blank(cases) {
 		return ""
@@ -62,7 +62,7 @@ func Version(cases []api.TestCase) string {
 	h := sha256.New()
 	var n [8]byte
 	for _, c := range cases {
-		for _, s := range []string{c.Input, c.Expected} {
+		for _, s := range []string{c.Input, c.Expected, c.Note} {
 			binary.LittleEndian.PutUint64(n[:], uint64(len(s)))
 			h.Write(n[:])
 			h.Write([]byte(s))
@@ -75,15 +75,19 @@ func Version(cases []api.TestCase) string {
 // shows one case, empty at first). Blank cases aren't kept.
 func blank(cases []api.TestCase) bool {
 	for _, c := range cases {
-		if c.Input != "" || c.Expected != "" {
+		if !empty(c) {
 			return false
 		}
 	}
 	return true
 }
 
+// empty reports whether a case says nothing: no input, expected output or note.
+func empty(c api.TestCase) bool { return c.Input == "" && c.Expected == "" && c.Note == "" }
+
 // merge adds the cases of add after those of to, skipping ones to already has (same
-// input and expected output). Ids are made unique. ErrTooMany when they don't fit.
+// input and expected output, whatever their notes say) and empty ones. Ids are made
+// unique. ErrTooMany when they don't fit.
 func merge(to, add []api.TestCase) ([]api.TestCase, error) {
 	if blank(to) {
 		to = nil
@@ -98,7 +102,7 @@ func merge(to, add []api.TestCase) ([]api.TestCase, error) {
 	}
 	for _, c := range add {
 		k := key{c.Input, c.Expected}
-		if have[k] || (c.Input == "" && c.Expected == "") {
+		if have[k] || empty(c) {
 			continue
 		}
 		have[k] = true

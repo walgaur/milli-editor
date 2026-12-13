@@ -6,11 +6,13 @@ const (
 	MaxTestCaseBytes = 500 * 1024 // input + expected output of one case
 )
 
-// TestCase is one input and its (optional) expected output.
+// TestCase is one input, its (optional) expected output, and an (optional) note on what
+// it checks. The note is never given to the program.
 type TestCase struct {
 	ID       string `json:"id"` // chosen by the client, stable across edits
 	Input    string `json:"input"`
 	Expected string `json:"expected"`
+	Note     string `json:"note,omitempty"`
 }
 
 // TestCases is the response of GET /cases?path=… and the body of PUT /cases (Path is

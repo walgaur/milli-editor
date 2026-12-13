@@ -17,6 +17,7 @@ import (
 // well in a diff:
 //
 //	[[case]]
+//	note = 'ties keep the input order'
 //	input = '''
 //	3
 //	bob 50
@@ -27,13 +28,14 @@ import (
 //
 // A case's text is kept byte for byte. Text TOML can't hold as written (a "'''", a
 // carriage return, other control characters) is written as an escaped "…" string instead.
-// An empty input or expected output is left out.
+// An empty note, input or expected output is left out.
 
 type tomlFile struct {
 	Case []tomlCase `toml:"case"`
 }
 
 type tomlCase struct {
+	Note     string `toml:"note"`
 	Input    string `toml:"input"`
 	Expected string `toml:"expected"`
 }
@@ -46,6 +48,7 @@ func encodeTOML(cases []api.TestCase) []byte {
 			b.WriteByte('\n')
 		}
 		b.WriteString("[[case]]\n")
+		writeKey(&b, "note", c.Note)
 		writeKey(&b, "input", c.Input)
 		writeKey(&b, "expected", c.Expected)
 	}
@@ -144,7 +147,7 @@ func decodeTOML(data []byte) ([]api.TestCase, error) {
 	}
 	cases := make([]api.TestCase, len(f.Case))
 	for i, c := range f.Case {
-		cases[i] = api.TestCase{ID: strconv.Itoa(i + 1), Input: c.Input, Expected: c.Expected}
+		cases[i] = api.TestCase{ID: strconv.Itoa(i + 1), Input: c.Input, Expected: c.Expected, Note: c.Note}
 	}
 	if err := Validate(cases); err != nil {
 		return nil, err

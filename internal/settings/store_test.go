@@ -621,3 +621,14 @@ func TestTerminalTabName(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+// A test case's input width: a percentage between 20 and 80; 0 is half.
+func TestCaseSplit(t *testing.T) {
+	st := newTestStore(t)
+	for _, tt := range []struct{ in, want int }{{35, 35}, {95, 80}, {5, 20}, {0, 0}} {
+		got, err := st.PatchState(api.StatePatch{CaseSplit: &tt.in})
+		if err != nil || got.CaseSplit != tt.want {
+			t.Errorf("case split %d: got %d, %v", tt.in, got.CaseSplit, err)
+		}
+	}
+}

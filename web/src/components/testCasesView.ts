@@ -1,10 +1,11 @@
-// I/O tab in test case mode: a row of case tabs, the selected case's input (top section)
-// and expected output side by side (top section, stacked when narrow) and its output,
+// I/O tab in test case mode: a row of case tabs, the selected case's note, input (top
+// section) and expected output side by side (top section, stacked when narrow) and its output,
 // compared with the expected output (bottom section). The panel layout
 // (section sizes, folding) is the same as plain STDIN/STDOUT; iopanel swaps the contents.
 import type { RunResult, TestCase } from '../api/types';
 import { MAX_TEST_CASE_BYTES, MAX_TEST_CASES } from '../api/types';
-import { activeTab, runOf, store } from '../state/appState';
+import { activeTab, DEFAULT_LAYOUT, runOf, store } from '../state/appState';
+import { resizeLayout } from '../state/layout';
 import { runOneCase } from '../state/run';
 import { openFile } from '../state/tabs';
 import {
@@ -27,11 +28,16 @@ import { type Comparison, compareOutput, normalizedLines } from '../util/compare
 import { h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { icon } from '../util/icons';
+import { clamp, makeResizable } from '../util/resize';
 import { type MenuEntry, showMenu } from './menu';
 import { statusLabel, type Tone } from './runView';
 
 /** Output longer than this many lines is shown as plain text (the summary still says where it differs). */
 const MAX_LINES_VIEW = 5000;
+
+/** The input's width next to the expected output can be dragged between these (percent). */
+const MIN_CASE_SPLIT = 20;
+const MAX_CASE_SPLIT = 80;
 
 export interface CasesView {
   /** Case tabs and the pass summary (above the input section). */
@@ -143,17 +149,40 @@ export function createCasesView(): CasesView {
   // After a wrong answer: the expected output with the differences marked; click to edit.
   const expectedView = h('div', { class: 'case-expected-view', title: 'Click to edit the expected output', attrs: { tabindex: '0' } });
   const inputNote = h('div', { class: 'case-note' });
+  // What the case checks: a quiet line ("Add a note…") that grows with what's written.
+  const noteBox = h('textarea', {
+    class: 'case-note-input',
+    attrs: { placeholder: 'Add a note…', rows: '1', spellcheck: 'true', 'aria-label': 'Note: what this case checks' },
+  });
   // The saved cases changed on disk, or can't be read: what to do.
   const notice = h('div', { class: 'notice-bar case-notice', attrs: { role: 'status' } });
   notice.hidden = true;
-  const input = h('div', { class: 'case-input-wrap' }, [
-    notice,
-    h('div', { class: 'case-io' }, [
-      h('div', { class: 'case-col' }, [h('div', { class: 'case-col-label', text: 'Input' }), inputBox]),
-      h('div', { class: 'case-col expected' }, [h('div', { class: 'case-col-label', text: 'Expected output' }), expectedView, expectedBox]),
-    ]),
-    inputNote,
+  // Drag the line between Input and Expected output to share the width differently; a
+  // double-click shares it equally again.
+  const splitHandle = h('div', {
+    class: 'resize-handle resize-x case-split',
+    title: 'Drag to resize · double-click to share equally',
+    attrs: { 'aria-hidden': 'true' },
+  });
+  const io = h('div', { class: 'case-io' }, [
+    h('div', { class: 'case-col' }, [h('div', { class: 'case-col-label', text: 'Input' }), inputBox]),
+    splitHandle,
+    h('div', { class: 'case-col expected' }, [h('div', { class: 'case-col-label', text: 'Expected output' }), expectedView, expectedBox]),
   ]);
+  const input = h('div', { class: 'case-input-wrap' }, [notice, noteBox, io, inputNote]);
+  const applySplit = (): void => io.style.setProperty('--case-split', `${store.get().layout.caseSplit}%`);
+  applySplit();
+  store.select((s) => s.layout.caseSplit, applySplit);
+  let startSplit = 0;
+  makeResizable(splitHandle, {
+    axis: 'x',
+    onStart: () => (startSplit = store.get().layout.caseSplit),
+    onDrag: (delta) => {
+      const width = io.clientWidth;
+      if (width > 0) resizeLayout({ caseSplit: Math.round(clamp(startSplit + (delta / width) * 100, MIN_CASE_SPLIT, MAX_CASE_SPLIT)) });
+    },
+  });
+  splitHandle.addEventListener('dblclick', () => resizeLayout({ caseSplit: DEFAULT_LAYOUT.caseSplit }));
 
   // --- Output ---
   const status = h('span', { class: 'run-status' });
@@ -285,7 +314,7 @@ export function createCasesView(): CasesView {
             summaryTone(e),
             ...e.cases.map(
               (c) =>
-                `${c.id}:${verdictOf(c, e.outcomes.get(c.id)).kind}:${e.outcomes.get(c.id)?.result?.runTimeMs ?? ''}:${e.outcomes.get(c.id)?.result?.peakMemoryBytes ?? ''}`,
+                `${c.id}:${c.note ?? ''}:${verdictOf(c, e.outcomes.get(c.id)).kind}:${e.outcomes.get(c.id)?.result?.runTimeMs ?? ''}:${e.outcomes.get(c.id)?.result?.peakMemoryBytes ?? ''}`,
             ),
           ].join('|')
         : `${path}|${e?.status}`;
@@ -306,7 +335,7 @@ export function createCasesView(): CasesView {
         'button',
         {
           class: `case-tab${active ? ' active' : ''}`,
-          title: `Case ${i + 1}: ${v.label}${time != null ? ` · ${formatMs(time)}` : ''}${peak ? ` · ${peak}` : ''}`,
+          title: `Case ${i + 1}: ${v.label}${time != null ? ` · ${formatMs(time)}` : ''}${peak ? ` · ${peak}` : ''}${c.note ? `\n${c.note}` : ''}`,
           dataset: { verdict: v.kind },
           attrs: { type: 'button', role: 'tab', 'aria-selected': String(active) },
           on: {
@@ -391,6 +420,16 @@ export function createCasesView(): CasesView {
       inputBox.value = c.input;
       inputBox.dataset.case = c.id;
     }
+    noteBox.disabled = !c;
+    noteBox.hidden = !c;
+    if (!c) {
+      noteBox.value = '';
+      noteBox.dataset.case = '';
+    } else if (noteBox.dataset.case !== c.id || (document.activeElement !== noteBox && noteBox.value !== (c.note ?? ''))) {
+      noteBox.value = c.note ?? '';
+      noteBox.dataset.case = c.id;
+    }
+    fitNote();
     const big = !!(c && path && caseTooLarge(path, c.id));
     inputNote.hidden = !big;
     inputNote.textContent = big
@@ -540,8 +579,20 @@ export function createCasesView(): CasesView {
     hint.hidden = text === '';
   }
 
+  /** The note grows with its text, up to a few lines (then it scrolls). */
+  function fitNote(): void {
+    noteBox.style.height = 'auto';
+    const borders = noteBox.offsetHeight - noteBox.clientHeight;
+    if (noteBox.scrollHeight > 0) noteBox.style.height = `${noteBox.scrollHeight + borders}px`;
+  }
+
   // --- Events ---
 
+  noteBox.addEventListener('input', () => {
+    fitNote();
+    const c = selected();
+    if (c && path) updateCase(path, c.id, { note: noteBox.value });
+  });
   inputBox.addEventListener('input', () => {
     const c = selected();
     if (c && path) updateCase(path, c.id, { input: inputBox.value });

@@ -70,6 +70,8 @@ export interface Layout {
   ioMode: IOMode;
   /** I/O tab shows per-file test cases instead of one STDIN box. */
   testCases: boolean;
+  /** A test case's input width next to its expected output, in percent. */
+  caseSplit: number;
 }
 
 /** openFolder: switch folders. saveTemporary: pick a folder for the temporary files. */
@@ -121,6 +123,7 @@ export const DEFAULT_LAYOUT: Layout = {
   outputCollapsed: false,
   ioMode: 'io',
   testCases: false,
+  caseSplit: 50,
 };
 
 export const store = new Store<AppState>({
