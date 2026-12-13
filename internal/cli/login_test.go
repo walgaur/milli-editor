@@ -6,7 +6,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"milli/internal/auth"
 	"milli/internal/settings"
@@ -41,7 +40,7 @@ func TestAskPassword(t *testing.T) {
 		"", "n", // empty, but not meant
 		goodPassword, goodPassword,
 	)
-	h, err := askPassword(p, false)
+	h, err := askPassword(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,53 +53,29 @@ func TestAskPassword(t *testing.T) {
 		t.Error("the password returned isn't the one typed")
 	}
 
-	// Empty on purpose: no password; with TOTP on, it says TOTP goes too.
-	p, out = answering("", "y")
-	if h, err := askPassword(p, true); err != nil || h != nil {
+	// Empty on purpose: no password.
+	p, _ = answering("", "y")
+	if h, err := askPassword(p); err != nil || h != nil {
 		t.Errorf("no password: %v %v", h, err)
-	}
-	if !strings.Contains(out.String(), "TOTP is turned off") {
-		t.Errorf("output:\n%s", out)
 	}
 
 	// Ctrl+C or the end of input: nothing.
 	p, _ = answering()
-	if _, err := askPassword(p, false); err != errCancelled {
+	if _, err := askPassword(p); err != errCancelled {
 		t.Errorf("no answer: %v", err)
 	}
 }
 
 func TestSetLoginPassword(t *testing.T) {
 	h, _ := auth.HashPassword(goodPassword)
-	key, _ := auth.NewTOTPKey()
 	l := settings.Login{NoPassword: true}
 	setLoginPassword(&l, h)
 	if l.Password != h || l.NoPassword || !l.SetUp() {
 		t.Errorf("a password: %+v", l)
 	}
-	l.TOTP = key
 	setLoginPassword(&l, nil)
-	if l.Password != nil || !l.NoPassword || l.TOTP != nil || !l.SetUp() {
-		t.Errorf("no password (TOTP goes too): %+v", l)
-	}
-}
-
-func TestConfirmTOTP(t *testing.T) {
-	key, err := auth.NewTOTPKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, out := answering("12345678", auth.CodeAt(key, time.Now()))
-	if err := confirmTOTP(p, key, "milli@test"); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out.String(), "That code doesn't match") || !strings.Contains(out.String(), auth.FormatTOTPKey(key)) {
-		t.Errorf("output:\n%s", out)
-	}
-	// Enter alone cancels.
-	p, _ = answering("")
-	if err := confirmTOTP(p, key, "milli@test"); err != errCancelled {
-		t.Errorf("Enter alone: %v", err)
+	if l.Password != nil || !l.NoPassword || !l.SetUp() {
+		t.Errorf("no password: %+v", l)
 	}
 }
 
@@ -118,10 +93,10 @@ func TestSetup(t *testing.T) {
 	if cfg.Host != "0.0.0.0" || cfg.Port != 8080 || cfg.PublicURL != "https://milli.example.com" {
 		t.Errorf("config: %+v", cfg)
 	}
-	if !l.SetUp() || l.Password != nil || !l.NoPassword || l.TOTP != nil || st.Terminal.AllowRemote {
+	if !l.SetUp() || l.Password != nil || !l.NoPassword || st.Terminal.AllowRemote {
 		t.Errorf("login %+v, allow remote %v", l, st.Terminal.AllowRemote)
 	}
-	for _, said := range []string{"It needs a password: skipped", "Warning: no password while Milli listens on every network", "Start Milli with `milli`"} {
+	for _, said := range []string{"Warning: no password while Milli listens on every network", "Start Milli with `milli`"} {
 		if !strings.Contains(out.String(), said) {
 			t.Errorf("output lacks %q:\n%s", said, out)
 		}
@@ -142,8 +117,8 @@ func TestSetup(t *testing.T) {
 		t.Errorf("output:\n%s", out)
 	}
 
-	// Back to this machine only, no domain, a password (TOTP skipped).
-	p, out = answering("1", "", "none", "n", goodPassword, goodPassword, "n", "", "")
+	// Back to this machine only, no domain, a password.
+	p, out = answering("1", "", "none", "n", goodPassword, goodPassword, "", "")
 	if err := runSetup(p, store); err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +127,7 @@ func TestSetup(t *testing.T) {
 	if cfg.Host != "" || cfg.PublicURL != "" || cfg.Port != 8080 {
 		t.Errorf("config: %+v", cfg)
 	}
-	if l.Password == nil || l.NoPassword || l.TOTP != nil || l.SignOut == nil || l.SignOut.Reason != settings.SignedOutPassword {
+	if l.Password == nil || l.NoPassword || l.SignOut == nil || l.SignOut.Reason != settings.SignedOutPassword {
 		t.Errorf("login: %+v", l)
 	}
 	if strings.Contains(out.String(), "Warning") || !strings.Contains(out.String(), "Anyone signed in to Milli was signed out") {
@@ -217,7 +192,7 @@ func TestNoModeAnyMore(t *testing.T) {
 	if err != nil || !strings.Contains(out, "Signed out") {
 		t.Errorf("signout: %v %s", err, out)
 	}
-	if _, err := runCLI(t, "totp", "on"); err == nil {
-		t.Error("totp on without a terminal (or a password)")
+	if _, err := runCLI(t, "totp", "on"); err == nil || !strings.Contains(err.Error(), "unknown command") {
+		t.Errorf("totp is gone: %v", err)
 	}
 }

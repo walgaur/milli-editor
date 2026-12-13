@@ -84,11 +84,6 @@
   height: 36px;
 }
 
-.sign-in-code:not(:placeholder-shown) {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.12em;
-}
-
 .sign-in-form .sign-in-note {
   margin: 0 0 4px;
   font-size: var(--fs-md);

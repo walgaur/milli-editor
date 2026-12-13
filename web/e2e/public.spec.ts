@@ -1,8 +1,8 @@
 // Signing in with a password: a Milli of its own (its own home folder and port), set up the
-// way `milli setup` leaves it with a password and TOTP (login.toml), behind a small HTTPS
-// reverse proxy (a throwaway certificate), the way it runs on a server.
+// way `milli setup` leaves it with a password (login.toml), behind a small HTTPS reverse
+// proxy (a throwaway certificate), the way it runs on a server.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { createHmac, pbkdf2Sync, randomBytes } from 'node:crypto';
+import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -20,7 +20,6 @@ const origin = `https://localhost:${proxyPort}`;
 /** Milli itself, over plain HTTP. */
 const plainOrigin = `http://localhost:${port}`;
 const PASSWORD = 'Correct-Horse-9';
-const SECRET = Buffer.from('12345678901234567890');
 
 let dir = '';
 let env: NodeJS.ProcessEnv = {};
@@ -67,39 +66,6 @@ async function startProxy(): Promise<void> {
   await new Promise<void>((resolve) => proxy?.listen(proxyPort, '127.0.0.1', resolve));
 }
 
-const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-function base32(buf: Buffer): string {
-  let bits = '';
-  for (const b of buf) bits += b.toString(2).padStart(8, '0');
-  return (bits.match(/.{1,5}/g) ?? []).map((c) => BASE32[Number.parseInt(c.padEnd(5, '0'), 2)]).join('');
-}
-
-/** The 6-digit code for one 30-second step (RFC 6238, SHA-1). */
-function codeAt(step: number): string {
-  const msg = Buffer.alloc(8);
-  msg.writeBigUInt64BE(BigInt(step));
-  const mac = createHmac('sha1', SECRET).update(msg).digest();
-  const o = (mac.at(-1) ?? 0) & 15;
-  return String((mac.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, '0');
-}
-
-/**
- * A code Milli hasn't seen: each is accepted once, and codes from the steps just before
- * and after now are accepted too, so up to three sign-ins need no wait.
- */
-let lastStep = 0;
-async function freshCode(): Promise<string> {
-  for (;;) {
-    const now = Math.floor(Date.now() / 30_000);
-    const step = Math.max(lastStep + 1, now - 1);
-    if (step <= now + 1) {
-      lastStep = step;
-      return codeAt(step);
-    }
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-}
-
 test.beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'milli-e2e-public-'));
   const config = path.join(dir, 'config', 'milli');
@@ -110,7 +76,8 @@ test.beforeAll(async () => {
   fs.writeFileSync(
     path.join(config, 'login.toml'),
     `[password]\nalgorithm = 'pbkdf2-sha256'\niterations = 1000\nsalt = '${salt.toString('base64')}'\nhash = '${hash.toString('base64')}'\n\n` +
-      `[totp]\nsecret = '${base32(SECRET)}'\n`,
+      // A TOTP key an older Milli kept: ignored, signing in needs only the password.
+      `[totp]\nsecret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'\n`,
     { mode: 0o600 },
   );
   env = {
@@ -161,7 +128,6 @@ async function openPage(browser: Browser, errors: string[], overHTTPS = true): P
 
 async function signIn(page: Page, password = PASSWORD): Promise<void> {
   await page.locator('.sign-in-form input[type="password"]').fill(password);
-  await page.locator('.sign-in-code').fill(await freshCode());
   await page.locator('.sign-in-form button[type="submit"]').click();
 }
 
@@ -170,10 +136,11 @@ test('sign in with a password, signed out from the command line, log out, anothe
   const errors: string[] = [];
   const page = await openPage(browser, errors);
 
-  // Signing in needs the password and the code; a wrong one says so (never which part).
+  // Signing in needs the password (nothing else); a wrong one says so.
   await expect(page.locator('.sign-in-card')).toBeVisible();
+  await expect(page.locator('.sign-in-form input')).toHaveCount(2); // the user name for password managers, and the password
   await signIn(page, 'Wrong-Horse-9');
-  await expect(page.locator('.sign-in-error')).toHaveText('Wrong password or code.');
+  await expect(page.locator('.sign-in-error')).toHaveText('Wrong password.');
   await signIn(page);
   await expect(page.locator('.topbar')).toBeVisible({ timeout: 15_000 });
   const logOutButton = page.locator('.top-btn[aria-label="Log out"]');

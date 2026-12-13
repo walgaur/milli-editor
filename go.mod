@@ -13,7 +13,6 @@ require (
 	github.com/pelletier/go-toml/v2 v2.2.4
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/sys v0.50.0
-	rsc.io/qr v0.2.0
 )
 
 require (

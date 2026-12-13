@@ -195,7 +195,7 @@ func newTestServerWith(t *testing.T, change func(*Config, *settings.Store)) (*Se
 		change(&cfg, store)
 	}
 	srv := New(cfg)
-	if password, _ := cfg.Auth.Needs(); !password {
+	if !cfg.Auth.NeedsPassword() {
 		rec := do(t, srv, req{method: "POST", path: "/api/v1/session", body: `{"password":""}`, noCookie: true})
 		var id string
 		for _, c := range rec.Result().Cookies() {

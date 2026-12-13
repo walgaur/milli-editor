@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"encoding/base32"
 	"io"
 	"log/slog"
 	"strings"
@@ -66,79 +65,6 @@ func TestPasswordHash(t *testing.T) {
 	}
 }
 
-// RFC 6238, appendix B (SHA-1): the secret "12345678901234567890" and 8-digit codes.
-func TestTOTPCodes(t *testing.T) {
-	secret := []byte("12345678901234567890")
-	for _, tc := range []struct {
-		unix int64
-		code string
-	}{
-		{59, "94287082"},
-		{1111111109, "07081804"},
-		{1111111111, "14050471"},
-		{1234567890, "89005924"},
-		{2000000000, "69279037"},
-		{20000000000, "65353130"},
-	} {
-		if got := totpCode(secret, tc.unix/30, 8); got != tc.code {
-			t.Errorf("code at %d = %s, want %s", tc.unix, got, tc.code)
-		}
-		if got := totpCode(secret, tc.unix/30, 6); got != tc.code[2:] {
-			t.Errorf("6-digit code at %d = %s, want %s", tc.unix, got, tc.code[2:])
-		}
-	}
-}
-
-func TestVerifyTOTP(t *testing.T) {
-	key := &settings.TOTPKey{Secret: base32NoPad.EncodeToString([]byte("12345678901234567890"))}
-	at := time.Unix(1111111111, 0) // code 050471, step 37037037
-	step, ok := VerifyTOTP(key, "050 471", at, 0)
-	if !ok || step != 37037037 {
-		t.Fatalf("VerifyTOTP = %d, %v", step, ok)
-	}
-	if _, ok := VerifyTOTP(key, "050471", at, step); ok {
-		t.Error("a code is accepted twice")
-	}
-	// The codes 30 seconds before and after are accepted (a phone clock a little off),
-	// not those further away.
-	for _, d := range []time.Duration{-30 * time.Second, 30 * time.Second} {
-		if _, ok := VerifyTOTP(key, "050471", at.Add(d), 0); !ok {
-			t.Errorf("code refused %v away", d)
-		}
-	}
-	if _, ok := VerifyTOTP(key, "050471", at.Add(90*time.Second), 0); ok {
-		t.Error("a code from 90 seconds ago is accepted")
-	}
-	for _, wrong := range []string{"050472", "14050471", "", "05047x"} {
-		if _, ok := VerifyTOTP(key, wrong, at, 0); ok {
-			t.Errorf("%q is accepted", wrong)
-		}
-	}
-}
-
-func TestNewTOTPKey(t *testing.T) {
-	k, err := NewTOTPKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(k.Secret)
-	if err != nil || len(secret) != totpSecretBytes {
-		t.Fatalf("key = %+v (%v)", k, err)
-	}
-	uri := TOTPURI(k, "milli@box")
-	for _, part := range []string{"otpauth://totp/Milli:milli@box?", "secret=" + k.Secret, "digits=6", "issuer=Milli", "period=30"} {
-		if !strings.Contains(uri, part) {
-			t.Errorf("URI %s lacks %s", uri, part)
-		}
-	}
-	if got := FormatTOTPKey(&settings.TOTPKey{Secret: "ABCDEFGHIJ"}); got != "ABCD EFGH IJ" {
-		t.Errorf("FormatTOTPKey = %q", got)
-	}
-	if q, err := QRCode(uri); err != nil || !strings.Contains(q, "▀") {
-		t.Errorf("QRCode: %v", err)
-	}
-}
-
 // clock is a time that tests move by hand.
 type clock struct {
 	mu sync.Mutex
@@ -160,21 +86,16 @@ func storeIn(t *testing.T) *settings.Store {
 
 const testPassword = "Correct-Horse-9"
 
-// setUp gives the store a password, and a TOTP key when withTOTP.
-func setUp(t *testing.T, s *settings.Store, withTOTP bool) *settings.TOTPKey {
+// setUp gives the store a password.
+func setUp(t *testing.T, s *settings.Store) {
 	t.Helper()
 	h, err := HashPassword(testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var key *settings.TOTPKey
-	if withTOTP {
-		key = &settings.TOTPKey{Secret: base32NoPad.EncodeToString([]byte("12345678901234567890"))}
-	}
-	if err := s.UpdateLogin(func(l *settings.Login) error { l.Password, l.TOTP = h, key; return nil }); err != nil {
+	if err := s.UpdateLogin(func(l *settings.Login) error { l.Password = h; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	return key
 }
 
 func newTestSessions(t *testing.T, s *settings.Store, c *clock, closedAfter time.Duration) *Sessions {
@@ -194,9 +115,9 @@ func signedIn(t *testing.T, ss *Sessions, cookie string) bool {
 }
 
 // signInNow signs in where nobody else is signed in: a session at once.
-func signInNow(t *testing.T, ss *Sessions, password, code, ip string) string {
+func signInNow(t *testing.T, ss *Sessions, password, ip string) string {
 	t.Helper()
-	res, err := ss.SignIn(password, code, ip, "")
+	res, err := ss.SignIn(password, ip, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,36 +131,29 @@ func TestSignIn(t *testing.T) {
 	store := storeIn(t)
 	c := &clock{t: time.Unix(1111111111, 0)}
 	ss := newTestSessions(t, store, c, time.Hour)
-	if _, err := ss.SignIn(testPassword, "", "1.2.3.4", ""); err != ErrNotSetUp {
+	if _, err := ss.SignIn(testPassword, "1.2.3.4", ""); err != ErrNotSetUp {
 		t.Fatalf("sign-in before setup: %v", err)
 	}
-	setUp(t, store, true) // code at this time: 050471
-	if password, code := ss.Needs(); !password || !code {
-		t.Errorf("Needs() = %v, %v", password, code)
+	setUp(t, store)
+	if !ss.NeedsPassword() {
+		t.Error("NeedsPassword() = false with a password")
 	}
 
-	if _, err := ss.SignIn("wrong-Password-1", "050471", "1.2.3.4", ""); err != ErrWrongSignIn {
+	if _, err := ss.SignIn("wrong-Password-1", "1.2.3.4", ""); err != ErrWrongSignIn {
 		t.Errorf("wrong password: %v", err)
 	}
-	if _, err := ss.SignIn(testPassword, "123456", "1.2.3.4", ""); err != ErrWrongSignIn {
-		t.Errorf("wrong code: %v", err)
+	if _, err := ss.SignIn("", "1.2.3.4", ""); err != ErrWrongSignIn {
+		t.Errorf("no password: %v", err)
 	}
-	if _, err := ss.SignIn(testPassword, "", "1.2.3.4", ""); err != ErrWrongSignIn {
-		t.Errorf("no code: %v", err)
-	}
-	first := signInNow(t, ss, testPassword, "050471", "1.2.3.4")
+	first := signInNow(t, ss, testPassword, "1.2.3.4")
 	if !signedIn(t, ss, first) || signedIn(t, ss, "") || signedIn(t, ss, "abc") {
 		t.Fatal("Check doesn't tell the session from others")
-	}
-	// The same code can't be used again, even by the right person.
-	if _, err := ss.SignIn(testPassword, "050471", "5.6.7.8", ""); err != ErrWrongSignIn {
-		t.Errorf("a code used twice: %v", err)
 	}
 
 	// Another browser, while the first session is active: asked first, nothing ends yet.
 	ctx, _, _ := ss.Check(first)
 	c.add(30 * time.Second)
-	res, err := ss.SignIn(testPassword, totpCode([]byte("12345678901234567890"), c.now().Unix()/30, 6), "5.6.7.8", "")
+	res, err := ss.SignIn(testPassword, "5.6.7.8", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,20 +198,20 @@ func TestSignIn(t *testing.T) {
 
 func TestTakeOver(t *testing.T) {
 	store := storeIn(t)
-	setUp(t, store, false)
+	setUp(t, store)
 	c := &clock{t: time.Unix(1_800_000_000, 0)}
 	ss := newTestSessions(t, store, c, time.Hour)
-	first := signInNow(t, ss, testPassword, "", "1.2.3.4")
+	first := signInNow(t, ss, testPassword, "1.2.3.4")
 
 	// The browser that has the session signs in again: no question.
-	res, err := ss.SignIn(testPassword, "", "1.2.3.4", first)
+	res, err := ss.SignIn(testPassword, "1.2.3.4", first)
 	if err != nil || res.Cookie == "" {
 		t.Fatalf("signing in again from the same browser: %+v %v", res, err)
 	}
 	first = res.Cookie
 
 	// "Open it here?" answered too late.
-	res, err = ss.SignIn(testPassword, "", "5.6.7.8", "")
+	res, err = ss.SignIn(testPassword, "5.6.7.8", "")
 	if err != nil || res.Ticket == "" {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -307,11 +221,11 @@ func TestTakeOver(t *testing.T) {
 	}
 
 	// The password changed between the question and the answer.
-	res, err = ss.SignIn(testPassword, "", "5.6.7.8", "")
+	res, err = ss.SignIn(testPassword, "5.6.7.8", "")
 	if err != nil || res.Ticket == "" {
 		t.Fatalf("%+v %v", res, err)
 	}
-	setUp(t, store, false) // a new hash of the same password counts as a change
+	setUp(t, store) // a new hash of the same password counts as a change
 	if _, err := ss.TakeOver(res.Ticket, "5.6.7.8"); err != ErrTicketExpired {
 		t.Errorf("a ticket from before the password changed: %v", err)
 	}
@@ -327,17 +241,17 @@ func TestNoPassword(t *testing.T) {
 	}
 	c := &clock{t: time.Unix(1_800_000_000, 0)}
 	ss := newTestSessions(t, store, c, time.Hour)
-	if password, code := ss.Needs(); password || code {
-		t.Errorf("Needs() = %v, %v", password, code)
+	if ss.NeedsPassword() {
+		t.Error("NeedsPassword() = true without a password")
 	}
-	cookie := signInNow(t, ss, "", "", "1.2.3.4")
+	cookie := signInNow(t, ss, "", "1.2.3.4")
 	// Unused for hours: still signed in (anyone could sign in again at once anyway).
 	c.add(5 * time.Hour)
 	if !signedIn(t, ss, cookie) {
 		t.Error("signed out for going unused, without a password")
 	}
 	// Whatever is typed is fine; another browser is still asked first.
-	res, err := ss.SignIn("an old password", "", "5.6.7.8", "")
+	res, err := ss.SignIn("an old password", "5.6.7.8", "")
 	if err != nil || res.Ticket == "" {
 		t.Errorf("another browser without a password: %+v %v", res, err)
 	}
@@ -345,12 +259,12 @@ func TestNoPassword(t *testing.T) {
 
 func TestSignOutReasons(t *testing.T) {
 	store := storeIn(t)
-	setUp(t, store, false)
+	setUp(t, store)
 	c := &clock{t: time.Unix(1_800_000_000, 0)}
 	ss := newTestSessions(t, store, c, time.Hour)
 	signIn := func() string {
 		t.Helper()
-		return signInNow(t, ss, testPassword, "", "1.2.3.4")
+		return signInNow(t, ss, testPassword, "1.2.3.4")
 	}
 	reason := func(cookie string) string {
 		t.Helper()
@@ -400,10 +314,10 @@ func TestSignOutReasons(t *testing.T) {
 
 func TestClosedPageSignsOut(t *testing.T) {
 	store := storeIn(t)
-	setUp(t, store, false)
+	setUp(t, store)
 	c := &clock{t: time.Unix(1_800_000_000, 0)}
 	ss := newTestSessions(t, store, c, 50*time.Millisecond)
-	cookie := signInNow(t, ss, testPassword, "", "1.2.3.4")
+	cookie := signInNow(t, ss, testPassword, "1.2.3.4")
 	release := ss.Attach(cookie)
 	time.Sleep(150 * time.Millisecond)
 	if !signedIn(t, ss, cookie) {
@@ -420,7 +334,7 @@ func TestClosedPageSignsOut(t *testing.T) {
 // that sign-in, checked against the old password, is refused rather than kept.
 func TestSignInRacingAPasswordChange(t *testing.T) {
 	store := storeIn(t)
-	setUp(t, store, false)
+	setUp(t, store)
 	c := &clock{t: time.Unix(1_800_000_000, 0)}
 	ss := newTestSessions(t, store, c, time.Hour)
 	h, err := HashPassword("Another-Horse-9")
@@ -429,7 +343,7 @@ func TestSignInRacingAPasswordChange(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := ss.SignIn(testPassword, "", "203.0.113.5", "")
+		_, err := ss.SignIn(testPassword, "203.0.113.5", "")
 		done <- err
 	}()
 	time.Sleep(20 * time.Millisecond) // the password check takes far longer than this

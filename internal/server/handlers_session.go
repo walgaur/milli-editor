@@ -17,7 +17,7 @@ import (
 // and why it was signed out.
 func (s *Server) sessionStatus(w http.ResponseWriter, r *http.Request) {
 	var st api.SessionStatus
-	st.Password, st.TOTP = s.cfg.Auth.Needs()
+	st.Password = s.cfg.Auth.NeedsPassword()
 	_, ok, ended := s.cfg.Auth.Check(sessionCookie(r))
 	st.SignedIn = ok
 	if ok && st.Password {
@@ -30,17 +30,16 @@ func (s *Server) sessionStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-// signIn is POST /session: the password (and the TOTP code) start a session, or, while
-// another browser's session is active, get a ticket to take it over (takeOver). HTTPS is
-// up to whoever runs Milli (a reverse proxy in front); over it, the cookie is HTTPS-only
-// too.
+// signIn is POST /session: the password starts a session, or, while another browser's
+// session is active, gets a ticket to take it over (takeOver). HTTPS is up to whoever runs
+// Milli (a reverse proxy in front); over it, the cookie is HTTPS-only too.
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	var req api.SignInRequest
 	if err := decode(w, r, maxSmallBody, &req); err != nil {
 		writeErr(w, err)
 		return
 	}
-	res, err := s.cfg.Auth.SignIn(req.Password, req.Code, clientIP(r), sessionCookie(r))
+	res, err := s.cfg.Auth.SignIn(req.Password, clientIP(r), sessionCookie(r))
 	if s.signInFailed(w, err) {
 		return
 	}

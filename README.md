@@ -46,7 +46,7 @@ milli service stop      # stop it
 
 On a desktop? `milli tray --autostart on` puts Milli in your top bar.
 
-On your home network, or a server on the internet? In `milli setup`, choose where Milli listens and set a password (and, if you like, two-factor codes from your phone); on a server, put a reverse proxy with HTTPS in front. See [Remote access](docs/guide.md#remote-access).
+On your home network, or a server on the internet? In `milli setup`, choose where Milli listens and set a strong password; on a server, put a reverse proxy with HTTPS in front. See [Remote access](docs/guide.md#remote-access).
 
 ## Languages
 

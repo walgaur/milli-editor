@@ -1,4 +1,4 @@
-// The sign-in screen (the password, and the TOTP code when it's on) and Log out. The screen
+// The sign-in screen (the password) and Log out. The screen
 // replaces the page whenever this browser isn't signed in: when it was signed out while
 // working, the page was reloaded first (session.ts), so nothing of the code is left. While
 // Milli is open in another browser, signing in asks first: "Open it here?" ends the
@@ -33,27 +33,12 @@ function showForm(card: HTMLElement, status: SessionStatus, note: string): void 
     class: 'input',
     attrs: { type: 'password', name: 'password', autocomplete: 'current-password', 'aria-label': 'Password', placeholder: 'Password' },
   });
-  const code = status.totp
-    ? h('input', {
-        class: 'input sign-in-code',
-        attrs: {
-          type: 'text',
-          name: 'code',
-          inputmode: 'numeric',
-          autocomplete: 'one-time-code',
-          maxlength: '10',
-          'aria-label': 'Code from your authenticator app',
-          placeholder: 'Code from your authenticator app',
-        },
-      })
-    : null;
   const error = h('p', { class: 'sign-in-error', attrs: { role: 'alert' } });
   const button = h('button', { class: 'btn btn-primary', text: 'Sign in', attrs: { type: 'submit' } });
   const form = h('form', { class: 'sign-in-form', attrs: { novalidate: '' } }, [
     note ? h('p', { class: 'sign-in-note', text: note }) : null,
     user,
     password,
-    code,
     error,
     button,
   ]);
@@ -68,14 +53,10 @@ function showForm(card: HTMLElement, status: SessionStatus, note: string): void 
       password.focus();
       return;
     }
-    if (code && !code.value.trim()) {
-      code.focus();
-      return;
-    }
     button.disabled = true;
     error.textContent = '';
     void api
-      .signIn(password.value, code?.value.trim() ?? '')
+      .signIn(password.value)
       .then((res) => {
         if (res.takeOver) askToTakeOver(card, status, res.takeOver);
         else location.reload();
@@ -83,12 +64,7 @@ function showForm(card: HTMLElement, status: SessionStatus, note: string): void 
       .catch((err: unknown) => {
         button.disabled = false;
         error.textContent = signInError(err);
-        if (api.isApiError(err, ErrorCode.WrongSignIn) && code) {
-          code.value = ''; // a code works once: the next try needs the next one
-          code.focus();
-        } else {
-          password.focus();
-        }
+        password.focus();
       });
   });
 }
@@ -126,7 +102,7 @@ function askToTakeOver(card: HTMLElement, status: SessionStatus, other: TakeOver
 }
 
 function signInError(err: unknown): string {
-  if (api.isApiError(err, ErrorCode.WrongSignIn)) return 'Wrong password or code.';
+  if (api.isApiError(err, ErrorCode.WrongSignIn)) return 'Wrong password.';
   if (api.isApiError(err, ErrorCode.NotSetUp)) return 'Milli isn’t set up on the server: run milli setup there.';
   return api.errorMessage(err);
 }

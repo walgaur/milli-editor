@@ -43,8 +43,6 @@ export interface SessionStatus {
   signedIn: boolean;
   /** Milli has a password (without one, Sign in alone signs in). */
   password: boolean;
-  /** Signing in also asks for a code from an authenticator app. */
-  totp?: boolean;
   /** Minutes without use before this browser is signed out (signed in, with a password). */
   signOutAfter?: number;
   /** Why this browser was signed out, when Milli still knows. */
@@ -66,7 +64,7 @@ export interface TakeOver {
   since: string;
 }
 
-export type SignedOutReason = 'elsewhere' | 'idle' | 'logout' | 'closed' | 'command' | 'password' | 'totp';
+export type SignedOutReason = 'elsewhere' | 'idle' | 'logout' | 'closed' | 'command' | 'password';
 
 export interface SessionEnded {
   reason: SignedOutReason;

@@ -16,7 +16,7 @@ Milli is one Go program, `milli`, and one web page written in TypeScript (`web/`
 - **`milli serve`** (also plain `milli`) is the server. There is one per user. It listens on `127.0.0.1:7070` by default, serves the page and the API, runs programs, and owns the terminals. It can run in a terminal or as a systemd user service (`milli service install`).
 - **The page** is the editor. It loads its data over the API, gets everything that happens (run output, file changes, git status, system usage) on a single event stream, and talks to each terminal over a WebSocket.
 - **`milli tray`** is optional. It puts an icon in the desktop's top bar. It finds the server through its lock file and talks to it over the same API.
-- **Other commands** (`setup`, `url`, `config`, `password`, `totp`, `signout`, `lang`, `service`) read the same files in `~/.config/milli` and never need the server to be running. `setup` and `config set` restart a running server when where it listens changes (SIGUSR1).
+- **Other commands** (`setup`, `url`, `config`, `password`, `signout`, `lang`, `service`) read the same files in `~/.config/milli` and never need the server to be running. `setup` and `config set` restart a running server when where it listens changes (SIGUSR1).
 
 Milli is Linux-only.
 
@@ -53,7 +53,7 @@ flowchart TD
 | | `service` | The systemd user unit. |
 | | `update` | Notices when the milli program file is replaced (an upgrade), so the server and the tray restart as the new version. |
 | | `about` | What Milli is, who made it and how this copy was built (`milli about`, `GET /about`). |
-| | `auth` | Signing in: the password's hash, TOTP codes (and the QR code to scan), the one signed-in session and taking it over. |
+| | `auth` | Signing in: the password's hash, the one signed-in session and taking it over. |
 | Domain | `runner` | A run from start to finish: work folder, compile, run, test cases, events. |
 | | `process` | Runs a program as a process tree with a memory limit (a cgroup per run, or `/proc` polling). |
 | | `toolchain` | Finds compilers and interpreters and their versions; the language list the page shows. |
@@ -179,8 +179,8 @@ Milli stops reading the terminal while more than 2 MiB of output is unacknowledg
 | Where | What | Package |
 |---|---|---|
 | `~/.config/milli/config.toml` | Port, host, public URL. Edited with `milli setup` or `milli config`. | `settings` |
-| `~/.config/milli/login.toml` | The password's hash (or `no_password`), the TOTP key, the last "sign everyone out" mark. Written only by the CLI; Milli doesn't start without it. | `settings`, `auth` |
-| `~/.config/milli/session.toml` | The signed-in session (its id's hash), how the last one ended, the last TOTP step used. Written only by the server. | `settings`, `auth` |
+| `~/.config/milli/login.toml` | The password's hash (or `no_password`), the last "sign everyone out" mark. Written only by the CLI; Milli doesn't start without it. | `settings`, `auth` |
+| `~/.config/milli/session.toml` | The signed-in session (its id's hash), how the last one ended. Written only by the server. | `settings`, `auth` |
 | `~/.config/milli/settings.toml` | Every setting in the page's Settings. Can also be edited by hand. | `settings` |
 | `~/.config/milli/state.toml` | What Milli remembers: last folder, recent folders and their recent files (Quick Open), layout. | `settings` |
 | `~/.config/milli/token` | The tray's access token, accepted only for its two requests from this machine. | `settings` |
@@ -207,8 +207,8 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
 ## Security model
 
 - Milli listens on `127.0.0.1` unless `--host` says otherwise. When it can be reached over plain HTTP, it warns at startup.
-- **Every browser signs in** (`milli setup` decides how): with the password (PBKDF2-SHA256, 600,000 rounds) and, when TOTP is on, a code (RFC 6238, each step accepted once); or, set up without a password, by pressing Sign in. TOTP needs a password. HTTPS is up to whoever runs Milli (a reverse proxy in front); sign-in works without it.
-- **One session at a time.** A sign-in while another session is alive (a page has it open, or closed it less than a minute ago) gets a ticket instead (256 random bits, one minute, voided by any change to `login.toml`); `POST /session/takeover` with it ends the other session and starts this one. The session ends when no page has had it open for a minute, with a password when unused for the sign-out time, on Log out, or when the CLI signs everyone out (`login.toml`'s mark, which every password or TOTP change sets). The page reloads when it's signed out, so nothing of the code stays in that browser.
+- **Every browser signs in** (`milli setup` decides how): with the password (PBKDF2-SHA256, 600,000 rounds); or, set up without a password, by pressing Sign in. HTTPS is up to whoever runs Milli (a reverse proxy in front); sign-in works without it.
+- **One session at a time.** A sign-in while another session is alive (a page has it open, or closed it less than a minute ago) gets a ticket instead (256 random bits, one minute, voided by any change to `login.toml`); `POST /session/takeover` with it ends the other session and starts this one. The session ends when no page has had it open for a minute, with a password when unused for the sign-out time, on Log out, or when the CLI signs everyone out (`login.toml`'s mark, which every password change sets). The page reloads when it's signed out, so nothing of the code stays in that browser.
 - **The session id** (256 random bits) is only in the browser's cookie (`HttpOnly`, `SameSite=Strict`, no expiry; over HTTPS — directly or `X-Forwarded-Proto: https` — it's `Secure` and named `__Host-milli_session`, otherwise `milli_session`); `session.toml` keeps its SHA-256. A sign-in is refused if `login.toml` changed while its password was being checked, so one checked against an old password can't outlive `milli password set`. Over HTTPS, a change or a terminal must come from an `https://` page. Nothing about signing in can be changed from the page. `TestEveryRouteNeedsSignIn` checks every route in `routes.go` refuses without a session.
 - **The token** is never in a link and works only for the tray's two requests made straight from this machine (no forwarding headers).
 - **The terminal** works in a browser on another machine (a non-loopback address, or through a proxy: forwarding headers) only when Settings allows it.

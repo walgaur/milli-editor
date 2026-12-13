@@ -34,7 +34,7 @@ const (
 	CodeInvalidPath     = "invalid_path"       // absolute, "..", or escapes the root (400)
 	CodeOpenElsewhere   = "open_elsewhere"     // the editor is open in another tab, browser or device (409)
 	CodeSignIn          = "sign_in"            // sign in first (401)
-	CodeWrongSignIn     = "wrong_sign_in"      // wrong password or code (401)
+	CodeWrongSignIn     = "wrong_sign_in"      // wrong password (401)
 	CodeNotSetUp        = "not_set_up"         // `milli setup` hasn't run (503)
 	CodeSignInExpired   = "sign_in_expired"    // "open it here?" was answered too late: sign in again (401)
 	CodeInternal        = "internal_error"

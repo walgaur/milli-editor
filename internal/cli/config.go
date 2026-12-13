@@ -181,10 +181,8 @@ func signInSummary(l settings.Login) string {
 		return "not set up: run `milli setup`"
 	case l.Password == nil:
 		return "no password (`milli password set` to set one)"
-	case l.TOTP == nil:
-		return "password (TOTP is off: `milli totp on`)"
 	}
-	return "password + TOTP"
+	return "password"
 }
 
 func (a *app) configUpdate(w io.Writer, key configKey, change func(*settings.Config) error) error {

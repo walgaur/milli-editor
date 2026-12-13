@@ -19,8 +19,6 @@ type SessionStatus struct {
 	SignedIn bool `json:"signedIn"`
 	// Password: Milli has a password (without one, Sign in alone signs in).
 	Password bool `json:"password"`
-	// TOTP: signing in also asks for a code from an authenticator app.
-	TOTP bool `json:"totp,omitempty"`
 	// SignOutAfter is how many minutes without use sign this browser out (signed in, with a
 	// password; 0 = never).
 	SignOutAfter int `json:"signOutAfter,omitempty"`
@@ -31,8 +29,8 @@ type SessionStatus struct {
 // SessionEnded is how a browser's session ended.
 type SessionEnded struct {
 	// Reason: "elsewhere" (opened in another browser), "idle" (unused too long), "logout",
-	// "closed" (no page had it open), "command" (`milli signout`), "password" or "totp"
-	// (changed from the command line).
+	// "closed" (no page had it open), "command" (`milli signout`), "password" (changed
+	// from the command line).
 	Reason string    `json:"reason"`
 	At     time.Time `json:"at"`
 	IP     string    `json:"ip,omitempty"` // "elsewhere": where the new sign-in came from
@@ -41,7 +39,6 @@ type SessionEnded struct {
 // SignInRequest is the body of POST /session: signing in.
 type SignInRequest struct {
 	Password string `json:"password"`
-	Code     string `json:"code,omitempty"`
 }
 
 // SignInResult answers POST /session: signed in (the cookie is set), or Milli is active in

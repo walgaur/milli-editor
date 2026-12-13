@@ -183,8 +183,8 @@ var headers = map[string]string{
 		"# up changes when the page is reloaded. Milli rewrites this file when a setting\n" +
 		"# changes, so comments of your own aren't kept.\n" +
 		"# Copy it to another computer to set Milli up the same way there.\n",
-	loginFile: "# Milli's sign-in: the password's hash and the TOTP key.\n" +
-		"# Change them with `milli password set` and `milli totp on|off`; keep this file private.\n",
+	loginFile: "# Milli's sign-in: the password's hash.\n" +
+		"# Change it with `milli password set`; keep this file private.\n",
 	sessionFile: "# The browser signed in to Milli. Milli rewrites this file;\n" +
 		"# `milli signout` signs it out.\n",
 	stateFile: "# What Milli remembers between sessions: the last folder, panel sizes, the timer.\n" +

@@ -7,12 +7,12 @@ import (
 // Signing in lives in two files, each written by one side only, so neither overwrites the
 // other's change:
 //
-//   - login.toml (written by the CLI: `milli setup`, `milli password set`, `milli totp
-//     on|off`, `milli signout`): the password's hash (or that there is none), the TOTP key,
-//     and when everyone was last signed out from the command line. The server only reads
-//     it. Milli doesn't start until it exists (`milli setup`).
-//   - session.toml (written by the server): the one signed-in session, how the one before
-//     it ended (for the page that had it), and the last TOTP code used.
+//   - login.toml (written by the CLI: `milli setup`, `milli password set`, `milli
+//     signout`): the password's hash (or that there is none), and when everyone was last
+//     signed out from the command line. The server only reads it. Milli doesn't start
+//     until it exists (`milli setup`).
+//   - session.toml (written by the server): the one signed-in session, and how the one
+//     before it ended (for the page that had it).
 //
 // Both are readable by this user only (0600), like every file here.
 
@@ -24,12 +24,10 @@ const (
 // Login is login.toml: what signing in checks.
 type Login struct {
 	Password *PasswordHash `toml:"password,omitempty"`
-	// NoPassword: set up without a password (signing in is pressing Sign in). TOTP can't be
-	// on then.
-	NoPassword bool     `toml:"no_password,omitempty"`
-	TOTP       *TOTPKey `toml:"totp,omitempty"`
-	// SignOut ends every session started before it: set whenever the password or the TOTP
-	// changes, and by `milli signout`.
+	// NoPassword: set up without a password (signing in is pressing Sign in).
+	NoPassword bool `toml:"no_password,omitempty"`
+	// SignOut ends every session started before it: set whenever the password changes,
+	// and by `milli signout`.
 	SignOut *SignOutMark `toml:"sign_out,omitempty"`
 }
 
@@ -46,12 +44,6 @@ type PasswordHash struct {
 	Hash       string `toml:"hash"` // base64
 }
 
-// TOTPKey is the shared secret of the authenticator app's codes (RFC 6238, SHA-1, 6 digits,
-// 30 seconds).
-type TOTPKey struct {
-	Secret string `toml:"secret"` // base32, as typed into an app
-}
-
 // SignOutMark says when (and why) every session was ended from the command line.
 type SignOutMark struct {
 	At     time.Time `toml:"at"`
@@ -66,7 +58,6 @@ const (
 	SignedOutClosed    = "closed"    // no page had it open for a while
 	SignedOutCommand   = "command"   // `milli signout`
 	SignedOutPassword  = "password"  // the password changed
-	SignedOutTOTP      = "totp"      // TOTP was turned on (again) or off
 )
 
 // SessionFile is session.toml.
@@ -75,9 +66,6 @@ type SessionFile struct {
 	// Ended is how the session before Current (or the last one) ended, so the page that
 	// had it can say why it was signed out.
 	Ended *Ended `toml:"ended,omitempty"`
-	// TOTPStep is the time step of the last TOTP code accepted: a code is never accepted
-	// twice.
-	TOTPStep int64 `toml:"totp_step,omitempty"`
 }
 
 // Session is the one signed-in browser. Its id is only in the browser's cookie: the file

@@ -62,8 +62,6 @@ export function signedOutMessage(ended: SessionEnded | undefined): string {
       return 'You were signed out from the command line (milli signout).';
     case 'password':
       return 'You were signed out: the password was changed.';
-    case 'totp':
-      return 'You were signed out: two-factor sign-in (TOTP) was changed.';
   }
   return '';
 }

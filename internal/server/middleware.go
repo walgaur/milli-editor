@@ -61,7 +61,7 @@ func (s *Server) checkHost(next http.Handler) http.Handler {
 		public = u.Host
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if password, _ := s.cfg.Auth.Needs(); !password && !trustedHost(r.Host, public) {
+		if !s.cfg.Auth.NeedsPassword() && !trustedHost(r.Host, public) {
 			writeError(w, http.StatusForbidden, api.CodeForbidden,
 				"Milli has no password, so it only answers to localhost, an IP address or its public-url: "+
 					"set public-url to this domain (`milli config set public-url`), or set a password (`milli password set`).")

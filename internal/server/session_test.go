@@ -18,7 +18,7 @@ import (
 
 const testPassword = "Correct-Horse-9"
 
-// newPasswordServer is a test server with a password (no TOTP); nobody is signed in.
+// newPasswordServer is a test server with a password; nobody is signed in.
 func newPasswordServer(t *testing.T) *Server {
 	t.Helper()
 	s, _ := newTestServerWith(t, func(cfg *Config, store *settings.Store) {
@@ -83,7 +83,7 @@ func TestSignInWithPassword(t *testing.T) {
 	s := newPasswordServer(t)
 
 	st := sessionStatus(t, s, req{noCookie: true})
-	if st.SignedIn || !st.Password || st.TOTP {
+	if st.SignedIn || !st.Password {
 		t.Fatalf("status before signing in: %+v", st)
 	}
 	rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":"nope"}`, noCookie: true, headers: overHTTPSHeaders})
@@ -250,7 +250,7 @@ func TestSignOutEndsOpenStreams(t *testing.T) {
 // Without a password, Sign in alone signs in, and only by a name nobody else controls.
 func TestSignInWithoutPassword(t *testing.T) {
 	s, _ := newTestServer(t) // set up without a password; a browser is signed in
-	if st := sessionStatus(t, s, req{noCookie: true}); st.SignedIn || st.Password || st.TOTP {
+	if st := sessionStatus(t, s, req{noCookie: true}); st.SignedIn || st.Password {
 		t.Errorf("status: %+v", st)
 	}
 	if st := sessionStatus(t, s, req{}); !st.SignedIn || st.SignOutAfter != 0 {
@@ -338,11 +338,11 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 }
 
 // A login.toml Milli can't read (a hand edit gone wrong) isn't quoted to whoever is at the
-// sign-in page: the message could hold the TOTP key.
+// sign-in page: the message could hold the password's hash.
 func TestSignInDoesNotQuoteLoginFile(t *testing.T) {
 	var dir string
 	s, _ := newTestServerWith(t, func(_ *Config, store *settings.Store) { dir = store.Dir() })
-	if err := os.WriteFile(dir+"/login.toml", []byte("[totp]\nsecret = JBSWY3DPEHPK3PXP\n"), 0o600); err != nil {
+	if err := os.WriteFile(dir+"/login.toml", []byte("[password]\nhash = JBSWY3DPEHPK3PXP\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":"x"}`, noCookie: true, headers: overHTTPSHeaders})

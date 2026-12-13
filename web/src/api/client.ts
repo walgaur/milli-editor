@@ -163,11 +163,11 @@ export function getSession(): Promise<SessionStatus> {
 }
 
 /**
- * Signs in with the password (and the TOTP code): the server sets the cookie, or, while
- * another browser is signed in, answers with a ticket for takeOver.
+ * Signs in with the password: the server sets the cookie, or, while another browser is
+ * signed in, answers with a ticket for takeOver.
  */
-export function signIn(password: string, code: string): Promise<SignInResult> {
-  return request('POST', '/session', { password, code });
+export function signIn(password: string): Promise<SignInResult> {
+  return request('POST', '/session', { password });
 }
 
 /** "Open it here": ends the other browser's session and signs this one in. */

@@ -26,12 +26,12 @@ func (a *app) setupCmd() *cobra.Command {
 	var defaults bool
 	cmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Set Milli up: where it listens, the password, TOTP, the terminal",
+		Short: "Set Milli up: where it listens, the password, the terminal",
 		Long: "Set Milli up before it starts the first time: where it listens (this machine only,\n" +
 			"or every network), the port, the domain of a reverse proxy in front, the password\n" +
-			"(or none), TOTP, and the terminal in browsers on other machines. Run it again to\n" +
-			"change any of them: Enter keeps what's set. A running Milli restarts when where it\n" +
-			"listens changes; a new password or TOTP signs everyone out.",
+			"(or none), and the terminal in browsers on other machines. Run it again to change\n" +
+			"any of them: Enter keeps what's set. A running Milli restarts when where it listens\n" +
+			"changes; a new password signs everyone out.",
 		Example: "  milli setup\n" +
 			"  milli setup --defaults   # no questions: this machine only, port 7070, no password",
 		Args: cobra.NoArgs,
@@ -60,11 +60,8 @@ type setupAnswers struct {
 	port            int
 	// password is the new password's hash; nil with noPassword is none, nil without it
 	// keeps the one there is.
-	password   *settings.PasswordHash
-	noPassword bool
-	// totp is a new key; nil with totpOff turns TOTP off, nil without it keeps it as it is.
-	totp        *settings.TOTPKey
-	totpOff     bool
+	password    *settings.PasswordHash
+	noPassword  bool
 	allowRemote bool
 }
 
@@ -99,16 +96,15 @@ func runSetup(p *prompter, store *settings.Store) error {
 		return err
 	}
 	fmt.Fprintln(p.out)
-	fmt.Fprintln(p.out, "6. The terminal in browsers on other machines")
+	fmt.Fprintln(p.out, "5. The terminal in browsers on other machines")
 	fmt.Fprintln(p.out, "   The terminal is a shell on this machine. In a browser on this machine it always works.")
 	if ans.allowRemote, err = p.yes("   Allow it in browsers on other machines (or through a reverse proxy)?", ans.allowRemote); err != nil {
 		return err
 	}
 
 	hasPassword := ans.password != nil || (login.Password != nil && !ans.noPassword)
-	hasTOTP := hasPassword && (ans.totp != nil || (login.TOTP != nil && !ans.totpOff))
 	fmt.Fprintln(p.out)
-	showSetup(p.out, ans, hasPassword, hasTOTP)
+	showSetup(p.out, ans, hasPassword)
 	if save, err := p.yes("Save?", true); err != nil || !save {
 		if err == nil {
 			err = errCancelled
@@ -120,7 +116,7 @@ func runSetup(p *prompter, store *settings.Store) error {
 		return err
 	}
 	fmt.Fprintln(p.out, "✓ Saved.")
-	if !first && (ans.password != nil || ans.noPassword || ans.totp != nil || ans.totpOff) {
+	if !first && (ans.password != nil || ans.noPassword) {
 		fmt.Fprintln(p.out, "Anyone signed in to Milli was signed out.")
 	}
 	afterSetup(p.out, store, restart)
@@ -211,7 +207,7 @@ func askWhere(p *prompter, ans *setupAnswers) error {
 	}
 }
 
-// askSignIn asks for the password (or none) and TOTP, keeping what's set when asked to.
+// askSignIn asks for the password (or none), keeping what's set when asked to.
 func askSignIn(p *prompter, login settings.Login, ans *setupAnswers) error {
 	fmt.Fprintln(p.out)
 	fmt.Fprintln(p.out, "4. Password")
@@ -227,49 +223,17 @@ func askSignIn(p *prompter, login settings.Login, ans *setupAnswers) error {
 		return err
 	}
 	if !keep {
-		hash, err := askPassword(p, login.TOTP != nil)
+		hash, err := askPassword(p)
 		if err != nil {
 			return err
 		}
 		ans.password, ans.noPassword = hash, hash == nil
 	}
-
-	hasPassword := ans.password != nil || (keep && login.Password != nil)
-	fmt.Fprintln(p.out)
-	fmt.Fprintln(p.out, "5. Two-factor sign-in (TOTP)")
-	if !hasPassword {
-		fmt.Fprintln(p.out, "   It needs a password: skipped.")
-		ans.totpOff = login.TOTP != nil
-		return nil
-	}
-	if login.TOTP != nil {
-		on, err := p.yes("   TOTP is on. Keep it?", true)
-		if err != nil || on {
-			return err
-		}
-		ans.totpOff = true
-		return nil
-	}
-	fmt.Fprintln(p.out, "   With TOTP, signing in also needs the 6-digit code from an app on your phone:")
-	fmt.Fprintln(p.out, "   someone who learns the password still can't get in.")
-	on, err := p.yes("   Set it up now?", false)
-	if err != nil || !on {
-		return err
-	}
-	key, err := askTOTP(p, accountName())
-	if errors.Is(err, errCancelled) {
-		fmt.Fprintln(p.out, "   Skipped: turn it on later with `milli totp on`.")
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	ans.totp = key
 	return nil
 }
 
 // showSetup lists the answers, with a warning for no password on every network.
-func showSetup(w io.Writer, ans setupAnswers, hasPassword, hasTOTP bool) {
+func showSetup(w io.Writer, ans setupAnswers, hasPassword bool) {
 	where := "this machine only"
 	if !address.IsLocal(ans.host) {
 		where = "every network"
@@ -283,7 +247,6 @@ func showSetup(w io.Writer, ans setupAnswers, hasPassword, hasTOTP bool) {
 	fmt.Fprintf(w, "  Listens on   %s (%s)\n", net.JoinHostPort(ans.host, strconv.Itoa(ans.port)), where)
 	fmt.Fprintf(w, "  Domain       %s\n", cmp.Or(ans.publicURL, "none"))
 	fmt.Fprintf(w, "  Password     %s\n", yesNo(hasPassword, "yes", "none"))
-	fmt.Fprintf(w, "  TOTP         %s\n", yesNo(hasTOTP, "on", "off"))
 	fmt.Fprintf(w, "  Terminal     %s\n", yesNo(ans.allowRemote, "in every browser", "only in a browser on this machine"))
 	if !hasPassword && !address.IsLocal(ans.host) {
 		fmt.Fprintln(w)
@@ -293,8 +256,8 @@ func showSetup(w io.Writer, ans setupAnswers, hasPassword, hasTOTP bool) {
 	fmt.Fprintln(w)
 }
 
-// saveSetup saves the answers: login.toml first (signing everyone out when the password or
-// TOTP changed; the one that can refuse), then the terminal setting, then config.toml.
+// saveSetup saves the answers: login.toml first (signing everyone out when the password
+// changed; the one that can refuse), then the terminal setting, then config.toml.
 // restart reports that a running Milli must restart: where it listens changed, or the
 // terminal was turned off for other machines (which ends the ones open there).
 func saveSetup(store *settings.Store, ans setupAnswers, before settings.Config, st api.Settings) (restart bool, err error) {
@@ -305,15 +268,6 @@ func saveSetup(store *settings.Store, ans setupAnswers, before settings.Config, 
 			l.SignOut = signOutMark(settings.SignedOutPassword)
 		case !l.SetUp():
 			return errors.New("the password changed meanwhile: run `milli setup` again")
-		}
-		switch {
-		case l.Password == nil:
-		case ans.totp != nil:
-			l.TOTP = ans.totp
-			l.SignOut = signOutMark(settings.SignedOutTOTP)
-		case ans.totpOff && l.TOTP != nil:
-			l.TOTP = nil
-			l.SignOut = signOutMark(settings.SignedOutTOTP)
 		}
 		return nil
 	}); err != nil {
@@ -391,7 +345,7 @@ func (a *app) setupDefaults(w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	showSetup(w, ans, false, false)
+	showSetup(w, ans, false)
 	fmt.Fprintln(w, "✓ Saved. Change any of it with `milli setup`.")
 	afterSetup(w, store, restart)
 	return nil
