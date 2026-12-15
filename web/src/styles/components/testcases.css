@@ -1,93 +1,125 @@
-/* Test cases (Tests mode of the run panel): the case tabs, the input and expected output side
-   by side, and the output with the differences marked. */
+/* Test cases (Tests mode of the run panel): one scrolling row of case tabs, the selected
+   case as a framed card (note, then input and expected output side by side), and the
+   output with the differences marked. */
 
-/* Case tabs row. */
+/* The tabs row: tabs (scrolling sideways), +, and the summary, always on one line. */
 .case-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 6px;
   flex: none;
   min-height: calc(36px + var(--ui-grow));
   padding: 4px 8px;
   border-bottom: 1px solid var(--line);
 }
 
-/* Case tabs wrap onto more rows rather than hiding behind a scrollbar. */
+/* One row that scrolls sideways, never wrapping, with a thin scrollbar when there are more
+   cases than fit. It looks like the Console / Input / Tests switch above it: a soft track,
+   the selected case raised. */
 .case-tabs {
   display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex: 0 1 auto;
+  gap: 2px;
   min-width: 0;
-  max-height: calc(98px + var(--ui-grow) * 3);
-  overflow-y: auto;
+  padding: 2px;
+  overflow-x: auto;
+  border-radius: var(--radius-control);
+  background: var(--hover);
   scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .case-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex: none;
   height: calc(26px + var(--ui-grow));
   padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
   color: var(--muted);
   font: inherit;
   font-size: calc(12.5px * var(--ui-scale));
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
 }
 
 .case-tab:hover {
-  background: var(--hover);
   color: var(--text);
 }
 
-/* The selected case: the accent's tint and border, so it stands out in both themes. */
-.case-tab.active,
-.case-tab.active:hover {
-  border-color: var(--accent-ring);
-  background: var(--accent-soft);
-  color: var(--accent-fg);
-}
-
-.case-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+/* Thin dividers between the cases, left out beside the selected one. */
+.case-tab + .case-tab::before {
+  content: "";
+  position: absolute;
+  top: 28%;
+  bottom: 28%;
+  left: -2px;
+  width: 1px;
   background: var(--line-strong);
 }
 
-.case-tab[data-verdict="pass"] .case-dot {
-  background: var(--ok);
+.case-tab.active::before,
+.case-tab.active + .case-tab::before {
+  display: none;
 }
 
-.case-tab[data-verdict="ran"] .case-dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--ok);
+/* The selected case: raised, with a short line under its name in the name's colour (its
+   result's, or the accent before it has run), like the editor's open tab. */
+.case-tab.active {
+  background: color-mix(in oklab, var(--text) 16%, var(--surface));
+  color: var(--text);
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 0 0 1px var(--line-strong);
 }
 
-.case-tab[data-verdict="fail"] .case-dot,
-.case-tab[data-verdict="error"] .case-dot {
-  background: var(--bad);
+.case-tab.active::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  bottom: 3px;
+  left: 10px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
 }
 
-.case-tab[data-verdict="running"] .case-dot {
+.case-tab.active[data-verdict="none"]::after,
+.case-tab.active[data-verdict="stopped"]::after {
   background: var(--accent);
-  animation: pulse var(--dur-pulse) ease-in-out infinite alternate;
 }
 
-.case-tab[data-verdict="queued"] .case-dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+/* A case's result is its label's colour: green passed (softer: ran with nothing to check),
+   red wrong or failed; muted until it has run. The selected one is raised and keeps it. */
+.case-tab[data-verdict="pass"],
+.case-tab[data-verdict="ran"] {
+  color: color-mix(in oklab, var(--ok) 85%, var(--muted));
 }
 
-.case-tab[data-verdict="stopped"] .case-dot {
-  background: var(--faint);
+.case-tab[data-verdict="ran"] {
+  color: color-mix(in oklab, var(--ok) 55%, var(--muted));
+}
+
+.case-tab[data-verdict="fail"],
+.case-tab[data-verdict="error"] {
+  color: var(--bad);
+}
+
+.case-tab.active[data-verdict="pass"],
+.case-tab.active[data-verdict="ran"] {
+  color: var(--ok);
+}
+
+.case-mark {
+  display: inline-grid;
+  place-items: center;
 }
 
 .case-add {
@@ -112,9 +144,13 @@
   opacity: 0.4;
 }
 
+/* The summary keeps its room; the tabs scroll instead. */
 .case-summary {
-  flex: none;
+  flex: 0 0 auto;
+  max-width: 55%;
   margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--muted);
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
@@ -132,7 +168,12 @@
 /* Input section. */
 .case-actions {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: 4px;
+}
+
+.case-run {
+  gap: 5px;
 }
 
 .case-actions .icon-btn {
@@ -271,19 +312,21 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--surface);
 }
 
 .case-col.expected {
   border-left: 1px solid var(--line);
 }
 
+/* The panes' labels: NOTE, INPUT, EXPECTED OUTPUT. */
 .case-col-label {
   flex: none;
-  padding: 6px 12px 0;
+  padding: 7px 12px 2px;
   color: var(--faint);
-  font-size: calc(11.5px * var(--ui-scale));
-  font-weight: 500;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   user-select: none;
 }
 
@@ -329,37 +372,44 @@
   outline-offset: -1px;
 }
 
-/* Where the cases are saved (.milli/tests, or by Milli for the temporary files). */
-.case-where {
-  flex: none;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-
-.case-summary:empty + .case-where {
-  margin-left: auto;
-}
-
 /* The saved cases changed on disk or can't be read (the editor's notice bar, in the panel). */
 .case-notice {
   flex: none;
 }
 
-/* The case's note: no box or label, just a quiet line ("Add a note…") that grows with what's
-   written, up to about four lines; outlined only while it's edited. */
-.case-note-input {
+/* The selected case as one framed card: the note on top, input and expected output below. */
+.case-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin: 8px 10px 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+/* The note: the card's top pane, one line when empty, growing with the text up to about
+   four lines (then it scrolls). */
+.case-note-pane {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  border-bottom: 1px solid var(--line);
+  cursor: text;
+}
+
+.case-note-input {
   display: block;
   width: 100%;
-  max-height: calc(4 * 1.45em + 8px);
+  max-height: calc(4 * 1.45em + 10px);
   margin: 0;
-  padding: 4px 11px; /* + the 1px border: lines up with the Input label */
+  padding: 2px 12px 8px;
   overflow-y: auto;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border: 0;
   background: none;
-  color: var(--muted);
+  color: var(--text);
   font: inherit;
   font-size: var(--fs-sm);
   line-height: 1.45;
@@ -372,11 +422,11 @@
   color: var(--faint);
 }
 
-.case-note-input:hover {
-  color: var(--text);
+.case-note-pane:focus-within {
+  background: var(--hover);
 }
 
-.case-note-input:focus {
-  border-color: var(--line-strong);
-  color: var(--text);
+/* Waiting its turn in a run: faded until it starts. */
+.case-tab[data-verdict="queued"] {
+  opacity: 0.55;
 }

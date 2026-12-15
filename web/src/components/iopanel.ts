@@ -75,7 +75,10 @@ export function mountIOPanel(parent: HTMLElement): void {
     attrs: { placeholder: 'Input for the program (optional)', spellcheck: 'false', 'aria-label': 'Standard input' },
   });
   const stdinToggle = sectionToggle('Input', 'stdinCollapsed');
-  const cases = createCasesView();
+  // The input section is titled by the selected case ("Case 3") in test case mode.
+  const cases = createCasesView(() => {
+    if (store.get().layout.testCases) setTitle(stdinToggle, cases.title());
+  });
   const stdinSection = h('section', { class: 'io-section stdin-section' }, [
     h('div', { class: 'io-header' }, [stdinToggle, h('div', { class: 'spacer' }), cases.inputActions]),
     stdin,
@@ -147,7 +150,7 @@ export function mountIOPanel(parent: HTMLElement): void {
     panel.classList.toggle('test-cases', on);
     for (const el of [cases.bar, cases.inputActions, cases.input, cases.status, cases.meta, cases.body]) el.hidden = !on;
     for (const el of [stdin, ioRun.status, ioRun.meta, ioRun.body]) el.hidden = on;
-    setTitle(stdinToggle, on ? 'Case' : 'Input');
+    setTitle(stdinToggle, on ? cases.title() : 'Input');
     setTitle(outputToggle, 'Output');
     if (on !== casesShown) {
       casesShown = on;

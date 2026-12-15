@@ -67,14 +67,16 @@ Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles a
 
 Turn on **Test cases** (the switch at the top of the I/O tab, or Settings → Running) to give a file several inputs, like LeetCode. Each case has an input and an optional **expected output**.
 
-- **Run** compiles once and runs every case in order; ▶ in the INPUT header runs only the shown case. A failing case doesn't stop the others.
-- Case tabs show the result: passed (green), wrong answer or error (red), no expected output (green ring). Each case shows its time and peak memory; the summary reads e.g. `2/3 passed · max 41 ms, 12 MB`.
+- **Run** (Ctrl+Enter) compiles once and runs every case in order; **▶ Run** in the case's header runs only that case, and only its result changes. A failing case doesn't stop the others.
+- The case tabs sit on one row that scrolls sideways (a scrollbar shows when there are more than fit). A tab turns **green** when its case passed and **red** when it gave a wrong answer or failed; a lighter green means it ran with no expected output to check. A new case has no colour until it runs. A result is the run's: editing a case afterwards (its input or expected output) doesn't change its colour; the output says the case changed since it ran, and running it again gives the new result.
+- Each case is one card: its **note** (what it checks) on top, its input and expected output side by side below. Drag the line between them to share the width differently.
+- The summary reads e.g. `2/3 passed · 1 not run`; hover it for the slowest time and the most memory. Hover a tab for that case's time, memory and note.
 - **Checked like a judge:** line by line, ignoring `\r`, trailing spaces and empty lines at the end. A wrong answer says where (`Line 3 differs: expected "5", got "4".`) and marks the differing lines. Editing the expected output re-checks without running again.
 - Up to 50 cases per file, 500 KB each. Right-click a case tab (or ⋯) to run, duplicate or delete it.
 
 ### Where test cases are saved
 
-A file's test cases are saved **in the open folder**, next to your code: `src/sum.cpp`'s are in `.milli/tests/src/sum.cpp.toml`. So they go into git with the code, and a clone on another machine has them too. Files doesn't show `.milli`, like `.git`; the top of the test panel says *Saved in .milli/tests*. If you don't want them in git, add `.milli/` to `.gitignore`.
+A file's test cases are saved **in the open folder**, next to your code: `src/sum.cpp`'s are in `.milli/tests/src/sum.cpp.toml`. So they go into git with the code, and a clone on another machine has them too. Files doesn't show `.milli`, like `.git`; a case's ⋯ menu says where its file is, and opens it. If you don't want them in git, add `.milli/` to `.gitignore`.
 
 ```toml
 [[case]]

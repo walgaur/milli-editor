@@ -26,6 +26,11 @@ export type OutputSegment = { stream: Exclude<OutputStream, 'compile'>; data: st
 export interface CaseOutcome {
   state: 'queued' | 'running' | 'done';
   result: RunResult | null;
+  /**
+   * The case as it was run: its result is judged against this expected output, so editing
+   * the case afterwards never changes the result (only running it again does).
+   */
+  ranWith: { input: string; expected: string };
   /** stdout and stderr in the order they arrived. */
   segments: OutputSegment[];
   stdout: string;
@@ -291,6 +296,8 @@ export function updateCase(path: string, id: string, patch: Partial<Pick<TestCas
   const entry = ready(path);
   const c = entry?.cases.find((x) => x.id === id);
   if (!entry || !c) return;
+  // The last result stays as it was (it was judged against the case as it ran); the view
+  // says the case changed since.
   Object.assign(c, patch);
   const wasTooLarge = entry.tooLarge.has(id);
   const tooLarge = byteLength(c.input) + byteLength(c.expected) > MAX_TEST_CASE_BYTES;
@@ -298,7 +305,7 @@ export function updateCase(path: string, id: string, patch: Partial<Pick<TestCas
   else entry.tooLarge.delete(id);
   scheduleSave(path);
   // Expected edits re-check the verdict; a note shows on the case's tab.
-  if (tooLarge !== wasTooLarge || 'expected' in patch || 'note' in patch) changed(path);
+  if (tooLarge !== wasTooLarge || 'input' in patch || 'expected' in patch || 'note' in patch) changed(path);
 }
 
 const encoder = new TextEncoder();
@@ -414,7 +421,11 @@ export function caseRunStarted(path: string, ids: string[]): void {
   const entry = files.get(path);
   if (!entry) return;
   entry.compile = { output: '', failure: null };
-  for (const id of ids) entry.outcomes.set(id, { state: 'queued', result: null, segments: [], stdout: '' });
+  for (const id of ids) {
+    const c = entry.cases.find((x) => x.id === id);
+    const ranWith = { input: c?.input ?? '', expected: c?.expected ?? '' };
+    entry.outcomes.set(id, { state: 'queued', result: null, segments: [], stdout: '', ranWith });
+  }
   changed(path);
 }
 

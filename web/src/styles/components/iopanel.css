@@ -17,6 +17,12 @@
   height: var(--stdin-h, auto); /* set by iopanel.ts while both sections are open */
 }
 
+/* Tests: the case card (note, input and expected output) gets room for a few lines of each,
+   however small the section was dragged in Input mode; it can still be dragged taller. */
+.iopanel.test-cases:not(.stdin-collapsed) .stdin-section {
+  min-height: min(calc(250px + var(--ui-grow) * 5), 60%);
+}
+
 .output-section {
   flex: 1;
 }

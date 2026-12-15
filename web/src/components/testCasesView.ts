@@ -1,7 +1,8 @@
-// I/O tab in test case mode: a row of case tabs, the selected case's note, input (top
-// section) and expected output side by side (top section, stacked when narrow) and its output,
-// compared with the expected output (bottom section). The panel layout
-// (section sizes, folding) is the same as plain STDIN/STDOUT; iopanel swaps the contents.
+// I/O tab in test case mode: one scrolling row of case tabs (green once a case passed, red
+// once it failed), then the selected case as one framed card: its note on top, its input and
+// expected output side by side (stacked when narrow) below it (top section), and its
+// output, compared with the expected output (bottom section). The panel layout (section
+// sizes, folding) is the same as plain STDIN/STDOUT; iopanel swaps the contents.
 import type { RunResult, TestCase } from '../api/types';
 import { MAX_TEST_CASE_BYTES, MAX_TEST_CASES } from '../api/types';
 import { activeTab, DEFAULT_LAYOUT, runOf, store } from '../state/appState';
@@ -42,8 +43,10 @@ const MAX_CASE_SPLIT = 80;
 export interface CasesView {
   /** Case tabs and the pass summary (above the input section). */
   bar: HTMLElement;
-  /** ▶ and ⋯ for the input section header. */
+  /** Run and ⋯ for the input section header. */
   inputActions: HTMLElement;
+  /** The input section's title: the selected case ("Case 3"). */
+  title(): string;
   /** The selected case's input (input section body). */
   input: HTMLElement;
   /** Output section header parts and body. */
@@ -65,8 +68,8 @@ export interface Verdict {
 
 const comparisons = new WeakMap<CaseOutcome, { expected: string; cmp: Comparison }>();
 
-/** A case's verdict from its last run and its current expected output. */
-function verdictOf(c: TestCase, o: CaseOutcome | undefined): Verdict {
+/** A case's verdict from its last run (judged against the case as it was then). */
+function verdictOf(o: CaseOutcome | undefined): Verdict {
   if (!o) return { kind: 'none', label: 'Not run', tone: 'muted', cmp: null };
   if (o.state === 'queued') return { kind: 'queued', label: 'Waiting…', tone: 'muted', cmp: null };
   if (o.state === 'running') return { kind: 'running', label: 'Running…', tone: 'running', cmp: null };
@@ -77,10 +80,12 @@ function verdictOf(c: TestCase, o: CaseOutcome | undefined): Verdict {
     const s = statusLabel(r.status);
     return { kind: 'error', label: s.label, tone: s.tone === 'ok' ? 'error' : s.tone, cmp: null };
   }
-  if (normalizedLines(c.expected).length === 0) return { kind: 'ran', label: 'Success', tone: 'ok', cmp: null };
+  // Judged against the expected output the case had when it ran, not what's typed since.
+  const expected = o.ranWith.expected;
+  if (normalizedLines(expected).length === 0) return { kind: 'ran', label: 'Success', tone: 'ok', cmp: null };
   let memo = comparisons.get(o);
-  if (!memo || memo.expected !== c.expected) {
-    memo = { expected: c.expected, cmp: compareOutput(o.stdout, c.expected) };
+  if (!memo) {
+    memo = { expected, cmp: compareOutput(o.stdout, expected) };
     comparisons.set(o, memo);
   }
   return memo.cmp.pass
@@ -88,9 +93,30 @@ function verdictOf(c: TestCase, o: CaseOutcome | undefined): Verdict {
     : { kind: 'fail', label: 'Wrong answer', tone: 'error', cmp: memo.cmp };
 }
 
-export function createCasesView(): CasesView {
+/** While a case runs or waits its turn, a small spinner after its name; its result colours the tab. */
+function caseMark(kind: VerdictKind): HTMLElement | null {
+  return kind === 'running'
+    ? h('span', { class: 'case-mark', attrs: { 'aria-hidden': 'true' } }, [h('span', { class: 'runs-spinner' })])
+    : null;
+}
+
+/** `onTitle` is called when the input section's title (the selected case) changes. */
+export function createCasesView(onTitle: () => void): CasesView {
   // --- Case tabs ---
+  // One row of tabs that scrolls sideways (never wraps); + stays in reach after it.
   const tabs = h('div', { class: 'case-tabs', attrs: { role: 'tablist', 'aria-label': 'Test cases' } });
+  tabs.addEventListener(
+    'wheel',
+    (e) => {
+      // A mouse wheel scrolls the row sideways.
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && tabs.scrollWidth > tabs.clientWidth) {
+        tabs.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    },
+    { passive: false },
+  );
+  tabs.addEventListener('scroll', () => fadeEdges());
   const addBtn = h(
     'button',
     {
@@ -102,20 +128,24 @@ export function createCasesView(): CasesView {
     [icon('plus', 13)],
   );
   const summary = h('span', { class: 'case-summary' });
-  // Where the cases are saved: in the folder (.milli/tests) or by Milli (temporary files).
-  const where = h('span', { class: 'case-where' });
-  const bar = h('div', { class: 'case-bar' }, [tabs, summary, where]);
+  const bar = h('div', { class: 'case-bar' }, [tabs, addBtn, summary]);
+  /** Marks the row's ends that have more tabs out of sight (room for its scrollbar). */
+  function fadeEdges(): void {
+    tabs.classList.toggle('more-left', tabs.scrollLeft > 1);
+    tabs.classList.toggle('more-right', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 1);
+  }
+  new ResizeObserver(fadeEdges).observe(tabs);
 
   // --- Input ---
   const runBtn = h(
     'button',
     {
-      class: 'icon-btn case-run',
-      title: 'Run only this case',
-      attrs: { type: 'button', 'aria-label': 'Run only this case' },
+      class: 'btn btn-small case-run',
+      title: 'Run only this case (Run all: Ctrl+Enter)',
+      attrs: { type: 'button' },
       on: { click: () => selected() && void runOneCase(selected()!.id) },
     },
-    [icon('play', 12)],
+    [icon('play', 11), h('span', { text: 'Run' })],
   );
   const moreBtn = h(
     'button',
@@ -141,7 +171,7 @@ export function createCasesView(): CasesView {
   const expectedBox = h('textarea', {
     class: 'stdin-input case-expected',
     attrs: {
-      placeholder: 'Optional: paste it to check the output',
+      placeholder: 'Optional: checks the output',
       spellcheck: 'false',
       'aria-label': 'Expected output',
     },
@@ -149,11 +179,12 @@ export function createCasesView(): CasesView {
   // After a wrong answer: the expected output with the differences marked; click to edit.
   const expectedView = h('div', { class: 'case-expected-view', title: 'Click to edit the expected output', attrs: { tabindex: '0' } });
   const inputNote = h('div', { class: 'case-note' });
-  // What the case checks: a quiet line ("Add a note…") that grows with what's written.
+  // What the case checks: the card's top pane, one line when empty, growing with the text.
   const noteBox = h('textarea', {
     class: 'case-note-input',
-    attrs: { placeholder: 'Add a note…', rows: '1', spellcheck: 'true', 'aria-label': 'Note: what this case checks' },
+    attrs: { placeholder: 'What does this case check?', rows: '1', spellcheck: 'true', 'aria-label': 'Note: what this case checks' },
   });
+  const notePane = h('label', { class: 'case-pane case-note-pane' }, [h('span', { class: 'case-col-label', text: 'Note' }), noteBox]);
   // The saved cases changed on disk, or can't be read: what to do.
   const notice = h('div', { class: 'notice-bar case-notice', attrs: { role: 'status' } });
   notice.hidden = true;
@@ -169,7 +200,8 @@ export function createCasesView(): CasesView {
     splitHandle,
     h('div', { class: 'case-col expected' }, [h('div', { class: 'case-col-label', text: 'Expected output' }), expectedView, expectedBox]),
   ]);
-  const input = h('div', { class: 'case-input-wrap' }, [notice, noteBox, io, inputNote]);
+  const card = h('div', { class: 'case-card' }, [notePane, io]);
+  const input = h('div', { class: 'case-input-wrap' }, [notice, card, inputNote]);
   const applySplit = (): void => io.style.setProperty('--case-split', `${store.get().layout.caseSplit}%`);
   applySplit();
   store.select((s) => s.layout.caseSplit, applySplit);
@@ -224,6 +256,13 @@ export function createCasesView(): CasesView {
       danger: true,
       run: () => deleteCase(p, id),
     });
+    // Where the cases are kept: the folder's .milli/tests (open it), or Milli's data folder.
+    const file = e.file;
+    items.push(
+      null,
+      file ? { heading: `Saved in ${file}` } : { heading: 'Saved by Milli, with the temporary files' },
+      ...(file ? [{ label: 'Open Test Case File', hint: 'Edit or review it like any file', run: () => void openFile(file) }] : []),
+    );
     return items;
   }
 
@@ -243,26 +282,9 @@ export function createCasesView(): CasesView {
 
   function renderAll(): void {
     renderBar();
-    renderWhere();
     renderNotice();
     syncInput();
     renderOutput(false);
-  }
-
-  function renderWhere(): void {
-    const e = entry();
-    if (e?.status !== 'ready') {
-      where.textContent = '';
-      where.title = '';
-      return;
-    }
-    if (e.file) {
-      where.textContent = 'Saved in .milli/tests';
-      where.title = `Saved in ${e.file}, inside this folder: commit it to keep the test cases with the code.`;
-    } else {
-      where.textContent = 'Saved by Milli';
-      where.title = "Saved in Milli's data folder with the temporary files, and deleted with them when Milli stops.";
-    }
   }
 
   let noticeKey = '';
@@ -314,19 +336,20 @@ export function createCasesView(): CasesView {
             summaryTone(e),
             ...e.cases.map(
               (c) =>
-                `${c.id}:${c.note ?? ''}:${verdictOf(c, e.outcomes.get(c.id)).kind}:${e.outcomes.get(c.id)?.result?.runTimeMs ?? ''}:${e.outcomes.get(c.id)?.result?.peakMemoryBytes ?? ''}`,
+                `${c.id}:${c.note ?? ''}:${verdictOf(e.outcomes.get(c.id)).kind}:${e.outcomes.get(c.id)?.result?.runTimeMs ?? ''}:${e.outcomes.get(c.id)?.result?.peakMemoryBytes ?? ''}`,
             ),
           ].join('|')
         : `${path}|${e?.status}`;
     if (key === barKey) return;
     barKey = key;
-    tabs.replaceChildren(addBtn);
+    tabs.replaceChildren();
     addBtn.disabled = e?.status !== 'ready' || e.cases.length >= MAX_TEST_CASES;
     addBtn.title = e && e.cases.length >= MAX_TEST_CASES ? `At most ${MAX_TEST_CASES} cases per file` : 'Add a test case';
     summary.textContent = '';
+    summary.title = '';
     if (e?.status !== 'ready') return;
     e.cases.forEach((c, i) => {
-      const v = verdictOf(c, e.outcomes.get(c.id));
+      const v = verdictOf(e.outcomes.get(c.id));
       const active = c.id === e.selected;
       const result = e.outcomes.get(c.id)?.result;
       const time = result?.runTimeMs;
@@ -347,21 +370,25 @@ export function createCasesView(): CasesView {
             },
           },
         },
-        [h('span', { class: 'case-dot', attrs: { 'aria-hidden': 'true' } }), h('span', { text: `Case ${i + 1}` })],
+        [h('span', { text: `Case ${i + 1}` }), caseMark(v.kind)],
       );
-      tabs.insertBefore(tab, addBtn);
+      tabs.append(tab);
       if (active && scrolledTo !== `${path}|${c.id}`) {
         scrolledTo = `${path}|${c.id}`;
-        // Scroll only the tab rows (scrollIntoView could scroll other containers too).
+        // Scroll only the tab row (scrollIntoView could scroll other containers too).
         queueMicrotask(() => {
-          const top = tab.offsetTop - tabs.offsetTop;
-          if (top < tabs.scrollTop) tabs.scrollTop = top;
-          else if (top + tab.offsetHeight > tabs.scrollTop + tabs.clientHeight) tabs.scrollTop = top + tab.offsetHeight - tabs.clientHeight;
+          const left = tab.offsetLeft - tabs.offsetLeft;
+          if (left < tabs.scrollLeft) tabs.scrollLeft = left - 12;
+          else if (left + tab.offsetWidth > tabs.scrollLeft + tabs.clientWidth)
+            tabs.scrollLeft = left + tab.offsetWidth - tabs.clientWidth + 12;
         });
       }
     });
     summary.textContent = summaryText(e);
+    summary.title = summaryDetail(e);
     summary.className = `case-summary ${summaryTone(e)}`;
+    queueMicrotask(fadeEdges);
+    onTitle();
   }
 
   function summaryText(e: FileCases): string {
@@ -376,26 +403,40 @@ export function createCasesView(): CasesView {
     let checked = 0;
     let passed = 0;
     let maxMs = -1;
-    let maxPeak: RunResult | null = null;
     for (const c of e.cases) {
       const o = e.outcomes.get(c.id);
-      const v = verdictOf(c, o);
+      const v = verdictOf(o);
       if (v.kind === 'pass' || v.kind === 'fail' || v.kind === 'error') checked++;
       if (v.kind === 'pass') passed++;
       if (o?.result?.runTimeMs != null) maxMs = Math.max(maxMs, o.result.runTimeMs);
-      const r = o?.result;
-      if (r?.peakMemoryBytes != null && (maxPeak?.peakMemoryBytes == null || r.peakMemoryBytes > maxPeak.peakMemoryBytes)) maxPeak = r;
     }
     const parts: string[] = [];
     if (checked > 0) parts.push(`${passed}/${checked} passed`);
-    const peak = maxPeak ? formatPeak(maxPeak) : null;
-    if (maxMs >= 0) parts.push(`max ${formatMs(maxMs)}${peak ? `, ${peak}` : ''}`);
+    const notRun = e.cases.filter((c) => verdictOf(e.outcomes.get(c.id)).kind === 'none').length;
+    if (notRun > 0 && (checked > 0 || maxMs >= 0)) parts.push(`${notRun} not run`);
+    if (checked === 0 && maxMs >= 0) parts.push(formatMs(maxMs)); // ran, nothing to check: how long
+    return parts.join(' · ');
+  }
+
+  /** The summary's tooltip: the slowest time and the most memory of the last results. */
+  function summaryDetail(e: FileCases): string {
+    let slowest: RunResult | null = null;
+    let biggest: RunResult | null = null;
+    for (const c of e.cases) {
+      const r = e.outcomes.get(c.id)?.result;
+      if (r?.runTimeMs != null && (slowest?.runTimeMs == null || r.runTimeMs > slowest.runTimeMs)) slowest = r;
+      if (r?.peakMemoryBytes != null && (biggest?.peakMemoryBytes == null || r.peakMemoryBytes > biggest.peakMemoryBytes)) biggest = r;
+    }
+    const parts: string[] = [];
+    if (slowest?.runTimeMs != null) parts.push(`Slowest: ${formatMs(slowest.runTimeMs)}`);
+    const peak = biggest ? formatPeak(biggest) : null;
+    if (peak) parts.push(`Most memory: ${peak}`);
     return parts.join(' · ');
   }
 
   function summaryTone(e: FileCases): string {
     if (e.compile?.failure) return 'error';
-    const vs = e.cases.map((c) => verdictOf(c, e.outcomes.get(c.id)).kind);
+    const vs = e.cases.map((c) => verdictOf(e.outcomes.get(c.id)).kind);
     if (vs.some((k) => k === 'fail' || k === 'error')) return 'error';
     if (vs.some((k) => k === 'pass')) return 'ok';
     return '';
@@ -443,11 +484,14 @@ export function createCasesView(): CasesView {
     const c = selected();
     const o = c ? e?.outcomes.get(c.id) : undefined;
     const run = runOf(path);
+    // Edited since it ran: the result is the run's, judged against the case as it was then.
+    const changedSince = !!c && o?.state === 'done' && (c.input !== o.ranWith.input || c.expected !== o.ranWith.expected);
     const key = [
       path,
       c?.id,
       o?.state,
       o?.result?.status,
+      changedSince,
       editingExpected ? '' : c?.expected, // while it's typed the output isn't compared with it
       e?.compile ? `${!!e.compile.failure}` : '-',
       run.needsLanguage && run.cases,
@@ -487,12 +531,20 @@ export function createCasesView(): CasesView {
       messages.append(h('div', { class: `output-message ${statusLabel(e.compile.failure.status).tone}`, text: e.compile.failure.message }));
     }
 
-    const v = verdictOf(c, o);
+    const v = verdictOf(o);
     if (!o) {
-      if (!e.compile?.failure) setHint('Not run yet. Run (Ctrl+Enter) runs every case; ▶ runs just this one.');
+      if (!e.compile?.failure) setHint('Not run yet. ▶ Run runs this case; Ctrl+Enter runs them all.');
     } else if (o.state === 'queued') {
       setHint(run.phase === 'compiling' ? 'Compiling…' : 'Waiting for the cases before it…');
     } else {
+      if (changedSince) {
+        messages.append(
+          h('div', {
+            class: 'output-message warn case-changed',
+            text: 'This case changed since it ran: run it again to update the result.',
+          }),
+        );
+      }
       renderCaseOutput(o, v);
     }
     renderExpected(c, v);
@@ -505,7 +557,7 @@ export function createCasesView(): CasesView {
       meta.textContent = '';
       return;
     }
-    const v = verdictOf(c, o);
+    const v = verdictOf(o);
     if (!o && e.compile?.failure) {
       const s = statusLabel(e.compile.failure.status);
       status.textContent = s.label;
@@ -559,8 +611,11 @@ export function createCasesView(): CasesView {
       expectedBox.dataset.case = '';
       return;
     }
-    // A failed comparison is shown with the differences marked; clicking it edits.
-    const showDiff = !editingExpected && v?.kind === 'fail' && !!v.cmp && lineCount(c.expected) <= MAX_LINES_VIEW;
+    // A failed comparison is shown with the differences marked (while the expected output is
+    // still what was run); clicking it edits.
+    const o = path ? fileCases(path)?.outcomes.get(c.id) : undefined;
+    const showDiff =
+      !editingExpected && v?.kind === 'fail' && !!v.cmp && o?.ranWith.expected === c.expected && lineCount(c.expected) <= MAX_LINES_VIEW;
     expectedView.hidden = !showDiff;
     expectedBox.hidden = showDiff;
     if (showDiff && v?.cmp) {
@@ -627,7 +682,6 @@ export function createCasesView(): CasesView {
     if (change.path !== path) return;
     if (change.kind === 'cases') {
       clearTimeout(recheck);
-      renderWhere();
       renderNotice();
       if (document.activeElement === expectedBox) {
         recheck = setTimeout(() => {
@@ -673,7 +727,14 @@ export function createCasesView(): CasesView {
     },
   );
 
-  return { bar, inputActions, input, status, meta, body, refresh };
+  /** "Case 3": the selected case, as the input section's title. */
+  function title(): string {
+    const e = entry();
+    const i = e?.status === 'ready' ? e.cases.findIndex((c) => c.id === e.selected) : -1;
+    return i >= 0 ? `Case ${i + 1}` : 'Case';
+  }
+
+  return { bar, inputActions, input, title, status, meta, body, refresh };
 }
 
 // ---------------------------------------------------------------- helpers
