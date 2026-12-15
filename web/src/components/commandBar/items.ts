@@ -115,6 +115,11 @@ export const ITEMS: Item[] = [
       ),
   },
   {
+    kind: 'number',
+    ...texts(SETTINGS.appFontSize),
+    ...numberOf(SETTINGS.appFontSize),
+  },
+  {
     kind: 'choice',
     ...texts(SETTINGS.colorTheme),
     value: () => colorThemeName(s().editor),

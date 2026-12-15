@@ -10,6 +10,10 @@ export const FONT_SIZE_MIN = RULES.fontSize.min;
 export const FONT_SIZE_MAX = RULES.fontSize.max;
 /** The editor's and the terminal's, each set on its own. */
 export const DEFAULT_FONT_SIZE = DEFAULT_SETTINGS.editor.fontSize;
+export const UI_FONT_SIZE_MIN = RULES.uiFontSize.min;
+export const UI_FONT_SIZE_MAX = RULES.uiFontSize.max;
+/** The app's own text size: what the UI is drawn at. */
+export const DEFAULT_UI_FONT_SIZE = DEFAULT_SETTINGS.editor.uiFontSize;
 export const TAB_SIZES = RULES.tabSizes;
 export const MEMORY_LIMIT_MIN_MB = RULES.memoryLimitMB.min;
 export const MEMORY_LIMIT_MAX_MB = RULES.memoryLimitMB.max;
@@ -273,6 +277,7 @@ export function normalizeSettings(raw: unknown): Settings {
       gitChanges: bool(editor.gitChanges, d.editor.gitChanges),
       accent: matching(editor.accent, ACCENT, d.editor.accent).toLowerCase(),
       uiFont: matching(editor.uiFont, FONT_FAMILY, d.editor.uiFont),
+      uiFontSize: clampInt(editor.uiFontSize, RULES.uiFontSize, d.editor.uiFontSize),
       autoSave: oneOf(editor.autoSave, RULES.autoSaves, d.editor.autoSave) as AutoSave,
       autoSaveDelay: clampInt(editor.autoSaveDelay, RULES.autoSaveDelay, d.editor.autoSaveDelay),
       statusBarHidden: cleanList(strings(editor.statusBarHidden), (id) => STATUS_ITEM_ID.test(id), RULES.maxStatusHidden),

@@ -22,7 +22,8 @@ func (r Range) clamp(v int) int     { return min(max(v, r.Min), r.Max) }
 
 // RuleSet holds the limits and choices of every setting.
 type RuleSet struct {
-	FontSize      Range    `json:"fontSize"` // the editor's and the terminal's
+	FontSize      Range    `json:"fontSize"`   // the editor's and the terminal's
+	UIFontSize    Range    `json:"uiFontSize"` // the app's own text
 	TabSizes      []int    `json:"tabSizes"`
 	Themes        []string `json:"themes"`
 	Engines       []string `json:"engines"`
@@ -56,6 +57,7 @@ type RuleSet struct {
 // web/src/state/settingsRules.gen.ts, which TestRulesFile writes and keeps up to date.
 var Rules = RuleSet{
 	FontSize:      Range{8, 32},
+	UIFontSize:    Range{9, 28},
 	TabSizes:      []int{2, 4, 8},
 	Themes:        []string{"light", "dark"},
 	Engines:       []string{"monaco", "codemirror", "ace", "prism"},
@@ -95,6 +97,7 @@ var (
 // Defaults of settings that aren't simply the zero value.
 const (
 	defaultFontSize   = 14        // the editor's and the terminal's
+	defaultUIFontSize = 13        // the app's own text: what the UI is drawn at
 	defaultAccent     = "#7c8cff" // a soft periwinkle
 	defaultMemoryMB   = 1024
 	defaultOutputMB   = 2
@@ -131,6 +134,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 	return api.Settings{
 		Editor: api.EditorSettings{
 			FontSize:        defaultFontSize,
+			UIFontSize:      defaultUIFontSize,
 			Theme:           "dark",
 			ColorThemes:     map[string]string{},
 			TabSize:         4,
@@ -217,6 +221,7 @@ var rules = []rule{
 	number("editor.autoSaveDelay", Rules.AutoSaveDelay, func(s *api.Settings) *int { return &s.Editor.AutoSaveDelay }),
 	text("editor.fontFamily", fontFamily, func(s *api.Settings) *string { return &s.Editor.FontFamily }),
 	text("editor.uiFont", fontFamily, func(s *api.Settings) *string { return &s.Editor.UIFont }),
+	number("editor.uiFontSize", Rules.UIFontSize, func(s *api.Settings) *int { return &s.Editor.UIFontSize }),
 	text("editor.accent", accentColour, func(s *api.Settings) *string { return &s.Editor.Accent }),
 	{ // stored in lower case
 		validate: func(*api.Settings) error { return nil },

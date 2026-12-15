@@ -200,6 +200,8 @@ export interface EditorSettings {
   statusBarHidden: string[];
   /** Font of the app itself; "" = Inter (built in). */
   uiFont: string;
+  /** The app's own text size in px (menus, panels, buttons, tabs); the editor and terminal have their own. */
+  uiFontSize: number;
   /** Saving by itself: off, a moment after the last change (autoSaveDelay), or when focus moves to another file or window. */
   autoSave: AutoSave;
   /** With "delay": milliseconds after the last change. */

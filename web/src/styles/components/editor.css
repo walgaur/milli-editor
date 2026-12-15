@@ -9,7 +9,7 @@
 .tabbar {
   display: flex;
   align-items: flex-end;
-  height: 42px;
+  height: calc(42px + var(--ui-grow));
   padding: 0 6px;
   flex: none;
 }
@@ -35,7 +35,7 @@
   align-items: center;
   gap: 8px;
   max-width: 220px;
-  height: 32px;
+  height: calc(32px + var(--ui-grow));
   padding: 0 6px 0 12px;
   flex: none;
   border-radius: var(--radius-control) var(--radius-control) 0 0;
@@ -160,7 +160,7 @@
 
 .tab-name-input {
   width: 160px;
-  height: 24px;
+  height: calc(24px + var(--ui-grow));
   padding: 0 6px;
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);

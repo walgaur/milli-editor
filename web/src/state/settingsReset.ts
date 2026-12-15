@@ -20,11 +20,12 @@ interface TabReset {
 
 const RESETS: Record<SettingsTab, TabReset> = {
   appearance: {
-    what: 'Theme, accent colour and app font',
+    what: 'Theme, accent colour, app font and app font size',
     reset(s, d) {
       s.editor.theme = d.editor.theme;
       s.editor.accent = d.editor.accent;
       s.editor.uiFont = d.editor.uiFont;
+      s.editor.uiFontSize = d.editor.uiFontSize;
     },
   },
   editor: {

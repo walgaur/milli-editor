@@ -81,7 +81,7 @@
 
 .sign-in-card .input {
   width: 100%;
-  height: 36px;
+  height: calc(36px + var(--ui-grow));
 }
 
 .sign-in-form .sign-in-note {
@@ -98,7 +98,7 @@
 }
 
 .sign-in-card .btn {
-  height: 36px;
+  height: calc(36px + var(--ui-grow));
 }
 
 /* Only for password managers, which file the password under a user name. */

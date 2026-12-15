@@ -8,7 +8,7 @@
   align-items: center;
   gap: 4px 8px;
   flex: none;
-  min-height: 36px;
+  min-height: calc(36px + var(--ui-grow));
   padding: 4px 8px;
   border-bottom: 1px solid var(--line);
 }
@@ -20,7 +20,7 @@
   flex-wrap: wrap;
   gap: 4px;
   min-width: 0;
-  max-height: 98px;
+  max-height: calc(98px + var(--ui-grow) * 3);
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -30,14 +30,14 @@
   align-items: center;
   gap: 6px;
   flex: none;
-  height: 26px;
+  height: calc(26px + var(--ui-grow));
   padding: 0 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-scale));
   white-space: nowrap;
   cursor: pointer;
 }
@@ -95,7 +95,7 @@
   place-items: center;
   flex: none;
   width: 26px;
-  height: 26px;
+  height: calc(26px + var(--ui-grow));
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
@@ -163,7 +163,7 @@
   border-radius: var(--radius);
   background: var(--bad-soft);
   color: var(--bad);
-  font: 12.5px / 1.5 var(--font-mono);
+  font: calc(12.5px * var(--ui-scale)) / 1.5 var(--font-mono);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -282,7 +282,7 @@
   flex: none;
   padding: 6px 12px 0;
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-scale));
   font-weight: 500;
   user-select: none;
 }

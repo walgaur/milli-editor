@@ -8,7 +8,7 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  height: 52px;
+  height: calc(52px + var(--ui-grow));
   padding: 0 14px 0 10px;
   flex: none;
 }
@@ -79,7 +79,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: calc(32px + var(--ui-grow));
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-control);
@@ -117,7 +117,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 40px;
+  height: calc(40px + var(--ui-grow));
   padding: 4px;
   border-radius: var(--radius-card);
   background: var(--surface);
@@ -128,7 +128,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: calc(32px + var(--ui-grow));
   padding: 0 10px;
   border: 0;
   border-radius: var(--radius-control);
@@ -199,7 +199,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: calc(32px + var(--ui-grow));
   margin-left: 4px;
   padding: 0 8px 0 12px;
   border: 0;

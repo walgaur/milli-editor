@@ -49,6 +49,9 @@ type EditorSettings struct {
 	StatusBarHidden []string `json:"statusBarHidden" toml:"status_bar_hidden" comment:"Status bar items to hide: save, cursor, indent, runs, engine, colors, theme, font-size"`
 	// UIFont is the font of the app itself (menus, panels, buttons); "" = Inter, built in.
 	UIFont string `json:"uiFont" toml:"ui_font" comment:"Font for the app itself; \"\" = Inter (built in)"`
+	// UIFontSize is the app's text size in px (9–28): menus, panels, buttons, tabs. The
+	// editor and the terminal have their own.
+	UIFontSize int `json:"uiFontSize" toml:"ui_font_size" comment:"Text size of the app itself (not the editor or terminal), 9 to 28"`
 	// AutoSave saves edited files by themselves: "off", "delay" (AutoSaveDelay after the
 	// last change) or "focus" (when another file, tab or window is chosen).
 	AutoSave string `json:"autoSave" toml:"auto_save" comment:"\"off\", \"delay\" (a moment after you stop typing) or \"focus\" (when you switch to another file or window)"`

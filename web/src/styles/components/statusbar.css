@@ -7,7 +7,7 @@
   flex: none;
   align-items: stretch;
   justify-content: space-between;
-  height: 30px;
+  height: calc(30px + var(--ui-grow));
   padding: 2px 10px;
   color: var(--faint);
   font-size: var(--fs-sm);

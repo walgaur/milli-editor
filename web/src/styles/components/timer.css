@@ -8,7 +8,7 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 28px;
+  height: calc(28px + var(--ui-grow));
   min-width: 28px;
   padding: 0 6px;
   border: 1px solid transparent;
@@ -77,7 +77,7 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 24px;
+  height: calc(24px + var(--ui-grow));
   border: 0;
   border-radius: calc(var(--radius) - 2px);
   background: transparent;
@@ -109,9 +109,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
+  height: calc(40px + var(--ui-grow) * 2);
   font-family: var(--font-mono);
-  font-size: 26px;
+  font-size: calc(26px * var(--ui-scale));
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -133,7 +133,7 @@
 
 .timer-field {
   width: 1.45em;
-  height: 34px;
+  height: calc(34px + var(--ui-grow));
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -165,6 +165,6 @@
 }
 
 .timer-actions .btn {
-  height: 28px;
+  height: calc(28px + var(--ui-grow));
   font-size: var(--fs-sm);
 }

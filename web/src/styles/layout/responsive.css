@@ -73,7 +73,7 @@
   }
 
   .main > .iopanel.collapsed {
-    height: 36px;
+    height: calc(36px + var(--ui-grow));
     margin-left: 0;
   }
 }

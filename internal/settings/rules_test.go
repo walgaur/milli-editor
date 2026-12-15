@@ -208,4 +208,7 @@ func TestAutoSaveDefault(t *testing.T) {
 	if s.Editor.AutoSave != "delay" || s.Editor.AutoSaveDelay != DefaultAutoSaveDelay {
 		t.Errorf("autosave = %q, %d ms", s.Editor.AutoSave, s.Editor.AutoSaveDelay)
 	}
+	if s.Editor.UIFontSize != defaultUIFontSize {
+		t.Errorf("the app's font size = %d, want the default", s.Editor.UIFontSize)
+	}
 }

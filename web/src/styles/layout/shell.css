@@ -54,7 +54,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
+  height: calc(42px + var(--ui-grow));
   flex: none;
   padding: 0 8px 0 14px;
 }

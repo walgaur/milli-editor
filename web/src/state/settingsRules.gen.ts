@@ -9,6 +9,10 @@ export const RULES = {
     "min": 8,
     "max": 32
   },
+  "uiFontSize": {
+    "min": 9,
+    "max": 28
+  },
   "tabSizes": [
     2,
     4,
@@ -99,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
     "accent": "#7c8cff",
     "statusBarHidden": [],
     "uiFont": "",
+    "uiFontSize": 13,
     "autoSave": "delay",
     "autoSaveDelay": 1000
   },

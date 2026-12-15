@@ -6,7 +6,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
+  height: calc(30px + var(--ui-grow));
   padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -29,7 +29,7 @@
 }
 
 .btn-small {
-  height: 26px;
+  height: calc(26px + var(--ui-grow));
   padding: 0 10px;
   font-size: var(--fs-sm);
 }
@@ -111,7 +111,7 @@
 
 .input,
 .select {
-  height: 30px;
+  height: calc(30px + var(--ui-grow));
   padding: 0 8px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -149,14 +149,14 @@
   justify-content: center;
   gap: 6px;
   min-width: 48px;
-  height: 26px;
+  height: calc(26px + var(--ui-grow));
   padding: 0 10px;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-scale));
   transition:
     background-color var(--dur) var(--ease),
     color var(--dur) var(--ease);

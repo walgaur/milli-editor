@@ -6,8 +6,9 @@
 /* Settings: the sections in a quiet list on the left, the section on the right. */
 .settings-modal {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  width: min(960px, 100%);
+  /* The sections list widens with the app's text, so its names and the search fit. */
+  grid-template-columns: calc(210px + var(--ui-grow) * 4) minmax(0, 1fr);
+  width: min(calc(960px + var(--ui-grow) * 8), 100%);
   height: min(700px, 100%);
 }
 
@@ -46,7 +47,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: calc(32px + var(--ui-grow));
   padding: 0 10px;
   border-radius: var(--radius-control);
   background: var(--hover);
@@ -82,7 +83,7 @@
 .settings-tab {
   display: flex;
   align-items: center;
-  height: 32px;
+  height: calc(32px + var(--ui-grow));
   padding: 0 10px;
   border: 0;
   border-radius: var(--radius-control);
@@ -200,7 +201,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 40px;
+  min-height: calc(40px + var(--ui-grow));
 }
 
 .settings-label {
@@ -210,7 +211,7 @@
 
 .settings-label small {
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-scale));
 }
 
 .settings-main .modal-footer {
@@ -240,9 +241,9 @@
 
 .font-field {
   width: 100%;
-  height: 34px;
+  height: calc(34px + var(--ui-grow));
   padding-right: 30px;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale));
   cursor: pointer;
 }
 
@@ -282,7 +283,7 @@
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-scale));
   white-space: nowrap;
   cursor: pointer;
 }
@@ -314,7 +315,7 @@
 
 .font-name {
   min-width: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -323,13 +324,13 @@
 .font-sample {
   flex: none;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-scale));
 }
 
 .font-empty {
   padding: 10px 12px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-scale));
 }
 
 .font-count {
@@ -357,7 +358,7 @@
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: 2px 16px;
-  min-height: 34px;
+  min-height: calc(34px + var(--ui-grow));
 }
 
 .shortcut-label {
@@ -367,7 +368,7 @@
 
 .shortcut-label small {
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-scale));
 }
 
 .shortcut-controls {
@@ -448,7 +449,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: calc(32px + var(--ui-grow));
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius);
@@ -575,9 +576,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 30px;
+  min-height: calc(30px + var(--ui-grow));
   padding: 4px 10px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-scale));
 }
 
 .language-found-row + .language-found-row,
@@ -659,7 +660,7 @@
 
 .language-hint {
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-scale));
   line-height: 1.45;
 }
 
@@ -689,7 +690,7 @@
 .flags-input {
   flex: 1;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-scale));
 }
 
 /* ---------- Accent colour ---------- */

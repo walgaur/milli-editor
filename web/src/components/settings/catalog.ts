@@ -14,6 +14,8 @@ import {
   OUTPUT_LIMIT_MIN_MB,
   SIGN_OUT_AFTER_MAX,
   SIGN_OUT_AFTER_MIN,
+  UI_FONT_SIZE_MAX,
+  UI_FONT_SIZE_MIN,
 } from '../../state/settingsDefaults';
 import type { SettingsTab } from './tabs';
 
@@ -58,6 +60,20 @@ export const SETTINGS = {
     label: 'App font',
     hint: 'Menus, panels and buttons. The editor and the terminal each have their own font.',
     keywords: 'typeface interface ui inter menus',
+  },
+  appFontSize: {
+    kind: 'number',
+    tab: 'appearance',
+    label: 'App font size',
+    hint: 'Menus, panels, buttons and tabs. The editor and the terminal each have their own size.',
+    keywords: 'ui interface text bigger smaller zoom menus scale',
+    min: UI_FONT_SIZE_MIN,
+    max: UI_FONT_SIZE_MAX,
+    unit: 'px',
+    get: (s) => s.editor.uiFontSize,
+    set: (d, n) => {
+      d.editor.uiFontSize = n;
+    },
   },
   engine: {
     kind: 'other',

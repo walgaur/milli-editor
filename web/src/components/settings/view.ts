@@ -87,6 +87,7 @@ export class SettingsView {
         'color highlight tint',
       ),
       this.setting(SETTINGS.appFont, this.c.appFontSelect()),
+      this.setting(SETTINGS.appFontSize),
     ]);
     this.addPane('editor', [
       this.setting(SETTINGS.engine, this.c.engineSelect()),
