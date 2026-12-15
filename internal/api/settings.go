@@ -28,8 +28,8 @@ type EditorSettings struct {
 	// "default" follows the light/dark Theme.
 	ColorThemes map[string]string `json:"colorThemes" toml:"color_themes" comment:"Colour theme for each editor engine; \"default\" follows the theme."`
 	WordWrap    bool              `json:"wordWrap" toml:"word_wrap"`
-	TabSize     int               `json:"tabSize" toml:"tab_size" comment:"2, 4 or 8"`                                                   // 2 | 4 | 8
-	Engine      string            `json:"engine" toml:"engine" comment:"\"monaco\", \"codemirror\", \"ace\" or \"prism\" (Lightweight)"` // "monaco" | "codemirror" | "ace" | "prism"
+	TabSize     int               `json:"tabSize" toml:"tab_size" comment:"2, 4 or 8"`                          // 2 | 4 | 8
+	Engine      string            `json:"engine" toml:"engine" comment:"\"monaco\", \"codemirror\" or \"ace\""` // "monaco" | "codemirror" | "ace"
 	// SmoothCaret animates cursor movement (engines with a custom-drawn caret only).
 	SmoothCaret bool `json:"smoothCaret" toml:"smooth_caret"`
 	Minimap     bool `json:"minimap" toml:"minimap"`

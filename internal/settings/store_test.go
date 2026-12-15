@@ -304,7 +304,7 @@ func TestValidate(t *testing.T) {
 		{"bad tab size", func(s *api.Settings) { s.Editor.TabSize = 3 }, true},
 		{"engine codemirror", func(s *api.Settings) { s.Editor.Engine = "codemirror" }, false},
 		{"engine ace", func(s *api.Settings) { s.Editor.Engine = "ace" }, false},
-		{"engine prism", func(s *api.Settings) { s.Editor.Engine = "prism" }, false},
+		{"engine prism (dropped)", func(s *api.Settings) { s.Editor.Engine = "prism" }, true},
 		{"old engine id rejected on write", func(s *api.Settings) { s.Editor.Engine = "codejar" }, true},
 		{"unknown engine", func(s *api.Settings) { s.Editor.Engine = "vim" }, true},
 		{"empty engine", func(s *api.Settings) { s.Editor.Engine = "" }, true},

@@ -1,4 +1,4 @@
-// Shared minimap for engines without a built-in one (CodeMirror, Ace, Lightweight): a canvas
+// Shared minimap for engines without a built-in one (CodeMirror, Ace): a canvas
 // overview of the document drawn as character blocks, with a viewport slider. Click to jump,
 // drag the slider to scroll, wheel to scroll. Drawing is batched per animation frame, and
 // re-reading the text after edits waits for a short typing pause, so it costs nothing per

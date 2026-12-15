@@ -13,7 +13,6 @@ import {
   setCapturingShortcut,
 } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
-import { engineName } from '../state/settingsDefaults';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 
@@ -30,12 +29,6 @@ function setBinding(action: ActionDef, combo: string): void {
     if (normalizeCombo(combo) === normalizeCombo(action.defaultKey)) delete d.keybindings[action.id];
     else d.keybindings[action.id] = combo;
   });
-}
-
-function unsupportedNote(action: ActionDef): string {
-  if (!action.unsupported?.length) return '';
-  const names = action.unsupported.map(engineName);
-  return `Not available in ${names.join(', ')}`;
 }
 
 export function shortcutsEditor(): ShortcutsEditor {
@@ -79,7 +72,6 @@ function shortcutRow(action: ActionDef, syncers: (() => void)[]): HTMLElement {
   reset.append(icon('reset', 14));
   const error = h('div', { class: 'shortcut-error' });
   error.hidden = true;
-  const note = unsupportedNote(action);
 
   let recording = false;
 
@@ -145,7 +137,7 @@ function shortcutRow(action: ActionDef, syncers: (() => void)[]): HTMLElement {
   render();
 
   return h('div', { class: 'shortcut-row' }, [
-    h('div', { class: 'shortcut-label' }, [h('span', { text: action.label }), note ? h('small', { text: note }) : null]),
+    h('div', { class: 'shortcut-label' }, [h('span', { text: action.label })]),
     h('div', { class: 'shortcut-controls' }, [keyButton, reset]),
     error,
   ]);

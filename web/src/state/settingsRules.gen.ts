@@ -25,8 +25,7 @@ export const RULES = {
   "engines": [
     "monaco",
     "codemirror",
-    "ace",
-    "prism"
+    "ace"
   ],
   "autoSaves": [
     "off",

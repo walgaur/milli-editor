@@ -172,7 +172,7 @@ export interface TerminalSettings {
 }
 
 export type ThemeName = 'light' | 'dark';
-export type EditorEngineId = 'monaco' | 'codemirror' | 'ace' | 'prism';
+export type EditorEngineId = 'monaco' | 'codemirror' | 'ace';
 
 export interface EditorSettings {
   fontSize: number;

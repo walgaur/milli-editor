@@ -37,7 +37,7 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 | <kbd>Ctrl</kbd>+click, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> | Add a cursor |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Add the next occurrence / select all occurrences |
 
-Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a test case's input and expected output), with the same shortcuts. Multiple cursors aren't available in the Lightweight engine (a native textarea has one cursor). Shortcuts can be changed in Settings → Keyboard and work the same in every engine (in a browser on a Mac, Ctrl is ⌘).
+Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a test case's input and expected output), with the same shortcuts. Shortcuts can be changed in Settings → Keyboard and work the same in every engine (in a browser on a Mac, Ctrl is ⌘).
 
 **Autosave** (Settings → Editor, on by default): **After a delay** saves a file a moment after you stop typing (1 second; **Autosave delay** changes it), **When focus leaves** saves it when you switch to another file, tab or window, and **Off** leaves saving to <kbd>Ctrl</kbd>+<kbd>S</kbd> (Run saves too). With either of the first two, hiding the tab or switching windows saves at once. A file that changed or was deleted on disk meanwhile isn't saved by itself: the notice above the editor asks what to keep.
 
@@ -110,10 +110,10 @@ bob 50
 
 ## Appearance
 
-- **Editor engine** (Settings → Editor): **Monaco** (VS Code's editor, the default), **CodeMirror 6**, **Ace**, or **Lightweight** ([prism-code-editor](https://github.com/FIameCaster/prism-code-editor): the fastest feel for short snippets; it slows down past about 1,000 lines). Only the chosen engine is downloaded. Switching keeps open files and unsaved edits.
+- **Editor engine** (Settings → Editor): **Monaco** (VS Code's editor, the default), **CodeMirror 6** or **Ace**. Only the chosen engine is downloaded. Switching keeps open files and unsaved edits.
 - **Colour themes are per engine,** and each engine remembers its own. **Default** follows Light/Dark.
   - Monaco colours code exactly like VS Code, using VS Code's own grammars and built-in themes (see [NOTICE](../web/src/engines/vscode/NOTICE.md)).
-  - Ace: its 48 bundled themes. CodeMirror: One Dark plus the [@uiw theme pack](https://github.com/uiwjs/react-codemirror/tree/master/themes). Lightweight: 14 themes.
+  - Ace: its 48 bundled themes. CodeMirror: One Dark plus the [@uiw theme pack](https://github.com/uiwjs/react-codemirror/tree/master/themes).
 - **Font** (Settings → Appearance): any font installed on your computer, monospaced ones first. Used for the editor, input and output.
 - **App font and App font size** (Settings → Appearance): the font and text size of Milli itself (menus, panels, buttons, tabs), 9 to 28 px, 13 by default. Rows, tabs and buttons grow to fit bigger text; icons and spacing stay as they are, and the editor and the terminal keep their own sizes. Easier on the eyes than zooming the browser, which makes everything bigger.
 - **Live preview:** arrowing through themes, Light/Dark or fonts shows each one right away. Enter keeps it; Escape puts the saved one back.

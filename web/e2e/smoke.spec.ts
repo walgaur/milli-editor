@@ -4,6 +4,8 @@ test('opens a file from the tree and runs it', async ({ app, workspace }) => {
   workspace.put('hello.py', 'print("hello from milli")\n');
   await app.reload();
   await app.locator('.tree-name', { hasText: 'hello.py' }).click();
+  // Run once the file is open (on a cold start the editor takes a moment to load).
+  await expect(app.locator('.tab.active .tab-name')).toHaveText('hello.py');
   await app.keyboard.press('Control+Enter');
   await expect(app.locator('.iopanel')).toContainText('hello from milli');
 });

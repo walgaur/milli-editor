@@ -62,7 +62,7 @@ Install them the usual way for your system. Milli finds every version you have (
 - **A terminal** that drops down over the editor (or sits below it), with tabs and splits
 - **Git changes** marked in the file tree, with a side-by-side diff of any changed file
 - **Real folders on disk,** or temporary files that clean up after themselves
-- **Four editors:** Monaco (VS Code's), CodeMirror, Ace or a lightweight one
+- **Three editors:** Monaco (VS Code's), CodeMirror or Ace
 - **Dozens of themes and any installed font,** previewed live as you arrow through them
 - **Memory and output limits,** and a Stop button that kills the whole program
 - **Private:** listens on localhost only and needs a secret link to open

@@ -1,5 +1,5 @@
-// The editor-engine abstraction. milli can render documents with Monaco, CodeMirror, Ace or
-// prism-code-editor; each lives in its own module and is only downloaded when selected in Settings.
+// The editor-engine abstraction. milli can render documents with Monaco, CodeMirror or Ace;
+// each lives in its own module and is only downloaded when selected in Settings.
 import type { EditorEngineId, EditorSettings } from '../api/types';
 import type { CursorPosition } from '../state/cursor';
 import type { EditorActionId } from '../state/keybindings';
@@ -113,8 +113,6 @@ export async function loadEngine(id: EditorEngineId): Promise<EngineFactory> {
       return (await import('./codemirror')).createCodeMirrorEngine;
     case 'ace':
       return (await import('./ace')).createAceEngine;
-    case 'prism':
-      return (await import('./prism')).createPrismEngine;
     case 'monaco':
       return (await import('./monaco')).createMonacoEngine;
   }

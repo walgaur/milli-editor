@@ -1,6 +1,6 @@
 // Color theme catalogs, one per editor engine. Each engine only uses its own native themes
 // (no shared palettes): Monaco uses VS Code's themes and grammars, Ace its built-in themes,
-// CodeMirror One Dark plus the @uiw theme pack, Lightweight prism-code-editor's bundled themes.
+// CodeMirror One Dark plus the @uiw theme pack.
 // This module is metadata only (small); the theme code loads with the engine on demand.
 import type { EditorEngineId, EditorSettings } from '../api/types';
 
@@ -154,31 +154,12 @@ const CODEMIRROR: ColorThemeOption[] = [
   ...CODEMIRROR_PACK.map(([e, name, dark]) => opt(kebab(e), name, dark)),
 ].sort((a, b) => Number(b.dark) - Number(a.dark));
 
-/** Lightweight: prism-code-editor's bundled themes (ids are its theme names). */
-const PRISM: ColorThemeOption[] = [
-  opt('vs-code-dark', 'VS Code Dark', true),
-  opt('atom-one-dark', 'Atom One Dark', true),
-  opt('dracula', 'Dracula', true),
-  opt('github-dark', 'GitHub Dark', true),
-  opt('github-dark-dimmed', 'GitHub Dark Dimmed', true),
-  opt('night-owl', 'Night Owl', true),
-  opt('prism-okaidia', 'Okaidia', true),
-  opt('prism-tomorrow', 'Tomorrow Night', true),
-  opt('prism-twilight', 'Twilight', true),
-  opt('vs-code-light', 'VS Code Light', false),
-  opt('github-light', 'GitHub Light', false),
-  opt('night-owl-light', 'Night Owl Light', false),
-  opt('prism', 'Prism', false),
-  opt('prism-solarized-light', 'Solarized Light', false),
-];
-
-const CATALOGS: Record<EditorEngineId, ColorThemeOption[]> = { monaco: MONACO, ace: ACE, codemirror: CODEMIRROR, prism: PRISM };
+const CATALOGS: Record<EditorEngineId, ColorThemeOption[]> = { monaco: MONACO, ace: ACE, codemirror: CODEMIRROR };
 
 const DEFAULT_HINT: Record<EditorEngineId, string> = {
   monaco: 'Dark 2026 / Light 2026',
   ace: 'One Dark / Chrome',
   codemirror: 'One Dark / Light',
-  prism: 'VS Code Dark / Light',
 };
 
 /** The engine's color themes (without "Default"). */
@@ -187,9 +168,8 @@ export function colorThemesFor(engine: EditorEngineId): readonly ColorThemeOptio
 }
 
 /**
- * What Default is in each engine: one theme for dark, one for light. CodeMirror's and the
- * Lightweight editor's defaults are their own looks on Milli's colours, so they resolve in
- * their adapters.
+ * What Default is in each engine: one theme for dark, one for light. CodeMirror's default is
+ * its own look on Milli's colours, so it resolves in its adapter.
  */
 const DEFAULT_THEMES = {
   monaco: { dark: 'dark-2026', light: 'light-2026' },

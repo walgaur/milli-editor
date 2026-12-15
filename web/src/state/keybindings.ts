@@ -1,7 +1,6 @@
 // Keyboard shortcuts: the action list with defaults, key-combo parsing/formatting, and one
 // window-level dispatcher. The dispatcher runs in the capture phase, before any editor
 // engine sees the key, so configured shortcuts behave the same in every engine.
-import type { EditorEngineId } from '../api/types';
 import { isMac } from '../util/dom';
 import { isLineAction, textareaLineAction } from '../util/textareaLines';
 import { store } from './appState';
@@ -55,11 +54,7 @@ export interface ActionDef {
   scope: 'app' | 'editor';
   /** Default combo ("" = unbound by default). "Mod" is Ctrl, or Cmd on macOS. */
   defaultKey: string;
-  /** Engines that cannot do this action. */
-  unsupported?: EditorEngineId[];
 }
-
-const SINGLE_CURSOR: EditorEngineId[] = ['prism'];
 
 /** Every configurable action, in the order shown in Settings. Defaults follow VS Code. */
 export const ACTIONS: readonly ActionDef[] = [
@@ -90,7 +85,6 @@ export const ACTIONS: readonly ActionDef[] = [
     group: 'Multiple cursors',
     scope: 'editor',
     defaultKey: 'Mod+Alt+ArrowUp',
-    unsupported: SINGLE_CURSOR,
   },
   {
     id: 'addCursorBelow',
@@ -98,7 +92,6 @@ export const ACTIONS: readonly ActionDef[] = [
     group: 'Multiple cursors',
     scope: 'editor',
     defaultKey: 'Mod+Alt+ArrowDown',
-    unsupported: SINGLE_CURSOR,
   },
   {
     id: 'selectNextOccurrence',
@@ -106,7 +99,6 @@ export const ACTIONS: readonly ActionDef[] = [
     group: 'Multiple cursors',
     scope: 'editor',
     defaultKey: 'Mod+D',
-    unsupported: SINGLE_CURSOR,
   },
   {
     id: 'selectAllOccurrences',
@@ -114,14 +106,13 @@ export const ACTIONS: readonly ActionDef[] = [
     group: 'Multiple cursors',
     scope: 'editor',
     defaultKey: 'Mod+Shift+L',
-    unsupported: SINGLE_CURSOR,
   },
   { id: 'find', label: 'Find', group: 'Search', scope: 'editor', defaultKey: 'Mod+F' },
   { id: 'replace', label: 'Find and replace', group: 'Search', scope: 'editor', defaultKey: 'Mod+H' },
-  { id: 'gotoLine', label: 'Go to line', group: 'Search', scope: 'editor', defaultKey: 'Mod+G', unsupported: SINGLE_CURSOR },
+  { id: 'gotoLine', label: 'Go to line', group: 'Search', scope: 'editor', defaultKey: 'Mod+G' },
 ];
 
-export function actionDef(id: ActionId): ActionDef {
+function actionDef(id: ActionId): ActionDef {
   const def = ACTIONS.find((a) => a.id === id);
   if (!def) throw new Error(`unknown action ${id}`);
   return def;

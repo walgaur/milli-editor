@@ -58,7 +58,7 @@ internal/address/     listening, local-address checks, printed links
 internal/pubsub/      latest-value broadcaster (status bar, runs, git)
 internal/fsutil/      atomic writes, copies, binary detection
 web/                  TypeScript + Vite frontend (no framework)
-web/src/engines/      editor engines behind one interface: monaco, codemirror, ace, prism
+web/src/engines/      editor engines behind one interface: monaco, codemirror, ace
 web/e2e/              Playwright tests against the real binary
 site/                 project page (GitHub Pages)
 assets/icons/         app icon (SVG, PNG sizes, symbolic), tray icon SVG: an M held by a text cursor
@@ -73,7 +73,6 @@ scripts/make-icons.sh renders the PNG icons (app and tray) from SVG: `make icons
    - Monaco: copy VS Code's grammar into `web/src/engines/vscode/grammars/`, then add it in [`textmate.ts`](../web/src/engines/vscode/textmate.ts).
    - CodeMirror: map it in `languageExtension` in [`codemirror.ts`](../web/src/engines/codemirror.ts).
    - Ace: import its mode and map it in `modeFor` in [`ace.ts`](../web/src/engines/ace.ts).
-   - Lightweight: import its prism grammar and allow it in `languageFor` in [`prism.ts`](../web/src/engines/prism.ts).
 3. **Icon** in [`web/src/util/icons.ts`](../web/src/util/icons.ts).
 4. **Tests.** `make test` catches duplicate ids, extensions and missing templates. Add a case to `internal/runner/runner_test.go`.
 

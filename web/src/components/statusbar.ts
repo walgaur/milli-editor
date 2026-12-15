@@ -7,7 +7,7 @@ import { colorThemeName } from '../engines/themes';
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
 import { runEditorAction } from '../state/editorBridge';
-import { type ActionId, actionDef, bindingFor, changeFontSize, formatCombo } from '../state/keybindings';
+import { type ActionId, bindingFor, changeFontSize, formatCombo } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
 import { EDITOR_ENGINES, engineName, STATUS_ITEMS, TAB_SIZES } from '../state/settingsDefaults';
 import { saveActive } from '../state/tabs';
@@ -160,18 +160,14 @@ export function mountStatusbar(parent: HTMLElement): void {
     return combo ? `${label} (${combo})` : label;
   };
   store.select(
-    (s) => [s.settings.keybindings, s.settings.editor.engine] as const,
-    ([, engineId]) => {
+    (s) => s.settings.keybindings,
+    () => {
       save.title = withKey('Save', 'save');
-      // The Lightweight editor has no go-to-line: there the position is only shown.
-      const canGoTo = !actionDef('gotoLine').unsupported?.includes(engineId);
-      cursor.disabled = !canGoTo;
-      cursor.title = canGoTo ? withKey('Go to line', 'gotoLine') : 'Line and column';
+      cursor.title = withKey('Go to line', 'gotoLine');
       fontDown.title = withKey('Decrease font size', 'fontDecrease');
       fontSize.title = withKey('Reset font size', 'fontReset');
       fontUp.title = withKey('Increase font size', 'fontIncrease');
     },
-    (a, b) => a[0] === b[0] && a[1] === b[1],
   );
 
   // Cursor position (from the engine, outside the store).

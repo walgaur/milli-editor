@@ -71,7 +71,7 @@ test('test-case edits survive a reload right after typing', async ({ api, worksp
     .toBe('1 2 3');
 });
 
-for (const engine of ['monaco', 'codemirror', 'ace', 'prism'] as const) {
+for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
   test(`the editor's own colours reach the card and the terminal (${engine})`, async ({ api, workspace, launch }) => {
     workspace.put('a.py', 'print(1)\n');
     await api.settings((s) => {

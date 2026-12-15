@@ -60,7 +60,7 @@ var Rules = RuleSet{
 	UIFontSize:    Range{9, 28},
 	TabSizes:      []int{2, 4, 8},
 	Themes:        []string{"light", "dark"},
-	Engines:       []string{"monaco", "codemirror", "ace", "prism"},
+	Engines:       []string{"monaco", "codemirror", "ace"},
 	AutoSaves:     []string{"off", "delay", "focus"},
 	AutoSaveDelay: Range{100, 10000},
 	ColorThemeID:  `^[a-z0-9][a-z0-9_-]{0,63}$`,

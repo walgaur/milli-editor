@@ -39,7 +39,6 @@ export const EDITOR_ENGINES: { id: EditorEngineId; name: string; hint: string }[
   { id: 'monaco', name: 'Monaco', hint: 'The VS Code editor. Most features, largest download.' },
   { id: 'codemirror', name: 'CodeMirror 6', hint: 'Fast and light, with search and multi-cursor.' },
   { id: 'ace', name: 'Ace', hint: 'Mature classic editor, VS Code-like feel.' },
-  { id: 'prism', name: 'Lightweight (prism-code-editor)', hint: 'Native textarea input: the fastest typing.' },
 ];
 
 /** An editor engine's display name ("CodeMirror 6"). */

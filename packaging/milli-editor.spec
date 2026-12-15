@@ -21,8 +21,8 @@ Version:        0.0.0
 Release:        1%{?dist}
 Summary:        A local code editor for writing and running code by hand
 
-# Milli: MIT. Bundled: Inter font (OFL-1.1); devicon logos, Monaco, CodeMirror, xterm.js and
-# prism-code-editor (MIT); Ace (BSD-3-Clause); Go modules (MIT, Apache-2.0, BSD-2-Clause,
+# Milli: MIT. Bundled: Inter font (OFL-1.1); devicon logos, Monaco, CodeMirror and xterm.js
+# (MIT); Ace (BSD-3-Clause); Go modules (MIT, Apache-2.0, BSD-2-Clause,
 # BSD-3-Clause, ISC). THIRD_PARTY.md lists the bundled assets.
 License:        MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND OFL-1.1
 URL:            https://github.com/walgaur/milli-editor

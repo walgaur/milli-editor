@@ -80,7 +80,7 @@ export const SETTINGS = {
     tab: 'editor',
     label: 'Editor engine',
     hint: 'Open files carry over; undo history restarts.',
-    keywords: 'monaco codemirror ace prism lightweight',
+    keywords: 'monaco codemirror ace',
   },
   colorTheme: {
     kind: 'other',

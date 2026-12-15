@@ -163,7 +163,7 @@ export function mountEditor(parent: HTMLElement): void {
   function applyEditorColors(): void {
     if (!engine) return;
     const colors = engine.editorColors();
-    // With no file shown some engines (CodeMirror, Prism) have no background of their own;
+    // With no file shown CodeMirror has no background of its own;
     // a transparent one would give the card and the terminal the wrong colours.
     colorsPending = /^transparent$|^rgba\(.*,\s*0\)$/.test(colors.background.trim());
     if (colorsPending) return;
