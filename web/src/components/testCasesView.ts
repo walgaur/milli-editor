@@ -26,7 +26,7 @@ import {
   useSavedCases,
 } from '../state/testcases';
 import { type Comparison, compareOutput, normalizedLines } from '../util/compare';
-import { h } from '../util/dom';
+import { h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { icon } from '../util/icons';
 import { clamp, makeResizable } from '../util/resize';
@@ -107,17 +107,7 @@ export function createCasesView(onTitle: () => void): CasesView {
   // --- Case tabs ---
   // One row of tabs that scrolls sideways (never wraps); + stays in reach after it.
   const tabs = h('div', { class: 'case-tabs', attrs: { role: 'tablist', 'aria-label': 'Test cases' } });
-  tabs.addEventListener(
-    'wheel',
-    (e) => {
-      // A mouse wheel scrolls the row sideways.
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && tabs.scrollWidth > tabs.clientWidth) {
-        tabs.scrollLeft += e.deltaY;
-        e.preventDefault();
-      }
-    },
-    { passive: false },
-  );
+  wheelScrollsSideways(tabs);
   tabs.addEventListener('scroll', () => fadeEdges());
   const addBtn = h(
     'button',
@@ -378,12 +368,7 @@ export function createCasesView(onTitle: () => void): CasesView {
       if (active && scrolledTo !== `${path}|${c.id}`) {
         scrolledTo = `${path}|${c.id}`;
         // Scroll only the tab row (scrollIntoView could scroll other containers too).
-        queueMicrotask(() => {
-          const left = tab.offsetLeft - tabs.offsetLeft;
-          if (left < tabs.scrollLeft) tabs.scrollLeft = left - 12;
-          else if (left + tab.offsetWidth > tabs.scrollLeft + tabs.clientWidth)
-            tabs.scrollLeft = left + tab.offsetWidth - tabs.clientWidth + 12;
-        });
+        queueMicrotask(() => scrollIntoRow(tabs, tab));
       }
     });
     summary.textContent = summaryText(e);

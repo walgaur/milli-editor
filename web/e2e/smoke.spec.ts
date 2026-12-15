@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { openFile } from './helpers';
 
 test('opens a file from the tree and runs it', async ({ app, workspace }) => {
   workspace.put('hello.py', 'print("hello from milli")\n');
@@ -132,3 +133,20 @@ for (const mode of ['panel', 'dropdown'] as const) {
     expect(await width()).toBeGreaterThan(start + 40);
   });
 }
+
+test('many open files: the tab row scrolls (wheel too) and keeps the open file in view', async ({ workspace, launch }) => {
+  const names = Array.from({ length: 12 }, (_, i) => `a-rather-long-file-name-${i + 1}.py`);
+  for (const n of names) workspace.put(n, 'print(1)\n');
+  const page = await launch();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  for (const n of names) await openFile(page, n);
+  const row = page.locator('.tab-list');
+  expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  // The last one opened is the open file: scrolled into view.
+  await expect(page.locator('.tab.active')).toBeInViewport({ ratio: 0.9 });
+  // A mouse wheel over the row scrolls it sideways.
+  const before = await row.evaluate((el) => el.scrollLeft);
+  await row.hover();
+  await page.mouse.wheel(0, -400);
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeLessThan(before);
+});

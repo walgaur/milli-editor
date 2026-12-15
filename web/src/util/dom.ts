@@ -37,6 +37,30 @@ export function svg(markup: string): SVGElement {
   return template.content.firstElementChild as SVGElement;
 }
 
+/**
+ * Makes a mouse wheel scroll a sideways-scrolling row (tabs) left and right while it has
+ * more than fits; a trackpad's sideways swipe works as it is.
+ */
+export function wheelScrollsSideways(row: HTMLElement): void {
+  row.addEventListener(
+    'wheel',
+    (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && row.scrollWidth > row.clientWidth) {
+        row.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    },
+    { passive: false },
+  );
+}
+
+/** Scrolls a sideways row (only it) so `item` is in view, with a little room beside it. */
+export function scrollIntoRow(row: HTMLElement, item: HTMLElement, room = 12): void {
+  const left = item.offsetLeft - row.offsetLeft;
+  if (left < row.scrollLeft) row.scrollLeft = left - room;
+  else if (left + item.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left + item.offsetWidth - row.clientWidth + room;
+}
+
 export function clearChildren(el: Element): void {
   while (el.firstChild) el.removeChild(el.firstChild);
 }

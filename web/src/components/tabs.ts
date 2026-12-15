@@ -5,12 +5,15 @@ import { runOf, store, type Tab } from '../state/appState';
 import { effectiveLanguage } from '../state/languages';
 import { activateTab, closeTab, isUnsaved } from '../state/tabs';
 import { createFile, fileLocation } from '../state/workspace';
-import { clearChildren, h } from '../util/dom';
+import { clearChildren, h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
 import { basename, dirname, validateName } from '../util/paths';
 
 export function mountTabs(parent: HTMLElement): void {
+  // One row that scrolls sideways (thin scrollbar under it, a mouse wheel moves it) when
+  // more files are open than fit; the open one is kept in view.
   const list = h('div', { class: 'tab-list', attrs: { role: 'tablist' } });
+  wheelScrollsSideways(list);
   const addBtn = h('button', {
     class: 'icon-btn tab-add',
     title: 'New file',
@@ -48,7 +51,8 @@ export function mountTabs(parent: HTMLElement): void {
     for (const tab of s.tabs) {
       list.append(renderTab(tab, tab.path === s.activePath, (nameCounts.get(basename(tab.path)) ?? 0) > 1));
     }
-    list.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const active = list.querySelector<HTMLElement>('.tab.active');
+    if (active) queueMicrotask(() => scrollIntoRow(list, active));
   }
 
   function renderTab(tab: Tab, active: boolean, showDir: boolean): HTMLElement {
