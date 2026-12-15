@@ -34,6 +34,14 @@ describe('compareOutput', () => {
     expect(c.first?.actual).toBeNull();
   });
 
+  it('an empty expected output expects no output', () => {
+    const c = compareOutput('7 8 9\n', '');
+    expect(c.pass).toBe(false);
+    expect(c.summary).toBe('Expected no output, got 1 line.');
+    expect(compareOutput('', '').pass).toBe(true);
+    expect(compareOutput('\n\n', '').pass).toBe(true); // trailing empty lines don't count
+  });
+
   it(`marks at most ${MAX_MARKED_LINES} lines but counts them all`, () => {
     const n = MAX_MARKED_LINES + 50;
     const c = compareOutput('a\n'.repeat(n), 'b\n'.repeat(n));

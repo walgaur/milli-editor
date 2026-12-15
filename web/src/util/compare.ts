@@ -66,6 +66,7 @@ export function compareOutput(actual: string, expected: string): Comparison {
 
 function summarize(a: string[], e: string[], first: number): string {
   if (a.length === 0) return 'No output.';
+  if (e.length === 0) return `Expected no output, got ${a.length} line${a.length === 1 ? '' : 's'}.`;
   if (first >= a.length) {
     const missing = e.length - a.length;
     return `Missing ${missing} line${missing === 1 ? '' : 's'}: the output stopped after line ${a.length}.`;

@@ -227,3 +227,16 @@ test('Copy in the output header copies the output as shown', async ({ workspace,
   await expect.poll(clipboard).toContain('out case one');
   expect(await clipboard()).toContain('err');
 });
+
+test('an empty expected output expects no output', async ({ workspace, launch }) => {
+  workspace.put('maybe.py', 'n = int(input())\nif n:\n    print(n)\n');
+  workspace.put('.milli/tests/maybe.py.toml', "[[case]]\ninput = '5'\n\n[[case]]\ninput = '0'\n");
+  const page = await launch();
+  await openFile(page, 'maybe.py');
+  await ioMode(page, 'tests');
+  await page.keyboard.press('Control+Enter');
+  const tab = (n: number) => page.locator('.case-tab', { hasText: `Case ${n}` });
+  await expect(tab(1)).toHaveAttribute('data-verdict', 'fail'); // printed 5, expected nothing
+  await expect(tab(2)).toHaveAttribute('data-verdict', 'pass'); // printed nothing
+  await expect(page.locator('.case-diff-summary')).toHaveText('Expected no output, got 1 line.');
+});

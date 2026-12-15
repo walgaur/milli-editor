@@ -59,7 +59,7 @@ export interface CasesView {
   refresh(): void;
 }
 
-export type VerdictKind = 'none' | 'queued' | 'running' | 'pass' | 'fail' | 'error' | 'ran' | 'stopped';
+export type VerdictKind = 'none' | 'queued' | 'running' | 'pass' | 'fail' | 'error' | 'stopped';
 
 export interface Verdict {
   kind: VerdictKind;
@@ -82,9 +82,9 @@ function verdictOf(o: CaseOutcome | undefined): Verdict {
     const s = statusLabel(r.status);
     return { kind: 'error', label: s.label, tone: s.tone === 'ok' ? 'error' : s.tone, cmp: null };
   }
-  // Judged against the expected output the case had when it ran, not what's typed since.
+  // Judged against the expected output the case had when it ran, not what's typed since. An
+  // empty one expects no output: printing anything is a wrong answer.
   const expected = o.ranWith.expected;
-  if (normalizedLines(expected).length === 0) return { kind: 'ran', label: 'Success', tone: 'ok', cmp: null };
   let memo = comparisons.get(o);
   if (!memo) {
     memo = { expected, cmp: compareOutput(o.stdout, expected) };
@@ -173,7 +173,7 @@ export function createCasesView(onTitle: () => void): CasesView {
   const expectedBox = h('textarea', {
     class: 'stdin-input case-expected',
     attrs: {
-      placeholder: 'Optional: checks the output',
+      placeholder: 'Empty: expects no output',
       spellcheck: 'false',
       'aria-label': 'Expected output',
     },
@@ -416,7 +416,6 @@ export function createCasesView(onTitle: () => void): CasesView {
     if (checked > 0) parts.push(`${passed}/${checked} passed`);
     const notRun = e.cases.filter((c) => verdictOf(e.outcomes.get(c.id)).kind === 'none').length;
     if (notRun > 0 && (checked > 0 || maxMs >= 0)) parts.push(`${notRun} not run`);
-    if (checked === 0 && maxMs >= 0) parts.push(formatMs(maxMs)); // ran, nothing to check: how long
     return parts.join(' · ');
   }
 

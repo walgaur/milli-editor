@@ -96,15 +96,10 @@
   background: var(--accent);
 }
 
-/* A case's result is its label's colour: green passed (softer: ran with nothing to check),
-   red wrong or failed; muted until it has run. The selected one is raised and keeps it. */
-.case-tab[data-verdict="pass"],
-.case-tab[data-verdict="ran"] {
+/* A case's result is its label's colour: green passed, red wrong or failed; muted until it
+   has run. The selected one is raised and keeps it. */
+.case-tab[data-verdict="pass"] {
   color: color-mix(in oklab, var(--ok) 85%, var(--muted));
-}
-
-.case-tab[data-verdict="ran"] {
-  color: color-mix(in oklab, var(--ok) 55%, var(--muted));
 }
 
 .case-tab[data-verdict="fail"],
@@ -112,8 +107,7 @@
   color: var(--bad);
 }
 
-.case-tab.active[data-verdict="pass"],
-.case-tab.active[data-verdict="ran"] {
+.case-tab.active[data-verdict="pass"] {
   color: var(--ok);
 }
 
