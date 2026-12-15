@@ -200,3 +200,30 @@ test('case tabs stay on one row and scroll sideways', async ({ workspace, launch
   await expect(page.locator('.case-tab.active')).toBeInViewport();
   expect(await row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
 });
+
+test('Copy in the output header copies the output as shown', async ({ workspace, launch }) => {
+  workspace.put('echo.py', 'import sys\nprint("out " + input())\nprint("err", file=sys.stderr)\n');
+  workspace.put('.milli/tests/echo.py.toml', "[[case]]\ninput = 'case one'\n");
+  const page = await launch();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openFile(page, 'echo.py');
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+
+  // Input mode: the program's output.
+  await ioMode(page, 'input');
+  await page.locator(sel.stdin).fill('typed');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.iopanel')).toContainText('out typed');
+  await page.locator('.io-view[data-mode="io"] .output-copy').click();
+  await expect.poll(clipboard).toContain('out typed\n');
+  expect(await clipboard()).toContain('err\n');
+
+  // Tests: the selected case's output.
+  await ioMode(page, 'tests');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.case-tab').first()).not.toHaveAttribute('data-verdict', /none|queued|running/);
+  await page.locator('.io-view[data-mode="io"] .output-copy').click();
+  // stdout and stderr arrive in whatever order the program wrote them: both are there.
+  await expect.poll(clipboard).toContain('out case one');
+  expect(await clipboard()).toContain('err');
+});

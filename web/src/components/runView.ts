@@ -3,11 +3,13 @@
 // Streamed output is appended as it arrives (plain text nodes); run-state changes only touch
 // the chrome.
 import type { IOMode, RunResult, RunStatus } from '../api/types';
-import { type AppState, idleRun, type RunState, runOf, store } from '../state/appState';
+import { type AppState, idleRun, type RunState, runOf, showToast, store } from '../state/appState';
 import { sendEOF, sendInput } from '../state/run';
 import { type OutputChunk, onConsole, outputOf } from '../state/runOutput';
+import { copyText } from '../state/workspace';
 import { clearChildren, h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
+import { icon } from '../util/icons';
 import { basename } from '../util/paths';
 
 export type Tone = 'ok' | 'error' | 'warn' | 'muted' | 'running';
@@ -44,6 +46,29 @@ export interface RunView {
   /** Status label and timing for the tab's header. */
   status: HTMLElement;
   meta: HTMLElement;
+  /** The program's output as shown (stdout and stderr together), for Copy. */
+  outputText(): string;
+}
+
+/** The output header's Copy button: copies what `text` gives (the output as shown). */
+export function copyOutputButton(text: () => string): HTMLButtonElement {
+  const button = h(
+    'button',
+    {
+      class: 'icon-btn output-copy',
+      title: 'Copy the output',
+      attrs: { type: 'button', 'aria-label': 'Copy the output' },
+      on: {
+        click: () => {
+          const t = text();
+          if (t) void copyText(t, 'Output');
+          else showToast('Nothing to copy yet: run the file first.', 'info');
+        },
+      },
+    },
+    [icon('copy', 14)],
+  );
+  return button;
 }
 
 export function createRunView(mode: IOMode): RunView {
@@ -262,7 +287,7 @@ export function createRunView(mode: IOMode): RunView {
     setHint(ended && consoleEmpty ? 'The program produced no output.' : '');
   }
 
-  return { body, status, meta };
+  return { body, status, meta, outputText: () => consolePre.textContent ?? '' };
 }
 
 function isScrolledToBottom(el: HTMLElement): boolean {

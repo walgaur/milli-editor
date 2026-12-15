@@ -157,3 +157,11 @@
 .output-block:has(.output-pre.warn) .output-label {
   color: var(--muted);
 }
+
+/* Copy, at the end of the output header (after the timing). */
+.output-copy {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: -6px;
+}

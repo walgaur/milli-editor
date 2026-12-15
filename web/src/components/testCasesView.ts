@@ -47,6 +47,8 @@ export interface CasesView {
   inputActions: HTMLElement;
   /** The input section's title: the selected case ("Case 3"). */
   title(): string;
+  /** The selected case's output as shown (stdout and stderr together), for Copy. */
+  outputText(): string;
   /** The selected case's input (input section body). */
   input: HTMLElement;
   /** Output section header parts and body. */
@@ -734,7 +736,13 @@ export function createCasesView(onTitle: () => void): CasesView {
     return i >= 0 ? `Case ${i + 1}` : 'Case';
   }
 
-  return { bar, inputActions, input, title, status, meta, body, refresh };
+  function outputText(): string {
+    const c = selected();
+    const o = c ? entry()?.outcomes.get(c.id) : undefined;
+    return o ? o.segments.map((s) => s.data).join('') : '';
+  }
+
+  return { bar, inputActions, input, title, outputText, status, meta, body, refresh };
 }
 
 // ---------------------------------------------------------------- helpers

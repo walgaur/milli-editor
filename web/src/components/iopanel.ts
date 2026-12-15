@@ -10,7 +10,7 @@ import { onStdinTaken, setStdin, stdinOf } from '../state/stdin';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 import { clamp, makeResizable } from '../util/resize';
-import { createRunView, runStatus } from './runView';
+import { copyOutputButton, createRunView, runStatus } from './runView';
 import { createCasesView } from './testCasesView';
 
 const MIN_PANEL_WIDTH = 260;
@@ -88,7 +88,14 @@ export function mountIOPanel(parent: HTMLElement): void {
   const ioRun = createRunView('io');
   const outputToggle = sectionToggle('Output', 'outputCollapsed');
   const outputSection = h('section', { class: 'io-section output-section' }, [
-    h('div', { class: 'io-header' }, [outputToggle, ioRun.status, ioRun.meta, cases.status, cases.meta]),
+    h('div', { class: 'io-header' }, [
+      outputToggle,
+      ioRun.status,
+      ioRun.meta,
+      cases.status,
+      cases.meta,
+      copyOutputButton(() => (store.get().layout.testCases ? cases.outputText() : ioRun.outputText())),
+    ]),
     ioRun.body,
     cases.body,
   ]);
@@ -103,7 +110,7 @@ export function mountIOPanel(parent: HTMLElement): void {
   const consoleRun = createRunView('console');
   const consoleView = h('div', { class: 'io-view', attrs: { role: 'tabpanel', 'data-mode': 'console' } }, [
     h('section', { class: 'io-section output-section console-section' }, [
-      h('div', { class: 'io-header' }, [consoleRun.status, consoleRun.meta]),
+      h('div', { class: 'io-header' }, [consoleRun.status, consoleRun.meta, copyOutputButton(consoleRun.outputText)]),
       consoleRun.body,
     ]),
   ]);
