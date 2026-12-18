@@ -159,8 +159,12 @@ export async function duplicateEntry(path: string): Promise<string> {
 
 /** Deletes a file or folder from disk (caller confirms first) and closes affected tabs. */
 export async function deleteEntry(path: string): Promise<void> {
-  forgetCases(path); // the server deletes the test cases with the files
+  // Test case edits still waiting to be saved are saved first, so a delete that fails
+  // loses nothing; the server deletes the saved cases with the files, and only then are
+  // they forgotten here.
+  await flushCaseSaves(path);
   await api.deleteEntry(path);
+  forgetCases(path);
   discardTabsWithin(path);
   setTree((tree) => pruneTree(tree, path, true));
   await refreshDir(dirname(path));
