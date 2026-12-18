@@ -1037,6 +1037,55 @@ func TestTerminalsOverRemoteAccess(t *testing.T) {
 	}
 }
 
+// Saving settings closes the terminals only when it turns them (or their use from other
+// machines) off, whoever saves: a theme changed in a browser on another machine leaves
+// the terminals open here alone.
+func TestSavingSettingsKeepsTerminals(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	t.Setenv("SHELL", "/bin/sh")
+	s := newServerWith(t, "0.0.0.0", "")
+	s.cfg.Terminals = terminal.NewManager()
+	t.Cleanup(s.cfg.Terminals.Shutdown)
+	s = New(s.cfg)
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/terminals", body: `{}`}); rec.Code != 200 {
+		t.Fatalf("terminal: %d %s", rec.Code, rec.Body)
+	}
+	save := func(change func(*api.Settings), remote string) {
+		t.Helper()
+		st, _ := s.cfg.Settings.Settings()
+		change(&st)
+		body, _ := json.Marshal(st)
+		r := req{method: "PUT", path: "/api/v1/settings", body: string(body)}
+		if remote != "" {
+			r.remoteAddr, r.host, r.origin = remote+":4000", "198.51.100.7:7070", "http://198.51.100.7:7070"
+		}
+		if rec := do(t, s, r); rec.Code != 200 {
+			t.Fatalf("save: %d %s", rec.Code, rec.Body)
+		}
+	}
+	open := func() int { return len(s.cfg.Terminals.List()) }
+	// A closed terminal leaves the list once its shell has exited: give it the time.
+	stillOpen := func() bool { time.Sleep(500 * time.Millisecond); return open() == 1 }
+
+	save(func(st *api.Settings) { st.Editor.Theme = "light" }, "203.0.113.5")
+	if !stillOpen() {
+		t.Fatal("a theme saved from another machine closed the terminals")
+	}
+	save(func(st *api.Settings) { st.Terminal.AllowRemote = true }, "")
+	save(func(st *api.Settings) { st.Editor.Theme = "dark" }, "")
+	if !stillOpen() {
+		t.Fatal("a change that turned nothing off closed the terminals")
+	}
+	save(func(st *api.Settings) { st.Terminal.AllowRemote = false }, "")
+	for deadline := time.Now().Add(5 * time.Second); open() != 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("turning off their use from other machines left the terminals open")
+		}
+	}
+}
+
 // A reverse proxy on this machine that adds no forwarding headers (nginx's plain
 // proxy_pass): the browser's Host or Origin still shows it isn't on this machine.
 func TestTerminalsThroughABareProxy(t *testing.T) {

@@ -38,7 +38,8 @@ func (h *handlers) getSettings(*http.Request) (api.Settings, error) { return h.c
 
 // putSettings saves the settings (a conflict if settings.toml changed since the page read
 // it) and applies what takes effect at once.
-func (h *handlers) putSettings(r *http.Request, in api.Settings) (int, any, error) {
+func (h *handlers) putSettings(_ *http.Request, in api.Settings) (int, any, error) {
+	before, beforeErr := h.cfg.Settings.Settings()
 	saved, err := h.cfg.Settings.SaveSettings(in)
 	if err != nil {
 		return 0, nil, err
@@ -46,12 +47,19 @@ func (h *handlers) putSettings(r *http.Request, in api.Settings) (int, any, erro
 	if h.cfg.Git != nil {
 		h.cfg.Git.Touch() // git changes may have been turned on or off
 	}
-	// Turning the terminal off (or, from another machine, remote use) ends the terminals
-	// that are open.
-	if h.cfg.Terminals != nil && terminalOff(saved.Terminal, !fromThisMachine(r)) != "" {
+	// Turning the terminal off, or its use in browsers on other machines, ends the
+	// terminals that are open (one may be in use from another machine). Any other change
+	// leaves them alone, whoever saves it.
+	if h.cfg.Terminals != nil && beforeErr == nil && terminalsTurnedOff(before.Terminal, saved.Terminal) {
 		h.cfg.Terminals.CloseAll()
 	}
 	return http.StatusOK, saved, nil
+}
+
+// terminalsTurnedOff reports whether a settings change turned the terminal, or its use from
+// other machines, off.
+func terminalsTurnedOff(before, after api.TerminalSettings) bool {
+	return before.Enabled && !after.Enabled || before.AllowRemote && !after.AllowRemote
 }
 
 func (h *handlers) getState(*http.Request) (api.State, error) { return h.cfg.Settings.State() }
