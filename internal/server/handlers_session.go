@@ -2,9 +2,12 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"milli/internal/api"
 	"milli/internal/auth"
@@ -78,6 +81,14 @@ func (s *Server) signInFailed(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return false
+	case errors.Is(err, auth.ErrTooManyAttempts):
+		retry := time.Second
+		if e, ok := errors.AsType[*auth.TooManyAttemptsError](err); ok {
+			retry = max(e.RetryAfter.Round(time.Second), time.Second)
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())))
+		writeError(w, http.StatusTooManyRequests, api.CodeTooMany,
+			fmt.Sprintf("Too many sign-in attempts. Try again in %s.", retry))
 	case errors.Is(err, auth.ErrWrongSignIn), errors.Is(err, auth.ErrNotSetUp), errors.Is(err, auth.ErrTicketExpired):
 		writeErr(w, err)
 	default:

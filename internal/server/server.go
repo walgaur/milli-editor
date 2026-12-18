@@ -153,9 +153,13 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, ready func()) error
 	srv := &http.Server{
 		Handler:           s.handler,
 		ReadHeaderTimeout: 10 * time.Second,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
-		ConnContext:       withConnPeer, // who opened each connection (onlyMe)
-		ErrorLog:          slog.NewLogLogger(s.cfg.Log.Handler(), slog.LevelWarn),
+		// A connection idle between requests is closed; bodies have their own limit
+		// (bodyReadTimeout). No read or write timeout for the whole request: terminals and
+		// the event stream stay open for hours.
+		IdleTimeout: 2 * time.Minute,
+		BaseContext: func(net.Listener) context.Context { return ctx },
+		ConnContext: withConnPeer, // who opened each connection (onlyMe)
+		ErrorLog:    slog.NewLogLogger(s.cfg.Log.Handler(), slog.LevelWarn),
 	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()

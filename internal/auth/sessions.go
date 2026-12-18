@@ -35,6 +35,7 @@ type Sessions struct {
 	log          *slog.Logger
 	now          func() time.Time
 	closedAfter  time.Duration
+	limit        *limiter // password checks (limit.go)
 
 	mu   sync.Mutex
 	file settings.SessionFile
@@ -113,7 +114,7 @@ func newSessions(store *settings.Store, signOutAfter func() time.Duration, log *
 	if err != nil {
 		return nil, err
 	}
-	s := &Sessions{store: store, signOutAfter: signOutAfter, log: log, now: now, closedAfter: closedAfter, file: f}
+	s := &Sessions{store: store, signOutAfter: signOutAfter, log: log, now: now, closedAfter: closedAfter, limit: newLimiter(), file: f}
 	if f.Current != nil {
 		s.saved = f.Current.LastActive
 		s.startLocked(grace)
@@ -219,8 +220,25 @@ func (s *Sessions) SignIn(password, ip, cookie string) (SignInResult, error) {
 	if !login.SetUp() {
 		return SignInResult{}, ErrNotSetUp
 	}
-	// Slow on purpose (the password hash); done before taking the lock.
-	passwordOK := login.Password == nil || VerifyPassword(login.Password, password)
+	passwordOK := true
+	if login.Password != nil {
+		// Slow on purpose (the password hash), so limited (limit.go); done before taking
+		// the lock.
+		if wait := s.limit.wait(ip, s.now()); wait > 0 {
+			return SignInResult{}, &TooManyAttemptsError{RetryAfter: wait}
+		}
+		release, ok := s.limit.turn()
+		if !ok {
+			return SignInResult{}, &TooManyAttemptsError{RetryAfter: checkWait}
+		}
+		passwordOK = VerifyPassword(login.Password, password)
+		release()
+		if passwordOK {
+			s.limit.succeeded(ip)
+		} else {
+			s.limit.failed(ip, s.now())
+		}
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

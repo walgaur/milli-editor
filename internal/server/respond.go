@@ -5,12 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"milli/internal/api"
 )
 
 // Request body limits.
 const (
+	// bodyReadTimeout is how long reading a request's body may take: a large file over a
+	// slow line fits; a connection kept open by sending a body byte by byte doesn't.
+	bodyReadTimeout = 2 * time.Minute
+
 	maxSmallBody = 1 << 20  // settings, state, paths, terminal and editor requests
 	maxLargeBody = 16 << 20 // a file's content
 	// maxRunBody fits a file plus the largest set of test cases.
@@ -38,6 +43,12 @@ var errTooLarge = errors.New("the request is too large")
 
 // decode reads a JSON body into v: at most limit bytes, one JSON value, no unknown fields.
 func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) error {
+	// A body sent very slowly would hold the connection for ever: it has bodyReadTimeout.
+	// (Not on the whole server: terminals and the event stream stay open for hours.)
+	rc := http.NewResponseController(w)
+	if rc.SetReadDeadline(time.Now().Add(bodyReadTimeout)) == nil {
+		defer func() { _ = rc.SetReadDeadline(time.Time{}) }()
+	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	err := dec.Decode(v)

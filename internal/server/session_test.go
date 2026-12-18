@@ -453,3 +453,20 @@ func TestOnlyTheUserOverARealConnection(t *testing.T) {
 		t.Fatalf("the page, as the user running Milli: %d", res.StatusCode)
 	}
 }
+
+// Wrong passwords past the free ones: the next try is answered 429 with Retry-After,
+// without checking the password.
+func TestSignInTooManyAttempts(t *testing.T) {
+	s := newPasswordServer(t)
+	wrong := req{method: "POST", path: "/api/v1/session", body: `{"password":"nope"}`, noCookie: true}
+	for range 6 {
+		if rec := do(t, s, wrong); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("wrong password: %d %s", rec.Code, rec.Body)
+		}
+	}
+	rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":"` + testPassword + `"}`, noCookie: true})
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "1" ||
+		!strings.Contains(rec.Body.String(), api.CodeTooMany) {
+		t.Fatalf("after too many wrong passwords: %d %q %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body)
+	}
+}

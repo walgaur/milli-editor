@@ -116,6 +116,8 @@ Handlers are built from two helpers in `respond.go`:
 - `answer(fn)` for GETs;
 - `withBody(limit, fn)` for requests with a JSON body. It enforces the size limit, rejects unknown fields and a second JSON value, and answers 413 when the body is too large.
 
+Slow clients can't hold connections: headers must arrive within 10 s, a body within 2 minutes (`decode`), and a connection idle between requests closes after 2 minutes. There's no limit on a whole request, as terminals and the event stream stay open for hours.
+
 Domain errors become HTTP statuses through one table in `errors.go`. When a package gains a sentinel error, add it there.
 
 Every API error is JSON (`{"error": {"code": …, "message": …}}`), including the router's own answers: a known path with the wrong method gets 405 with an `Allow` header, an unknown path 404, and a terminal connection that isn't a WebSocket 426.
@@ -208,7 +210,7 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
 ## Security model
 
 - Milli listens on `127.0.0.1` unless `--host` says otherwise. When it can be reached over plain HTTP, it warns at startup.
-- **Every browser signs in** (`milli setup` decides how): with the password (PBKDF2-SHA256, 600,000 rounds); or, set up without a password, by pressing Sign in. HTTPS is up to whoever runs Milli (a reverse proxy in front); sign-in works without it.
+- **Every browser signs in** (`milli setup` decides how): with the password (PBKDF2-SHA256, 600,000 rounds; at most 2 checks at once, and after 5 wrong ones an address waits 1 s, 2 s, 4 s… up to 5 minutes before the next: `auth/limit.go`, answered 429 with `Retry-After`); or, set up without a password, by pressing Sign in. HTTPS is up to whoever runs Milli (a reverse proxy in front); sign-in works without it.
 - **Without a password, being the user is the proof.** From this machine, only connections opened by the user running Milli get in (`onlyMe`): other accounts (another login, a service, a container on the host's network) are refused. A public URL (a reverse proxy, which another user usually runs) needs a password: setup asks for one, `config set public-url` and `password set` refuse to leave it without, and `serve` won't start so. Listening on every network without a password is allowed, with a warning.
 - **One session at a time.** A sign-in while another session is alive (a page has it open, or closed it less than a minute ago) gets a ticket instead (256 random bits, one minute, voided by any change to `login.toml`); `POST /session/takeover` with it ends the other session and starts this one. The session ends when no page has had it open for a minute, with a password when unused for the sign-out time, on Log out, or when the CLI signs everyone out (`login.toml`'s mark, which every password change sets). The page reloads when it's signed out, so nothing of the code stays in that browser.
 - **The session id** (256 random bits) is only in the browser's cookie (`HttpOnly`, `SameSite=Strict`, no expiry; over HTTPS — directly or `X-Forwarded-Proto: https` — it's `Secure` and named `__Host-milli_session`, otherwise `milli_session`); `session.toml` keeps its SHA-256. A sign-in is refused if `login.toml` changed while its password was being checked, so one checked against an old password can't outlive `milli password set`. Over HTTPS, a change or a terminal must come from an `https://` page. Nothing about signing in can be changed from the page. `TestEveryRouteNeedsSignIn` checks every route in `routes.go` refuses without a session.
