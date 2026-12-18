@@ -220,7 +220,7 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
 - Without a password, the `Host` header must be `localhost` or an IP address, which blocks DNS rebinding. A request with an `Origin` must come from the page's own address.
 - Paths from the page are relative to the open folder. Absolute paths, `..`, and symlinks that lead outside the folder are rejected. Test case files are read and written only through an `os.Root` opened on `.milli` (which must be a real folder, not a link), so links in a cloned repo's `.milli` can't lead Milli to write or delete anywhere else; only regular files are read there (a named pipe would block).
 - Opening a folder never makes git run commands from it: git's `fsmonitor` is turned off, and repository-defined filters are disabled.
-- Run work folders are private to the user.
+- Run work folders are private to the user. So are the temporary files' folders; after a restart in place, Milli takes its folder back only if it's a real folder owned by the user and closed to others (process ids are public, so another user could plant one).
 - Milli never runs as root. The only password it handles is its own sign-in's, kept as a hash.
 
 ## How to add…

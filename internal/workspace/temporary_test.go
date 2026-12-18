@@ -360,3 +360,34 @@ func TestTestCasesFollowFiles(t *testing.T) {
 		t.Fatal("folder file's cases deleted by Close")
 	}
 }
+
+// Process ids are public: a folder another user put in the temp folder with Milli's id in
+// it (open to others, or a link to somewhere else) isn't taken over after a restart.
+func TestRestartTakesOnlyItsOwnPrivateFolder(t *testing.T) {
+	tmp := isolateTemp(t)
+	pid := []byte(strconv.Itoa(os.Getpid()))
+	plant := func(name string, mode os.FileMode) string {
+		t.Helper()
+		dir := filepath.Join(tmp, name)
+		must(t, os.MkdirAll(filepath.Join(dir, tempFilesDir), 0o700))
+		must(t, os.WriteFile(filepath.Join(dir, tempOwnerFile), pid, 0o600))
+		must(t, os.Chmod(dir, mode))
+		return dir
+	}
+	// Names that sort before any folder os.MkdirTemp makes.
+	plant(tempPrefix+"0open", 0o777)
+	elsewhere := plant("elsewhere", 0o700)
+	must(t, os.Symlink(elsewhere, filepath.Join(tmp, tempPrefix+"0link")))
+	openFiles := plant(tempPrefix+"0files", 0o700)
+	must(t, os.Chmod(filepath.Join(openFiles, tempFilesDir), 0o777))
+
+	if base, _, ok := ownTemporary(); ok {
+		t.Fatalf("took over %s", base)
+	}
+	base, root, err := createTemporary()
+	must(t, err)
+	got, gotRoot, ok := ownTemporary()
+	if !ok || got != base || gotRoot != root {
+		t.Fatalf("got %q %q %v, want its own %q", got, gotRoot, ok, base)
+	}
+}

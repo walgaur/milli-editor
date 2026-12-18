@@ -50,23 +50,43 @@ func createTemporary() (base, root string, err error) {
 }
 
 // ownTemporary finds a temporary folder this process already owns: Milli restarted in
-// place as a new version (same process id), and these are the files the user had.
+// place as a new version (same process id), and these are the files the user had. Process
+// ids are no secret, so the folder must be Milli's own as createTemporary made it: a real
+// folder (not a link) owned by this user and private to it, with the owner file and files/
+// the same. Another user could otherwise put one there for Milli to take.
 func ownTemporary() (base, root string, ok bool) {
 	matches, _ := filepath.Glob(filepath.Join(os.TempDir(), tempPrefix+"*"))
 	for _, dir := range matches {
-		data, err := os.ReadFile(filepath.Join(dir, tempOwnerFile))
+		if !privateDir(dir) {
+			continue
+		}
+		owner := filepath.Join(dir, tempOwnerFile)
+		if info, err := os.Lstat(owner); err != nil || !info.Mode().IsRegular() || !ownedByMe(info) {
+			continue
+		}
+		data, err := os.ReadFile(owner)
 		if err != nil || strings.TrimSpace(string(data)) != strconv.Itoa(os.Getpid()) {
 			continue
 		}
-		if real, err := filepath.EvalSymlinks(dir); err == nil {
-			dir = real
-		}
 		files := filepath.Join(dir, tempFilesDir)
-		if info, err := os.Stat(files); err == nil && info.IsDir() {
-			return dir, files, true
+		if !privateDir(files) {
+			continue
 		}
+		// The temp folder itself may be reached through a link (a symlinked /tmp): like
+		// every workspace root, the path has its links resolved.
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			dir, files = real, filepath.Join(real, tempFilesDir)
+		}
+		return dir, files, true
 	}
 	return "", "", false
+}
+
+// privateDir reports whether dir is a folder (not a link) owned by this user that nobody
+// else can read or write (as os.MkdirTemp makes them).
+func privateDir(dir string) bool {
+	info, err := os.Lstat(dir)
+	return err == nil && info.IsDir() && info.Mode().Perm()&0o077 == 0 && ownedByMe(info)
 }
 
 // cleanStaleTemporary removes temporary folders left behind by a milli that didn't stop
