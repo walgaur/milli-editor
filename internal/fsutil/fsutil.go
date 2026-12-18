@@ -5,10 +5,14 @@ package fsutil
 
 import (
 	"bytes"
+	"cmp"
+	"errors"
 	"io"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -79,6 +83,50 @@ func write(path string, perm fs.FileMode, fill func(io.Writer) error) (err error
 		return err
 	}
 	syncDir(dir)
+	return nil
+}
+
+// WriteFileIn is WriteFile for a file of root, name relative to it: every step (the
+// temporary file, the rename) stays inside root, symlinks included (os.Root).
+func WriteFileIn(root *os.Root, name string, data []byte, perm fs.FileMode) (err error) {
+	dir, base := filepath.Split(name)
+	var tmp *os.File
+	var tmpName string
+	for range 100 {
+		tmpName = filepath.Join(dir, TempPrefix+base+"-"+strconv.FormatUint(rand.Uint64(), 36))
+		tmp, err = root.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		if !errors.Is(err, fs.ErrExist) {
+			break
+		}
+	}
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			tmp.Close()
+			_ = root.Remove(tmpName)
+		}
+	}()
+	if _, err = tmp.Write(data); err != nil {
+		return err
+	}
+	if err = tmp.Chmod(perm); err != nil {
+		return err
+	}
+	if err = tmp.Sync(); err != nil {
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	if err = root.Rename(tmpName, name); err != nil {
+		return err
+	}
+	if d, err := root.Open(cmp.Or(dir, ".")); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
 	return nil
 }
 

@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
+	"time"
 
 	"milli/internal/api"
 )
@@ -268,5 +270,112 @@ func TestFolderAttachToItselfAndHugeFiles(t *testing.T) {
 	}
 	if _, err := f.Get(filepath.Join(root, "b.c")); !errors.Is(err, ErrUnreadable) {
 		t.Fatalf("huge file: %v", err)
+	}
+}
+
+// A cloned repo can hold links in .milli meant to make Milli write or delete elsewhere:
+// nothing outside .milli is ever written or deleted through them.
+func TestFolderLinksDontLeadOut(t *testing.T) {
+	outside := t.TempDir()
+	mustWrite := func(p, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustWrite(filepath.Join(outside, "b", "keep.txt"), "mine")
+	mustWrite(filepath.Join(outside, "b", "x.cpp.toml"), "[[case]]\ninput = 'theirs'\n")
+
+	t.Run("a link inside .milli/tests", func(t *testing.T) {
+		root, f := testFolder(t, "a/b/x.cpp", "a/b/y.cpp")
+		if err := os.MkdirAll(filepath.Join(root, ".milli", "tests"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(root, ".milli", "tests", "a")); err != nil {
+			t.Fatal(err)
+		}
+		// Reading through it: refused, not the outside file's cases.
+		got, err := f.Get(filepath.Join(root, "a", "b", "x.cpp"))
+		if err == nil || len(got.Cases) > 0 {
+			t.Errorf("read through the link: %+v %v", got, err)
+		}
+		// Writing through it: refused.
+		if _, err := f.Put(filepath.Join(root, "a", "b", "y.cpp"), []api.TestCase{tc("1", "in", "out")}, Version(nil)); err == nil {
+			t.Error("saved through the link")
+		}
+		if exists(filepath.Join(outside, "b", "y.cpp.toml")) {
+			t.Fatal("a case file was written outside the folder")
+		}
+		// Deleting a folder whose cases would be under the link: nothing outside goes.
+		f.Delete(filepath.Join(root, "a", "b"))
+		f.Delete(filepath.Join(root, "a", "b", "x.cpp"))
+		if readFile(t, filepath.Join(outside, "b", "keep.txt")) != "mine" || !exists(filepath.Join(outside, "b", "x.cpp.toml")) {
+			t.Fatal("something outside the folder was deleted")
+		}
+	})
+
+	t.Run(".milli is a link", func(t *testing.T) {
+		root, f := testFolder(t, "b/x.cpp", "b/y.cpp")
+		if err := os.Symlink(outside, filepath.Join(root, ".milli")); err != nil {
+			t.Fatal(err)
+		}
+		mustWrite(filepath.Join(outside, "tests", "b", "x.cpp.toml"), "[[case]]\ninput = 'theirs'\n")
+		var bad *UnreadableError
+		if _, err := f.Get(filepath.Join(root, "b", "x.cpp")); !errors.As(err, &bad) || bad.File != ".milli" {
+			t.Errorf("read: %v", err)
+		}
+		if _, err := f.Put(filepath.Join(root, "b", "y.cpp"), []api.TestCase{tc("1", "in", "out")}, Version(nil)); err == nil {
+			t.Error("saved through a linked .milli")
+		}
+		f.Delete(filepath.Join(root, "b"))
+		if !exists(filepath.Join(outside, "tests", "b", "x.cpp.toml")) || exists(filepath.Join(outside, "tests", "b", "y.cpp.toml")) {
+			t.Fatal("something outside the folder was written or deleted")
+		}
+		if len(f.Orphans()) != 0 {
+			t.Error("orphans listed from a linked .milli")
+		}
+	})
+
+	t.Run("a link that stays inside .milli", func(t *testing.T) {
+		root, f := testFolder(t, "a/x.cpp", "real/x.cpp")
+		src := filepath.Join(root, "real", "x.cpp")
+		if _, err := f.Put(src, []api.TestCase{tc("1", "in", "out")}, Version(nil)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("real", filepath.Join(root, ".milli", "tests", "a")); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := f.Get(filepath.Join(root, "a", "x.cpp")); err != nil || len(got.Cases) != 1 {
+			t.Errorf("read through a link inside .milli: %+v %v", got, err)
+		}
+	})
+}
+
+// A named pipe as a case file would block the reader (and, holding the lock, every case
+// request after it): it's reported as unreadable instead.
+func TestFolderNamedPipe(t *testing.T) {
+	root, f := testFolder(t, "x.cpp")
+	if err := os.MkdirAll(filepath.Join(root, ".milli", "tests"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(root, ".milli", "tests", "x.cpp.toml"), 0o644); err != nil {
+		t.Skip("no named pipes here:", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.Get(filepath.Join(root, "x.cpp"))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		var bad *UnreadableError
+		if !errors.As(err, &bad) {
+			t.Errorf("got %v, want unreadable", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reading a named pipe blocked")
 	}
 }
