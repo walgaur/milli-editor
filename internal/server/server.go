@@ -111,7 +111,7 @@ type Config struct {
 	// Milli was set up so). Required.
 	Auth *auth.Sessions
 	// PeerUID says which user opened a connection from this machine (remote and local are
-	// its two ends), for Milli without a password; nil reads /proc (address.PeerUID).
+	// its two ends), for onlyMe; nil reads /proc (address.PeerUID).
 	PeerUID   func(remote, local string) (int, error)
 	Languages LanguageService
 	Settings  SettingsService
@@ -158,7 +158,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, ready func()) error
 		// the event stream stay open for hours.
 		IdleTimeout: 2 * time.Minute,
 		BaseContext: func(net.Listener) context.Context { return ctx },
-		ConnContext: withConnPeer, // who opened each connection (onlyMe)
+		ConnContext: withPeerInfo, // where each connection came from, and who opened it (onlyMe)
 		ErrorLog:    slog.NewLogLogger(s.cfg.Log.Handler(), slog.LevelWarn),
 	}
 	errCh := make(chan error, 1)

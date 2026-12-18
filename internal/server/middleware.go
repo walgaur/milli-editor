@@ -8,6 +8,9 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"os/user"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -91,73 +94,113 @@ func trustedHost(hostport string) bool {
 	return strings.EqualFold(h, "localhost") || net.ParseIP(h) != nil
 }
 
-// onlyMe refuses, when Milli has no password, a connection from this machine that another
-// user opened. Without a password, being on this machine is the only proof of who you are,
-// and other accounts are on it too: another login, a service, a container sharing the
-// machine's network. Linux says which user opened each connection (address.PeerUID); it's
-// looked up once per connection. Connections from other machines are left to checkHost
-// (Milli listening on every network without a password is the user's choice, warned
-// about by setup).
+// onlyMe refuses a connection from this machine that another user opened, unless Milli
+// has a public URL (a reverse proxy in front, which usually runs as its own user; it needs
+// a password). Without a password, being on this machine would otherwise be the only proof
+// of who you are; with one, a session cookie can still be stolen on this machine (browsers
+// send it to every port of the same host, so a server another user runs on localhost:8080
+// gets it), and is useless from that user's connections. Other accounts on the machine are
+// another login, a service, a container sharing its network. Linux says which user opened
+// each connection (address.PeerUID); it's looked up once per connection.
 func (s *Server) onlyMe(next http.Handler) http.Handler {
 	me := os.Getuid()
+	name := strconv.Itoa(me)
+	if u, err := user.Current(); err == nil {
+		name = u.Username
+	}
+	refusal := "Milli was reached from this machine by another user than " + name + ", who runs it, so it was refused. " +
+		"If that's your reverse proxy, set the address it's reached at: `milli config set public-url https://…`."
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.cfg.Auth.NeedsPassword() || !loopbackPeer(r.RemoteAddr) {
+		if s.cfg.PublicURL != nil {
 			next.ServeHTTP(w, r)
 			return
 		}
-		uid, err := s.peerUID(r)
+		local, uid, err := s.connPeer(r)
+		if !local {
+			next.ServeHTTP(w, r) // another machine: the password (or Host checks) decide
+			return
+		}
 		if err != nil {
 			s.cfg.Log.Warn("couldn't tell which user connected, so the request was refused", "remote", r.RemoteAddr, "err", err)
 		}
 		if err != nil || uid != me {
-			writeError(w, http.StatusForbidden, api.CodeForbidden,
-				"Milli has no password, so on this machine only the user who runs it can use it. "+
-					"To let others in, set a password: `milli password set`.")
+			writeError(w, http.StatusForbidden, api.CodeForbidden, refusal)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-// loopbackPeer reports whether a request's connection came from this machine.
-func loopbackPeer(remote string) bool {
-	ap, err := netip.ParseAddrPort(remote)
-	return err == nil && ap.Addr().Unmap().IsLoopback()
+// sameMachine reports whether a connection (remote and local are its ends) came from this
+// machine: from a loopback address, or from one of the machine's own addresses (another
+// user could otherwise skip onlyMe by connecting to 192.168.1.5 instead of 127.0.0.1).
+func sameMachine(remote, local string, own func() []netip.Addr) bool {
+	r, err := netip.ParseAddrPort(remote)
+	if err != nil {
+		return false
+	}
+	ip := r.Addr().Unmap()
+	if ip.IsLoopback() {
+		return true
+	}
+	if l, err := netip.ParseAddrPort(local); err == nil && l.Addr().Unmap() == ip {
+		return true
+	}
+	return slices.Contains(own(), ip)
 }
 
-// connPeer is who opened a connection, looked up the first time a request on it needs it.
-type connPeer struct {
-	once sync.Once
-	uid  int
-	err  error
+// machineAddrs lists this machine's own addresses.
+func machineAddrs() []netip.Addr {
+	addrs, _ := net.InterfaceAddrs()
+	out := make([]netip.Addr, 0, len(addrs))
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			if ip, ok := netip.AddrFromSlice(n.IP); ok {
+				out = append(out, ip.Unmap())
+			}
+		}
+	}
+	return out
 }
 
-type connPeerKey struct{}
-
-// withConnPeer gives each connection a place for its connPeer (http.Server.ConnContext).
-func withConnPeer(ctx context.Context, _ net.Conn) context.Context {
-	return context.WithValue(ctx, connPeerKey{}, &connPeer{})
+// peerInfo is where a connection came from and who opened it, worked out the first time a
+// request on it needs it.
+type peerInfo struct {
+	once  sync.Once
+	local bool // from this machine
+	uid   int
+	err   error
 }
 
-// peerUID is the user that opened r's connection.
-func (s *Server) peerUID(r *http.Request) (int, error) {
+type peerInfoKey struct{}
+
+// withPeerInfo gives each connection a place for its peerInfo (http.Server.ConnContext).
+func withPeerInfo(ctx context.Context, _ net.Conn) context.Context {
+	return context.WithValue(ctx, peerInfoKey{}, &peerInfo{})
+}
+
+// connPeer says whether r's connection came from this machine and, if so, which user
+// opened it.
+func (s *Server) connPeer(r *http.Request) (local bool, uid int, err error) {
 	lookup := s.cfg.PeerUID
 	if lookup == nil {
 		lookup = address.PeerUID
 	}
-	find := func() (int, error) {
-		local := "" // unknown: address.PeerUID refuses it
+	find := func(p *peerInfo) {
+		localAddr := "" // unknown: address.PeerUID refuses it
 		if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
-			local = a.String()
+			localAddr = a.String()
 		}
-		return lookup(r.RemoteAddr, local)
+		if p.local = sameMachine(r.RemoteAddr, localAddr, machineAddrs); p.local {
+			p.uid, p.err = lookup(r.RemoteAddr, localAddr)
+		}
 	}
-	p, ok := r.Context().Value(connPeerKey{}).(*connPeer)
+	p, ok := r.Context().Value(peerInfoKey{}).(*peerInfo)
 	if !ok {
-		return find() // not served by Serve (tests)
+		p = &peerInfo{} // not served by Serve (tests): worked out for each request
 	}
-	p.once.Do(func() { p.uid, p.err = find() })
-	return p.uid, p.err
+	p.once.Do(func() { find(p) })
+	return p.local, p.uid, p.err
 }
 
 // checkOrigin rejects cross-origin requests: a present Origin must be the page's own

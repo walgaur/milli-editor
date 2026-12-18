@@ -7,12 +7,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"milli/internal/address"
 	"milli/internal/api"
 	"milli/internal/auth"
 	"milli/internal/settings"
@@ -386,19 +388,21 @@ func TestSignInOverPlainHTTP(t *testing.T) {
 	}
 }
 
-// Without a password, a connection from this machine gets in only when the user running
-// Milli opened it: another account on the machine is refused, even before signing in.
-func TestOnlyTheUserWithoutAPassword(t *testing.T) {
+// A connection from this machine gets in only when the user running Milli opened it, with
+// or without a password (a cookie stolen through another localhost port is useless from
+// another account), unless Milli has a public URL (a reverse proxy, as its own user).
+func TestOnlyTheUserFromThisMachine(t *testing.T) {
+	other := os.Getuid() + 1
 	uid, called := os.Getuid(), 0
 	var lookupErr error
-	s, _ := newTestServerWith(t, func(cfg *Config, _ *settings.Store) {
-		cfg.PeerUID = func(string, string) (int, error) { called++; return uid, lookupErr }
-	})
+	lookup := func(string, string) (int, error) { called++; return uid, lookupErr }
+	s, _ := newTestServerWith(t, func(cfg *Config, _ *settings.Store) { cfg.PeerUID = lookup })
 	signInReq := req{method: "POST", path: "/api/v1/session", body: `{"password":""}`, noCookie: true}
 
-	uid = os.Getuid() + 1 // another user
+	// No password.
+	uid = other
 	for _, r := range []req{signInReq, {method: "GET", path: "/"}, {method: "GET", path: "/api/v1/languages"}} {
-		if rec := do(t, s, r); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), api.CodeForbidden) {
+		if rec := do(t, s, r); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "public-url") {
 			t.Errorf("another user, %s %s: %d %s", r.method, r.path, rec.Code, rec.Body)
 		}
 	}
@@ -410,23 +414,68 @@ func TestOnlyTheUserWithoutAPassword(t *testing.T) {
 	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages"}); rec.Code != http.StatusOK {
 		t.Errorf("the user: %d %s", rec.Code, rec.Body)
 	}
-
 	// Another machine (Milli listening on every network): not looked up.
-	called = 0
-	uid = os.Getuid() + 1
+	called, uid = 0, other
 	do(t, s, req{method: "GET", path: "/api/v1/languages", remoteAddr: "203.0.113.5:40000", host: "203.0.113.5:7070"})
 	if called != 0 {
 		t.Error("a connection from another machine was looked up")
 	}
 
-	// With a password, the password decides: anyone may try it.
+	// A password: another user is still refused, even with the session (a stolen cookie).
 	p := newPasswordServer(t)
+	cookie := signIn(t, p, "127.0.0.1")
 	cfg := p.cfg
-	cfg.PeerUID = func(string, string) (int, error) { return os.Getuid() + 1, nil }
+	cfg.PeerUID = lookup
 	p = New(cfg)
-	rec := do(t, p, req{method: "POST", path: "/api/v1/session", body: `{"password":"` + testPassword + `"}`, noCookie: true})
-	if rec.Code != http.StatusOK {
-		t.Errorf("with a password, another user signing in: %d %s", rec.Code, rec.Body)
+	for _, r := range []req{
+		{method: "POST", path: "/api/v1/session", body: `{"password":"` + testPassword + `"}`, noCookie: true},
+		{method: "GET", path: "/api/v1/languages", session: cookie},
+	} {
+		if rec := do(t, p, r); rec.Code != http.StatusForbidden {
+			t.Errorf("a password, another user, %s %s: %d %s", r.method, r.path, rec.Code, rec.Body)
+		}
+	}
+	// Through the machine's own network address, not loopback: checked too.
+	hr := httptest.NewRequest("GET", "/api/v1/languages", nil)
+	hr.Host, hr.RemoteAddr = "192.0.2.10:7070", "192.0.2.10:50000"
+	hr = hr.WithContext(context.WithValue(hr.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("192.0.2.10"), Port: 7070}))
+	hr.AddCookie(&http.Cookie{Name: "milli_session", Value: cookie})
+	rec := httptest.NewRecorder()
+	p.handler.ServeHTTP(rec, hr)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("another user through the machine's own address: %d %s", rec.Code, rec.Body)
+	}
+
+	// A public URL: a reverse proxy runs as its own user, and is let through.
+	cfg.PublicURL, _ = address.ParsePublicURL("https://milli.example.com")
+	proxied := New(cfg)
+	rec = do(t, proxied, req{method: "POST", path: "/api/v1/session", body: `{"password":"` + testPassword + `"}`,
+		noCookie: true, host: "milli.example.com", origin: "https://milli.example.com", headers: overHTTPSHeaders})
+	if rec.Code == http.StatusForbidden {
+		t.Errorf("a proxy with a public URL: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestSameMachine(t *testing.T) {
+	own := func() []netip.Addr {
+		return []netip.Addr{netip.MustParseAddr("10.1.2.3"), netip.MustParseAddr("2001:db8::3")}
+	}
+	for _, c := range []struct {
+		remote, local string
+		want          bool
+	}{
+		{"127.0.0.1:5000", "127.0.0.1:7070", true},
+		{"[::1]:5000", "[::1]:7070", true},
+		{"[::ffff:127.0.0.1]:5000", "127.0.0.1:7070", true},
+		{"192.0.2.10:5000", "192.0.2.10:7070", true}, // to its own address, from it
+		{"10.1.2.3:5000", "192.0.2.10:7070", true},   // from another of its addresses
+		{"[2001:db8::3]:5000", "[2001:db8::9]:7070", true},
+		{"203.0.113.5:5000", "192.0.2.10:7070", false},
+		{"not an address", "", false},
+	} {
+		if got := sameMachine(c.remote, c.local, own); got != c.want {
+			t.Errorf("sameMachine(%s, %s) = %v, want %v", c.remote, c.local, got, c.want)
+		}
 	}
 }
 
