@@ -211,19 +211,21 @@ func askWhere(p *prompter, ans *setupAnswers) error {
 func askSignIn(p *prompter, login settings.Login, ans *setupAnswers) error {
 	fmt.Fprintln(p.out)
 	fmt.Fprintln(p.out, "4. Password")
+	// A domain (reverse proxy) needs a password: anyone who reaches the proxy reaches Milli.
+	domain := ans.publicURL != ""
 	keep := false
 	var err error
 	switch {
 	case login.Password != nil:
 		keep, err = p.yes("   A password is set. Keep it?", true)
-	case login.NoPassword:
+	case login.NoPassword && !domain:
 		keep, err = p.yes("   Milli has no password. Keep it that way?", true)
 	}
 	if err != nil {
 		return err
 	}
 	if !keep {
-		hash, err := askPassword(p)
+		hash, err := askPassword(p, !domain)
 		if err != nil {
 			return err
 		}
@@ -246,7 +248,7 @@ func showSetup(w io.Writer, ans setupAnswers, hasPassword bool) {
 	}
 	fmt.Fprintf(w, "  Listens on   %s (%s)\n", net.JoinHostPort(ans.host, strconv.Itoa(ans.port)), where)
 	fmt.Fprintf(w, "  Domain       %s\n", cmp.Or(ans.publicURL, "none"))
-	fmt.Fprintf(w, "  Password     %s\n", yesNo(hasPassword, "yes", "none"))
+	fmt.Fprintf(w, "  Password     %s\n", yesNo(hasPassword, "yes", "none (on this machine, only you can use Milli)"))
 	fmt.Fprintf(w, "  Terminal     %s\n", yesNo(ans.allowRemote, "in every browser", "only in a browser on this machine"))
 	if !hasPassword && !address.IsLocal(ans.host) {
 		fmt.Fprintln(w)
@@ -334,6 +336,9 @@ func (a *app) setupDefaults(w io.Writer) error {
 	cfg, err := store.Config()
 	if err != nil {
 		return err
+	}
+	if cfg.PublicURL != "" {
+		return errors.New("config.toml has a domain (public-url), which needs a password: run `milli setup` to choose one")
 	}
 	st, err := store.Settings()
 	if err != nil {

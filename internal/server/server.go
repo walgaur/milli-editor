@@ -109,7 +109,10 @@ type Config struct {
 	Token func() string
 	// Auth is the sign-in: every browser signs in (with the password, or without one when
 	// Milli was set up so). Required.
-	Auth      *auth.Sessions
+	Auth *auth.Sessions
+	// PeerUID says which user opened a connection from this machine (remote and local are
+	// its two ends), for Milli without a password; nil reads /proc (address.PeerUID).
+	PeerUID   func(remote, local string) (int, error)
 	Languages LanguageService
 	Settings  SettingsService
 	Runner    RunService
@@ -151,6 +154,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, ready func()) error
 		Handler:           s.handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
+		ConnContext:       withConnPeer, // who opened each connection (onlyMe)
 		ErrorLog:          slog.NewLogLogger(s.cfg.Log.Handler(), slog.LevelWarn),
 	}
 	errCh := make(chan error, 1)

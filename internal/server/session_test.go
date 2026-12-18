@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -381,5 +383,73 @@ func TestSignInOverPlainHTTP(t *testing.T) {
 	s.handler.ServeHTTP(rec, r)
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("plain-HTTP cookie over HTTPS: %d", rec.Code)
+	}
+}
+
+// Without a password, a connection from this machine gets in only when the user running
+// Milli opened it: another account on the machine is refused, even before signing in.
+func TestOnlyTheUserWithoutAPassword(t *testing.T) {
+	uid, called := os.Getuid(), 0
+	var lookupErr error
+	s, _ := newTestServerWith(t, func(cfg *Config, _ *settings.Store) {
+		cfg.PeerUID = func(string, string) (int, error) { called++; return uid, lookupErr }
+	})
+	signInReq := req{method: "POST", path: "/api/v1/session", body: `{"password":""}`, noCookie: true}
+
+	uid = os.Getuid() + 1 // another user
+	for _, r := range []req{signInReq, {method: "GET", path: "/"}, {method: "GET", path: "/api/v1/languages"}} {
+		if rec := do(t, s, r); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), api.CodeForbidden) {
+			t.Errorf("another user, %s %s: %d %s", r.method, r.path, rec.Code, rec.Body)
+		}
+	}
+	uid, lookupErr = os.Getuid(), os.ErrNotExist // can't tell: refused
+	if rec := do(t, s, signInReq); rec.Code != http.StatusForbidden {
+		t.Errorf("unknown user: %d", rec.Code)
+	}
+	lookupErr = nil
+	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages"}); rec.Code != http.StatusOK {
+		t.Errorf("the user: %d %s", rec.Code, rec.Body)
+	}
+
+	// Another machine (Milli listening on every network): not looked up.
+	called = 0
+	uid = os.Getuid() + 1
+	do(t, s, req{method: "GET", path: "/api/v1/languages", remoteAddr: "203.0.113.5:40000", host: "203.0.113.5:7070"})
+	if called != 0 {
+		t.Error("a connection from another machine was looked up")
+	}
+
+	// With a password, the password decides: anyone may try it.
+	p := newPasswordServer(t)
+	cfg := p.cfg
+	cfg.PeerUID = func(string, string) (int, error) { return os.Getuid() + 1, nil }
+	p = New(cfg)
+	rec := do(t, p, req{method: "POST", path: "/api/v1/session", body: `{"password":"` + testPassword + `"}`, noCookie: true})
+	if rec.Code != http.StatusOK {
+		t.Errorf("with a password, another user signing in: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Through a real connection, with the real lookup (/proc): the user running the test gets in.
+func TestOnlyTheUserOverARealConnection(t *testing.T) {
+	s, _ := newTestServer(t)
+	cfg := s.cfg
+	cfg.PeerUID = nil // the real one
+	s = New(cfg)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, ln, nil) }()
+	t.Cleanup(func() { cancel(); <-done })
+	res, err := http.Get("http://" + ln.Addr().String() + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("the page, as the user running Milli: %d", res.StatusCode)
 	}
 }

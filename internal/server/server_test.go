@@ -180,9 +180,11 @@ func newTestServerWith(t *testing.T, change func(*Config, *settings.Store)) (*Se
 	}
 	t.Cleanup(signIns.Close)
 	cfg := Config{
-		Port:      testPort,
-		Token:     func() string { return testToken },
-		Auth:      signIns,
+		Port:  testPort,
+		Token: func() string { return testToken },
+		Auth:  signIns,
+		// Requests in these tests come from the user running them.
+		PeerUID:   func(string, string) (int, error) { return os.Getuid(), nil },
 		Languages: fakeLanguages{},
 		Settings:  store,
 		Runner:    fakeRunner{},
@@ -751,15 +753,13 @@ func TestRemoteAccess(t *testing.T) {
 			origin: "http://evil.example", body: `{}`}, 403},
 		{"exposed: no session", exposed, req{method: "GET", path: "/api/v1/languages", host: "203.0.113.5:7070", noCookie: true}, 401},
 
-		// Behind a reverse proxy, no password: its domain (public-url) is accepted, others aren't.
-		{"proxy passes the Host", proxied, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com",
-			origin: "https://milli.example.com"}, 200},
-		{"proxy rewrites the Host", proxied, req{method: "GET", path: "/api/v1/languages", host: "127.0.0.1:7070",
-			origin: "https://milli.example.com"}, 200},
-		{"proxy: other domain", proxied, req{method: "GET", path: "/api/v1/languages", host: "evil.example"}, 403},
-		{"proxy: cross origin", proxied, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com",
-			origin: "https://evil.example"}, 403},
-		{"proxy: still works locally", proxied, req{method: "GET", path: "/api/v1/languages"}, 200},
+		// A domain (behind a reverse proxy) needs a password: with none, nothing is answered,
+		// not even on this machine.
+		{"proxy, no password: its domain", proxied, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com",
+			origin: "https://milli.example.com"}, 403},
+		{"proxy, no password: Host rewritten", proxied, req{method: "GET", path: "/api/v1/languages", host: "127.0.0.1:7070",
+			origin: "https://milli.example.com"}, 403},
+		{"proxy, no password: locally", proxied, req{method: "GET", path: "/api/v1/languages"}, 403},
 
 		// With a password, any domain: the session guards everything.
 		{"password: any domain", withPassword, req{method: "GET", path: "/api/v1/languages", host: "milli.example.com",

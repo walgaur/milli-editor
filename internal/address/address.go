@@ -1,6 +1,7 @@
 // Package address knows where Milli can be reached: the host it listens on, the links to
-// open it at, its public URL behind a proxy, and opening the listening socket. The server,
-// the CLI and the tray share it.
+// open it at, its public URL behind a proxy, and opening the listening socket; and which
+// user opened a connection from this machine (peer.go). The server, the CLI and the tray
+// share it.
 package address
 
 import (

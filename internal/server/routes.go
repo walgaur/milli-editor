@@ -96,9 +96,10 @@ func (s *Server) routes() http.Handler {
 	root.Handle("/api/", s.requireAuth(h.requireEditor(mux)))
 	root.Handle("/", s.cfg.WebUI)
 
-	// Every request: without a password, the Host can't be another site's name (DNS
-	// rebinding); a cross-origin request is refused; browsers get the security headers.
-	return s.securityHeaders(s.checkHost(s.checkOrigin(root)))
+	// Every request: without a password, only this machine's user who runs Milli gets in
+	// from this machine, and the Host can't be another site's name (DNS rebinding); a
+	// cross-origin request is refused; browsers get the security headers.
+	return s.securityHeaders(s.onlyMe(s.checkHost(s.checkOrigin(root))))
 }
 
 // allowedMethods lists the methods that have a route for r's path (GET brings HEAD).

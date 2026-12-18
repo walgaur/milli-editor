@@ -74,6 +74,9 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 	if err != nil {
 		return err
 	}
+	if at.Public != nil && login.Password == nil {
+		return errDomainNeedsPassword
+	}
 	if _, err := store.Token(); err != nil { // the tray's, made the first time
 		return err
 	}
@@ -110,6 +113,12 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 
 // errNotSetUp: Milli starts only once `milli setup` has run (it decides the password).
 var errNotSetUp = errors.New("not set up yet: run `milli setup` first (`milli setup --defaults` sets it up without questions)")
+
+// errDomainNeedsPassword: behind a domain (a reverse proxy), anyone who reaches the proxy
+// reaches Milli, so it needs a password. Without one, only the user running Milli on this
+// machine can use it (the server checks who opened each connection).
+var errDomainNeedsPassword = errors.New("a domain (public-url) needs a password: " +
+	"set one with `milli password set`, or remove the domain with `milli config unset public-url`")
 
 // listenAddress is where to listen: the flags, else config.toml, else the defaults. Milli
 // never picks a port by itself: a busy port is an error that says what to do.

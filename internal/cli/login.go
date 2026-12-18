@@ -32,7 +32,11 @@ func (a *app) passwordCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			hash, err := askPassword(p)
+			cfg, err := store.Config()
+			if err != nil {
+				return err
+			}
+			hash, err := askPassword(p, cfg.PublicURL == "")
 			if err != nil {
 				return err
 			}
@@ -99,14 +103,22 @@ func setLoginPassword(l *settings.Login, hash *settings.PasswordHash) {
 
 // askPassword asks for a new password (twice) until it's good, and returns its hash; nil
 // when it's left empty on purpose (no password).
-func askPassword(p *prompter) (*settings.PasswordHash, error) {
+func askPassword(p *prompter, noneAllowed bool) (*settings.PasswordHash, error) {
 	fmt.Fprintf(p.out, "At least %d characters, with an uppercase and a lowercase letter, a number and a symbol.\n",
 		auth.MinPasswordLength)
-	fmt.Fprintln(p.out, "Leave it empty for no password.")
+	if noneAllowed {
+		fmt.Fprintln(p.out, "Leave it empty for no password.")
+	} else {
+		fmt.Fprintln(p.out, "Milli has a domain (public-url), so it needs a password.")
+	}
 	for {
 		pw, err := p.secret("New password: ")
 		if err != nil {
 			return nil, err
+		}
+		if pw == "" && !noneAllowed {
+			fmt.Fprintln(p.out, "A domain needs a password. Try again.")
+			continue
 		}
 		if pw == "" {
 			none, err := p.yes("No password: anyone who can reach Milli can use it. Is that what you want?", false)

@@ -129,7 +129,7 @@ Left: save state, cursor position (click to go to a line) and tab size. Right: e
 
 ## Commands
 
-**Before the first start, run `milli setup`.** It asks where Milli listens, the port, the domain of a reverse proxy (if any), the password (or none) and the terminal, with a default for each: press Enter to take it. Milli won't start until it has run; `milli setup --defaults` sets it up without questions (this machine only, port 7070, no password). Run `milli setup` again any time to change something: Enter keeps what's set.
+**Before the first start, run `milli setup`.** It asks where Milli listens, the port, the domain of a reverse proxy (if any), the password (or none; a domain needs one) and the terminal, with a default for each: press Enter to take it. Milli won't start until it has run; `milli setup --defaults` sets it up without questions (this machine only, port 7070, no password). Run `milli setup` again any time to change something: Enter keeps what's set.
 
 `milli` prints the link, `http://localhost:7070/` by default. Opening it shows the sign-in screen: type the password, or, without one, just press **Sign in**.
 
@@ -161,7 +161,7 @@ The service is a normal systemd user unit, so `systemctl --user status milli` an
 Milli has no modes: where it listens and whether it has a password are your choices, made in `milli setup`.
 
 - **Where it listens.** **This machine only** (`127.0.0.1`, the default): only this computer can connect, directly. From elsewhere you reach it through a reverse proxy or an SSH tunnel on this machine. **Every network** (`0.0.0.0`): other machines connect directly, on your home network for instance.
-- **The password.** With one, every browser signs in with it. Without one, signing in is just pressing **Sign in**: anyone who can reach Milli can use it, and run anything as you. That's fine on your own computer; for anything reachable from other machines, set a password. `milli setup` warns when there's none on every network.
+- **The password.** With one, every browser signs in with it. Without one, signing in is just pressing **Sign in**, and on this machine only your own user can use Milli: other accounts on it (another login, a service, a container sharing the machine's network) are refused. From other machines (**every network**), anyone who can reach it can use it, and run anything as you: fine on a network you trust, and `milli setup` warns about it. A domain (a reverse proxy in front) needs a password.
 - **HTTPS** is up to you. Milli doesn't deal with certificates; put a reverse proxy in front for HTTPS. Over plain HTTP, the password and your code can be read by anyone on the network in between. On your home network, or through Tailscale or an SSH tunnel (both encrypt), plain HTTP is fine.
 
 ### Examples
@@ -215,7 +215,7 @@ Milli has no modes: where it listens and whether it has a password are your choi
 
 ### Signing in
 
-Open Milli's address: it asks for the password (and the code from your app). A wrong one is refused without saying which part was wrong. Without a password, press **Sign in**.
+Open Milli's address: it asks for the password. A wrong one is refused without saying which part was wrong. Without a password, press **Sign in**.
 
 - **One browser at a time.** Signing in from another browser while Milli is open in one asks first: **Open it here?** names the other browser's address and when it signed in. **Open here** closes Milli there (its unsaved changes are lost, and that page says where Milli was opened); **Cancel** leaves it be. If it wasn't you, change the password (below).
 - **Log out** is the icon at the right end of the top bar (and in Ctrl+K). With unsaved changes it asks first.
@@ -233,7 +233,7 @@ Everything about signing in is changed in a terminal on the machine, never from 
 ### How it stays safe
 
 - **Every request needs the signed-in session,** except the sign-in page itself and the page's own files. The session's cookie can't be read by scripts, is sent only to Milli's own address, and ends with the browser. Milli keeps only a hash of it. Over HTTPS, the cookie is also sent only over HTTPS, browsers are told to use only HTTPS for your domain from then on, and a page at your address over plain HTTP can't change anything.
-- **Requests must come from Milli's own page,** so other sites can't make your browser use it. Without a password, Milli also answers only to `localhost`, an IP address or your `public-url`, so a website can't point a name of its own at your Milli and sign in. The page runs only Milli's own code (a strict Content-Security-Policy), so a file name or program output that looks like HTML can't run as code in it.
+- **Requests must come from Milli's own page,** so other sites can't make your browser use it. Without a password, Milli also answers only to `localhost` or an IP address, so a website can't point a name of its own at your Milli and sign in; and from this machine, only to your own user's programs (Linux says which user opened each connection), so other accounts on the machine can't get in either. The page runs only Milli's own code (a strict Content-Security-Policy), so a file name or program output that looks like HTML can't run as code in it.
 - **What's yours to look after:** the machine around Milli, and who can reach it. If someone has your password, they have what your user has on that machine, so don't keep credentials there that reach further (on AWS: no IAM role on the instance, no `~/.aws` keys).
 
 ## Top bar icon

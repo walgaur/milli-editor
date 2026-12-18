@@ -100,10 +100,11 @@ A second Ctrl+C ends Milli at once.
 `server/routes.go` lists every route in one place. A request passes through these layers, outermost first:
 
 1. `securityHeaders`: `nosniff`, no framing, no referrer, the Content-Security-Policy (only Milli's own scripts), and over HTTPS `Strict-Transport-Security`.
-2. `checkHost`: without a password, the `Host` must be `localhost`, an IP address or the public URL's host. This blocks DNS rebinding (another site's name pointed at this machine, whose page could otherwise sign in). With a password, any `Host` is fine.
-3. `checkOrigin`: a request with an `Origin` must come from the page's own address.
-4. `/api/v1/session` and `/session/takeover` (signing in, `handlers_session.go`) answer without a session.
-5. The rest of `/api/`:
+2. `onlyMe`: without a password, a connection from this machine is accepted only when the user running Milli opened it. Linux lists each TCP socket's owner in `/proc/net/tcp`; `address.PeerUID` finds the client's socket there, once per connection (`withConnPeer`). If it can't tell, the request is refused.
+3. `checkHost`: without a password, the `Host` must be `localhost` or an IP address, and a public URL isn't allowed at all (a domain needs a password). This blocks DNS rebinding (another site's name pointed at this machine, whose page could otherwise sign in). With a password, any `Host` is fine.
+4. `checkOrigin`: a request with an `Origin` must come from the page's own address.
+5. `/api/v1/session` and `/session/takeover` (signing in, `handlers_session.go`) answer without a session.
+6. The rest of `/api/`:
    1. `requireAuth`: the session cookie (`__Host-milli_session` over HTTPS, `milli_session` over plain HTTP), or the token cookie (`milli_token`) only for what the tray does (`GET /runs`, `POST /run/{id}/stop`) straight from this machine (`trayRequest`). A request with the session runs within the session's context, so it ends (event stream, terminal) when the session does.
    2. `requireEditor`: changes are accepted only from the page that has the editor (see below).
    3. The route.
@@ -208,12 +209,13 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
 
 - Milli listens on `127.0.0.1` unless `--host` says otherwise. When it can be reached over plain HTTP, it warns at startup.
 - **Every browser signs in** (`milli setup` decides how): with the password (PBKDF2-SHA256, 600,000 rounds); or, set up without a password, by pressing Sign in. HTTPS is up to whoever runs Milli (a reverse proxy in front); sign-in works without it.
+- **Without a password, being the user is the proof.** From this machine, only connections opened by the user running Milli get in (`onlyMe`): other accounts (another login, a service, a container on the host's network) are refused. A public URL (a reverse proxy, which another user usually runs) needs a password: setup asks for one, `config set public-url` and `password set` refuse to leave it without, and `serve` won't start so. Listening on every network without a password is allowed, with a warning.
 - **One session at a time.** A sign-in while another session is alive (a page has it open, or closed it less than a minute ago) gets a ticket instead (256 random bits, one minute, voided by any change to `login.toml`); `POST /session/takeover` with it ends the other session and starts this one. The session ends when no page has had it open for a minute, with a password when unused for the sign-out time, on Log out, or when the CLI signs everyone out (`login.toml`'s mark, which every password change sets). The page reloads when it's signed out, so nothing of the code stays in that browser.
 - **The session id** (256 random bits) is only in the browser's cookie (`HttpOnly`, `SameSite=Strict`, no expiry; over HTTPS — directly or `X-Forwarded-Proto: https` — it's `Secure` and named `__Host-milli_session`, otherwise `milli_session`); `session.toml` keeps its SHA-256. A sign-in is refused if `login.toml` changed while its password was being checked, so one checked against an old password can't outlive `milli password set`. Over HTTPS, a change or a terminal must come from an `https://` page. Nothing about signing in can be changed from the page. `TestEveryRouteNeedsSignIn` checks every route in `routes.go` refuses without a session.
 - **The token** is never in a link and works only for the tray's two requests made straight from this machine (no forwarding headers).
 - **The terminal** works in a browser on another machine (a non-loopback address, or through a proxy: forwarding headers) only when Settings allows it.
 - The Content-Security-Policy lets the page run only its own scripts (no inline script, no eval; WebAssembly is allowed for the themes' syntax engine), so text shown by mistake as HTML can't run.
-- Without a password, the `Host` header must be `localhost`, an IP address or the `--public-url` host, which blocks DNS rebinding. A request with an `Origin` must come from the page's own address.
+- Without a password, the `Host` header must be `localhost` or an IP address, which blocks DNS rebinding. A request with an `Origin` must come from the page's own address.
 - Paths from the page are relative to the open folder. Absolute paths, `..`, and symlinks that lead outside the folder are rejected.
 - Opening a folder never makes git run commands from it: git's `fsmonitor` is turned off, and repository-defined filters are disabled.
 - Run work folders are private to the user.

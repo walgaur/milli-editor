@@ -190,7 +190,21 @@ func (a *app) configUpdate(w io.Writer, key configKey, change func(*settings.Con
 	if err != nil {
 		return err
 	}
-	if err := store.UpdateConfig(change); err != nil {
+	login, err := store.Login()
+	if err != nil {
+		return err
+	}
+	if err := store.UpdateConfig(func(c *settings.Config) error {
+		if err := change(c); err != nil {
+			return err
+		}
+		// Set up without a password: a domain would open Milli to anyone reaching it.
+		// (Not set up yet: setup asks for a password then.)
+		if c.PublicURL != "" && login.SetUp() && login.Password == nil {
+			return errDomainNeedsPassword
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	cfg, err := store.Config()

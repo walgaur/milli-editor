@@ -5,9 +5,13 @@ import (
 	"crypto/subtle"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"os"
 	"strings"
+	"sync"
 
+	"milli/internal/address"
 	"milli/internal/api"
 )
 
@@ -51,38 +55,109 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 // checkHost refuses a request whose Host could be another site's name pointing at this
 // machine (DNS rebinding: a page on evil.example, its name now resolving to 127.0.0.1, is
 // "the same site" as Milli to the browser). That matters only without a password, when
-// such a page could sign in: then the Host must be localhost, an IP address (a page can't
-// be at an address it doesn't have), or the public URL's host. With a password, any
-// address or domain the user reaches Milli by is fine: the session guards everything, and
-// a browser never sends it to another site.
+// such a page could sign in: then the Host must be localhost or an IP address (a page
+// can't be at an address it doesn't have), and a domain (public URL) isn't allowed at all,
+// as a reverse proxy in front makes Milli reachable by anyone who reaches the proxy. With
+// a password, any address or domain the user reaches Milli by is fine: the session guards
+// everything, and a browser never sends it to another site.
 func (s *Server) checkHost(next http.Handler) http.Handler {
-	public := ""
-	if u := s.cfg.PublicURL; u != nil {
-		public = u.Host
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.cfg.Auth.NeedsPassword() && !trustedHost(r.Host, public) {
-			writeError(w, http.StatusForbidden, api.CodeForbidden,
-				"Milli has no password, so it only answers to localhost, an IP address or its public-url: "+
-					"set public-url to this domain (`milli config set public-url`), or set a password (`milli password set`).")
-			return
+		if !s.cfg.Auth.NeedsPassword() {
+			if s.cfg.PublicURL != nil {
+				writeError(w, http.StatusForbidden, api.CodeForbidden,
+					"Milli has a domain (public-url) but no password, and a domain needs one: "+
+						"set a password (`milli password set`), or remove the domain (`milli config unset public-url`).")
+				return
+			}
+			if !trustedHost(r.Host) {
+				writeError(w, http.StatusForbidden, api.CodeForbidden,
+					"Milli has no password, so it only answers to localhost or an IP address: "+
+						"set a password (`milli password set`) to use it by a name.")
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
 // trustedHost reports whether a Host header can't be a name someone else controls:
-// localhost, an IP address, or the public URL's host.
-func trustedHost(hostport, public string) bool {
-	if public != "" && strings.EqualFold(hostport, public) {
-		return true
-	}
+// localhost or an IP address.
+func trustedHost(hostport string) bool {
 	h := hostport
 	if host, _, err := net.SplitHostPort(hostport); err == nil {
 		h = host
 	}
 	h = strings.Trim(h, "[]")
 	return strings.EqualFold(h, "localhost") || net.ParseIP(h) != nil
+}
+
+// onlyMe refuses, when Milli has no password, a connection from this machine that another
+// user opened. Without a password, being on this machine is the only proof of who you are,
+// and other accounts are on it too: another login, a service, a container sharing the
+// machine's network. Linux says which user opened each connection (address.PeerUID); it's
+// looked up once per connection. Connections from other machines are left to checkHost
+// (Milli listening on every network without a password is the user's choice, warned
+// about by setup).
+func (s *Server) onlyMe(next http.Handler) http.Handler {
+	me := os.Getuid()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.Auth.NeedsPassword() || !loopbackPeer(r.RemoteAddr) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		uid, err := s.peerUID(r)
+		if err != nil {
+			s.cfg.Log.Warn("couldn't tell which user connected, so the request was refused", "remote", r.RemoteAddr, "err", err)
+		}
+		if err != nil || uid != me {
+			writeError(w, http.StatusForbidden, api.CodeForbidden,
+				"Milli has no password, so on this machine only the user who runs it can use it. "+
+					"To let others in, set a password: `milli password set`.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// loopbackPeer reports whether a request's connection came from this machine.
+func loopbackPeer(remote string) bool {
+	ap, err := netip.ParseAddrPort(remote)
+	return err == nil && ap.Addr().Unmap().IsLoopback()
+}
+
+// connPeer is who opened a connection, looked up the first time a request on it needs it.
+type connPeer struct {
+	once sync.Once
+	uid  int
+	err  error
+}
+
+type connPeerKey struct{}
+
+// withConnPeer gives each connection a place for its connPeer (http.Server.ConnContext).
+func withConnPeer(ctx context.Context, _ net.Conn) context.Context {
+	return context.WithValue(ctx, connPeerKey{}, &connPeer{})
+}
+
+// peerUID is the user that opened r's connection.
+func (s *Server) peerUID(r *http.Request) (int, error) {
+	lookup := s.cfg.PeerUID
+	if lookup == nil {
+		lookup = address.PeerUID
+	}
+	find := func() (int, error) {
+		local := "" // unknown: address.PeerUID refuses it
+		if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+			local = a.String()
+		}
+		return lookup(r.RemoteAddr, local)
+	}
+	p, ok := r.Context().Value(connPeerKey{}).(*connPeer)
+	if !ok {
+		return find() // not served by Serve (tests)
+	}
+	p.once.Do(func() { p.uid, p.err = find() })
+	return p.uid, p.err
 }
 
 // checkOrigin rejects cross-origin requests: a present Origin must be the page's own

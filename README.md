@@ -33,7 +33,7 @@ milli setup             # once: where it listens, the password (or none), and th
 milli                   # start, then open the link it prints (Ctrl+C stops it)
 ```
 
-`milli setup --defaults` skips the questions: this machine only, port 7070, no password.
+`milli setup --defaults` skips the questions: this machine only, port 7070, no password (only your user can use it).
 
 Or keep it running in the background, starting at every login:
 
