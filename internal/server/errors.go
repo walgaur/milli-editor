@@ -31,6 +31,7 @@ var errorCodes = []struct {
 	{[]error{workspace.ErrExists}, http.StatusConflict, api.CodeExists},
 	{[]error{runner.ErrStdinClosed}, http.StatusConflict, api.CodeStdinClosed},
 	{[]error{workspace.ErrBinary}, http.StatusUnprocessableEntity, api.CodeBinaryFile},
+	{[]error{workspace.ErrNotAFile}, http.StatusUnprocessableEntity, api.CodeBadRequest},
 	{[]error{workspace.ErrTooLarge}, http.StatusUnprocessableEntity, api.CodeFileTooLarge},
 	{[]error{testcases.ErrTooLarge}, http.StatusRequestEntityTooLarge, api.CodeCaseTooLarge},
 	{[]error{testcases.ErrUnreadable}, http.StatusUnprocessableEntity, api.CodeCasesUnreadable},

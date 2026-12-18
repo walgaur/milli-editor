@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -179,6 +180,33 @@ func TestReadConstraints(t *testing.T) {
 				t.Fatalf("Read(%q) err = %v, want %v", tt.rel, err, tt.wantErr)
 			}
 		})
+	}
+}
+
+// A named pipe in the folder (a hostile archive's main.cpp, say): opening or saving it is
+// refused at once instead of waiting for ever for the pipe's other end.
+func TestNamedPipeIsRefused(t *testing.T) {
+	root := newRoot(t)
+	f := Files{root: root}
+	if err := syscall.Mkfifo(filepath.Join(root, "main.cpp"), 0o644); err != nil {
+		t.Skip("no named pipes here:", err)
+	}
+	must(t, os.Link(filepath.Join(root, "main.cpp"), filepath.Join(root, "same.cpp"))) // written in place
+	for name, op := range map[string]func() error{
+		"read":                    func() error { _, err := f.Read("main.cpp"); return err },
+		"save, checking":          func() error { _, err := f.Save("main.cpp", "x", "abc"); return err },
+		"save over a hard-linked": func() error { _, err := f.Save("same.cpp", "x", ""); return err },
+	} {
+		done := make(chan error, 1)
+		go func() { done <- op() }()
+		select {
+		case err := <-done:
+			if !errors.Is(err, ErrNotAFile) {
+				t.Errorf("%s: %v, want ErrNotAFile", name, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: waited on the pipe", name)
+		}
 	}
 }
 

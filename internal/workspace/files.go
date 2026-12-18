@@ -82,6 +82,9 @@ func (f Files) Read(rel string) (api.FileContent, error) {
 	if info.IsDir() {
 		return api.FileContent{}, fmt.Errorf("%s: %w", rel, ErrIsDir)
 	}
+	if !info.Mode().IsRegular() {
+		return api.FileContent{}, fmt.Errorf("%s: %w", rel, ErrNotAFile)
+	}
 	if info.Size() > MaxFileSize {
 		return api.FileContent{}, fmt.Errorf("%s is %d MB: %w", rel, info.Size()>>20, ErrTooLarge)
 	}
@@ -153,6 +156,9 @@ func writeFile(path string, data []byte) error {
 	if info, err := os.Stat(path); err == nil {
 		if info.IsDir() {
 			return ErrIsDir
+		}
+		if !info.Mode().IsRegular() {
+			return ErrNotAFile // writing in place (hard links) would wait on a pipe
 		}
 		perm = info.Mode().Perm()
 		if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
@@ -250,12 +256,20 @@ func (f Files) resolveEntry(rel string) (string, error) {
 	return filepath.Join(dir, name), nil
 }
 
+// readLimited reads a regular file of at most MaxFileSize. It's opened without waiting
+// (O_NONBLOCK: opening a named pipe would otherwise wait for a writer), and what was opened
+// is checked: the path may have been replaced since it was looked at.
 func readLimited(abs string) ([]byte, error) {
-	file, err := os.Open(abs)
+	file, err := os.OpenFile(abs, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
+	if info, err := file.Stat(); err != nil {
+		return nil, err
+	} else if !info.Mode().IsRegular() {
+		return nil, ErrNotAFile
+	}
 	data, err := io.ReadAll(io.LimitReader(file, MaxFileSize+1))
 	if err != nil {
 		return nil, err
@@ -301,6 +315,8 @@ func mapFSError(err error, rel string) error {
 		return nil
 	case errors.Is(err, ErrTooLarge):
 		return fmt.Errorf("%s: %w", rel, ErrTooLarge)
+	case errors.Is(err, ErrNotAFile):
+		return fmt.Errorf("%s: %w", rel, ErrNotAFile)
 	case errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("%s: %w", rel, ErrNotFound)
 	case errors.Is(err, fs.ErrExist):
