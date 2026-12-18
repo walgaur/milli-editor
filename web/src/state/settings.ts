@@ -141,7 +141,11 @@ export function cancelPreview(): void {
   store.set({ settings: base });
 }
 
-/** Applies a change immediately and persists it (browser copy and disk after a pause). */
+/**
+ * Applies a change immediately and persists it (browser copy and disk after a pause).
+ * `mutate` must set values, never derive them from the draft (`d.x = !d.x`): after a
+ * conflict it's applied again on top of the settings on disk, which may already have it.
+ */
 export function updateSettings(mutate: (draft: Settings) => void): void {
   // A preview in progress ends here: the change applies to the saved settings.
   clearTimeout(previewTimer);

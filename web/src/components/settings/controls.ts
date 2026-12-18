@@ -5,6 +5,7 @@ import type { EditorEngineId, Settings } from '../../api/types';
 import { colorThemeId } from '../../engines/themes';
 import { store } from '../../state/appState';
 import { installedFonts } from '../../state/fonts';
+import { changeFontSize } from '../../state/keybindings';
 import { resizeLayout } from '../../state/layout';
 import { updateSettings } from '../../state/settings';
 import { ACCENT_PRESETS, EDITOR_ENGINES, FONT_SIZE_MAX, FONT_SIZE_MIN, STATUS_ITEMS, TERMINAL_THEMES } from '../../state/settingsDefaults';
@@ -33,10 +34,7 @@ export class Controls {
 
   fontSizeStepper(): HTMLElement {
     const value = h('span', { class: 'stepper-value' });
-    const step = (delta: number) => () =>
-      updateSettings((d) => {
-        d.editor.fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, d.editor.fontSize + delta));
-      });
+    const step = (delta: number) => () => changeFontSize(delta);
     const minus = this.iconButton('minus', 'Decrease font size', step(-1));
     const plus = this.iconButton('plus', 'Increase font size', step(1));
     this.syncers.push(() => {
@@ -74,7 +72,10 @@ export class Controls {
 
   toggle(get: (s: Settings) => boolean, set: (draft: Settings, value: boolean) => void): HTMLElement {
     const sw = h('button', { class: 'switch', attrs: { role: 'switch' } }, [h('span', { class: 'switch-knob' })]);
-    sw.addEventListener('click', () => updateSettings((d) => set(d, !get(d))));
+    sw.addEventListener('click', () => {
+      const on = !get(store.get().settings);
+      updateSettings((d) => set(d, on));
+    });
     this.syncers.push(() => {
       const on = get(store.get().settings);
       sw.classList.toggle('on', on);

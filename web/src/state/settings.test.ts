@@ -31,6 +31,7 @@ vi.mock('../api/client', async (importOriginal) => {
 
 const { store } = await import('./appState');
 const { cancelPreview, previewSettings, settingsSaved, updateSettings } = await import('./settings');
+const { changeFontSize } = await import('./keybindings');
 
 /** Lets every save that reached the server finish, until none is left. */
 async function finishSaves(): Promise<void> {
@@ -106,5 +107,15 @@ describe('saving settings', () => {
     expect(server.saved.at(-1)?.editor.fontSize).toBe(18);
     expect(store.get().toast?.kind).toBe('info');
     expect(store.get().settings.version).toBe(String(server.version));
+  });
+
+  it('a step applied again after a conflict sets the same size, not one more step', async () => {
+    const size = store.get().settings.editor.fontSize;
+    // settings.toml changed meanwhile, and already has the bigger size (the same change, saved elsewhere).
+    server.saved.push({ ...store.get().settings, editor: { ...store.get().settings.editor, fontSize: size + 1 } });
+    server.version = 7;
+    changeFontSize(1);
+    await finishSaves();
+    expect(server.saved.at(-1)?.editor.fontSize).toBe(size + 1);
   });
 });

@@ -280,10 +280,9 @@ export interface AppActionHandlers {
 
 /** Changes the font size by `delta` (0 = reset), clamped and persisted. */
 export function changeFontSize(delta: number): void {
-  updateSettings((d) => {
-    const next = delta === 0 ? defaultSettings().editor.fontSize : d.editor.fontSize + delta;
-    d.editor.fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, next));
-  });
+  const next = delta === 0 ? defaultSettings().editor.fontSize : store.get().settings.editor.fontSize + delta;
+  const size = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, next));
+  updateSettings((d) => (d.editor.fontSize = size));
 }
 
 /** True while the settings modal records a new shortcut (the dispatcher stands aside). */
@@ -309,7 +308,10 @@ export function installKeybindings(app: AppActionHandlers): void {
     fontIncrease: () => changeFontSize(1),
     fontDecrease: () => changeFontSize(-1),
     fontReset: () => changeFontSize(0),
-    toggleMinimap: () => updateSettings((d) => (d.editor.minimap = !d.editor.minimap)),
+    toggleMinimap: () => {
+      const on = !store.get().settings.editor.minimap;
+      updateSettings((d) => (d.editor.minimap = on));
+    },
     toggleTimer: () => toggleTimer(),
     toggleZen: () => toggleZen(),
     toggleTerminal: () => toggleTerminal(),
@@ -387,10 +389,9 @@ const TERMINAL_KEYS = new Set<ActionId>([
 
 /** Changes the terminal's own font size by `delta` (0 = reset); the editor's stays as it is. */
 export function changeTerminalFontSize(delta: number): void {
-  updateSettings((d) => {
-    const next = delta === 0 ? defaultTerminal().fontSize : d.terminal.fontSize + delta;
-    d.terminal.fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, next));
-  });
+  const next = delta === 0 ? defaultTerminal().fontSize : store.get().settings.terminal.fontSize + delta;
+  const size = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, next));
+  updateSettings((d) => (d.terminal.fontSize = size));
 }
 
 /** Text boxes where the line actions work outside the editor. */

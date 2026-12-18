@@ -76,9 +76,10 @@ export function mountStatusbar(parent: HTMLElement): void {
     const engineLabel = engineName(engineId);
     togglePicker(el, `Color theme · ${engineLabel}`, colorThemeMenu(engineId));
   });
-  const themeToggle = item('theme-toggle', '', () =>
-    updateSettings((d) => (d.editor.theme = d.editor.theme === 'dark' ? 'light' : 'dark')),
-  );
+  const themeToggle = item('theme-toggle', '', () => {
+    const next = store.get().settings.editor.theme === 'dark' ? 'light' : 'dark';
+    updateSettings((d) => (d.editor.theme = next));
+  });
   const fontDown = h('button', {
     class: 'status-icon-btn',
     title: '',
@@ -196,11 +197,13 @@ export function mountStatusbar(parent: HTMLElement): void {
 /** The status bar's items, ticked when shown: picking one turns it on or off. */
 function statusBarMenu(): MenuEntry[] {
   const editor = store.get().settings.editor;
-  const toggle = (id: string): void =>
+  const toggle = (id: string): void => {
+    const hide = !store.get().settings.editor.statusBarHidden.includes(id);
     updateSettings((d) => {
-      const hidden = d.editor.statusBarHidden;
-      d.editor.statusBarHidden = hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id];
+      const rest = d.editor.statusBarHidden.filter((x) => x !== id);
+      d.editor.statusBarHidden = hide ? [...rest, id] : rest;
     });
+  };
   return [
     { heading: 'Show in the status bar' },
     ...STATUS_ITEMS.map((item) => ({
@@ -211,7 +214,10 @@ function statusBarMenu(): MenuEntry[] {
     {
       label: 'System usage',
       checked: editor.showSystemUsage,
-      run: () => updateSettings((d) => (d.editor.showSystemUsage = !d.editor.showSystemUsage)),
+      run: () => {
+        const on = !store.get().settings.editor.showSystemUsage;
+        updateSettings((d) => (d.editor.showSystemUsage = on));
+      },
     },
   ];
 }
