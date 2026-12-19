@@ -158,12 +158,11 @@ export function timerButton(): HTMLElement {
       onClose: () => {
         floating = null;
         panel = null;
-        window.removeEventListener('resize', place);
       },
+      place,
     });
     render();
-    place();
-    window.addEventListener('resize', place);
+    place(); // with what render put in it
     primary.focus({ preventScroll: true });
   }
 

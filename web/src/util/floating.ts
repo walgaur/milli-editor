@@ -12,6 +12,8 @@ export interface FloatingOptions {
   anchor?: HTMLElement;
   /** Close when the window resizes or loses focus, and when anything scrolls (menus). */
   closeOnWindowChange?: boolean;
+  /** Puts it in place: as it opens, and again whenever the window resizes (panels). */
+  place?(): void;
   /** Other keys while it's open (e.g. arrows in a menu), seen before the page sees them. */
   onKey?(e: KeyboardEvent): void;
   /** Just before it closes (while focus is still where it was in it). */
@@ -40,6 +42,7 @@ export function openFloating(el: HTMLElement, opts: FloatingOptions = {}): Float
     window.removeEventListener('blur', onWindow);
     window.removeEventListener('resize', onWindow);
     document.removeEventListener('scroll', onWindow, true);
+    window.removeEventListener('resize', onResize);
     const hadFocus = el.contains(document.activeElement);
     el.remove();
     anchor?.setAttribute('aria-expanded', 'false');
@@ -63,6 +66,7 @@ export function openFloating(el: HTMLElement, opts: FloatingOptions = {}): Float
       opts.onKey?.(e);
     }
   };
+  const onResize = (): void => opts.place?.();
   const onWindow = (e: Event): void => {
     // Its own scrolling (a long list in a menu) isn't the page moving under it.
     if (e.type === 'scroll' && e.target instanceof Node && el.contains(e.target)) return;
@@ -70,6 +74,8 @@ export function openFloating(el: HTMLElement, opts: FloatingOptions = {}): Float
   };
 
   document.body.append(el);
+  opts.place?.();
+  if (opts.place) window.addEventListener('resize', onResize);
   anchor?.setAttribute('aria-expanded', 'true');
   document.addEventListener('pointerdown', onPointer, true);
   document.addEventListener('keydown', onKey, true);

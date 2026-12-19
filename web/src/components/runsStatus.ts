@@ -62,6 +62,7 @@ export function runsStatus(): HTMLElement {
     panel = h('div', { class: 'popover sys-panel runs-panel', attrs: { role: 'dialog', 'aria-label': 'Running programs' } });
     floating = openFloating(panel, {
       anchor: button,
+      place: placePanel,
       onClose: () => {
         floating = null;
         panel = null;
@@ -189,7 +190,6 @@ export function runsStatus(): HTMLElement {
       ticker = undefined;
     }
   });
-  window.addEventListener('resize', () => placePanel());
 
   return button;
 }

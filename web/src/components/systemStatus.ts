@@ -106,6 +106,7 @@ export function systemStatus(): HTMLElement {
     panel = h('div', { class: 'popover sys-panel', attrs: { role: 'dialog', 'aria-label': 'System usage' } });
     floating = openFloating(panel, {
       anchor: button,
+      place: placePanel,
       onClose: () => {
         floating = null;
         panel = null;
@@ -246,7 +247,6 @@ export function systemStatus(): HTMLElement {
       if (!on) closePanel();
     },
   );
-  window.addEventListener('resize', () => placePanel());
 
   return el;
 }
