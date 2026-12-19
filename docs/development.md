@@ -18,7 +18,7 @@ make build          # frontend + a self-contained binary at bin/milli
 | `make test-short` | The quick check while working: `go test -short ./...` (no race detector; real programs aren't compiled and run) |
 | `make e2e` | Builds, then drives the real `milli` in Chrome with Playwright (`web/e2e`) |
 | `make lint` | `gofmt`, `go vet`, staticcheck, `golangci-lint` if installed, and for the frontend Biome and knip (unused files, exports and dependencies) |
-| `make rules` | Writes the page's copies of the settings rules and types (`web/src/state/settingsRules.gen.ts`, `web/src/api/settings.gen.ts`) after a change in `internal/settings/rules.go` or `internal/api/settings.go`; a test fails when they're stale |
+| `make rules` | After a change in `internal/api` or `internal/settings/rules.go`: writes the page's copies of the settings rules and types (`web/src/state/settingsRules.gen.ts`, `web/src/api/settings.gen.ts`) and the check of its other API types (`web/src/api/shapes.gen.ts`); a test fails when they're stale |
 | `make snapshot` | Full local dry run of a GitHub release (binaries, `.tar.gz`, `.rpm`, `.deb`) into `dist/`. Needs [goreleaser](https://goreleaser.com/install/) |
 
 `milli serve --web-dir web/dist` (or `MILLI_WEB_DIR`) serves the frontend from a folder instead of the embedded copy.

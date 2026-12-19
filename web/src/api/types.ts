@@ -1,7 +1,7 @@
 // JSON shapes of the /api/v1 contract, as the page uses them: they match the Go types in
-// internal/api. Request bodies the client builds inline (a folder to make, a terminal to
-// start…) aren't all written out here. The settings types are generated from Go
-// (settings.gen.ts, by `make rules`).
+// internal/api, field for field (shapes.gen.ts makes the compiler check that). Request
+// bodies the client builds inline (a folder to make, a terminal to start…) aren't all
+// written out here. The settings types are generated from Go (settings.gen.ts, by `make rules`).
 export type {
   AutoSave,
   EditorEngineId,

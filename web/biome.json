@@ -9,6 +9,7 @@
       "!src/engines/vscode/grammars",
       "!src/state/settingsRules.gen.ts",
       "!src/api/settings.gen.ts",
+      "!src/api/shapes.gen.ts",
       "!e2e/.report",
       "!e2e/.results"
     ]

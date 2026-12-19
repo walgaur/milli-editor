@@ -226,7 +226,7 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
 ## How to add…
 
 - **An endpoint:**
-  1. Add the types to `internal/api` and mirror them in `web/src/api/types.ts`.
+  1. Add the types to `internal/api` and mirror them in `web/src/api/types.ts`, then run `make rules`. The TypeScript compiler then checks the page's copy has the same fields (`web/src/api/shapes.gen.ts`); a request body the client builds inline goes in `builtInline` in `internal/api/shapes_test.go` instead.
   2. Write a handler in the matching `server/handlers_*.go`, with `answer` or `withBody`.
   3. Add one line to `routes.go`.
   4. Add a function in `web/src/api/client.ts`.
