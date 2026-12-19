@@ -166,13 +166,14 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, ready func()) error
 	if ready != nil {
 		ready()
 	}
-	defer s.stopRunsAndTerminals() // however serving ends
+	// However serving ends, nothing outlives the server: runs and terminals are stopped
+	// last, once (the HTTP server first stops taking requests, so none starts meanwhile).
+	defer s.stopRunsAndTerminals()
 	select {
 	case err := <-errCh:
 		return fmt.Errorf("serve: %w", err)
 	case <-ctx.Done():
 	}
-	s.stopRunsAndTerminals()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {

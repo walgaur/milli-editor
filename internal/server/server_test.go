@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1306,5 +1307,49 @@ func TestWrongMethodAndPath(t *testing.T) {
 			rec.Header().Get("Allow") != c.allow || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
 			t.Errorf("%s %s: %d allow=%q %s", c.method, c.path, rec.Code, rec.Header().Get("Allow"), rec.Body)
 		}
+	}
+}
+
+// orderRunner records when the server waits for its runs on shutdown.
+type orderRunner struct {
+	fakeRunner
+	waits      *atomic.Int32
+	listenerUp *atomic.Bool
+	addr       string
+}
+
+func (o orderRunner) Wait(context.Context) {
+	o.waits.Add(1)
+	conn, err := net.DialTimeout("tcp", o.addr, time.Second)
+	if err == nil {
+		conn.Close()
+		o.listenerUp.Store(true)
+	}
+}
+
+// Shutting down: the HTTP server stops taking requests first, then the runs are stopped
+// and waited for, once.
+func TestShutdownOrder(t *testing.T) {
+	s, _ := newTestServer(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits, up := &atomic.Int32{}, &atomic.Bool{}
+	cfg := s.cfg
+	cfg.Runner = orderRunner{waits: waits, listenerUp: up, addr: ln.Addr().String()}
+	s = New(cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, ln, nil) }()
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if n := waits.Load(); n != 1 {
+		t.Errorf("runs waited for %d times, want once", n)
+	}
+	if up.Load() {
+		t.Error("still taking connections while the runs were stopped")
 	}
 }
