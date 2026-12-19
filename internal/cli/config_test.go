@@ -83,6 +83,21 @@ func TestConfigSetShowUnset(t *testing.T) {
 	}
 }
 
+// Setting what's already set, or unsetting what isn't, changes nothing, so a running Milli
+// isn't restarted (that would stop its programs).
+func TestConfigUnchangedDoesNothing(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, args := range [][]string{{"config", "set", "port", "7070"}, {"config", "unset", "public-url"}, {"config", "set", "host", "127.0.0.1"}} {
+		out, err := runCLI(t, args...)
+		if err != nil || !strings.Contains(out, "(unchanged)") {
+			t.Errorf("%v: %v\n%s", args, err, out)
+		}
+	}
+	if out, err := runCLI(t, "config", "set", "port", "8080"); err != nil || strings.Contains(out, "unchanged") {
+		t.Errorf("a change: %v\n%s", err, out)
+	}
+}
+
 func TestConfigRejectsBadValues(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)

@@ -194,6 +194,10 @@ func (a *app) configUpdate(w io.Writer, key configKey, change func(*settings.Con
 	if err != nil {
 		return err
 	}
+	before, err := store.Config()
+	if err != nil {
+		return err
+	}
 	if err := store.UpdateConfig(func(c *settings.Config) error {
 		if err := change(c); err != nil {
 			return err
@@ -210,6 +214,11 @@ func (a *app) configUpdate(w io.Writer, key configKey, change func(*settings.Con
 	cfg, err := store.Config()
 	if err != nil {
 		return err
+	}
+	if cfg == before {
+		// Nothing changed: a running Milli keeps going (a restart would stop its programs).
+		fmt.Fprintf(w, "%s: %s (unchanged)\n", key.name, key.show(cfg))
+		return nil
 	}
 	fmt.Fprintf(w, "%s: %s\n", key.name, key.show(cfg))
 	if key.name == "host" && !address.IsLocal(cfg.Host) {
