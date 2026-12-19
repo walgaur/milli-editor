@@ -416,3 +416,18 @@ test('terminal tabs can be renamed', async ({ api, launch }) => {
   await page.locator('.menu-item', { hasText: 'Use the automatic name' }).click();
   await expect.poll(async () => (await names())[1]).not.toBe('logs');
 });
+
+// Keys typed in the terminal's own boxes (find, a tab's name) aren't the shell's: Milli's
+// shortcuts work there (Ctrl+P opens Go to file, not the browser's Print).
+test('shortcuts work in the terminal find box', async ({ api, launch }) => {
+  await api.settings((s) => {
+    s.terminal.enabled = true;
+  });
+  const page = await launch();
+  await page.keyboard.press('Control+Backquote');
+  await expect(isOpen(page).locator('.xterm')).toBeVisible();
+  await page.locator('.terminal-btn[title^="Find"]').click();
+  await expect(page.locator('.terminal-search-input')).toBeFocused();
+  await page.keyboard.press('Control+KeyP');
+  await expect(page.locator('.qs-layer')).toHaveCount(1);
+});

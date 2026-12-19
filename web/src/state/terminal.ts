@@ -271,8 +271,12 @@ export function terminalHasFocus(): boolean {
   return !!terminalRoot && terminalRoot.contains(document.activeElement);
 }
 
+/**
+ * Whether a key goes to the shell: it comes from a terminal itself (xterm), not from the
+ * panel's own boxes (find, a tab being renamed), where Milli's shortcuts work as anywhere.
+ */
 export function isInTerminal(target: EventTarget | null): boolean {
-  return !!terminalRoot && target instanceof Node && terminalRoot.contains(target);
+  return !!terminalRoot && target instanceof Element && terminalRoot.contains(target) && !!target.closest('.xterm');
 }
 
 function requestFocus(): void {
