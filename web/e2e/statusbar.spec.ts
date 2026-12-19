@@ -2,6 +2,7 @@
 // same one Settings → General shows.
 import type { Settings } from '../src/api/types';
 import { expect, test } from './fixtures';
+import { openFile } from './helpers';
 
 test('choose what the status bar shows', async ({ app: page, api }) => {
   const engine = page.locator('.statusbar .status-engine');
@@ -27,4 +28,31 @@ test('choose what the status bar shows', async ({ app: page, api }) => {
   await page.locator('.statusbar').click({ button: 'right', position: { x: 600, y: 10 } });
   await page.locator('.context-menu .menu-item', { hasText: /^System usage$/ }).click();
   await expect.poll(async () => (await api.call<Settings>('GET', '/api/v1/settings')).editor.showSystemUsage).toBe(false);
+});
+
+// Hiding the browser tab pauses system usage without closing the page's event stream, so a
+// file changed on disk meanwhile still shows when the tab comes back.
+test('hiding the tab keeps the event stream: changes made meanwhile still arrive', async ({ api, workspace: ws, launch }) => {
+  await api.settings((s) => {
+    s.editor.showSystemUsage = true;
+  });
+  ws.put('note.txt', 'before\n');
+  const page = await launch();
+  let streams = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/api/v1/events')) streams++;
+  });
+  await openFile(page, 'note.txt');
+  await expect(page.locator('.editor-area')).toContainText('before');
+
+  const setVisibility = (state: 'hidden' | 'visible') =>
+    page.evaluate((s) => {
+      Object.defineProperty(document, 'visibilityState', { value: s, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  await setVisibility('hidden');
+  ws.put('note.txt', 'after\n');
+  await setVisibility('visible');
+  await expect(page.locator('.editor-area')).toContainText('after');
+  expect(streams).toBe(0); // the stream opened before was kept, not opened again
 });

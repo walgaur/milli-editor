@@ -412,6 +412,11 @@ export function openPageEvents(system: boolean, on: PageEventHandlers): () => vo
  * This page is going away (closed or reloaded): its runs stop now. sendBeacon still
  * delivers while the page unloads.
  */
+/** Switches system usage on or off on this page's open event stream (404: it has none). */
+export function setPageSystem(on: boolean): Promise<void> {
+  return request('POST', `/pages/${encodeURIComponent(CLIENT_ID)}/system`, { on });
+}
+
 export function closePage(): void {
   const url = `${BASE}/pages/${encodeURIComponent(CLIENT_ID)}/close`;
   if (!navigator.sendBeacon?.(url)) {

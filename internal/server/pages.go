@@ -38,6 +38,7 @@ type pageHub struct {
 }
 
 type page struct {
+	system    chan bool // the latest "system usage on or off" for its event stream
 	queue     []queuedEvent
 	bytes     int
 	notify    chan struct{}
@@ -65,10 +66,29 @@ func (h *pageHub) expect(client string) {
 }
 
 // getLocked returns the page, creating it (and its gone timer, until it connects).
+// wantSystem tells a page's event stream to carry system usage or not; false when the page
+// has no stream open.
+func (h *pageHub) wantSystem(client string, on bool) bool {
+	h.mu.Lock()
+	p, ok := h.pages[client]
+	connected := ok && p.conns > 0
+	h.mu.Unlock()
+	if !connected {
+		return false
+	}
+	// Only the latest wish counts: one waiting is replaced.
+	select {
+	case <-p.system:
+	default:
+	}
+	p.system <- on
+	return true
+}
+
 func (h *pageHub) getLocked(client string) *page {
 	p, ok := h.pages[client]
 	if !ok {
-		p = &page{notify: make(chan struct{}, 1)}
+		p = &page{notify: make(chan struct{}, 1), system: make(chan bool, 1)}
 		h.pages[client] = p
 		h.armLocked(client, p)
 	}

@@ -16,3 +16,10 @@ const PageHeader = "X-Milli-Page"
 type ClaimRequest struct {
 	Takeover bool `json:"takeover"`
 }
+
+// PageSystemRequest is the body of POST /pages/{client}/system: the page's event stream
+// carries system usage (On) or not, switched without reopening it (a page hidden in the
+// background doesn't need it).
+type PageSystemRequest struct {
+	On bool `json:"on"`
+}

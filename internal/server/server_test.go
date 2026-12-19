@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -619,6 +620,53 @@ func TestSystemOnEventStream(t *testing.T) {
 	if !strings.Contains(stream.got, `"time":2`) {
 		t.Fatalf("stream = %q", stream.got)
 	}
+}
+
+// countingSystem is a sampler that counts who listens.
+type countingSystem struct{ listening *atomic.Int32 }
+
+func (c countingSystem) Subscribe() (<-chan api.SystemStats, func()) {
+	c.listening.Add(1)
+	ch := make(chan api.SystemStats, 1)
+	ch <- api.SystemStats{Time: 3}
+	return ch, func() { c.listening.Add(-1) }
+}
+
+// A page switches system usage on and off on its open stream (hidden, shown again), so
+// the stream never closes and no file change made meanwhile is lost.
+func TestSystemSwitchedOnTheOpenStream(t *testing.T) {
+	s, _ := newTestServer(t)
+	listening := &atomic.Int32{}
+	s.cfg.System = countingSystem{listening}
+	s.handler = s.routes()
+	ts := httptest.NewServer(s.handler)
+	t.Cleanup(ts.Close)
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/pages/p1/system", body: `{"on":true}`}); rec.Code != http.StatusNotFound {
+		t.Fatalf("no stream open: %d", rec.Code)
+	}
+	stream := openEvents(t, s, ts, "?client=p1&system=0")
+	waitUntil := func(what string, ok func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal(what)
+			}
+		}
+	}
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/pages/p1/system", body: `{"on":true}`}); rec.Code != http.StatusNoContent {
+		t.Fatalf("on: %d %s", rec.Code, rec.Body)
+	}
+	stream.waitFor(t, "event: system\ndata: {")
+	waitUntil("not listening after on", func() bool { return listening.Load() == 1 })
+	if rec := do(t, s, req{method: "POST", path: "/api/v1/pages/p1/system", body: `{"on":false}`}); rec.Code != http.StatusNoContent {
+		t.Fatalf("off: %d %s", rec.Code, rec.Body)
+	}
+	waitUntil("still listening after off", func() bool { return listening.Load() == 0 })
+	// The same stream still carries file changes.
+	if _, err := s.cfg.Workspace.CreateFile("after.txt"); err != nil {
+		t.Fatal(err)
+	}
+	stream.waitFor(t, `"path":"after.txt"`)
 }
 
 func TestRunStartAndPageEvents(t *testing.T) {

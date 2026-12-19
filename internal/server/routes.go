@@ -43,6 +43,7 @@ func (s *Server) routes() http.Handler {
 	route("POST /pages/{client}/claim", h.pageClaim)
 	route("POST /pages/{client}/handoff", h.pageHandoff)
 	route("POST /pages/{client}/handoffs", h.pageHandoffs)
+	route("POST /pages/{client}/system", withBody(maxSmallBody, h.pageSystem))
 
 	// The open folder, its files and test cases (handlers_workspace.go).
 	route("GET /workspace", answer(h.getWorkspace))

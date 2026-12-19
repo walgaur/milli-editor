@@ -124,7 +124,7 @@ Every API error is JSON (`{"error": {"code": …, "message": …}}`), including 
 
 ## The page's event stream
 
-Browsers allow only 6 connections to an `http://` server, shared by every tab. So each page opens one Server-Sent Events stream, `GET /api/v1/events?client=<id>&system=0|1`, and everything arrives on it:
+Browsers allow only 6 connections to an `http://` server, shared by every tab. So each page opens one Server-Sent Events stream, `GET /api/v1/events?client=<id>&system=0|1`, and everything arrives on it. System usage is switched on and off on the open stream (`POST /pages/{id}/system`: a hidden page doesn't need it); reopening it would lose the file changes made meanwhile, which aren't kept for a page.
 
 | Event | Sent to | What |
 |---|---|---|

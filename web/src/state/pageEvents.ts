@@ -83,11 +83,20 @@ function retry(): void {
   }, retryDelay);
 }
 
-/** Reconnects when system usage is turned on or off, or the page is shown or hidden. */
+/**
+ * System usage turned on or off, or the page shown or hidden: the open stream is told to
+ * carry it or not. It isn't reopened: file changes made meanwhile would be lost (the server
+ * doesn't keep them for the page). If it can't be told, the stream is reopened, and then
+ * everything is looked at again.
+ */
 function update(): void {
   if (!close || systemWanted() === withSystem) return;
   if (withSystem) systemPaused();
-  connect(); // runs keep going: the server holds their events through a short reconnect
+  withSystem = systemWanted();
+  void api.setPageSystem(withSystem).catch(() => {
+    failed = true;
+    connect();
+  });
 }
 
 /** Opens the stream (right after the editor is claimed: changes from then on aren't missed). */

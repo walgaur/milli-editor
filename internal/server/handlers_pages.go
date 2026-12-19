@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
@@ -25,12 +26,23 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 		defer unsub()
 		runLists = ch
 	}
+	// System usage: as ?system=1 says, then switched by POST /pages/{client}/system
+	// (a hidden page turns it off) without reopening the stream, which would lose the file
+	// changes made meanwhile.
 	var samples <-chan api.SystemStats
-	if q.Get("system") == "1" && h.cfg.System != nil {
-		ch, unsub := h.cfg.System.Subscribe()
-		defer unsub()
-		samples = ch
+	var stopSamples func()
+	setSystem := func(on bool) {
+		switch {
+		case h.cfg.System == nil || on == (stopSamples != nil):
+		case on:
+			samples, stopSamples = h.cfg.System.Subscribe()
+		default:
+			stopSamples()
+			samples, stopSamples = nil, nil
+		}
 	}
+	setSystem(q.Get("system") == "1")
+	defer func() { setSystem(false) }()
 	var gitStatus <-chan api.GitStatus
 	if h.cfg.Git != nil {
 		ch, unsub := h.cfg.Git.Subscribe()
@@ -41,11 +53,12 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 	defer h.cfg.Auth.Attach(sessionCookie(r))()
 	var mine *page
 	var notify chan struct{}
+	var systemWish chan bool
 	client := q.Get("client")
 	if client != "" {
 		p, release := h.pages.attach(client)
 		defer release()
-		mine, notify = p, p.notify
+		mine, notify, systemWish = p, p.notify, p.system
 	}
 	// A page connecting without the editor (it was taken while the page was away) is told.
 	checked := client == ""
@@ -66,6 +79,9 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 			return send("runs", l)
 		case st := <-samples:
 			return send("system", st)
+		case on := <-systemWish:
+			setSystem(on)
+			return true
 		case st := <-gitStatus:
 			return send("git", st)
 		case <-notify:
@@ -90,6 +106,17 @@ func (h *handlers) pageLeft(client string) {
 	if h.cfg.Terminals != nil {
 		h.cfg.Terminals.Detach(client)
 	}
+}
+
+// errNoStream: a page asked for something on its event stream, and has none open.
+var errNoStream = errors.New("the page has no event stream open")
+
+// pageSystem switches system usage on or off on a page's open event stream.
+func (h *handlers) pageSystem(r *http.Request, in api.PageSystemRequest) (int, any, error) {
+	if !h.pages.wantSystem(r.PathValue("client"), in.On) {
+		return 0, nil, errNoStream
+	}
+	return http.StatusNoContent, nil, nil
 }
 
 // pageClose: a page is being closed or reloaded; it lets go at once (without waiting for

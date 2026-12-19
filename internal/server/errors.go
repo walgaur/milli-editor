@@ -25,7 +25,7 @@ var errorCodes = []struct {
 		testcases.ErrTooMany, testcases.ErrBadID}, http.StatusBadRequest, api.CodeBadRequest},
 	{[]error{workspace.ErrInvalidPath, git.ErrInvalidPath}, http.StatusBadRequest, api.CodeInvalidPath},
 	{[]error{errTooLarge, runner.ErrStdinFull}, http.StatusRequestEntityTooLarge, api.CodeBadRequest},
-	{[]error{workspace.ErrNotFound}, http.StatusNotFound, api.CodeNotFound},
+	{[]error{workspace.ErrNotFound, errNoStream}, http.StatusNotFound, api.CodeNotFound},
 	{[]error{runner.ErrRunNotFound}, http.StatusNotFound, api.CodeRunNotFound},
 	{[]error{workspace.ErrConflict, settings.ErrChanged, testcases.ErrChanged}, http.StatusConflict, api.CodeConflict},
 	{[]error{workspace.ErrExists}, http.StatusConflict, api.CodeExists},
