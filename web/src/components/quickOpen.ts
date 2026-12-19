@@ -329,6 +329,7 @@ function showQuickOpen(): void {
         if (rows[active]) open(rows[active].path);
         return;
       case 'Escape':
+      case 'Tab': // rather than leaving it open with the focus behind it
         e.preventDefault();
         e.stopPropagation();
         close();

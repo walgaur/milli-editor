@@ -352,6 +352,10 @@ function showPalette(only: 'all' | 'settings'): void {
         if (step.kind !== 'root') back();
         else close();
         return;
+      case 'Tab': // closes it (a preview ends), rather than leaving it open with the focus behind it
+        e.preventDefault();
+        close();
+        return;
       case 'Backspace':
         if (step.kind !== 'root' && input.value === '') {
           e.preventDefault();

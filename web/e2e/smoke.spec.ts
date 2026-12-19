@@ -150,3 +150,14 @@ test('many open files: the tab row scrolls (wheel too) and keeps the open file i
   await page.mouse.wheel(0, -400);
   await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeLessThan(before);
 });
+
+// Tab out of the command bar or Go to file closes it (as a click outside does), rather
+// than leaving it open with the focus behind it.
+test('Tab out of Ctrl+K or Ctrl+P closes it', async ({ app: page }) => {
+  for (const key of ['Control+KeyK', 'Control+KeyP']) {
+    await page.keyboard.press(key);
+    await expect(page.locator('.qs-layer')).toHaveCount(1);
+    await page.keyboard.press('Tab');
+    await expect(page.locator('.qs-layer')).toHaveCount(0);
+  }
+});
