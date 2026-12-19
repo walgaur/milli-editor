@@ -72,6 +72,12 @@
     margin-top: 8px;
   }
 
+  /* Test cases need more room than STDIN and the output: the case's note, input and expected
+     output, and its output. */
+  .main > .iopanel.test-cases:not([data-mode="console"]) {
+    height: max(38vh, min(calc(340px + var(--ui-grow) * 5), 55vh));
+  }
+
   .main > .iopanel.collapsed {
     height: calc(36px + var(--ui-grow));
     margin-left: 0;

@@ -180,7 +180,7 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  container-type: inline-size;
+  container-type: size; /* its size comes from the panel, never from what's in it */
 }
 
 .case-note {
@@ -423,4 +423,12 @@
 /* Waiting its turn in a run: faded until it starts. */
 .case-tab[data-verdict="queued"] {
   opacity: 0.55;
+}
+
+/* A short case section (a short panel shares its height with the output): the input and
+   expected output keep the room, and the note gives way (unless it's being written). */
+@container (max-height: 150px) {
+  .case-note-pane:not(:focus-within) {
+    display: none;
+  }
 }

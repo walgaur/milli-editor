@@ -265,3 +265,26 @@ test('a wrong answer far down scrolls only the output to it, not the panel aroun
   expect(await page.locator('aside.test-cases').evaluate((e) => e.scrollTop)).toBe(0);
   await expect(page.locator('.io-mode-btn[data-mode="tests"]')).toBeInViewport();
 });
+
+test('a short Tests panel still shows the case’s header and input, and the output’s verdict', async ({ workspace, launch }) => {
+  workspace.put('echo.py', 'print(input())\n');
+  workspace.put('.milli/tests/echo.py.toml', "[[case]]\ninput = 'seven'\nexpected = 'eight'\n");
+  const page = await launch();
+  await page.setViewportSize({ width: 900, height: 600 }); // the panel goes below the editor
+  await openFile(page, 'echo.py');
+  await ioMode(page, 'tests');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.case-tab').first()).toHaveAttribute('data-verdict', 'fail');
+  const inPanel = async (selector: string) => {
+    const panel = (await page.locator('aside.iopanel').boundingBox())!;
+    const box = await page.locator(selector).boundingBox();
+    return !!box && box.height > 0 && box.y >= panel.y - 1 && box.y + box.height <= panel.y + panel.height + 1;
+  };
+  for (const s of ['.case-run', '.run-status.error', '.case-lines.actual .case-line.first']) expect([s, await inPanel(s)]).toEqual([s, true]);
+  await expect(page.locator(input)).toBeInViewport();
+
+  // Shorter still: the two headers (Run, and the verdict) stay.
+  await page.setViewportSize({ width: 900, height: 380 });
+  await expect.poll(() => inPanel('.run-status.error')).toBe(true);
+  await expect.poll(() => inPanel('.case-run')).toBe(true);
+});

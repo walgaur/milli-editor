@@ -186,7 +186,8 @@ export function mountIOPanel(parent: HTMLElement): void {
     // The fixed STDIN height and the split handle only apply while both sections are open.
     const bothOpen = !l.stdinCollapsed && !l.outputCollapsed;
     splitHandle.hidden = !bothOpen;
-    stdinSection.style.setProperty('--stdin-h', bothOpen ? `${l.stdinHeight}px` : 'auto');
+    if (bothOpen) stdinSection.style.setProperty('--stdin-h', `${l.stdinHeight}px`);
+    else stdinSection.style.removeProperty('--stdin-h');
     updateRail();
   }
 

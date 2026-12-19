@@ -12,19 +12,27 @@
   min-height: 0;
 }
 
+/* The two sections share a short panel: the input keeps the height it was dragged to while
+   there's room, then gives way, down to its header; the output keeps its header and, room
+   permitting, a few lines. So both headers (with Run, and the verdict) always show. */
 .stdin-section {
-  flex: none;
+  flex: 0 1 auto;
   height: var(--stdin-h, auto); /* set by iopanel.ts while both sections are open */
+  min-height: calc(35px + var(--ui-grow));
 }
 
 /* Tests: the case card (note, input and expected output) gets room for a few lines of each,
    however small the section was dragged in Input mode; it can still be dragged taller. */
-.iopanel.test-cases:not(.stdin-collapsed) .stdin-section {
-  min-height: min(calc(250px + var(--ui-grow) * 5), 60%);
+.iopanel.test-cases:not(.stdin-collapsed, .output-collapsed) .stdin-section {
+  height: max(var(--stdin-h, 0px), min(calc(250px + var(--ui-grow) * 5), 60%));
 }
 
 .output-section {
   flex: 1;
+}
+
+.iopanel:not(.output-collapsed) .output-section {
+  min-height: max(calc(56px + var(--ui-grow)), min(calc(100px + var(--ui-grow) * 2), 35%)); /* its header, and its body's padding */
 }
 
 .io-header {
@@ -186,4 +194,5 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  overflow-y: auto; /* only when the panel is too short even for the section headers */
 }
