@@ -182,8 +182,7 @@ func (c *cgroupRoot) prepare() error {
 	// Leftovers of runs from before a crash (a service restarted in the same cgroup).
 	stale, _ := filepath.Glob(filepath.Join(c.dir, "run-*"))
 	for _, dir := range stale {
-		killCgroup(dir)
-		_ = os.Remove(dir)
+		removeCgroup(dir)
 	}
 	// Starting a process inside a cgroup needs clone3 (Linux 5.7); try it once.
 	if t, err := c.newTree(0); err == nil {
@@ -199,11 +198,19 @@ func (c *cgroupRoot) prepare() error {
 	return nil
 }
 
-// newTree makes the cgroup of a new run.
+// newTree makes the cgroup of a new run. A name still taken (a leftover from before a crash
+// that couldn't be removed yet) is skipped for the next.
 func (c *cgroupRoot) newTree(limit int64) (tree, error) {
-	dir := filepath.Join(c.dir, "run-"+strconv.FormatInt(c.runs.Add(1), 10))
-	if err := os.Mkdir(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("make the run's cgroup: %w", err)
+	var dir string
+	for tries := 0; ; tries++ {
+		dir = filepath.Join(c.dir, "run-"+strconv.FormatInt(c.runs.Add(1), 10))
+		err := os.Mkdir(dir, 0o755)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, os.ErrExist) || tries == 100 {
+			return nil, fmt.Errorf("make the run's cgroup: %w", err)
+		}
 	}
 	t := &cgroupTree{dir: dir, fd: -1}
 	if limit > 0 {
@@ -283,15 +290,21 @@ func (t *cgroupTree) kill() { killCgroup(t.dir) }
 // cgroup.
 func (t *cgroupTree) close() {
 	t.closeFD()
-	killCgroup(t.dir)
+	removeCgroup(t.dir)
+}
+
+// removeCgroup kills a cgroup's processes, waits (a little) for them to be gone, and
+// removes it. Killing takes a moment: removed at once, it's still busy and stays.
+func removeCgroup(dir string) {
+	killCgroup(dir)
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if events, err := readKeyed(filepath.Join(t.dir, "cgroup.events")); err != nil || events["populated"] == 0 {
+		if events, err := readKeyed(filepath.Join(dir, "cgroup.events")); err != nil || events["populated"] == 0 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	_ = os.Remove(t.dir)
+	_ = os.Remove(dir)
 }
 
 // killCgroup ends every process in a cgroup (and the cgroups below it).
