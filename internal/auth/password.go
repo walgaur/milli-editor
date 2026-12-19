@@ -23,11 +23,14 @@ const (
 	maxPasswordLength = 1024
 
 	passwordAlgorithm = "pbkdf2-sha256"
-	// passwordIterations makes each guess slow (OWASP's figure for PBKDF2-SHA256).
-	passwordIterations = 600_000
-	passwordSaltBytes  = 16
-	passwordKeyBytes   = 32
+	passwordSaltBytes = 16
+	passwordKeyBytes  = 32
 )
+
+// PasswordIterations is how many rounds a new password's hash takes: OWASP's figure for
+// PBKDF2-SHA256, which makes each guess slow. Tests lower it (at full cost, hashing takes
+// most of their time); a stored hash keeps its own count, so checking one is unaffected.
+var PasswordIterations = 600_000
 
 // CheckPassword says what a new password lacks: at least MinPasswordLength characters,
 // an uppercase and a lowercase letter, a number and a symbol. nil when it has everything.
@@ -88,13 +91,13 @@ func HashPassword(pw string) (*settings.PasswordHash, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return nil, fmt.Errorf("hash the password: %w", err)
 	}
-	key, err := pbkdf2.Key(sha256.New, pw, salt, passwordIterations, passwordKeyBytes)
+	key, err := pbkdf2.Key(sha256.New, pw, salt, PasswordIterations, passwordKeyBytes)
 	if err != nil {
 		return nil, fmt.Errorf("hash the password: %w", err)
 	}
 	return &settings.PasswordHash{
 		Algorithm:  passwordAlgorithm,
-		Iterations: passwordIterations,
+		Iterations: PasswordIterations,
 		Salt:       base64.StdEncoding.EncodeToString(salt),
 		Hash:       base64.StdEncoding.EncodeToString(key),
 	}, nil

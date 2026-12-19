@@ -43,7 +43,7 @@ func TestPasswordHash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.Algorithm != "pbkdf2-sha256" || h.Iterations != passwordIterations || strings.Contains(h.Hash, "Horse") {
+	if h.Algorithm != "pbkdf2-sha256" || h.Iterations != PasswordIterations || strings.Contains(h.Hash, "Horse") {
 		t.Fatalf("hash = %+v", h)
 	}
 	if !VerifyPassword(h, "Correct-Horse-9") {
@@ -333,6 +333,10 @@ func TestClosedPageSignsOut(t *testing.T) {
 // A password changed while a sign-in was being checked (the check is slow on purpose):
 // that sign-in, checked against the old password, is refused rather than kept.
 func TestSignInRacingAPasswordChange(t *testing.T) {
+	// The check must be slow, as it is in Milli: the full cost.
+	cheap := PasswordIterations
+	PasswordIterations = productionIterations
+	t.Cleanup(func() { PasswordIterations = cheap })
 	store := storeIn(t)
 	setUp(t, store)
 	c := &clock{t: time.Unix(1_800_000_000, 0)}
