@@ -114,7 +114,7 @@ bob 50
 
 - **Editor engine** (Settings → Editor): **Monaco** (VS Code's editor, the default), **CodeMirror 6** or **Ace**. Only the chosen engine is downloaded. Switching keeps open files and unsaved edits.
 - **Colour themes are per engine,** and each engine keeps two: one for dark, one for light (Settings → Editor → Color theme). **Light/Dark** switches between them, and the whole app follows the one in use, so the editor and the app are never one light and the other dark. Picking a theme from the status bar uses it: a dark one switches Milli to dark. **Default** is the engine's own (Monaco: Dark 2026 and Light 2026).
-  - Monaco colours code exactly like VS Code, using VS Code's own grammars and built-in themes (see [NOTICE](../web/src/engines/vscode/NOTICE.md)).
+  - Monaco colours code exactly like VS Code, using VS Code's own grammars and built-in themes (see [NOTICE](../web/src/engines/vscode/NOTICE.md)). With Monaco the whole app takes the theme's colours too (side bar, panels, menus), as VS Code does; your accent colour stays.
   - Ace: its 48 bundled themes. CodeMirror: One Dark plus the [@uiw theme pack](https://github.com/uiwjs/react-codemirror/tree/master/themes).
 - **Font** (Settings → Appearance): any font installed on your computer, monospaced ones first. Used for the editor, input and output.
 - **App font and App font size** (Settings → Appearance): the font and text size of Milli itself (menus, panels, buttons, tabs), 9 to 28 px, 13 by default. Rows, tabs and buttons grow to fit bigger text; icons and spacing stay as they are, and the editor and the terminal keep their own sizes. Easier on the eyes than zooming the browser, which makes everything bigger.
