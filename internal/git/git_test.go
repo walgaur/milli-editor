@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -295,5 +296,38 @@ func TestTrackerLooksDuringEndlessChanges(t *testing.T) {
 		case <-deadline:
 			t.Fatal("no status while changes kept coming")
 		}
+	}
+}
+
+// The last commit's version of a file: too large, a folder (not a file), and a repository
+// with no commit yet.
+func TestOriginalEdgeCases(t *testing.T) {
+	needGit(t)
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q")
+	write(t, filepath.Join(dir, "a.txt"), "a\n")
+	repo, err := Find(context.Background(), dir)
+	if err != nil || repo == nil {
+		t.Fatalf("find: %v %v", repo, err)
+	}
+	if o, err := repo.Original(context.Background(), "a.txt"); err != nil || o.Exists {
+		t.Errorf("no commit yet: %+v %v", o, err)
+	}
+
+	write(t, filepath.Join(dir, "big.txt"), strings.Repeat("x", MaxOriginal+1))
+	write(t, filepath.Join(dir, "sub", "b.txt"), "b\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "first")
+	if o, err := repo.Original(context.Background(), "big.txt"); err != nil || !o.Exists || !o.TooLarge || o.Content != nil {
+		t.Errorf("too large: %+v %v", o.TooLarge, err)
+	}
+	if o, err := repo.Original(context.Background(), "sub"); err != nil || o.Exists {
+		t.Errorf("a folder: %+v %v", o, err)
+	}
+	if o, err := repo.Original(context.Background(), "a.txt"); err != nil || string(o.Content) != "a\n" {
+		t.Errorf("a.txt: %+v %v", o, err)
+	}
+	if _, err := repo.Original(context.Background(), "a\nb"); err == nil {
+		t.Error("a name with a newline was accepted")
 	}
 }

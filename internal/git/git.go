@@ -5,10 +5,12 @@
 package git
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -191,33 +193,16 @@ type Original struct {
 
 // Original returns what rel (relative to the folder) is in the last commit.
 func (r *Repo) Original(ctx context.Context, rel string) (Original, error) {
-	if rel == "" || strings.HasPrefix(rel, "/") || strings.Contains("/"+rel+"/", "/../") {
+	if rel == "" || strings.HasPrefix(rel, "/") || strings.Contains("/"+rel+"/", "/../") || strings.ContainsAny(rel, "\n\r") {
 		return Original{}, fmt.Errorf("%w: %q", ErrInvalidPath, rel)
 	}
-	// rev-parse --quiet --verify exits with 1 (and says nothing) when there's no such
-	// object: the file isn't in the last commit, or nothing was committed yet.
-	oid, err := r.run(ctx, "rev-parse", "--quiet", "--verify", "HEAD:"+r.Prefix+rel)
-	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 {
-		return Original{}, nil
-	}
-	if err != nil {
+	// Missing: the file isn't in the last commit, or nothing was committed yet.
+	found, size, content, err := r.catFile(ctx, "HEAD:"+r.Prefix+rel, MaxOriginal)
+	if err != nil || !found {
 		return Original{}, err
 	}
-	object := strings.TrimSpace(string(oid))
-	size, err := r.run(ctx, "cat-file", "-s", object)
-	if err != nil {
-		return Original{}, err
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(string(size)))
-	if err != nil {
-		return Original{}, fmt.Errorf("size of %s: %w", rel, err)
-	}
-	if n > MaxOriginal {
+	if size > MaxOriginal {
 		return Original{Exists: true, TooLarge: true}, nil
-	}
-	content, err := r.run(ctx, "cat-file", "blob", object)
-	if err != nil {
-		return Original{}, err
 	}
 	if fsutil.LooksBinary(content) { // the same rule as for opening a file
 		return Original{Exists: true, Binary: true}, nil
@@ -252,10 +237,7 @@ func (r *Repo) run(ctx context.Context, args ...string) ([]byte, error) {
 func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	base := []string{"--no-optional-locks", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false"}
-	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
-	cmd.Dir = dir
-	cmd.Env = gitEnv()
+	cmd := command(ctx, dir, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -263,6 +245,58 @@ func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("git %s: %w: %s", firstCommand(args), err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
+}
+
+// command is a git command in dir, set up the safe way (see run).
+func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	base := []string{"--no-optional-locks", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false"}
+	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
+	cmd.Dir = dir
+	cmd.Env = gitEnv()
+	return cmd
+}
+
+// catFile reads one object with one git process: `cat-file --batch` answers
+// "<name> missing", or "<oid> <type> <size>" and the content. A blob over limit bytes isn't
+// read (its size says so). found is false for a missing object, or one that isn't a file.
+func (r *Repo) catFile(ctx context.Context, name string, limit int) (found bool, size int, content []byte, err error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := command(ctx, r.Top, append(slices.Clip(r.guard), "cat-file", "--batch")...)
+	cmd.Stdin = strings.NewReader(name + "\n")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return false, 0, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return false, 0, nil, err
+	}
+	defer func() {
+		cancel() // a blob not read in full: git stops
+		_ = cmd.Wait()
+	}()
+	br := bufio.NewReader(out)
+	header, err := br.ReadString('\n')
+	if err != nil {
+		return false, 0, nil, fmt.Errorf("git cat-file: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	fields := strings.Fields(header)
+	if len(fields) != 3 || fields[1] != "blob" { // "… missing", "… ambiguous", or a tree
+		return false, 0, nil, nil
+	}
+	if size, err = strconv.Atoi(fields[2]); err != nil {
+		return false, 0, nil, fmt.Errorf("git cat-file: size %q", fields[2])
+	}
+	if size > limit {
+		return true, size, nil, nil
+	}
+	content = make([]byte, size)
+	if _, err := io.ReadFull(br, content); err != nil {
+		return false, 0, nil, fmt.Errorf("git cat-file: %w", err)
+	}
+	return true, size, content, nil
 }
 
 // firstCommand is the git subcommand in args (after any "-c name=value" options).
