@@ -109,3 +109,25 @@ func TestLocalURL(t *testing.T) {
 		}
 	}
 }
+
+func TestLoopbackNames(t *testing.T) {
+	for in, want := range map[string]string{
+		"localhost:8080": "localhost", "[::1]:80": "::1", "127.0.0.1": "127.0.0.1",
+		"[::1]": "::1", "example.com": "example.com", "": "",
+	} {
+		if got := HostName(in); got != want {
+			t.Errorf("HostName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for name, want := range map[string]bool{
+		"localhost": true, "LocalHost": true, "127.0.0.1": true, "127.0.0.2": true, "::1": true, "[::1]": true,
+		"": false, "0.0.0.0": false, "192.168.1.5": false, "localhost.example.com": false,
+	} {
+		if got := IsLoopback(name); got != want {
+			t.Errorf("IsLoopback(%q) = %v", name, got)
+		}
+	}
+	if !IsLocal("") || IsLocal("0.0.0.0") {
+		t.Error(`IsLocal: "" is the default host (this machine only), 0.0.0.0 every network`)
+	}
+}

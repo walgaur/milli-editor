@@ -86,11 +86,7 @@ func (s *Server) checkHost(next http.Handler) http.Handler {
 // trustedHost reports whether a Host header can't be a name someone else controls:
 // localhost or an IP address.
 func trustedHost(hostport string) bool {
-	h := hostport
-	if host, _, err := net.SplitHostPort(hostport); err == nil {
-		h = host
-	}
-	h = strings.Trim(h, "[]")
+	h := address.HostName(hostport)
 	return strings.EqualFold(h, "localhost") || net.ParseIP(h) != nil
 }
 
@@ -255,8 +251,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 // address, not through a reverse proxy (which adds forwarding headers, or, when it adds
 // none, still passes on the browser's Host or Origin), and from a page at a loopback name.
 func fromThisMachine(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
+	if !address.IsLoopback(address.HostName(r.RemoteAddr)) {
 		return false
 	}
 	for _, h := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Proto", "X-Forwarded-Host", "X-Real-IP"} {
@@ -277,16 +272,7 @@ func fromThisMachine(r *http.Request) bool {
 // loopbackName reports whether a Host (with or without a port) names this machine only:
 // localhost or a loopback address.
 func loopbackName(hostport string) bool {
-	h := hostport
-	if host, _, err := net.SplitHostPort(hostport); err == nil {
-		h = host
-	}
-	h = strings.Trim(h, "[]")
-	if strings.EqualFold(h, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(h)
-	return ip != nil && ip.IsLoopback()
+	return address.IsLoopback(address.HostName(hostport))
 }
 
 // trayRequest reports whether a request may use the token: what the tray does (list the

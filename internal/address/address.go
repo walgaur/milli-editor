@@ -15,14 +15,29 @@ import (
 // DefaultHost is where Milli listens unless told otherwise: this machine only.
 const DefaultHost = "127.0.0.1"
 
-// IsLocal reports whether host is a loopback address (only this machine can connect).
+// IsLocal reports whether Milli listening on host can only be reached from this machine.
 // "" means DefaultHost.
 func IsLocal(host string) bool {
-	if host == "" || strings.EqualFold(host, "localhost") {
+	return host == "" || IsLoopback(host)
+}
+
+// IsLoopback reports whether name is localhost or a loopback address (brackets allowed).
+func IsLoopback(name string) bool {
+	name = strings.Trim(name, "[]")
+	if strings.EqualFold(name, "localhost") {
 		return true
 	}
-	ip := net.ParseIP(strings.Trim(host, "[]"))
+	ip := net.ParseIP(name)
 	return ip != nil && ip.IsLoopback()
+}
+
+// HostName is the host of host[:port] (a Host header, a connection's address), without
+// an IPv6 address's brackets.
+func HostName(hostport string) string {
+	if host, _, err := net.SplitHostPort(hostport); err == nil {
+		return host
+	}
+	return strings.Trim(hostport, "[]")
 }
 
 // ParsePublicURL checks the address users open milli at when it sits behind a reverse

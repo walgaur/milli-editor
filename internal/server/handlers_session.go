@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"milli/internal/address"
 	"milli/internal/api"
 	"milli/internal/auth"
 )
@@ -154,11 +155,8 @@ func sessionCookie(r *http.Request) string {
 // when the proxy passes on what the browser sent, could be made up. From anywhere else the
 // headers are ignored.
 func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+	host := address.HostName(r.RemoteAddr)
+	if !address.IsLoopback(host) {
 		return host
 	}
 	if fwd := r.Header.Values("X-Forwarded-For"); len(fwd) > 0 {
