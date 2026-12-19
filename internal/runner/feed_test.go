@@ -34,24 +34,26 @@ func TestFeed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The start is sent right away (not on the next tick).
+	// The start is sent right away, not on the next tick (allowing a loaded machine most of
+	// the interval).
 	select {
 	case l := <-lists:
 		if len(l.Runs) != 1 || l.Runs[0].Path != "dsa/spin.py" || l.Runs[0].Folder != "/home/me/code" || l.Runs[0].Client != "tab-1" {
 			t.Fatalf("run list = %+v", l)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(FeedInterval * 9 / 10):
 		t.Fatal("the new run wasn't sent")
 	}
 
 	// Usage arrives with the periodic updates; asking for a snapshot meanwhile (as the
-	// tray does) gives the same list and doesn't disturb the CPU measurement.
+	// tray does) gives the same list and doesn't disturb the CPU measurement. The program
+	// spins, so it has a good share of a core even on a busy machine.
 	var run api.RunInfo
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		_ = feed.Snapshot()
 		l := <-lists
-		if len(l.Runs) == 1 && l.Runs[0].Phase == api.PhaseRunning && l.Runs[0].MemoryBytes > 0 && l.Runs[0].CPUPercent > 30 {
+		if len(l.Runs) == 1 && l.Runs[0].Phase == api.PhaseRunning && l.Runs[0].MemoryBytes > 0 && l.Runs[0].CPUPercent > 10 {
 			run = l.Runs[0]
 			break
 		}

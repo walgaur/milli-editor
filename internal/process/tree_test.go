@@ -115,32 +115,23 @@ func TestTreeUsageAndCleanup(t *testing.T) {
 	py := needPython(t)
 	for name, r := range runners(t) {
 		t.Run(name, func(t *testing.T) {
-			var probe func() (Usage, error)
-			var mu sync.Mutex
+			w := watched{}
+			stdin := w.stdin(t)
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
 				_, err := r.Run(context.Background(), Spec{
-					Args: []string{py, "-c", "import time\nx = bytearray(40 << 20)\nfor i in range(0, len(x), 4096): x[i] = 1\ntime.sleep(1)\n"},
-					Watch: func(p func() (Usage, error)) {
-						mu.Lock()
-						probe = p
-						mu.Unlock()
-					},
+					Args:             []string{py, "-c", "import sys\nx = bytearray(40 << 20)\nfor i in range(0, len(x), 4096): x[i] = 1\nsys.stdin.read()\n"},
+					Stdin:            stdin,
+					Watch:            w.watch,
 					MemoryLimitBytes: 256 << 20,
 				})
 				if err != nil {
 					t.Error(err)
 				}
 			}()
-			time.Sleep(700 * time.Millisecond)
-			mu.Lock()
-			p := probe
-			mu.Unlock()
-			u, err := p()
-			if err != nil || u.MemoryBytes < 30<<20 {
-				t.Fatalf("usage %+v, %v", u, err)
-			}
+			w.reaching(t, func(u Usage) bool { return u.MemoryBytes >= 30<<20 })
+			w.release()
 			<-done
 			if r.cgroups != nil {
 				runs, _ := filepath.Glob(filepath.Join(r.cgroups.dir, "run-*"))

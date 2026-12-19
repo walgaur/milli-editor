@@ -110,6 +110,8 @@ func (r *Runner) Start(ctx context.Context, req Request, emit func(api.RunEvent)
 		})
 		res := r.Run(ctx, req, obs)
 		obs.close()
+		// Out of the list (and its input refused) before anyone hears it ended.
+		r.runs.remove(id)
 		emit(api.RunEvent{Type: api.RunEventResult, Result: &res})
 	}()
 	return id, nil
