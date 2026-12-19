@@ -18,31 +18,7 @@ import (
 // page can always save what it was given. (Before the rules were one table, a long key
 // combination loaded fine and then made every save fail.)
 func TestNormalizeAlwaysValid(t *testing.T) {
-	broken := []func(*api.Settings){
-		func(s *api.Settings) {
-			s.Keybindings = map[string]string{"run": strings.Repeat("x", 70), "bad id": "K", "save": "Mod+S"}
-		},
-		func(s *api.Settings) {
-			s.Editor = api.EditorSettings{FontSize: -3, Theme: "x", TabSize: 5, Engine: "", Accent: "red", UIFont: `"`, FontFamily: "{"}
-		},
-		func(s *api.Settings) {
-			s.Editor.ColorThemes = map[string]string{"vim": "x", "monaco": "Bad!"}
-			s.Editor.StatusBarHidden = []string{"A", "a", "a", strings.Repeat("b", 40)}
-		},
-		func(s *api.Settings) { s.Limits = api.LimitSettings{MemoryLimitMB: 1 << 30, OutputLimitMB: -1} },
-		func(s *api.Settings) {
-			s.Terminal = api.TerminalSettings{Mode: "x", FontSize: 1000, ColorTheme: "x", CursorStyle: "x", Scrollback: 1, Shell: "a\nb", FontFamily: ";"}
-		},
-		func(s *api.Settings) {
-			s.Languages["python"] = api.LanguageSettings{Program: "rel/x", Paths: []string{"", " /a ", "/a", "b/c"}, Skip: []string{"*", "[x", "~/uv/"}}
-			for range Rules.MaxToolPaths + 3 {
-				ls := s.Languages["c"]
-				ls.Paths = append(ls.Paths, "/opt/x"+strings.Repeat("y", len(ls.Paths)))
-				s.Languages["c"] = ls
-			}
-		},
-	}
-	for i, breakIt := range broken {
+	for i, breakIt := range brokenSettings {
 		s := Defaults(testLangs)
 		breakIt(&s)
 		got := Normalize(s, testLangs)
@@ -293,4 +269,38 @@ func fieldAt(s *api.Settings, path string) reflect.Value {
 		}
 	}
 	return v
+}
+
+// brokenSettings break every kind of setting, as a hand edit could. The page's tests get
+// them too, with what Normalize makes of each (NORMALIZE_EXAMPLES).
+var brokenSettings = []func(*api.Settings){
+	func(s *api.Settings) {
+		s.Keybindings = map[string]string{"run": strings.Repeat("x", 70), "bad id": "K", "save": "Mod+S"}
+	},
+	func(s *api.Settings) {
+		s.Editor = api.EditorSettings{FontSize: -3, Theme: "x", TabSize: 5, Engine: "", Accent: "red", UIFont: `"`, FontFamily: "{"}
+	},
+	func(s *api.Settings) {
+		s.Editor.ColorThemes = map[string]string{"vim": "x", "monaco": "Bad!"}
+		s.Editor.StatusBarHidden = []string{"A", "a", "a", strings.Repeat("b", 40)}
+	},
+	func(s *api.Settings) { s.Limits = api.LimitSettings{MemoryLimitMB: 1 << 30, OutputLimitMB: -1} },
+	func(s *api.Settings) {
+		s.Terminal = api.TerminalSettings{Mode: "x", FontSize: 1000, ColorTheme: "x", CursorStyle: "x", Scrollback: 1, Shell: "a\nb", FontFamily: ";"}
+	},
+	func(s *api.Settings) {
+		s.Languages["python"] = api.LanguageSettings{Program: "rel/x", Paths: []string{"", " /a ", "/a", "b/c"}, Skip: []string{"*", "[x", "~/uv/"}}
+		for range Rules.MaxToolPaths + 3 {
+			ls := s.Languages["c"]
+			ls.Paths = append(ls.Paths, "/opt/x"+strings.Repeat("y", len(ls.Paths)))
+			s.Languages["c"] = ls
+		}
+	},
+	func(s *api.Settings) {
+		s.Editor.Accent = "#ABCDEF"
+		s.Editor.AutoSave, s.Editor.AutoSaveDelay, s.Editor.UIFontSize = "sometimes", 5, 100
+		s.Terminal.Shell, s.Terminal.ColorTheme, s.Terminal.Enabled = "  /bin/zsh -l  ", "nord", false
+		s.Access.SignOutAfter = 99999
+	},
+	func(*api.Settings) {}, // nothing wrong
 }

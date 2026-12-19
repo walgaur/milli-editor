@@ -77,6 +77,23 @@ func rulesTS(t *testing.T) []byte {
 	for _, p := range folderExamples {
 		folder = append(folder, example{p, checkFolder(p) == nil})
 	}
+	type field struct {
+		Path    string   `json:"path"`
+		Kind    ruleKind `json:"kind"`
+		Min     *int     `json:"min,omitempty"`
+		Max     *int     `json:"max,omitempty"`
+		Values  any      `json:"values,omitempty"`
+		Pattern string   `json:"pattern,omitempty"`
+		Lower   bool     `json:"lower,omitempty"`
+	}
+	var fields []field
+	for _, r := range rules {
+		f := field{Path: r.path, Kind: r.kind, Values: r.values, Pattern: r.re, Lower: r.lower}
+		if r.kind == kindNumber {
+			f.Min, f.Max = &r.limits.Min, &r.limits.Max
+		}
+		fields = append(fields, f)
+	}
 	var b bytes.Buffer
 	b.WriteString(`// Generated from the server's settings rules (internal/settings/rules.go) by ` + "`make rules`" + `.
 // Don't edit it: change rules.go and run ` + "`make rules`" + ` again (a Go test fails while this
@@ -91,6 +108,26 @@ export const DEFAULT_SETTINGS: Settings = ` + js(Defaults(nil)) + `;
 
 /** Inputs with the server's verdicts, for testing the page's copies of the path checks. */
 export const PATH_CHECKS = ` + js(map[string][]example{"toolPath": tool, "folder": folder}) + `;
+
+/** A setting: its path in the document, and what it accepts. */
+export interface Field {
+  path: string;
+  kind: 'number' | 'choice' | 'text' | 'toggle' | 'special';
+  /** A number's range. */
+  min?: number;
+  max?: number;
+  /** A choice's values. */
+  values?: readonly (string | number)[];
+  /** A text's pattern (a regular expression source; use the 'u' flag), and whether it's kept in lower case. */
+  pattern?: string;
+  lower?: boolean;
+}
+
+/** Every setting, in the order of the server's rules (a Go test checks none is missing). */
+export const FIELDS: readonly Field[] = ` + js(fields) + `;
+
+/** Settings documents with what the server makes of them (Normalize), for testing the page's normalizing. */
+export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = ` + js(normalizeExamples(t)) + `;
 `)
 	return b.Bytes()
 }
@@ -254,4 +291,17 @@ func jsDoc(doc, indent string) string {
 	}
 	b.WriteString(indent + " */\n")
 	return b.String()
+}
+
+// normalizeExamples are settings documents with something wrong in every kind of setting,
+// each with what Normalize makes of it: the page must make the same.
+func normalizeExamples(t *testing.T) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, breakIt := range brokenSettings {
+		s := Defaults(nil)
+		breakIt(&s)
+		out = append(out, map[string]any{"input": s, "output": Normalize(s, nil)})
+	}
+	return out
 }

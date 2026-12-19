@@ -4,7 +4,7 @@
 // policy: numbers are clamped into range, unknown choices take their default, and invalid
 // list entries are dropped.
 import type { AutoSave, EditorEngineId, LanguageSettings, Settings, TerminalSettings, TerminalThemeId } from '../api/types';
-import { DEFAULT_SETTINGS, RULES } from './settingsRules.gen';
+import { DEFAULT_SETTINGS, FIELDS, type Field, RULES } from './settingsRules.gen';
 
 export const FONT_SIZE_MIN = RULES.fontSize.min;
 export const FONT_SIZE_MAX = RULES.fontSize.max;
@@ -85,8 +85,6 @@ export const TERMINAL_THEMES: { id: TerminalThemeId; name: string }[] = [
 
 const pattern = (source: string): RegExp => new RegExp(source, 'u');
 const COLOR_THEME_ID = pattern(RULES.colorThemeId);
-const FONT_FAMILY = pattern(RULES.fontFamily);
-const ACCENT = pattern(RULES.accent);
 const STATUS_ITEM_ID = pattern(RULES.statusItemId);
 const KEYBINDING_ID = pattern(RULES.keybindingId);
 
@@ -208,90 +206,96 @@ function normalizeLanguage(raw: Record<string, unknown>): LanguageSettings {
   return out;
 }
 
-function normalizeTerminal(raw: unknown): TerminalSettings {
-  const d = defaultTerminal();
-  const t = isObject(raw) ? raw : {};
-  const shell = typeof t.shell === 'string' ? t.shell.trim() : '';
-  return {
-    enabled: bool(t.enabled, d.enabled),
-    allowRemote: bool(t.allowRemote, d.allowRemote),
-    mode: oneOf(t.mode, RULES.terminalModes, d.mode) as TerminalSettings['mode'],
-    shell: shell.length <= RULES.maxShellLength && !/[\0\n\r]/.test(shell) ? shell : '',
-    fontFamily: matching(t.fontFamily, FONT_FAMILY, d.fontFamily),
-    fontSize: clampInt(t.fontSize, RULES.fontSize, d.fontSize),
-    colorTheme: oneOf(t.colorTheme, RULES.terminalThemes, d.colorTheme) as TerminalThemeId,
-    cursorStyle: oneOf(t.cursorStyle, RULES.terminalCursors, d.cursorStyle) as TerminalSettings['cursorStyle'],
-    cursorBlink: bool(t.cursorBlink, d.cursorBlink),
-    copyOnSelect: bool(t.copyOnSelect, d.copyOnSelect),
-    scrollback: clampInt(t.scrollback, RULES.scrollback, d.scrollback),
-  };
-}
-
-/** Coerces any (possibly partial or stale) value into a valid Settings document. */
-export function normalizeSettings(raw: unknown): Settings {
-  const d = defaultSettings();
-  if (!isObject(raw)) return d;
-  const editor = isObject(raw.editor) ? raw.editor : {};
-  const limits = isObject(raw.limits) ? raw.limits : {};
-  const access = isObject(raw.access) ? raw.access : {};
-
-  const languages: Settings['languages'] = {};
-  if (isObject(raw.languages)) {
-    for (const [id, value] of Object.entries(raw.languages)) {
-      if (isObject(value)) languages[id] = normalizeLanguage(value);
-    }
-  }
-
-  const keybindings: Settings['keybindings'] = {};
-  if (isObject(raw.keybindings)) {
-    for (const id of Object.keys(raw.keybindings).sort()) {
-      const combo = raw.keybindings[id];
-      if (Object.keys(keybindings).length >= RULES.maxKeybindings) break;
-      if (typeof combo === 'string' && KEYBINDING_ID.test(id) && combo.length <= RULES.maxKeyComboLength) keybindings[id] = combo;
-    }
-  }
-
+/** The settings whose checks are written out (kind "special"), each like its rule on the server. */
+const SPECIAL: Record<string, (v: unknown) => unknown> = {
   // Theme ids are checked against each engine's catalog where they're used.
-  const colorThemes: Settings['editor']['colorThemes'] = {};
-  if (isObject(editor.colorThemes)) {
-    for (const [engine, id] of Object.entries(editor.colorThemes)) {
-      if (RULES.engines.includes(engine) && typeof id === 'string' && COLOR_THEME_ID.test(id)) {
-        colorThemes[engine as EditorEngineId] = id;
+  'editor.colorThemes': (v) => {
+    const out: Settings['editor']['colorThemes'] = {};
+    if (isObject(v)) {
+      for (const [engine, id] of Object.entries(v)) {
+        if (RULES.engines.includes(engine) && typeof id === 'string' && COLOR_THEME_ID.test(id)) out[engine as EditorEngineId] = id;
       }
     }
-  }
+    return out;
+  },
+  'editor.statusBarHidden': (v) => cleanList(strings(v), (id) => STATUS_ITEM_ID.test(id), RULES.maxStatusHidden),
+  languages: (v) => {
+    const out: Settings['languages'] = {};
+    if (isObject(v)) {
+      for (const [id, value] of Object.entries(v)) {
+        if (isObject(value)) out[id] = normalizeLanguage(value);
+      }
+    }
+    return out;
+  },
+  'terminal.shell': (v) => {
+    const shell = typeof v === 'string' ? v.trim() : '';
+    return shell.length <= RULES.maxShellLength && !/[\0\n\r]/.test(shell) ? shell : '';
+  },
+  keybindings: (v) => {
+    const out: Settings['keybindings'] = {};
+    if (isObject(v)) {
+      for (const id of Object.keys(v).sort()) {
+        const combo = v[id];
+        if (Object.keys(out).length >= RULES.maxKeybindings) break;
+        if (typeof combo === 'string' && KEYBINDING_ID.test(id) && combo.length <= RULES.maxKeyComboLength) out[id] = combo;
+      }
+    }
+    return out;
+  },
+};
 
-  const settings: Settings = {
-    editor: {
-      fontSize: clampInt(editor.fontSize, RULES.fontSize, d.editor.fontSize),
-      theme: oneOf(editor.theme, RULES.themes, d.editor.theme) as Settings['editor']['theme'],
-      colorThemes,
-      wordWrap: bool(editor.wordWrap, d.editor.wordWrap),
-      tabSize: oneOf(editor.tabSize, RULES.tabSizes, d.editor.tabSize),
-      engine: oneOf(editor.engine, RULES.engines, d.editor.engine) as EditorEngineId,
-      smoothCaret: bool(editor.smoothCaret, d.editor.smoothCaret),
-      minimap: bool(editor.minimap, d.editor.minimap),
-      fontFamily: matching(editor.fontFamily, FONT_FAMILY, d.editor.fontFamily),
-      showSystemUsage: bool(editor.showSystemUsage, d.editor.showSystemUsage),
-      gitChanges: bool(editor.gitChanges, d.editor.gitChanges),
-      accent: matching(editor.accent, ACCENT, d.editor.accent).toLowerCase(),
-      uiFont: matching(editor.uiFont, FONT_FAMILY, d.editor.uiFont),
-      uiFontSize: clampInt(editor.uiFontSize, RULES.uiFontSize, d.editor.uiFontSize),
-      autoSave: oneOf(editor.autoSave, RULES.autoSaves, d.editor.autoSave) as AutoSave,
-      autoSaveDelay: clampInt(editor.autoSaveDelay, RULES.autoSaveDelay, d.editor.autoSaveDelay),
-      statusBarHidden: cleanList(strings(editor.statusBarHidden), (id) => STATUS_ITEM_ID.test(id), RULES.maxStatusHidden),
-    },
-    languages,
-    limits: {
-      memoryLimitMB: clampInt(limits.memoryLimitMB, RULES.memoryLimitMB, d.limits.memoryLimitMB),
-      outputLimitMB: clampInt(limits.outputLimitMB, RULES.outputLimitMB, d.limits.outputLimitMB),
-    },
-    terminal: normalizeTerminal(raw.terminal),
-    access: {
-      signOutAfter: clampInt(access.signOutAfter, RULES.signOutAfter, d.access.signOutAfter),
-    },
-    keybindings,
-  };
-  if (typeof raw.version === 'string') settings.version = raw.version;
+const patterns = new Map<string, RegExp>();
+
+/** A setting's value put right, the way the server's rule does (`def` is its default). */
+function normalizeField(f: Field, v: unknown, def: unknown): unknown {
+  switch (f.kind) {
+    case 'number':
+      return clampInt(v, { min: f.min ?? 0, max: f.max ?? 0 }, def as number);
+    case 'choice':
+      return oneOf(v, f.values ?? [], def);
+    case 'text': {
+      let re = patterns.get(f.path);
+      if (!re) patterns.set(f.path, (re = pattern(f.pattern ?? '')));
+      const text = matching(v, re, def as string);
+      return f.lower ? text.toLowerCase() : text;
+    }
+    case 'toggle':
+      return bool(v, def as boolean);
+    case 'special': {
+      const put = SPECIAL[f.path];
+      if (!put) throw new Error(`no check for the setting ${f.path}`);
+      return put(v);
+    }
+  }
+}
+
+/** The value at a path in a document ("editor.fontSize"); undefined where there's none. */
+function valueAt(doc: unknown, path: string): unknown {
+  let v = doc;
+  for (const key of path.split('.')) v = isObject(v) ? v[key] : undefined;
+  return v;
+}
+
+function setAt(doc: Record<string, unknown>, path: string, value: unknown): void {
+  const keys = path.split('.');
+  const last = keys.pop() as string;
+  let v = doc;
+  for (const key of keys) v = v[key] as Record<string, unknown>;
+  v[last] = value;
+}
+
+/**
+ * Coerces any (possibly partial or stale) value into a valid Settings document: each
+ * setting (FIELDS, from the server's rules) is put right the way the server's Normalize
+ * does; a missing one gets its default.
+ */
+export function normalizeSettings(raw: unknown): Settings {
+  const d = defaultSettings();
+  const settings = defaultSettings();
+  for (const f of FIELDS) {
+    setAt(settings as unknown as Record<string, unknown>, f.path, normalizeField(f, valueAt(raw, f.path), valueAt(d, f.path)));
+  }
+  if (isObject(raw) && typeof raw.version === 'string') settings.version = raw.version;
   return settings;
 }

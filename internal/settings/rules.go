@@ -168,6 +168,7 @@ type rule struct {
 	limits   Range
 	values   any    // a choice's values ([]string or []int)
 	re       string // a text's pattern
+	lower    bool   // a text kept in lower case
 	validate func(s *api.Settings) error
 	repair   func(s, def *api.Settings)
 }
@@ -241,6 +242,7 @@ func toggle(path string) rule {
 // lowerCase stores a text setting in lower case (after its own repair).
 func lowerCase(r rule, field func(*api.Settings) *string) rule {
 	repair := r.repair
+	r.lower = true
 	r.repair = func(s, def *api.Settings) {
 		repair(s, def)
 		*field(s) = strings.ToLower(*field(s))

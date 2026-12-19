@@ -9,12 +9,16 @@ import {
   TERMINAL_THEMES,
   toolPathProblem,
 } from './settingsDefaults';
-import { PATH_CHECKS, RULES } from './settingsRules.gen';
+import { NORMALIZE_EXAMPLES, PATH_CHECKS, RULES } from './settingsRules.gen';
 
 describe("the server's rules", () => {
   it('give the same verdicts on paths as the server', () => {
     for (const { input, ok } of PATH_CHECKS.toolPath) expect([input, toolPathProblem(input) === '']).toEqual([input, ok]);
     for (const { input, ok } of PATH_CHECKS.folder) expect([input, folderProblem(input) === '']).toEqual([input, ok]);
+  });
+
+  it('put settings right the way the server does', () => {
+    for (const [i, { input, output }] of NORMALIZE_EXAMPLES.entries()) expect([i, normalizeSettings(input)]).toEqual([i, output]);
   });
 
   it('list the same engines and terminal themes as the page shows', () => {
