@@ -33,15 +33,21 @@ var (
 // SIGHUP comes when the terminal it runs in is closed, which must stop it.
 const restartSignal = syscall.SIGUSR1
 
-// restartOnSignal cancels ctx (with errReconfigured) when restartSignal arrives: the
-// server restarts at once (programs running are stopped).
-func restartOnSignal(ctx context.Context, cancel context.CancelCauseFunc, log *slog.Logger) {
+// listenForRestart starts catching restartSignal, first thing in serve: Go ignores a
+// signal nobody asked for, and the CLI may send it as soon as the lock file has the
+// process id, before Milli is ready. One caught early waits in the channel.
+func listenForRestart() (<-chan os.Signal, func()) {
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, restartSignal)
-	defer signal.Stop(ch)
+	return ch, func() { signal.Stop(ch) }
+}
+
+// restartOnSignal cancels ctx (with errReconfigured) when restartSignal arrives on signals
+// (listenForRestart): the server restarts at once (programs running are stopped).
+func restartOnSignal(ctx context.Context, cancel context.CancelCauseFunc, signals <-chan os.Signal, log *slog.Logger) {
 	select {
 	case <-ctx.Done():
-	case <-ch:
+	case <-signals:
 		log.Info("the settings changed: restarting")
 		cancel(errReconfigured)
 	}

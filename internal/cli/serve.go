@@ -58,6 +58,8 @@ func (a *app) serveCmd() *cobra.Command {
 // place (restart.go).
 func (a *app) serve(ctx context.Context, opts serveOptions) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	restartSignals, stopListening := listenForRestart()
+	defer stopListening()
 
 	store, err := a.store()
 	if err != nil {
@@ -99,9 +101,16 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 	if err == nil {
 		setUp := func() bool { l, err := store.Login(); return err == nil && l.SetUp() }
 		go restartWhenReady(ctx, cancel, update.Watch(ctx, exe, update.Every), exe, parts.idle, setUp, log)
-		go restartOnSignal(ctx, cancel, log)
+		go restartOnSignal(ctx, cancel, restartSignals, log)
 	} else {
 		log.Warn("won't restart by itself after an upgrade or a change of settings", "err", err)
+		go func() {
+			select {
+			case <-ctx.Done():
+			case <-restartSignals:
+				log.Warn("the settings changed, but Milli can't restart by itself: restart it to use them")
+			}
+		}()
 	}
 	err = parts.server.Serve(ctx, ln, func() { printStartup(at, login.Password != nil) })
 	err = restartIfUpdated(ctx, exe, err)

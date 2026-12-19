@@ -93,7 +93,7 @@ A second Ctrl+C ends Milli at once.
 
 **Restarting as a new version.** A package upgrade replaces `/usr/bin/milli`, but a running program keeps running the old version, and the package doesn't know Milli's own user service or the tray. So both watch their program file (`update.Watch`, every 5 s). When it's replaced, the tray restarts at once. The server waits until no program is running, shuts down as above, and then runs the new version in the same process (`cli/restart.go`, `update.Restart`). Because the process id stays the same, systemd sees nothing, the cgroup scope is kept, and the temporary files are taken over (`workspace.ownTemporary`), not deleted. Terminals closed this way don't send "exit": the page gives each pane a new shell in its folder, and offers a reload once it sees the new version in `GET /about`.
 
-**Restarting with new settings.** `milli setup` and `milli config set` send the running server SIGUSR1 (`restartRunning`) when where it listens changed. It restarts the same way at once, without waiting for programs to end, and `restartRunning` waits for the lock file to show the new start (`Info.Started`). SIGHUP isn't used: closing the terminal Milli runs in sends it, and that must stop Milli.
+**Restarting with new settings.** `milli setup` and `milli config set` send the running server SIGUSR1 (`restartRunning`) when where it listens changed. The server catches it from the first thing it does (`listenForRestart`), so one sent while it's still starting isn't lost. It restarts the same way at once, without waiting for programs to end, and `restartRunning` waits for the lock file to show the new start (`Info.Started`). SIGHUP isn't used: closing the terminal Milli runs in sends it, and that must stop Milli.
 
 ## A request's path
 

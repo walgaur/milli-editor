@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -64,5 +66,27 @@ func TestRestartWaitsForSetup(t *testing.T) {
 	case <-ctx.Done():
 	case <-time.After(idleEvery + time.Second):
 		t.Fatal("didn't restart once set up")
+	}
+}
+
+// A restart signal sent while Milli is still starting (the CLI finds its process id in the
+// lock file first) isn't lost: caught from the start, it restarts Milli once it's ready.
+func TestRestartSignalDuringStartup(t *testing.T) {
+	signals, stop := listenForRestart()
+	defer stop()
+	if err := syscall.Kill(os.Getpid(), restartSignal); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond) // "starting"
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	go restartOnSignal(ctx, cancel, signals, slog.New(slog.DiscardHandler))
+	select {
+	case <-ctx.Done():
+		if !errors.Is(context.Cause(ctx), errReconfigured) {
+			t.Fatalf("cause: %v", context.Cause(ctx))
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the signal sent during startup was lost")
 	}
 }
