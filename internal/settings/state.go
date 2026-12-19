@@ -27,8 +27,8 @@ const maxTimer = 100 * 60 * 60 * 1000
 
 // State returns state.toml, put right by cleanState.
 func (s *Store) State() (api.State, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
 	return s.stateLocked()
 }
 
@@ -42,8 +42,8 @@ func (s *Store) stateLocked() (api.State, error) {
 
 // PatchState applies a partial update and returns the resulting state.
 func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
 	st, err := s.stateLocked()
 	if err != nil {
 		return api.State{}, err
@@ -85,8 +85,8 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 // SetLastFolder records the folder to reopen at startup ("" = none: temporary files) and
 // moves it to the front of the recent folders.
 func (s *Store) SetLastFolder(path string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
 	st, err := s.stateLocked()
 	if err != nil {
 		return err

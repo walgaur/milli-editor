@@ -17,8 +17,8 @@ var ErrChanged = errors.New("settings.toml changed since the page read it")
 // Settings returns the settings: settings.toml over the defaults, put right by Normalize.
 // Version names the file's content, for SaveSettings.
 func (s *Store) Settings() (api.Settings, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	return s.settingsLocked()
 }
 
@@ -57,8 +57,8 @@ func (s *Store) SaveSettings(in api.Settings) (api.Settings, error) {
 		return api.Settings{}, err
 	}
 	in = Normalize(in, s.langDefaults)
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	current, err := s.settingsLocked()
 	if err != nil {
 		return api.Settings{}, fmt.Errorf("fix it first: %w", err)

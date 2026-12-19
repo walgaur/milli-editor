@@ -358,3 +358,25 @@ func TestSignInRacingAPasswordChange(t *testing.T) {
 		t.Errorf("a sign-in checked against the old password: %v, want refused", err)
 	}
 }
+
+// A copy of the session file written late (Active writes after letting go of the lock)
+// never lands over a newer one.
+func TestOlderSessionCopyIsntWrittenOverANewer(t *testing.T) {
+	s := storeIn(t)
+	setUp(t, s)
+	c := &clock{t: time.Unix(1_000_000, 0)}
+	ss := newTestSessions(t, s, c, time.Minute)
+	signInNow(t, ss, testPassword, "198.51.100.1")
+
+	ss.mu.Lock()
+	older := ss.snapshotLocked()
+	ss.file.Current.IP = "newer"
+	newer := ss.snapshotLocked()
+	ss.mu.Unlock()
+	ss.writeSession(newer)
+	ss.writeSession(older)
+	f, err := s.Session()
+	if err != nil || f.Current == nil || f.Current.IP != "newer" {
+		t.Fatalf("session.toml: %+v %v", f.Current, err)
+	}
+}

@@ -88,8 +88,8 @@ type Ended struct {
 // Login reads login.toml (empty when there is none). It is parsed again only when it
 // changed on disk, so the CLI's changes apply to a running server at once.
 func (s *Store) Login() (Login, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
 	if st, exists := s.statFile(loginFile); exists {
 		if l, ok := s.login.get(st); ok {
 			return l, nil
@@ -109,8 +109,8 @@ func (s *Store) Login() (Login, error) {
 // UpdateLogin changes login.toml through fn and saves it. An error from fn leaves the file
 // as it was.
 func (s *Store) UpdateLogin(fn func(*Login) error) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
 	var l Login
 	if _, err := s.read(loginFile, &l); err != nil {
 		return err
@@ -127,8 +127,8 @@ func (s *Store) UpdateLogin(fn func(*Login) error) error {
 
 // Session reads session.toml (empty when there is none).
 func (s *Store) Session() (SessionFile, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.sessionMu.Lock()
+	defer s.sessionMu.Unlock()
 	var f SessionFile
 	_, err := s.read(sessionFile, &f)
 	return f, err
@@ -136,8 +136,8 @@ func (s *Store) Session() (SessionFile, error) {
 
 // SaveSession writes session.toml.
 func (s *Store) SaveSession(f SessionFile) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.sessionMu.Lock()
+	defer s.sessionMu.Unlock()
 	_, _, err := s.write(sessionFile, f)
 	return err
 }

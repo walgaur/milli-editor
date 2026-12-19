@@ -15,8 +15,8 @@ import (
 // Token returns the access token, creating one the first time. Only the tray uses it, from
 // this machine, for what it does (list the programs running, stop one): browsers sign in.
 func (s *Store) Token() (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.tokenMu.Lock()
+	defer s.tokenMu.Unlock()
 	return s.tokenLocked()
 }
 

@@ -57,7 +57,10 @@ type Store struct {
 	dir          string
 	langDefaults map[string]string // language id → default flags, for missing settings
 
-	mu       sync.Mutex // serialises reading and writing the files
+	// One lock per file: writing one (with fsync, slow on a slow disk) never holds up
+	// reading another; the session check reads login.toml for every request.
+	settingsMu, configMu, loginMu, sessionMu, stateMu, tokenMu sync.Mutex
+
 	settings cached[api.Settings]
 	config   cached[Config]
 	login    cached[Login]

@@ -43,6 +43,12 @@ type Sessions struct {
 	// saved is the LastActive last written to session.toml (activity is saved at most
 	// once per activitySave).
 	saved time.Time
+	// saveMu orders the writes of session.toml; seq numbers each copy taken (under mu) and
+	// written the last written, so an older copy never lands over a newer one, also when
+	// it's written after mu is let go (Active).
+	saveMu  sync.Mutex
+	seq     uint64
+	written uint64
 	// ticket is a sign-in waiting for "open it here?" (nil when none): only the newest.
 	ticket *ticket
 }
@@ -180,12 +186,39 @@ func (s *Sessions) endLocked(reason, ip string) {
 }
 
 func (s *Sessions) saveLocked() {
-	if err := s.store.SaveSession(s.file); err != nil {
+	s.writeSession(s.snapshotLocked())
+}
+
+// sessionCopy is session.toml as it is to be written, and its place among the saves.
+type sessionCopy struct {
+	file settings.SessionFile
+	seq  uint64
+}
+
+// snapshotLocked takes a copy of the session file to write.
+func (s *Sessions) snapshotLocked() sessionCopy {
+	s.seq++
+	f := s.file
+	if f.Current != nil {
+		cur := *f.Current
+		f.Current = &cur
+		s.saved = cur.LastActive
+	}
+	return sessionCopy{file: f, seq: s.seq}
+}
+
+// writeSession writes a copy, unless a newer one was written meanwhile.
+func (s *Sessions) writeSession(c sessionCopy) {
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+	if c.seq <= s.written {
+		return
+	}
+	if err := s.store.SaveSession(c.file); err != nil {
 		s.log.Warn("couldn't save the session", "err", err)
+		return
 	}
-	if s.file.Current != nil {
-		s.saved = s.file.Current.LastActive
-	}
+	s.written = c.seq
 }
 
 // expireLocked ends the current session if it should end: signed out from the command line
@@ -261,7 +294,6 @@ func (s *Sessions) SignIn(password, ip, cookie string) (SignInResult, error) {
 			return SignInResult{}, err
 		}
 		s.ticket = &ticket{idHash: hashID(id), expires: s.now().Add(TicketExpires), login: login}
-		s.saveLocked()
 		s.log.Info("sign-in waits: Milli is active in another browser", "ip", ip)
 		return SignInResult{Ticket: id, Other: Other{IP: cur.IP, Since: cur.Started}}, nil
 	}
@@ -334,18 +366,26 @@ func (s *Sessions) matchLocked(cookie string) bool {
 	return cookie != "" && s.file.Current != nil && s.live != nil && sameHash(hashID(cookie), s.file.Current.IDHash)
 }
 
-// Active records that the person using the session typed, clicked or scrolled.
+// Active records that the person using the session typed, clicked or scrolled. The time is
+// written to session.toml at most every activitySave, after the lock is let go: a slow disk
+// doesn't hold up the requests checking the session meanwhile.
 func (s *Sessions) Active(cookie string) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.expireLocked()
 	if !s.matchLocked(cookie) {
+		s.mu.Unlock()
 		return false
 	}
 	now := s.now().UTC()
 	s.file.Current.LastActive = now
+	var save *sessionCopy
 	if now.Sub(s.saved) >= activitySave {
-		s.saveLocked()
+		c := s.snapshotLocked()
+		save = &c
+	}
+	s.mu.Unlock()
+	if save != nil {
+		s.writeSession(*save)
 	}
 	return true
 }

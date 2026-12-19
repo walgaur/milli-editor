@@ -18,8 +18,8 @@ type Config struct {
 // is the default port). The tray asks every couple of seconds, so the parsed file is kept
 // until it changes on disk.
 func (s *Store) Config() (Config, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
 	if st, exists := s.statFile(configFile); exists {
 		if cfg, ok := s.config.get(st); ok {
 			return cfg, nil
@@ -49,8 +49,8 @@ func (s *Store) ConfigPath() string { return s.path(configFile) }
 // UpdateConfig changes config.toml through fn (which sees it with defaults filled in) and
 // saves it. An error from fn leaves the file as it was.
 func (s *Store) UpdateConfig(fn func(*Config) error) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
 	cfg, err := s.configLocked()
 	if err != nil {
 		return err
