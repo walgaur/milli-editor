@@ -274,8 +274,8 @@ export function actionItems(): Item[] {
 }
 
 /** Files of the open folder, as items that open them (only while searching). */
-export function fileItems(files: string[]): Item[] {
-  return files.map((p) => ({ kind: 'action', label: basename(p), tab: dirname(p), keywords: p, run: () => void openFile(p) }));
+export function fileItem(p: string): Item {
+  return { kind: 'action', label: basename(p), tab: dirname(p), keywords: p, run: () => void openFile(p) };
 }
 
 /** At most this many files are listed while searching. */

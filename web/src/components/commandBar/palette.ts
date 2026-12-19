@@ -12,7 +12,8 @@ import { h } from '../../util/dom';
 import { highlighted } from '../../util/highlight';
 import { fileIcon, icon } from '../../util/icons';
 import { claimPalette, releasePalette } from '../paletteSlot';
-import { actionItems, fileItems, ITEMS, type Item, MAX_FILES, type Option } from './items';
+import { findFiles, refreshFileList } from '../quickOpen';
+import { actionItems, fileItem, ITEMS, type Item, MAX_FILES, type Option } from './items';
 
 // ---------------------------------------------------------------- matching
 
@@ -75,13 +76,10 @@ export function toggleQuickSettings(only: 'all' | 'settings' = 'all'): void {
 }
 
 function showPalette(only: 'all' | 'settings'): void {
-  // The folder's files, fetched once per opening; searching lists the best few.
-  let files: string[] = [];
+  // The folder's files: Go to file's list (kept, and refreshed now), searched its way.
   if (only === 'all' && store.get().workspace) {
-    api
-      .listFiles()
-      .then((list) => {
-        files = list.files;
+    refreshFileList()
+      .then(() => {
         if (open && step.kind === 'root' && input.value.trim()) render();
       })
       .catch(() => {});
@@ -237,17 +235,21 @@ function showPalette(only: 'all' | 'settings'): void {
     if (step.kind === 'root') {
       input.placeholder = only === 'all' ? 'Search files, actions and settings…' : 'Search settings (word wrap, theme, editor font…)';
       const groups: [string, Item[], number][] = [
-        ['Files', q ? fileItems(files) : [], MAX_FILES],
+        ['Files', [], MAX_FILES],
         ['Actions', actions, q ? 6 : actions.length],
         ['Settings', ITEMS, ITEMS.length],
       ];
       let n = 0;
       for (const [title, items, limit] of groups) {
-        const scored = items
-          .map((item) => ({ item, m: match(item.label, `${item.keywords ?? ''} ${item.tab}`, q) }))
-          .filter((x) => x.m.score >= 0)
-          .sort((a, b) => b.m.score - a.m.score) // stable: list order within a score
-          .slice(0, limit);
+        // Files are found as Go to file finds them; the rest by their labels and keywords.
+        const scored =
+          title === 'Files'
+            ? findFiles(q, limit).map((f) => ({ item: fileItem(f.path), m: { score: f.score, ranges: f.ranges } }))
+            : items
+                .map((item) => ({ item, m: match(item.label, `${item.keywords ?? ''} ${item.tab}`, q) }))
+                .filter((x) => x.m.score >= 0)
+                .sort((a, b) => b.m.score - a.m.score) // stable: list order within a score
+                .slice(0, limit);
         if (scored.length === 0) continue;
         if (only === 'all') list.append(h('div', { class: 'qs-group', text: title }));
         for (const { item, m } of scored) {

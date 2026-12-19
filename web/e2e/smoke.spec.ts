@@ -34,6 +34,10 @@ test('Ctrl+K: files, actions and settings in one search', async ({ app: page, wo
   await expect(input).toBeFocused();
   await expect(page.locator('.qs-group')).toHaveText(['Actions', 'Settings']);
 
+  // Files are found as Go to file finds them: a folder first narrows to it.
+  await input.fill('graphs/dij');
+  await expect(page.locator('.qs-row').first()).toContainText('dijkstra.cpp');
+
   // A file: Enter opens it.
   await input.fill('dijk');
   await expect(page.locator('.qs-group').first()).toHaveText('Files');

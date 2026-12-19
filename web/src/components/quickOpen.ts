@@ -87,7 +87,7 @@ function forgetBrowserRecents(): void {
 
 // ---------------------------------------------------------------- matching
 
-interface Match {
+export interface Match {
   path: string;
   score: number;
   /** Highlighted ranges in the file name. */
@@ -139,6 +139,21 @@ function score(path: string, rel: string, q: string): Match | null {
 }
 
 type Result = { kind: 'files'; matches: Match[]; total: number; heading?: string } | { kind: 'message'; text: string };
+
+/**
+ * The files best matching `query` ("hello/test" searches hello/), from the list kept here,
+ * as Go to file finds them: for the command bar's Files group. Nothing for an empty query.
+ */
+export function findFiles(query: string, limit: number): Match[] {
+  if (!query.trim()) return [];
+  const r = search(query);
+  return r.kind === 'files' ? r.matches.slice(0, limit) : [];
+}
+
+/** Fetches the folder's file list again (findFiles answers from the last one meanwhile). */
+export function refreshFileList(): Promise<void> {
+  return refreshFiles();
+}
 
 /** "hello/test": the folder before the last "/" (case-insensitive) and the name after it. */
 function search(query: string): Result {
