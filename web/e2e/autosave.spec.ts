@@ -88,3 +88,24 @@ test("a save doesn't download the file back", async ({ api, workspace, launch })
   expect(reads.every((s) => s === 304)).toBe(true);
   await expect(page.locator('.tab.unsaved')).toHaveCount(0);
 });
+
+test('a save waiting when the file is renamed happens under the new name', async ({ api, workspace, launch }) => {
+  workspace.put('a.py', 'print(1)\n');
+  await api.settings((s) => {
+    s.editor.autoSave = 'delay';
+    s.editor.autoSaveDelay = 2500;
+  });
+  const page = await launch();
+  await openFile(page, 'a.py');
+  await editorEnd(page);
+  await page.keyboard.type('# typed');
+  // Renamed before the delay is up.
+  await page.locator('.tree-row', { hasText: /^a\.py/ }).click({ button: 'right' });
+  await page.locator('.menu-item', { hasText: /^Rename$/ }).click();
+  await page.locator('.tree-input').fill('b.py');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tab.active .tab-name')).toHaveText('b.py');
+  expect(workspace.read('b.py')).not.toContain('# typed');
+  await expect.poll(() => workspace.read('b.py'), { timeout: 8000 }).toContain('# typed');
+  await expect(page.locator('.tab.unsaved')).toHaveCount(0);
+});

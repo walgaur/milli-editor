@@ -4,6 +4,7 @@ import type { Workspace } from '../api/types';
 import { absPath, relPath, replacePrefix } from '../util/paths';
 import { absolutePath, showToast, store } from './appState';
 import { setDocumentLanguage } from './documents';
+import { onFileMoved } from './files';
 import { detectLanguage, highlightLanguageId } from './languages';
 
 function persist(patch: Record<string, string>): void {
@@ -33,7 +34,7 @@ export function setLanguageOverride(relPath: string, languageId: string | null):
 }
 
 /** Carries overrides along when a file or folder is renamed. */
-export function moveLanguageOverrides(fromRel: string, toRel: string): void {
+function moveLanguageOverrides(fromRel: string, toRel: string): void {
   const from = absolutePath(fromRel);
   const to = absolutePath(toRel);
   const ws = store.get().workspace;
@@ -90,3 +91,5 @@ export function moveRootOverrides(from: Workspace, to: Workspace): void {
   store.set({ overrides });
   persist(patch);
 }
+
+onFileMoved(moveLanguageOverrides);

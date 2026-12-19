@@ -4,10 +4,11 @@ import { ErrorCode, type Workspace } from '../api/types';
 import { basename, dirname, displayPath, isWithin, joinPath, replacePrefix } from '../util/paths';
 import { absolutePath, showToast, store, type TreeState } from './appState';
 import { getContent } from './documents';
-import { copyLanguageOverrides, moveLanguageOverrides, moveRootOverrides } from './overrides';
+import { fileDeleted, fileMoved } from './files';
+import { copyLanguageOverrides, moveRootOverrides } from './overrides';
 import { askReplaceFiles } from './prompts';
 import { closeAllTabs, discardTabsWithin, isUnsaved, openFile, renameTabs, saveFile } from './tabs';
-import { flushCaseSaves, forgetCases, renameCases, resetCases } from './testcases';
+import { flushCaseSaves, resetCases } from './testcases';
 
 function setTree(fn: (tree: TreeState) => TreeState): void {
   store.update((s) => ({ tree: fn(s.tree) }));
@@ -122,9 +123,8 @@ export async function renameEntry(path: string, newName: string): Promise<string
   if (to === path) return path;
   await flushCaseSaves(path);
   await api.renameEntry(path, to);
-  renameCases(path, to);
+  fileMoved(path, to); // test cases, runs, language choices, autosave
   renameTabs(path, to);
-  moveLanguageOverrides(path, to);
   setTree((tree) => {
     const moved = (key: string): string => (isWithin(key, path) ? replacePrefix(key, path, to) : key);
     return {
@@ -164,7 +164,7 @@ export async function deleteEntry(path: string): Promise<void> {
   // they forgotten here.
   await flushCaseSaves(path);
   await api.deleteEntry(path);
-  forgetCases(path);
+  fileDeleted(path);
   discardTabsWithin(path);
   setTree((tree) => pruneTree(tree, path, true));
   await refreshDir(dirname(path));

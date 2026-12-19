@@ -3,8 +3,11 @@
 // ("focus"). Leaving the page (hiding the tab, switching windows) saves at once with
 // either. A file whose disk copy changed (the conflict notice) or was deleted isn't saved
 // by itself: what to keep is the person's choice.
+
+import { isWithin, replacePrefix } from '../util/paths';
 import { getTab, store } from './appState';
 import { onDocumentEdit } from './documents';
+import { onFileClosed, onFileMoved } from './files';
 import { leftEditor } from './oneEditor';
 import { saveFile } from './tabs';
 
@@ -57,6 +60,27 @@ export function initAutoSave(): void {
       }
     },
   );
+  // A save waiting for a renamed file waits under its new name (the delay starts again).
+  onFileMoved((from, to) => {
+    for (const [p, t] of [...timers]) {
+      if (!isWithin(p, from)) continue;
+      clearTimeout(t);
+      timers.delete(p);
+      const moved = replacePrefix(p, from, to);
+      timers.set(
+        moved,
+        setTimeout(() => saveIfEdited(moved), store.get().settings.editor.autoSaveDelay),
+      );
+    }
+  });
+  onFileClosed((path) => {
+    for (const [p, t] of [...timers]) {
+      if (isWithin(p, path)) {
+        clearTimeout(t);
+        timers.delete(p);
+      }
+    }
+  });
   window.addEventListener('blur', saveAll);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') saveAll();

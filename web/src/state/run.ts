@@ -17,6 +17,7 @@ import {
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { activeTab, runningCount, runOf, setRun, showToast, store } from './appState';
 import { getContent } from './documents';
+import { onFileClosed, onFileMoved } from './files';
 import { effectiveLanguage, refreshLanguages } from './languages';
 import { localResult, streamRun } from './runEvents';
 import { emitConsole, forgetOutput, outputOf, renameOutput } from './runOutput';
@@ -271,7 +272,7 @@ export function toggleRun(): void {
 }
 
 /** A file's tab closed (or the file was deleted): stop its run and forget its output and STDIN. */
-export function forgetRuns(path: string): void {
+function forgetRuns(path: string): void {
   for (const p of [...inFlight.keys()]) if (isWithin(p, path)) stopRun(p);
   forgetOutput(path);
   forgetStdin(path);
@@ -281,7 +282,7 @@ export function forgetRuns(path: string): void {
 }
 
 /** A file or folder was renamed: runs, output and STDIN follow it. */
-export function renameRuns(from: string, to: string): void {
+function renameRuns(from: string, to: string): void {
   const moved = (p: string): string => (isWithin(p, from) ? replacePrefix(p, from, to) : p);
   for (const [p, run] of [...inFlight.entries()]) {
     if (!isWithin(p, from)) continue;
@@ -295,3 +296,6 @@ export function renameRuns(from: string, to: string): void {
     runs: Object.fromEntries(Object.entries(s.runs).map(([p, r]) => [moved(p), { ...r, path: moved(p) }])),
   }));
 }
+
+onFileClosed(forgetRuns);
+onFileMoved(renameRuns);

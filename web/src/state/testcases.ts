@@ -18,6 +18,7 @@ import {
 import { createEmitter } from '../util/emitter';
 import { isWithin, replacePrefix } from '../util/paths';
 import { showToast } from './appState';
+import { onFileClosed, onFileDeleted, onFileMoved } from './files';
 import { stdinOf } from './stdin';
 
 export type OutputSegment = { stream: Exclude<OutputStream, 'compile'>; data: string };
@@ -383,7 +384,7 @@ export async function flushCaseSaves(prefix?: string): Promise<void> {
  * A file's tab is closing: its pending edits are saved now, and its cases' results (the
  * output of their last run) are dropped, as its console output is. The cases stay loaded.
  */
-export function closeFileCases(path: string): void {
+function closeFileCases(path: string): void {
   if (pendingSaves.has(path)) void flushCaseSaves(path);
   const entry = files.get(path);
   if (entry && (entry.outcomes.size > 0 || entry.compile)) {
@@ -394,7 +395,7 @@ export function closeFileCases(path: string): void {
 }
 
 /** Forgets cases at or under `path` (deleted: the server dropped them too). */
-export function forgetCases(path: string): void {
+function forgetCases(path: string): void {
   for (const p of [...files.keys()]) {
     if (!isWithin(p, path)) continue;
     clearTimeout(pendingSaves.get(p));
@@ -405,7 +406,7 @@ export function forgetCases(path: string): void {
 }
 
 /** Re-keys loaded cases after a rename (the server moved the saved ones, to a new file). */
-export function renameCases(from: string, to: string): void {
+function renameCases(from: string, to: string): void {
   for (const [p, entry] of [...files.entries()]) {
     if (!isWithin(p, from)) continue;
     files.delete(p);
@@ -414,6 +415,10 @@ export function renameCases(from: string, to: string): void {
     void reloadCases(moved); // learns where they're kept now
   }
 }
+
+onFileMoved(renameCases);
+onFileClosed(closeFileCases);
+onFileDeleted(forgetCases);
 
 /** Forgets everything (another folder was opened). */
 export function resetCases(): void {

@@ -13,10 +13,9 @@ import {
   setDocumentLanguage,
   setEditedContent,
 } from './documents';
+import { fileClosed } from './files';
 import { highlightLanguageId } from './languages';
 import { askSaveChanges } from './prompts';
-import { forgetRuns, renameRuns } from './run';
-import { closeFileCases } from './testcases';
 
 /** Unsaved = edited in the editor, or the file vanished from disk while open. */
 export function isUnsaved(tab: Tab): boolean {
@@ -131,7 +130,7 @@ export function saveActive(): void {
 
 /** Drops a tab without prompting and picks a neighbour as the new active tab. */
 function removeTab(path: string): void {
-  forgetRuns(path); // closing a file stops its program and drops its output and STDIN
+  fileClosed(path); // stops its program, drops its output, STDIN and test case results
   disposeDocument(path);
   store.update((s) => {
     const index = s.tabs.findIndex((t) => t.path === path);
@@ -155,7 +154,6 @@ export async function closeTab(path: string): Promise<boolean> {
     if (choice === 'cancel') return false;
     if (choice === 'save' && !(await saveFile(path))) return false;
   }
-  closeFileCases(path); // its test cases stay saved for when it's reopened; their output goes
   removeTab(path);
   return true;
 }
@@ -178,7 +176,6 @@ export function discardTabsWithin(path: string): void {
 /** Re-points tabs after a rename of a file or folder from `from` to `to`. */
 export function renameTabs(from: string, to: string): void {
   const moved = store.get().tabs.filter((t) => isWithin(t.path, from));
-  renameRuns(from, to);
   if (moved.length === 0) return;
   for (const tab of moved) renameDocument(tab.path, replacePrefix(tab.path, from, to));
   store.update((s) => ({
