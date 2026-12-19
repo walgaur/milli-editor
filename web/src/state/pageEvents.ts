@@ -78,7 +78,7 @@ function retry(): void {
       .getRuns()
       .catch(() => {})
       .then(() => {
-        if (close && !store.get().unauthorized) connect();
+        if (close && !store.get().signedOut) connect();
       });
   }, retryDelay);
 }

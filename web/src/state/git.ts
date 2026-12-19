@@ -70,7 +70,7 @@ let askAgain = false;
 
 /** Asks the server for the status now (once more after the ask on its way, if there is one). */
 async function refreshGit(): Promise<void> {
-  if (store.get().unauthorized) return;
+  if (store.get().signedOut) return;
   if (asking) {
     askAgain = true; // e.g. a folder switch during a refresh: its answer is for the old folder
     return;

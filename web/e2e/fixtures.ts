@@ -42,7 +42,7 @@ interface Fixtures {
   app: Page;
 }
 
-/** The fields PATCH /state accepts (StatePatch in internal/api/types.go). */
+/** The fields PATCH /state accepts (StatePatch in internal/api/state.go). */
 const PATCHABLE = [
   'languageOverrides',
   'explorerWidth',

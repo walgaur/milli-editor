@@ -113,7 +113,7 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 		}()
 	}
 	err = parts.server.Serve(ctx, ln, func() { printStartup(at, login.Password != nil) })
-	err = restartIfUpdated(ctx, exe, err)
+	err = restartIfAsked(ctx, exe, err)
 	if _, ok := errors.AsType[*restartError](err); ok {
 		parts.keepTemporary() // not a stop: the new version takes the temporary files over
 	}

@@ -13,8 +13,8 @@ export function showOpenElsewhere(note = ''): void {
     on: { click: useHere },
   });
   document.body.replaceChildren(
-    h('div', { class: 'unauthorized' }, [
-      h('div', { class: 'unauthorized-card open-elsewhere' }, [
+    h('div', { class: 'page-screen' }, [
+      h('div', { class: 'page-screen-card open-elsewhere' }, [
         logo('hero'),
         h('p', { text: 'Milli is open in another tab or browser.' }),
         note ? h('p', { class: 'open-elsewhere-note', text: note }) : null,

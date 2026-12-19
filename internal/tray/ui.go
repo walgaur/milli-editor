@@ -62,7 +62,7 @@ func (t *ui) ready() {
 	t.stopAll.Hide()
 	systray.AddSeparator()
 	t.open = systray.AddMenuItem("Open editor", "Open Milli in your browser (starting it if needed)")
-	t.copyLink = systray.AddMenuItem("Copy link", "Copy the link to Milli, with its access token")
+	t.copyLink = systray.AddMenuItem("Copy link", "Copy the link to Milli")
 	if !canCopy() {
 		t.copyLink.Hide()
 	}

@@ -1,7 +1,7 @@
 // The settings offered in two places, defined once: the Settings window (a row in its
 // section) and the command bar (Ctrl+K). Each one's label, hint, search words and, for
 // switches and numbers, its range and how it reads and changes the settings. The controls
-// themselves stay where they're drawn (settings/controls.ts, quickSettings.ts).
+// themselves stay where they're drawn (settings/controls.ts, commandBar/items.ts).
 import type { Settings } from '../../api/types';
 import {
   AUTO_SAVE_DELAY_MAX,

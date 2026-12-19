@@ -27,6 +27,6 @@
 @import "./components/palette.css";
 @import "./components/settings.css";
 @import "./components/folder-dialog.css";
-@import "./components/unauthorized.css";
+@import "./components/pageScreens.css";
 
 @import "./layout/responsive.css";

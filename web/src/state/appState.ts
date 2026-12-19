@@ -91,7 +91,8 @@ export interface ToastAction {
 }
 
 export interface AppState {
-  unauthorized: boolean;
+  /** Signed out (or never signed in): the page stops talking to the server. */
+  signedOut: boolean;
   workspace: Workspace | null;
   languages: Language[];
   settings: Settings;
@@ -127,7 +128,7 @@ export const DEFAULT_LAYOUT: Layout = {
 };
 
 export const store = new Store<AppState>({
-  unauthorized: false,
+  signedOut: false,
   workspace: null,
   languages: [],
   settings: defaultSettings(),

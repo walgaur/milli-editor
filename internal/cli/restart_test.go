@@ -35,7 +35,7 @@ func TestRestartWaitsUntilIdle(t *testing.T) {
 	if !errors.Is(context.Cause(ctx), errUpdated) {
 		t.Fatalf("cause = %v", context.Cause(ctx))
 	}
-	if _, ok := errors.AsType[*restartError](restartIfUpdated(ctx, "/usr/bin/milli", nil)); !ok {
+	if _, ok := errors.AsType[*restartError](restartIfAsked(ctx, "/usr/bin/milli", nil)); !ok {
 		t.Fatal("serve wouldn't ask for a restart")
 	}
 }
@@ -43,7 +43,7 @@ func TestRestartWaitsUntilIdle(t *testing.T) {
 func TestNoRestartWhenStopped(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	cancel(nil) // Ctrl+C
-	if err := restartIfUpdated(ctx, "/usr/bin/milli", nil); err != nil {
+	if err := restartIfAsked(ctx, "/usr/bin/milli", nil); err != nil {
 		t.Fatalf("a normal stop asked for %v", err)
 	}
 }

@@ -1,6 +1,6 @@
-/* The unauthorized and open-elsewhere screens (shown instead of the app). */
+/* The open-elsewhere screen (components/pageScreens.ts), shown instead of the app. */
 
-.unauthorized {
+.page-screen {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -9,7 +9,7 @@
   text-align: center;
 }
 
-.unauthorized-card p {
+.page-screen-card p {
   margin-top: 16px;
   font-size: var(--fs-lg);
   color: var(--muted);

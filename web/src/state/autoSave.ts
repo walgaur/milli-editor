@@ -20,7 +20,7 @@ function saveIfEdited(path: string): void {
   timers.delete(path);
   const tab = getTab(path);
   if (tab?.status !== 'ready' || !tab.dirty || tab.deletedOnDisk || tab.notice === 'conflict') return;
-  if (store.get().unauthorized || leftEditor()) return; // the save would be refused
+  if (store.get().signedOut || leftEditor()) return; // the save would be refused
   void saveFile(path);
 }
 

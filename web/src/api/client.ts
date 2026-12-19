@@ -63,11 +63,11 @@ export function errorMessage(err: unknown): string {
   return String(err);
 }
 
-let unauthorizedHandler: () => void = () => {};
+let signedOutHandler: () => void = () => {};
 
-/** Registers the callback invoked whenever the server answers 401. */
-export function onUnauthorized(handler: () => void): void {
-  unauthorizedHandler = handler;
+/** Registers the callback for a 401 answer: this browser is signed out. */
+export function onSignedOut(handler: () => void): void {
+  signedOutHandler = handler;
 }
 
 let openElsewhereHandler: () => void = () => {};
@@ -130,7 +130,7 @@ async function request<T>(method: Method, path: string, body?: unknown, headers?
   if (!res.ok && res.status !== 304) {
     const err = await toApiError(res);
     // A wrong password (or a late "open it here") is an answer for the sign-in screen, not a sign-out.
-    if (res.status === 401 && err.code !== ErrorCode.WrongSignIn && err.code !== ErrorCode.SignInExpired) unauthorizedHandler();
+    if (res.status === 401 && err.code !== ErrorCode.WrongSignIn && err.code !== ErrorCode.SignInExpired) signedOutHandler();
     if (err.code === ErrorCode.OpenElsewhere && !path.startsWith('/pages/')) openElsewhereHandler();
     throw err;
   }

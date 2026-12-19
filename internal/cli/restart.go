@@ -123,9 +123,9 @@ func restartWhenReady(ctx context.Context, cancel context.CancelCauseFunc, repla
 	cancel(errUpdated)
 }
 
-// restartIfUpdated turns err into a restartError when ctx was cancelled to restart (an
+// restartIfAsked turns err into a restartError when ctx was cancelled to restart (an
 // update, new settings).
-func restartIfUpdated(ctx context.Context, exe string, err error) error {
+func restartIfAsked(ctx context.Context, exe string, err error) error {
 	if cause := context.Cause(ctx); errors.Is(cause, errUpdated) || errors.Is(cause, errReconfigured) {
 		return &restartError{exe: exe}
 	}

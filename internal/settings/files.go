@@ -1,7 +1,7 @@
 // Package settings owns Milli's config folder, ~/.config/milli:
 //
 //   - config.toml: where the server listens (config.go)
-//   - token: the access token in every link (token.go)
+//   - token: the key the tray uses for its requests to the server (token.go)
 //   - settings.toml: the user's settings (settings.go, checked by rules.go)
 //   - state.toml: what Milli remembers between sessions (state.go)
 //   - login.toml, session.toml: the sign-in and the signed-in session (login.go)

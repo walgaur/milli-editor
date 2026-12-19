@@ -46,13 +46,13 @@ export async function startSession(ui: SessionUI): Promise<void> {
   const claimed = claimEditor();
   const access = await checkAccess();
   if (access && !access.signedIn) {
-    store.set({ unauthorized: true });
+    store.set({ signedOut: true });
     ui.signIn(access);
     return;
   }
-  api.onUnauthorized(() => {
-    if (store.get().unauthorized) return;
-    store.set({ unauthorized: true });
+  api.onSignedOut(() => {
+    if (store.get().signedOut) return;
+    store.set({ signedOut: true });
     // Signed out while here: the page goes, with everything in it (unsaved edits too), so
     // nothing of the code is left in this browser for someone who isn't signed in. The
     // reload shows the sign-in screen, saying why.
@@ -70,7 +70,7 @@ export async function startSession(ui: SessionUI): Promise<void> {
     ui.openElsewhere('');
     return;
   }
-  if (store.get().unauthorized) return;
+  if (store.get().signedOut) return;
 
   ui.build();
   reportActivity();
@@ -85,7 +85,7 @@ export async function startSession(ui: SessionUI): Promise<void> {
     reconnected: () => void offerReloadIfUpdated(),
   });
   await loaded;
-  if (store.get().unauthorized) return;
+  if (store.get().signedOut) return;
   watchGit();
   void collectHandoffs(); // opened with "Use here": the session left by the other page
 }
@@ -130,7 +130,7 @@ async function load(): Promise<void> {
     api.getState().then(applyServerState),
     api.getWorkspace().then(setWorkspace),
   ]);
-  if (store.get().unauthorized) return;
+  if (store.get().signedOut) return;
   applyLanguages(store.get().languages); // now that settings are in: a picked version that's gone
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed) showToast(`Couldn't load everything from the server: ${api.errorMessage(failed.reason)}`);

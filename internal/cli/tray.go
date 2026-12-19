@@ -130,7 +130,7 @@ func (a *app) runTray(cmd *cobra.Command, fromAutostart bool) error {
 		About:      a.about,
 		Log:        log,
 	})
-	return restartIfUpdated(ctx, exe, nil)
+	return restartIfAsked(ctx, exe, nil)
 }
 
 // trayRunning reports whether a tray icon process already runs for this user.
