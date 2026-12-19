@@ -9,8 +9,8 @@ import { ErrorCode } from '../api/types';
 import { basename } from '../util/paths';
 import { getTab, showToast, store } from './appState';
 import { getContent } from './documents';
+import { flushPending } from './flush';
 import { stopPageEvents } from './pageEvents';
-import { flushPending } from './session';
 import { allStdin, takeStdin } from './stdin';
 import { activateTab, closeTab, isUnsaved, openFile, openWithEdits } from './tabs';
 

@@ -6,15 +6,14 @@ import type { SessionStatus } from '../api/types';
 import { checkAccess, reportActivity } from './access';
 import { showToast, store } from './appState';
 import { initAutoSave } from './autoSave';
+import { flushPending } from './flush';
 import { watchGit } from './git';
 import { applyLanguages } from './languages';
-import { applyServerState, flushLayout } from './layout';
+import { applyServerState } from './layout';
 import { claimEditor, collectHandoffs, leaveEditor, leftEditor } from './oneEditor';
 import { startPageEvents } from './pageEvents';
-import { flushSettings, syncSettingsFromDisk } from './settings';
+import { syncSettingsFromDisk } from './settings';
 import { hasUnsavedTabs } from './tabs';
-import { flushTerminalLayout } from './terminal';
-import { flushCaseSaves } from './testcases';
 import { setWorkspace } from './workspace';
 
 /** The screens the session asks for (components build them; state doesn't touch the DOM). */
@@ -150,16 +149,4 @@ function watchPageExit(): void {
       e.returnValue = '';
     }
   });
-}
-
-/**
- * Sends every change still waiting for its debounce: settings, layout, the terminal's
- * layout and test cases. Used when the page is going away (reload, close) and when it
- * hands the editor to another page, so both lists can't drift apart.
- */
-export function flushPending(): Promise<void> {
-  flushSettings();
-  flushLayout();
-  flushTerminalLayout();
-  return flushCaseSaves().catch(() => {});
 }

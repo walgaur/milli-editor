@@ -6,7 +6,8 @@
 import * as api from '../api/client';
 import { ErrorCode, type SessionStatus, type TakeOver } from '../api/types';
 import { signedOutMessage, when } from '../state/access';
-import { flushPending, leavePage } from '../state/session';
+import { flushPending } from '../state/flush';
+import { leavePage } from '../state/session';
 import { hasUnsavedTabs } from '../state/tabs';
 import { h, trapFocus } from '../util/dom';
 import { logo } from '../util/logo';
