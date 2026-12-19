@@ -42,7 +42,8 @@
       },
       "suspicious": {
         "useIterableCallbackReturn": "off",
-        "noAssignInExpressions": "off"
+        "noAssignInExpressions": "off",
+        "noImportCycles": "error"
       }
     }
   },

@@ -1,6 +1,6 @@
 // The editor-engine abstraction. milli can render documents with Monaco, CodeMirror or Ace;
-// each lives in its own module and is only downloaded when selected in Settings.
-import type { EditorEngineId, EditorSettings } from '../api/types';
+// each lives in its own module and is only downloaded when selected in Settings (load.ts).
+import type { EditorSettings } from '../api/types';
 import type { CursorPosition } from '../state/cursor';
 import type { EditorActionId } from '../state/keybindings';
 
@@ -104,16 +104,4 @@ export function cleanFamily(name: string): string {
 export function monospaceFontFamily(name: string): string {
   const family = cleanFamily(name);
   return family ? `"${family}", ${SYSTEM_MONOSPACE}` : SYSTEM_MONOSPACE;
-}
-
-/** Loads an engine module on demand (each one is a separate bundle chunk). */
-export async function loadEngine(id: EditorEngineId): Promise<EngineFactory> {
-  switch (id) {
-    case 'codemirror':
-      return (await import('./codemirror')).createCodeMirrorEngine;
-    case 'ace':
-      return (await import('./ace')).createAceEngine;
-    case 'monaco':
-      return (await import('./monaco')).createMonacoEngine;
-  }
 }

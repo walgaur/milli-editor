@@ -1,7 +1,8 @@
 // The editor area body: the selected editor engine (loaded on demand), notice bar, and
 // placeholders. Engine-specific code lives in src/engines/.
 import type { EditorEngineId } from '../api/types';
-import { cleanFamily, type EditorEngine, editorFontFamily, loadEngine } from '../engines/engine';
+import { cleanFamily, type EditorEngine, editorFontFamily } from '../engines/engine';
+import { loadEngine } from '../engines/load';
 import { activeTab, showToast, store, type Tab } from '../state/appState';
 import { publishCursor } from '../state/cursor';
 import { attachEngine, getContent, getSession, onDocumentEdit, setDocumentLanguage } from '../state/documents';
