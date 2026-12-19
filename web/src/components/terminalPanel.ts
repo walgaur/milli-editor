@@ -6,7 +6,7 @@ import { cleanFamily, monospaceFontFamily } from '../engines/engine';
 import { showToast, store } from '../state/appState';
 import { focusEditor, goTo } from '../state/editorBridge';
 import { editorColors, onEditorColors } from '../state/editorColors';
-import { changeTerminalFontSize } from '../state/keybindings';
+import { changeTerminalFontSize, withShortcut } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
 import { shallowEqual } from '../state/store';
 import { openFile } from '../state/tabs';
@@ -58,14 +58,23 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     return b;
   };
   const searchBtn = button('search', 'Find (Ctrl+Shift+F)', () => toggleSearch());
-  const newBtn = button('plus', 'New terminal (Ctrl+Shift+`)', () => void newTab());
-  const splitRightBtn = button('splitRight', 'Split right (Ctrl+Shift+5)', () => void splitPane('row'));
+  const newBtn = button('plus', 'New terminal', () => void newTab());
+  const splitRightBtn = button('splitRight', 'Split right', () => void splitPane('row'));
   const splitDownBtn = button('splitDown', 'Split down', () => void splitPane('column'));
   const modeBtn = button('dockBottom', '', () =>
     updateSettings((d) => (d.terminal.mode = d.terminal.mode === 'dropdown' ? 'panel' : 'dropdown')),
   );
   const maxBtn = button('maximize', 'Maximize', () => toggleMaximize());
-  const hideBtn = button('chevronUp', 'Hide (Ctrl+`)', () => hide());
+  const hideBtn = button('chevronUp', 'Hide', () => hide());
+  // Shortcuts as set (Settings → Keyboard), ⌘ on a Mac.
+  store.select(
+    (s) => s.settings.keybindings,
+    () => {
+      newBtn.title = withShortcut('New terminal', 'newTerminal');
+      splitRightBtn.title = withShortcut('Split right', 'splitTerminal');
+      hideBtn.title = withShortcut('Hide', 'toggleTerminal');
+    },
+  );
   const header = h('div', { class: 'terminal-header' }, [
     tabsEl,
     searchBox,

@@ -2,7 +2,7 @@
 // box that finds settings across every section, and each section's settings. Changes apply
 // at once. The controls are built by controls.ts; the Languages pane by languages.ts.
 import { hasPassword } from '../../state/access';
-import { isCapturingShortcut } from '../../state/keybindings';
+import { bindingFor, formatCombo, isCapturingShortcut } from '../../state/keybindings';
 import { AUTO_SAVES, SCROLLBACK_MAX, SCROLLBACK_MIN, TAB_SIZES } from '../../state/settingsDefaults';
 import { RESET_ALL_TEXT, resetTabs, resetText } from '../../state/settingsReset';
 import { h, trapFocus } from '../../util/dom';
@@ -137,7 +137,7 @@ export class SettingsView {
           (s) => s.terminal.enabled,
           (d, v) => (d.terminal.enabled = v),
         ),
-        'Ctrl+` shows and hides it. Turning it off closes the terminals that are open.',
+        `${terminalKeyHint()}Turning it off closes the terminals that are open.`,
         'shell console bash zsh enable',
       ),
       this.c.row(
@@ -453,4 +453,10 @@ export class SettingsView {
   }
 
   // --- Building blocks --------------------------------------------------------------------------
+}
+
+/** "Ctrl+` shows and hides it. ", as the shortcut is set ("" when it has none). */
+function terminalKeyHint(): string {
+  const key = formatCombo(bindingFor('toggleTerminal'));
+  return key ? `${key} shows and hides it. ` : '';
 }

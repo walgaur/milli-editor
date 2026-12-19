@@ -56,3 +56,19 @@ test('hiding the tab keeps the event stream: changes made meanwhile still arrive
   await expect(page.locator('.editor-area')).toContainText('after');
   expect(streams).toBe(0); // the stream opened before was kept, not opened again
 });
+
+// Tooltips and hints name the shortcuts as set in Settings → Keyboard, not fixed text.
+test('shortcut labels follow the bindings', async ({ api, launch }) => {
+  await api.settings((s) => {
+    s.keybindings = { toggleTerminal: 'Alt+T', run: 'Mod+R' };
+  });
+  const page = await launch();
+  await expect(page.locator('.top-btn[aria-label="Terminal"]')).toHaveAttribute('title', 'Terminal (Alt+T)');
+  await expect(page.locator('.btn-run .run-key')).toHaveText('Ctrl+R');
+  await api.settings((s) => {
+    s.keybindings = {};
+  });
+  await page.reload();
+  await expect(page.locator('.top-btn[aria-label="Terminal"]')).toHaveAttribute('title', 'Terminal (Ctrl+`)');
+  await expect(page.locator('.btn-run .run-key')).toHaveText('Ctrl ↵');
+});

@@ -6,6 +6,7 @@
 import type { RunResult, TestCase } from '../api/types';
 import { MAX_TEST_CASE_BYTES, MAX_TEST_CASES } from '../api/types';
 import { activeTab, DEFAULT_LAYOUT, runOf, store } from '../state/appState';
+import { bindingFor, formatCombo } from '../state/keybindings';
 import { resizeLayout } from '../state/layout';
 import { runOneCase } from '../state/run';
 import { openFile } from '../state/tabs';
@@ -133,11 +134,18 @@ export function createCasesView(onTitle: () => void): CasesView {
     'button',
     {
       class: 'btn btn-small case-run',
-      title: 'Run only this case (Run all: Ctrl+Enter)',
+      title: 'Run only this case',
       attrs: { type: 'button' },
       on: { click: () => selected() && void runOneCase(selected()!.id) },
     },
     [icon('play', 11), h('span', { text: 'Run' })],
+  );
+  store.select(
+    (s) => s.settings.keybindings,
+    () => {
+      const all = formatCombo(bindingFor('run'));
+      runBtn.title = all ? `Run only this case (Run all: ${all})` : 'Run only this case';
+    },
   );
   const moreBtn = h(
     'button',
@@ -519,7 +527,10 @@ export function createCasesView(onTitle: () => void): CasesView {
 
     const v = verdictOf(o);
     if (!o) {
-      if (!e.compile?.failure) setHint('Not run yet. ▶ Run runs this case; Ctrl+Enter runs them all.');
+      if (!e.compile?.failure) {
+        const all = formatCombo(bindingFor('run'));
+        setHint(`Not run yet. ▶ Run runs this case${all ? `; ${all} runs them all` : ''}.`);
+      }
     } else if (o.state === 'queued') {
       setHint(run.phase === 'compiling' ? 'Compiling…' : 'Waiting for the cases before it…');
     } else {

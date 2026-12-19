@@ -210,6 +210,16 @@ const KEY_LABELS: Record<string, string> = {
   ArrowRight: '→',
 };
 
+/**
+ * A label with the action's shortcut as set (Settings → Keyboard), "Save (Ctrl+S)", ⌘ on a
+ * Mac; just the label when the action has none. Labels that show it follow
+ * `s.settings.keybindings`.
+ */
+export function withShortcut(label: string, id: ActionId): string {
+  const combo = formatCombo(bindingFor(id));
+  return combo ? `${label} (${combo})` : label;
+}
+
 /** Human-readable combo, e.g. "Ctrl+Shift+K" or "⌘⇧K" on macOS. */
 export function formatCombo(combo: string): string {
   if (!combo) return '';

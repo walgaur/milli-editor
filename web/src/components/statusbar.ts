@@ -7,7 +7,7 @@ import { colorThemeName } from '../engines/themes';
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
 import { runEditorAction } from '../state/editorBridge';
-import { type ActionId, bindingFor, changeFontSize, formatCombo } from '../state/keybindings';
+import { changeFontSize, withShortcut } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
 import { EDITOR_ENGINES, engineName, STATUS_ITEMS, TAB_SIZES } from '../state/settingsDefaults';
 import { saveActive } from '../state/tabs';
@@ -156,10 +156,7 @@ export function mountStatusbar(parent: HTMLElement): void {
   }
 
   // Tooltips name the shortcuts as set (Settings → Keyboard shortcuts), ⌘ on a Mac.
-  const withKey = (label: string, id: ActionId): string => {
-    const combo = formatCombo(bindingFor(id));
-    return combo ? `${label} (${combo})` : label;
-  };
+  const withKey = withShortcut;
   store.select(
     (s) => s.settings.keybindings,
     () => {

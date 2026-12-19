@@ -3,13 +3,14 @@
 // Zen, Settings and Log out. The island is the one place to look for "what runs, and how".
 import type { Language } from '../api/types';
 import { type AppState, activeRun, activeTab, store } from '../state/appState';
+import { bindingFor, formatCombo, withShortcut } from '../state/keybindings';
 import { detectLanguage, effectiveLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
 import { toggleExplorer } from '../state/layout';
 import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
 import { showOrHideTerminal, terminalStore } from '../state/terminal';
 import { onZen, toggleZen } from '../state/zen';
-import { clearChildren, h, isMac } from '../util/dom';
+import { clearChildren, h } from '../util/dom';
 import { fileIcon, type IconName, icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
@@ -48,25 +49,37 @@ export function mountTopbar(parent: HTMLElement): void {
     { class: 'island-seg version-btn', attrs: { type: 'button', 'aria-haspopup': 'menu' }, on: { click: () => openVersions() } },
     [versionLabel, icon('chevronDown', 12)],
   );
-  const runShortcut = isMac() ? '⌘ ↵' : 'Ctrl ↵';
   const runIcon = h('span', { class: 'run-icon' });
   const runLabel = h('span', { class: 'run-label', text: 'Run' });
-  const runKey = h('span', { class: 'run-key', text: runShortcut });
+  const runKey = h('span', { class: 'run-key' });
   const runBtn = h('button', { class: 'btn-run', attrs: { type: 'button' }, on: { click: toggleRun } }, [runIcon, runLabel, runKey]);
   const island = h('div', { class: 'island' }, [fileBtn, versionBtn, runBtn]);
 
   // --- Right ---
-  const termBtn = iconBtn('terminal', `Terminal (${isMac() ? '⌃`' : 'Ctrl+`'})`, showOrHideTerminal);
+  const termBtn = iconBtn('terminal', 'Terminal', showOrHideTerminal);
   const settingsBtn = iconBtn('settings', 'Settings', () => store.set({ modal: 'settings' }));
-  const zenBtn = iconBtn('zen', 'Zen mode: only the code (Alt+Shift+Z)', toggleZen);
+  const zenBtn = iconBtn('zen', 'Zen mode: only the code', toggleZen);
   zenBtn.classList.add('zen-btn');
   const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, zenBtn, settingsBtn]);
   // One click to log out (on a computer that isn’t yours, say).
   right.append(iconBtn('logout', 'Log out', () => void logOut()));
+  // Shortcuts as set (Settings → Keyboard), ⌘ on a Mac.
+  let zenOn = false;
+  const labelShortcuts = (): void => {
+    // The Run button shows its key compactly: "Ctrl ↵", "⌘ ↵".
+    runKey.textContent = formatCombo(bindingFor('run'))
+      .replace(/\+?Enter$/, ' ↵')
+      .trim();
+    runKey.hidden = runKey.textContent === '';
+    termBtn.title = withShortcut('Terminal', 'toggleTerminal');
+    zenBtn.title = withShortcut(zenOn ? 'Leave Zen mode' : 'Zen mode: only the code', 'toggleZen');
+  };
+  store.select((s) => s.settings.keybindings, labelShortcuts);
   onZen((on) => {
+    zenOn = on;
     zenBtn.classList.toggle('on', on);
     zenBtn.setAttribute('aria-pressed', String(on));
-    zenBtn.title = on ? 'Leave Zen mode (Alt+Shift+Z)' : 'Zen mode: only the code (Alt+Shift+Z)';
+    labelShortcuts();
   });
 
   parent.append(h('header', { class: 'topbar' }, [left, island, right]));
@@ -138,7 +151,7 @@ export function mountTopbar(parent: HTMLElement): void {
     runBtn.disabled = !running && !ready;
     runBtn.classList.toggle('running', running);
     runLabel.textContent = running ? 'Stop' : 'Run';
-    runBtn.title = running ? `Stop ${tab ? basename(tab.path) : 'the program'}` : `Run the active file (${runShortcut.replace(' ', '+')})`;
+    runBtn.title = running ? `Stop ${tab ? basename(tab.path) : 'the program'}` : withShortcut('Run the active file', 'run');
     if (runIcon.dataset.icon !== String(running)) {
       runIcon.dataset.icon = String(running);
       clearChildren(runIcon);
