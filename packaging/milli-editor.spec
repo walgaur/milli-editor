@@ -70,6 +70,8 @@ export GOPROXY=https://proxy.golang.org,direct
 # Every bundled package's licence, added to the page before it's embedded (lists the Go
 # modules, so after the Go settings above).
 scripts/third-party-licenses.sh
+# The page's files gzipped (the binary stays small; Milli sends them compressed).
+scripts/compress-page.sh
 # main.builtBy: `milli about` says "Fedora COPR". The flags go before the package: go reads
 # everything after it as more packages.
 go build -trimpath \

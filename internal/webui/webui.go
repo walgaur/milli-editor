@@ -1,14 +1,21 @@
 // Package webui serves the frontend: from a folder on disk when configured (development,
 // distro packaging such as /usr/share/milli), otherwise from the copy embedded in the binary.
+//
+// `make web` stores the page's files gzipped (name.gz, see scripts/compress-page.sh), which
+// keeps the binary small: they're sent as they are to browsers that accept gzip (all do),
+// and unpacked on the way for anything that doesn't. Plain files are served as they are.
 package webui
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"os"
 	"path"
@@ -59,11 +66,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 	if name != "" && name != "index.html" {
-		if info, err := fs.Stat(h.fsys, name); err == nil && !info.IsDir() {
-			if strings.HasPrefix(name, "assets/") { // content-hashed by Vite
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			}
-			http.ServeFileFS(w, r, h.fsys, name)
+		if h.serveFile(w, r, name) {
 			return
 		}
 		if path.Ext(name) != "" { // a missing file, not one of the page's routes
@@ -72,6 +75,75 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.serveIndex(w, r)
+}
+
+// serveFile serves one of the page's files, plain or gzipped (name.gz); false when there's
+// neither.
+func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, name string) bool {
+	cache := func() { // content-hashed by Vite: never changes
+		if strings.HasPrefix(name, "assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+	}
+	if info, err := fs.Stat(h.fsys, name); err == nil && !info.IsDir() {
+		cache()
+		http.ServeFileFS(w, r, h.fsys, name)
+		return true
+	}
+	f, err := h.fsys.Open(name + ".gz")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || info.IsDir() {
+		return false
+	}
+	cache()
+	w.Header().Set("Vary", "Accept-Encoding")
+	w.Header().Set("Content-Type", contentType(name))
+	if acceptsGzip(r) {
+		if rs, ok := f.(io.ReadSeeker); ok {
+			w.Header().Set("Content-Encoding", "gzip")
+			http.ServeContent(w, r, name, time.Time{}, rs)
+			return true
+		}
+	}
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		http.Error(w, "cannot read "+name, http.StatusInternalServerError)
+		return true
+	}
+	defer zr.Close()
+	if r.Method != http.MethodHead {
+		_, _ = io.Copy(w, zr)
+	}
+	return true
+}
+
+// contentType is a file's type by its name (the .gz it's stored as says nothing).
+func contentType(name string) string {
+	switch ext := path.Ext(name); ext {
+	case ".md":
+		return "text/markdown; charset=utf-8"
+	default:
+		if t := mime.TypeByExtension(ext); t != "" {
+			return t
+		}
+		return "application/octet-stream"
+	}
+}
+
+// acceptsGzip reports whether a request's Accept-Encoding takes gzip (q=0 refuses it).
+func acceptsGzip(r *http.Request) bool {
+	for part := range strings.SplitSeq(r.Header.Get("Accept-Encoding"), ",") {
+		coding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if !strings.EqualFold(coding, "gzip") && coding != "*" {
+			continue
+		}
+		q := strings.ReplaceAll(strings.TrimSpace(params), " ", "")
+		return q != "q=0" && q != "q=0.0" && q != "q=0.00" && q != "q=0.000"
+	}
+	return false
 }
 
 // serveIndex serves index.html for the page and its routes. Browsers check with the ETag

@@ -47,7 +47,7 @@ flowchart TD
 | Entry | `cmd/milli` | `main`: calls `cli.Execute`. |
 | | `cli` | The cobra commands. `serve.go` starts Milli in stages; `build.go` makes every part and wires them together. |
 | Edges | `server` | The HTTP API and the page. Handlers are thin: decode, call a service, answer. |
-| | `webui` | Serves the built page (embedded, or from `--web-dir`). |
+| | `webui` | Serves the built page (embedded, or from `--web-dir`), its files stored gzipped and sent that way. |
 | | `tray` | The top-bar icon and the controller that drives Milli for it. |
 | | `instance` | One Milli per user: `milli.lock` and where the running one listens. |
 | | `service` | The systemd user unit. |

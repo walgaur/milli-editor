@@ -1,12 +1,16 @@
 package webui
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func get(t *testing.T, h http.Handler, method, path string, header map[string]string) *httptest.ResponseRecorder {
@@ -88,5 +92,55 @@ func TestPlaceholderAndEmbedded(t *testing.T) {
 	}
 	if rec := get(t, emb, "GET", "/", nil); rec.Code != 200 || rec.Header().Get("ETag") == "" {
 		t.Fatalf("embedded: %d", rec.Code)
+	}
+}
+
+// Files stored gzipped (make web) go out as they are to browsers that accept gzip, with
+// the type of the file they hold, and are unpacked for anything that doesn't.
+func TestServesGzippedFiles(t *testing.T) {
+	gz := func(s string) []byte {
+		var b bytes.Buffer
+		zw := gzip.NewWriter(&b)
+		_, _ = zw.Write([]byte(s))
+		_ = zw.Close()
+		return b.Bytes()
+	}
+	h := &handler{fsys: fstest.MapFS{
+		"index.html":             {Data: []byte("<p>page</p>")},
+		"assets/app-1234.js.gz":  {Data: gz("console.log(1)")},
+		"assets/onig-99.wasm.gz": {Data: gz("\x00asm")},
+		"LICENSES.md.gz":         {Data: gz("# Licenses")},
+	}}
+
+	rec := get(t, h, "GET", "/assets/app-1234.js", map[string]string{"Accept-Encoding": "gzip, deflate, br"})
+	if rec.Code != 200 || rec.Header().Get("Content-Encoding") != "gzip" || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") ||
+		rec.Header().Get("Vary") != "Accept-Encoding" || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("gzip: %d %v", rec.Code, rec.Header())
+	}
+	zr, err := gzip.NewReader(rec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := io.ReadAll(zr); string(body) != "console.log(1)" {
+		t.Errorf("gzip body: %q", body)
+	}
+
+	for name, accept := range map[string]string{"no Accept-Encoding": "", "gzip refused": "gzip;q=0, identity"} {
+		rec = get(t, h, "GET", "/assets/app-1234.js", map[string]string{"Accept-Encoding": accept})
+		if rec.Code != 200 || rec.Header().Get("Content-Encoding") != "" || rec.Body.String() != "console.log(1)" {
+			t.Errorf("%s: %d %v %q", name, rec.Code, rec.Header(), rec.Body.String())
+		}
+	}
+	if ct := get(t, h, "GET", "/assets/onig-99.wasm", nil).Header().Get("Content-Type"); ct != "application/wasm" {
+		t.Errorf("wasm type: %q", ct)
+	}
+	if rec := get(t, h, "GET", "/LICENSES.md", nil); rec.Body.String() != "# Licenses" || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/markdown") {
+		t.Errorf("markdown: %v %q", rec.Header(), rec.Body.String())
+	}
+	if rec := get(t, h, "GET", "/assets/missing.js", map[string]string{"Accept-Encoding": "gzip"}); rec.Code != 404 {
+		t.Errorf("missing: %d", rec.Code)
+	}
+	if rec := get(t, h, "HEAD", "/assets/app-1234.js", nil); rec.Code != 200 || rec.Body.Len() != 0 {
+		t.Errorf("HEAD: %d %q", rec.Code, rec.Body.String())
 	}
 }
