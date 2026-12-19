@@ -27,11 +27,12 @@ type Sampler struct {
 	changes func() (<-chan api.FSEvent, func()) // changes in it (nil: none known)
 	pub     *pubsub.Latest[api.SystemStats]
 
-	mu        sync.Mutex
-	folder    *api.FolderStats
-	folderAt  time.Time
-	dirty     bool // files changed since the folder was measured
-	measuring bool
+	mu         sync.Mutex
+	folder     *api.FolderStats
+	folderAt   time.Time
+	folderTook time.Duration // how long the last measurement took
+	dirty      bool          // files changed since the folder was measured
+	measuring  bool
 }
 
 // NewSampler measures the machine and the size of root(). changes, if not nil, tells of
@@ -115,9 +116,9 @@ func cpuPercent(prevp **cpuTimes) float64 {
 }
 
 // folderStats returns the open folder's size. It is measured in the background: at once
-// when another folder was opened, after files changed (at most every folderInterval), and
-// every folderRefresh anyway (not every change is seen). Until the first measurement of a
-// folder finishes it reports nil.
+// when another folder was opened, then as measureDue says (after files changed, every
+// folderRefresh anyway, less often when measuring is slow or can't finish). Until the
+// first measurement of a folder finishes it reports nil.
 func (s *Sampler) folderStats() *api.FolderStats {
 	root := s.root()
 	if root == "" {
@@ -126,13 +127,13 @@ func (s *Sampler) folderStats() *api.FolderStats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current := s.folder != nil && s.folder.Path == root
-	age := time.Since(s.folderAt)
-	if !s.measuring && (!current || s.dirty && age >= folderInterval || age >= folderRefresh) {
+	if !s.measuring && (!current || measureDue(*s.folder, s.folderTook, time.Since(s.folderAt), s.dirty)) {
 		s.measuring, s.dirty = true, false
 		go func() {
+			start := time.Now()
 			st := folderSize(root, folderBudget)
 			s.mu.Lock()
-			s.folder, s.folderAt, s.measuring = &st, time.Now(), false
+			s.folder, s.folderAt, s.folderTook, s.measuring = &st, time.Now(), time.Since(start), false
 			s.mu.Unlock()
 		}()
 	}

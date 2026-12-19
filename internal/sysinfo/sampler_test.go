@@ -148,3 +148,29 @@ func TestFolderMeasuredInBackground(t *testing.T) {
 	}
 	t.Fatal("folder never measured")
 }
+
+// The folder is measured again by how long measuring takes, and a folder too big to
+// measure in full rarely.
+func TestMeasureDue(t *testing.T) {
+	full, partial := api.FolderStats{}, api.FolderStats{Partial: true}
+	for _, c := range []struct {
+		name  string
+		last  api.FolderStats
+		took  time.Duration
+		age   time.Duration
+		dirty bool
+		want  bool
+	}{
+		{"changed, quick to measure", full, 50 * time.Millisecond, 11 * time.Second, true, true},
+		{"changed, too soon", full, 50 * time.Millisecond, 5 * time.Second, true, false},
+		{"unchanged, a minute on", full, 50 * time.Millisecond, time.Minute, false, true},
+		{"changed, but slow to measure", full, 2 * time.Second, 30 * time.Second, true, false},
+		{"slow, long enough after", full, 2 * time.Second, 41 * time.Second, true, true},
+		{"too big, a minute on", partial, 3 * time.Second, 2 * time.Minute, true, false},
+		{"too big, ten minutes on", partial, 3 * time.Second, 10 * time.Minute, false, true},
+	} {
+		if got := measureDue(c.last, c.took, c.age, c.dirty); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}

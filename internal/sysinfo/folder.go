@@ -16,7 +16,25 @@ const (
 	folderRefresh = time.Minute
 	// folderBudget caps one measurement; a bigger folder is reported as "at least".
 	folderBudget = 3 * time.Second
+	// folderCostShare: a measurement isn't repeated sooner than this many times what it took
+	// (one that took 2 s waits at least 40 s), so it never takes over 5% of a core.
+	folderCostShare = 20
+	// partialRefresh: a folder too big to measure within the budget is measured again only
+	// this often (or when another folder is opened): the answer would be "at least" again.
+	partialRefresh = 10 * time.Minute
 )
+
+// measureDue says whether the open folder is measured again: last is the last measurement,
+// took how long it took, age how long ago it finished, dirty whether files changed since.
+func measureDue(last api.FolderStats, took, age time.Duration, dirty bool) bool {
+	if age < took*folderCostShare {
+		return false
+	}
+	if last.Partial {
+		return age >= partialRefresh
+	}
+	return dirty && age >= folderInterval || age >= folderRefresh
+}
 
 var errBudget = errors.New("time budget spent")
 
