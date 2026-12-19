@@ -3,7 +3,7 @@
 // server never disagree about what a setting accepts. Normalizing follows the server's
 // policy: numbers are clamped into range, unknown choices take their default, and invalid
 // list entries are dropped.
-import type { AutoSave, EditorEngineId, LanguageSettings, Settings, TerminalSettings } from '../api/types';
+import type { AutoSave, EditorEngineId, LanguageSettings, Settings, TerminalSettings, TerminalThemeId } from '../api/types';
 import { DEFAULT_SETTINGS, RULES } from './settingsRules.gen';
 
 export const FONT_SIZE_MIN = RULES.fontSize.min;
@@ -71,7 +71,7 @@ export const ACCENT_PRESETS: { name: string; color: string }[] = [
 ];
 
 /** Terminal colour themes, in the order shown in Settings ("editor" matches the editor). */
-export const TERMINAL_THEMES: { id: string; name: string }[] = [
+export const TERMINAL_THEMES: { id: TerminalThemeId; name: string }[] = [
   { id: 'editor', name: 'Match editor' },
   { id: 'one-dark', name: 'One Dark' },
   { id: 'dracula', name: 'Dracula' },
@@ -219,7 +219,7 @@ function normalizeTerminal(raw: unknown): TerminalSettings {
     shell: shell.length <= RULES.maxShellLength && !/[\0\n\r]/.test(shell) ? shell : '',
     fontFamily: matching(t.fontFamily, FONT_FAMILY, d.fontFamily),
     fontSize: clampInt(t.fontSize, RULES.fontSize, d.fontSize),
-    colorTheme: oneOf(t.colorTheme, RULES.terminalThemes, d.colorTheme),
+    colorTheme: oneOf(t.colorTheme, RULES.terminalThemes, d.colorTheme) as TerminalThemeId,
     cursorStyle: oneOf(t.cursorStyle, RULES.terminalCursors, d.cursorStyle) as TerminalSettings['cursorStyle'],
     cursorBlink: bool(t.cursorBlink, d.cursorBlink),
     copyOnSelect: bool(t.copyOnSelect, d.copyOnSelect),

@@ -1,7 +1,7 @@
 // The Settings window's controls: rows, switches, segmented choices, selects, number fields
 // and the like. Each one keeps itself in step with the settings through the window's list
 // of syncers (run on every store change while the window is open).
-import type { EditorEngineId, Settings } from '../../api/types';
+import type { EditorEngineId, Settings, TerminalThemeId } from '../../api/types';
 import { colorThemeId } from '../../engines/themes';
 import { store } from '../../state/appState';
 import { installedFonts } from '../../state/fonts';
@@ -137,7 +137,7 @@ export class Controls {
       { class: 'select' },
       TERMINAL_THEMES.map((t) => h('option', { text: t.name, attrs: { value: t.id } })),
     );
-    select.addEventListener('change', () => updateSettings((d) => (d.terminal.colorTheme = select.value)));
+    select.addEventListener('change', () => updateSettings((d) => (d.terminal.colorTheme = select.value as TerminalThemeId)));
     this.syncers.push(() => {
       select.value = store.get().settings.terminal.colorTheme;
     });

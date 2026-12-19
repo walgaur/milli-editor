@@ -203,7 +203,7 @@ All writes go through `fsutil.WriteFile`: a temporary file, fsync, then rename. 
 The rules for each setting (range, choices, list limits, defaults) are written once, in `internal/settings/rules.go`:
 
 - `Validate` and `Normalize` are derived from them. Normalize clamps numbers, falls back to the default for an unknown choice, and filters lists, so a hand edit is never fatal.
-- `make rules` writes the page's copy, `web/src/state/settingsRules.gen.ts`. A Go test fails when that file is stale.
+- `make rules` writes the page's copies: the rules and defaults (`web/src/state/settingsRules.gen.ts`), and the settings types with their doc comments (`web/src/api/settings.gen.ts`, from `internal/api/settings.go`). A Go test fails when either file is stale.
 
 Each read of the settings carries a `version` (a hash of the file). A save with an outdated version gets 409. The page then reloads the settings and applies its unsaved changes again, so a hand edit to `settings.toml` is never overwritten by an older copy in the page.
 

@@ -68,7 +68,8 @@ fmt:
 	gofmt -w cmd internal web/embed.go
 	cd web && npm run fmt
 
-## rules: write the page's copy of the settings rules (web/src/state/settingsRules.gen.ts) from internal/settings/rules.go.
+## rules: write the page's copies of the settings rules and types (web/src/state/settingsRules.gen.ts,
+## web/src/api/settings.gen.ts) from internal/settings/rules.go and internal/api/settings.go.
 rules:
 	go test ./internal/settings -run TestRulesFile -update
 

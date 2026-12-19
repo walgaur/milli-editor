@@ -4,15 +4,28 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
+
+	"milli/internal/api"
 )
 
-var update = flag.Bool("update", false, "rewrite web/src/state/settingsRules.gen.ts")
+var update = flag.Bool("update", false, "rewrite the page's generated settings files")
 
-// rulesFile is where the page gets the settings rules.
-var rulesFile = filepath.Join("..", "..", "web", "src", "state", "settingsRules.gen.ts")
+// Where the page gets the settings rules, and the settings types.
+var (
+	rulesFile = filepath.Join("..", "..", "web", "src", "state", "settingsRules.gen.ts")
+	typesFile = filepath.Join("..", "..", "web", "src", "api", "settings.gen.ts")
+)
 
 // Inputs for the page's tests of its copies of checkToolPath and checkFolder: with the
 // server's verdicts written next to them, the two can't drift apart unnoticed.
@@ -23,19 +36,21 @@ var (
 		"/**", "[x", "a/[x/b", "a/[ab]/c", `a\`, "relative/dir"}
 )
 
-// TestRulesFile keeps web/src/state/settingsRules.gen.ts the same as the rules here.
-// `make rules` (go test ./internal/settings -run TestRulesFile -update) rewrites it.
+// TestRulesFile keeps the page's generated settings files the same as the rules here and
+// the settings types in internal/api/settings.go. `make rules` (go test ./internal/settings
+// -run TestRulesFile -update) rewrites them.
 func TestRulesFile(t *testing.T) {
-	want := rulesTS(t)
-	got, err := os.ReadFile(rulesFile)
-	if *update {
-		if err := os.WriteFile(rulesFile, want, 0o644); err != nil {
-			t.Fatal(err)
+	for file, want := range map[string][]byte{rulesFile: rulesTS(t), typesFile: settingsTypesTS(t)} {
+		got, err := os.ReadFile(file)
+		if *update {
+			if err := os.WriteFile(file, want, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
 		}
-		return
-	}
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("%s is out of date with internal/settings/rules.go: run `make rules`", rulesFile)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s is out of date with internal/settings/rules.go or internal/api/settings.go: run `make rules`", file)
+		}
 	}
 }
 
@@ -78,4 +93,165 @@ export const DEFAULT_SETTINGS: Settings = ` + js(Defaults(nil)) + `;
 export const PATH_CHECKS = ` + js(map[string][]example{"toolPath": tool, "folder": folder}) + `;
 `)
 	return b.Bytes()
+}
+
+// Names on the page for the choices of some settings (the others are written out where used).
+var choiceTypeNames = map[string]string{
+	"editor.theme":         "ThemeName",
+	"editor.engine":        "EditorEngineId",
+	"editor.autoSave":      "AutoSave",
+	"terminal.mode":        "TerminalMode",
+	"terminal.colorTheme":  "TerminalThemeId",
+	"terminal.cursorStyle": "TerminalCursor",
+}
+
+// Settings whose type on the page says more than Go's.
+var pageTypes = map[string]string{
+	"editor.colorThemes": "Partial<Record<EditorEngineId, string>>", // only engines have themes
+}
+
+// settingsTypesTS writes api.Settings and the types in it as TypeScript, with Go's doc
+// comments, and each choice as the union of its values.
+func settingsTypesTS(t *testing.T) []byte {
+	t.Helper()
+	docs := goDocs(t, filepath.Join("..", "api", "settings.go"))
+	rulesByPath := map[string]rule{}
+	for _, r := range rules {
+		rulesByPath[r.path] = r
+	}
+	var b bytes.Buffer
+	b.WriteString(`// Generated from the server's settings types (internal/api/settings.go) and rules
+// (internal/settings/rules.go) by ` + "`make rules`" + `. Don't edit it: change those and run
+// ` + "`make rules`" + ` again (a Go test fails while this file is out of date).
+`)
+	for _, path := range slices.Sorted(maps.Keys(choiceTypeNames)) {
+		fmt.Fprintf(&b, "\nexport type %s = %s;\n", choiceTypeNames[path], union(rulesByPath[path].values))
+	}
+	var write func(t reflect.Type, prefix string)
+	written := map[string]bool{}
+	write = func(typ reflect.Type, prefix string) {
+		if written[typ.Name()] {
+			return
+		}
+		written[typ.Name()] = true
+		var nested []func()
+		b.WriteString("\n" + jsDoc(docs[typ.Name()], ""))
+		fmt.Fprintf(&b, "export interface %s {\n", typ.Name())
+		for f := range typ.Fields() {
+			name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+			path := prefix + name
+			b.WriteString(jsDoc(docs[typ.Name()+"."+f.Name], "  "))
+			optional := ""
+			if strings.Contains(opts, "omitempty") {
+				optional = "?"
+			}
+			fmt.Fprintf(&b, "  %s%s: %s;\n", name, optional, tsType(f.Type, path, rulesByPath))
+			ft := f.Type
+			if ft.Kind() == reflect.Map {
+				ft = ft.Elem()
+			}
+			if ft.Kind() == reflect.Struct {
+				nested = append(nested, func() { write(ft, path+".") })
+			}
+		}
+		b.WriteString("}\n")
+		for _, n := range nested {
+			n()
+		}
+	}
+	write(reflect.TypeFor[api.Settings](), "")
+	return b.Bytes()
+}
+
+func tsType(typ reflect.Type, path string, rulesByPath map[string]rule) string {
+	if ts, ok := pageTypes[path]; ok {
+		return ts
+	}
+	if name, ok := choiceTypeNames[path]; ok {
+		return name
+	}
+	switch typ.Kind() {
+	case reflect.Bool:
+		return "boolean"
+	case reflect.Int:
+		return "number"
+	case reflect.String:
+		if r, ok := rulesByPath[path]; ok && r.kind == kindChoice {
+			return union(r.values)
+		}
+		return "string"
+	case reflect.Slice:
+		return tsType(typ.Elem(), "", nil) + "[]"
+	case reflect.Map:
+		return "Record<string, " + tsType(typ.Elem(), "", nil) + ">"
+	case reflect.Struct:
+		return typ.Name()
+	}
+	panic("no TypeScript type for " + typ.String())
+}
+
+// union writes a choice's values as a TypeScript union ('light' | 'dark').
+func union(values any) string {
+	var parts []string
+	for _, v := range values.([]string) {
+		parts = append(parts, "'"+v+"'")
+	}
+	return strings.Join(parts, " | ")
+}
+
+// goDocs reads the doc comments of a Go file's types ("Settings") and their fields
+// ("Settings.Editor"): a field's comment above it, or else at the end of its line.
+func goDocs(t *testing.T, file string) map[string]string {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := map[string]string{}
+	for _, decl := range f.Decls {
+		gd, ok := decl.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			ts, ok := spec.(*ast.TypeSpec)
+			if !ok {
+				continue
+			}
+			docs[ts.Name.Name] = gd.Doc.Text()
+			st, ok := ts.Type.(*ast.StructType)
+			if !ok {
+				continue
+			}
+			for _, field := range st.Fields.List {
+				doc := field.Doc.Text()
+				if doc == "" {
+					doc = field.Comment.Text()
+				}
+				for _, n := range field.Names {
+					docs[ts.Name.Name+"."+n.Name] = doc
+				}
+			}
+		}
+	}
+	return docs
+}
+
+// jsDoc writes a doc comment as a JSDoc comment ("" for none).
+func jsDoc(doc, indent string) string {
+	doc = strings.TrimSpace(doc)
+	if doc == "" {
+		return ""
+	}
+	lines := strings.Split(doc, "\n")
+	if len(lines) == 1 {
+		return indent + "/** " + lines[0] + " */\n"
+	}
+	var b strings.Builder
+	b.WriteString(indent + "/**\n")
+	for _, l := range lines {
+		b.WriteString(strings.TrimRight(indent+" * "+l, " ") + "\n")
+	}
+	b.WriteString(indent + " */\n")
+	return b.String()
 }

@@ -54,7 +54,8 @@ type RuleSet struct {
 
 // Rules are the single source of truth for what each setting accepts. Validate and
 // Normalize work from them, and the page gets the same values (and the defaults) through
-// web/src/state/settingsRules.gen.ts, which TestRulesFile writes and keeps up to date.
+// web/src/state/settingsRules.gen.ts (and the settings types through web/src/api/settings.gen.ts),
+// which TestRulesFile writes and keeps up to date.
 var Rules = RuleSet{
 	FontSize:      Range{8, 32},
 	UIFontSize:    Range{9, 28},

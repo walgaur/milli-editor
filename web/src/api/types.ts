@@ -1,6 +1,16 @@
 // JSON shapes of the /api/v1 contract, as the page uses them: they match the Go types in
 // internal/api. Request bodies the client builds inline (a folder to make, a terminal to
-// start…) aren't all written out here.
+// start…) aren't all written out here. The settings types are generated from Go
+// (settings.gen.ts, by `make rules`).
+export type {
+  AutoSave,
+  EditorEngineId,
+  EditorSettings,
+  LanguageSettings,
+  Settings,
+  TerminalSettings,
+  TerminalThemeId,
+} from './settings.gen';
 
 export interface ErrorBody {
   error: ErrorDetail;
@@ -128,90 +138,6 @@ export interface AddedPath {
   problem?: string;
 }
 
-/** Signing in. */
-export interface AccessSettings {
-  /** With a password: minutes without typing, clicking or scrolling before the browser is signed out. */
-  signOutAfter: number;
-}
-
-export interface Settings {
-  editor: EditorSettings;
-  languages: Record<string, LanguageSettings>;
-  limits: LimitSettings;
-  terminal: TerminalSettings;
-  access: AccessSettings;
-  /** Shortcut overrides: action id → combo like "Mod+Shift+K" ("" = unbound). */
-  keybindings: Record<string, string>;
-  /**
-   * The version of settings.toml these came from. Sent back when saving: if the file changed
-   * meanwhile (edited by hand, or saved from another page) the save is refused with a conflict.
-   */
-  version?: string;
-}
-
-export type TerminalMode = 'dropdown' | 'panel';
-export type TerminalCursor = 'block' | 'bar' | 'underline';
-
-export interface TerminalSettings {
-  enabled: boolean;
-  /** Allowed while Milli can be reached from other machines. */
-  allowRemote: boolean;
-  /** Drop-down (slides over the editor) or a panel below it. */
-  mode: TerminalMode;
-  /** Program and arguments; "" = the login shell. */
-  shell: string;
-  /** The terminal's own font (an installed family); "" = the system monospace font. */
-  fontFamily: string;
-  /** 8–32, the terminal's own: zooming the editor doesn't change it. */
-  fontSize: number;
-  /** "editor" matches the editor's colours, or a palette id. */
-  colorTheme: string;
-  cursorStyle: TerminalCursor;
-  cursorBlink: boolean;
-  copyOnSelect: boolean;
-  /** Lines kept per terminal. */
-  scrollback: number;
-}
-
-export type ThemeName = 'light' | 'dark';
-export type EditorEngineId = 'monaco' | 'codemirror' | 'ace';
-
-export interface EditorSettings {
-  fontSize: number;
-  theme: ThemeName;
-  /**
-   * Color theme per engine: engine id → theme id from that engine's catalog
-   * (engines/themes.ts). Missing or "default" follows the Light/Dark theme.
-   */
-  colorThemes: Partial<Record<EditorEngineId, string>>;
-  wordWrap: boolean;
-  tabSize: number;
-  engine: EditorEngineId;
-  /** Animated cursor movement (Monaco, CodeMirror, Ace). */
-  smoothCaret: boolean;
-  minimap: boolean;
-  /** Installed font family from GET /fonts; "" = system monospace. */
-  fontFamily: string;
-  /** CPU and memory use, the open folder's size and the running program's usage in the status bar. */
-  showSystemUsage: boolean;
-  /** Mark files changed since the last commit in the explorer (in a git repository). */
-  gitChanges: boolean;
-  /** Accent colour (#rrggbb): Run, the active tab, selection, focus. */
-  accent: string;
-  /** Status bar items turned off (ids from STATUS_ITEMS); the rest show. */
-  statusBarHidden: string[];
-  /** Font of the app itself; "" = Inter (built in). */
-  uiFont: string;
-  /** The app's own text size in px (menus, panels, buttons, tabs); the editor and terminal have their own. */
-  uiFontSize: number;
-  /** Saving by itself: off, a moment after the last change (autoSaveDelay), or when focus moves to another file or window. */
-  autoSave: AutoSave;
-  /** With "delay": milliseconds after the last change. */
-  autoSaveDelay: number;
-}
-
-export type AutoSave = 'off' | 'delay' | 'focus';
-
 /** An installed font family (GET /fonts). */
 export interface Font {
   family: string;
@@ -220,21 +146,6 @@ export interface Font {
 
 export interface FontList {
   fonts: Font[];
-}
-
-export interface LanguageSettings {
-  flags: string;
-  /** Compilers/interpreters added by the user (each one program), listed with the ones found. */
-  paths?: string[];
-  /** The version picked in the top bar (a version's id); absent = Latest. */
-  program?: string;
-  /** Folders not to look in ("~/.local/share/uv"); the user's own paths are always listed. */
-  skip?: string[];
-}
-
-export interface LimitSettings {
-  memoryLimitMB: number;
-  outputLimitMB: number;
 }
 
 export interface State {
