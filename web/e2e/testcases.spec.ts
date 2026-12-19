@@ -280,7 +280,8 @@ test('a short Tests panel still shows the case’s header and input, and the out
     const box = await page.locator(selector).boundingBox();
     return !!box && box.height > 0 && box.y >= panel.y - 1 && box.y + box.height <= panel.y + panel.height + 1;
   };
-  for (const s of ['.case-run', '.run-status.error', '.case-lines.actual .case-line.first']) expect([s, await inPanel(s)]).toEqual([s, true]);
+  for (const s of ['.case-run', '.run-status.error', '.case-lines.actual .case-line.first'])
+    expect([s, await inPanel(s)]).toEqual([s, true]);
   await expect(page.locator(input)).toBeInViewport();
 
   // Shorter still: the two headers (Run, and the verdict) stay.
