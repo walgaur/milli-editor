@@ -111,7 +111,7 @@
   justify-content: center;
   height: calc(40px + var(--ui-grow) * 2);
   font-family: var(--font-mono);
-  font-size: calc(26px * var(--ui-scale));
+  font-size: var(--fs-3xl);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;

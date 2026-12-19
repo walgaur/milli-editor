@@ -31,7 +31,7 @@
   border: 0;
   background: transparent;
   color: var(--faint);
-  font: calc(11.5px * var(--ui-scale)) / 1.4 var(--font-mono);
+  font: var(--fs-xs-plus) / 1.4 var(--font-mono);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;

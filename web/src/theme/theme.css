@@ -72,15 +72,22 @@
   --font-ui: var(--app-font), system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
   /* Type sizes, scaled by Settings → Appearance → App font size: --ui-scale is that size
-     over the default 13 px (set by theme/appearance.ts). The few half and larger sizes
-     elsewhere scale the same way. The editor and terminal have their own sizes. */
+     over the default 13 px (set by theme/appearance.ts). Every app text size is one of
+     these; the editor and terminal have their own sizes. The -plus sizes are half a pixel
+     up (hints and row text read better there than on the whole-pixel steps). */
   --ui-scale: 1;
   --fs-2xs: calc(10.5px * var(--ui-scale));
   --fs-xs: calc(11px * var(--ui-scale));
+  --fs-xs-plus: calc(11.5px * var(--ui-scale));
   --fs-sm: calc(12px * var(--ui-scale));
+  --fs-sm-plus: calc(12.5px * var(--ui-scale));
   --fs-md: calc(13px * var(--ui-scale));
+  --fs-md-plus: calc(13.5px * var(--ui-scale));
+  --fs-lg-minus: calc(14px * var(--ui-scale));
   --fs-lg: calc(15px * var(--ui-scale));
   --fs-xl: calc(18px * var(--ui-scale));
+  --fs-2xl: calc(24px * var(--ui-scale)); /* the start page's title */
+  --fs-3xl: calc(26px * var(--ui-scale)); /* the timer's clock */
   /* How much taller a line of app text is than at 13 px: rows, tabs, buttons and inputs
      grow by it (calc(30px + var(--ui-grow))). Icons, gaps and borders stay the same. */
   --ui-grow: calc((var(--ui-scale) - 1) * 19px);

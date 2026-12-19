@@ -156,7 +156,7 @@
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: calc(12.5px * var(--ui-scale));
+  font-size: var(--fs-sm-plus);
   transition:
     background-color var(--dur) var(--ease),
     color var(--dur) var(--ease);

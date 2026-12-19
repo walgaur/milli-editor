@@ -22,7 +22,7 @@
 .start-title {
   margin: 0;
   color: var(--text);
-  font-size: calc(24px * var(--ui-scale));
+  font-size: var(--fs-2xl);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -30,7 +30,7 @@
 .start-sub {
   margin: 0;
   color: var(--muted);
-  font-size: calc(14px * var(--ui-scale));
+  font-size: var(--fs-lg-minus);
 }
 
 .start-langs {
@@ -64,7 +64,7 @@
 
 .start-lang small {
   color: var(--faint);
-  font-size: calc(11.5px * var(--ui-scale));
+  font-size: var(--fs-xs-plus);
   font-variant-numeric: tabular-nums;
 }
 
@@ -92,7 +92,7 @@
   gap: 6px;
   margin: -8px 0 0;
   color: var(--muted);
-  font-size: calc(12.5px * var(--ui-scale));
+  font-size: var(--fs-sm-plus);
 }
 
 .start-temporary > svg {

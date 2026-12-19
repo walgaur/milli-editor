@@ -211,7 +211,7 @@
 
 .settings-label small {
   color: var(--faint);
-  font-size: calc(11.5px * var(--ui-scale));
+  font-size: var(--fs-xs-plus);
 }
 
 .settings-main .modal-footer {
@@ -243,7 +243,7 @@
   width: 100%;
   height: calc(34px + var(--ui-grow));
   padding-right: 30px;
-  font-size: calc(14px * var(--ui-scale));
+  font-size: var(--fs-lg-minus);
   cursor: pointer;
 }
 
@@ -283,7 +283,7 @@
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: calc(12.5px * var(--ui-scale));
+  font-size: var(--fs-sm-plus);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -315,7 +315,7 @@
 
 .font-name {
   min-width: 0;
-  font-size: calc(14px * var(--ui-scale));
+  font-size: var(--fs-lg-minus);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -324,13 +324,13 @@
 .font-sample {
   flex: none;
   color: var(--muted);
-  font-size: calc(12.5px * var(--ui-scale));
+  font-size: var(--fs-sm-plus);
 }
 
 .font-empty {
   padding: 10px 12px;
   color: var(--muted);
-  font-size: calc(12.5px * var(--ui-scale));
+  font-size: var(--fs-sm-plus);
 }
 
 .font-count {
@@ -368,7 +368,7 @@
 
 .shortcut-label small {
   color: var(--faint);
-  font-size: calc(11.5px * var(--ui-scale));
+  font-size: var(--fs-xs-plus);
 }
 
 .shortcut-controls {
@@ -578,7 +578,7 @@
   gap: 10px;
   min-height: calc(30px + var(--ui-grow));
   padding: 4px 10px;
-  font-size: calc(12.5px * var(--ui-scale));
+  font-size: var(--fs-sm-plus);
 }
 
 .language-found-row + .language-found-row,
@@ -660,7 +660,7 @@
 
 .language-hint {
   color: var(--faint);
-  font-size: calc(11.5px * var(--ui-scale));
+  font-size: var(--fs-xs-plus);
   line-height: 1.45;
 }
 
@@ -690,7 +690,7 @@
 .flags-input {
   flex: 1;
   font-family: var(--font-mono);
-  font-size: calc(12.5px * var(--ui-scale));
+  font-size: var(--fs-sm-plus);
 }
 
 /* ---------- Accent colour ---------- */
