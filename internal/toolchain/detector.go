@@ -137,13 +137,22 @@ func (d *Detector) Find(ctx context.Context, def language.Definition, added, ski
 	d.scanning[key] = run
 	d.mu.Unlock()
 
-	run.found = d.scan(ctx, def, added, skip)
-	d.mu.Lock()
-	delete(d.scanning, key)
-	if ctx.Err() == nil { // a scan cut short by cancellation isn't kept
-		d.scans[key] = cachedScan{found: run.found, at: time.Now()}
+	// The scan isn't tied to the caller that started it: others may be waiting for it, and
+	// cancelling it would cut every version check short, so all of them would hear "not
+	// found". Each check has its own timeout. A cancelled caller just stops waiting.
+	go func() {
+		found := d.scan(context.WithoutCancel(ctx), def, added, skip)
+		d.mu.Lock()
+		delete(d.scanning, key)
+		d.scans[key] = cachedScan{found: found, at: time.Now()}
+		run.found = found
+		d.mu.Unlock()
+		close(run.done)
+	}()
+	select {
+	case <-run.done:
+		return run.found
+	case <-ctx.Done():
+		return Found{}
 	}
-	d.mu.Unlock()
-	close(run.done)
-	return run.found
 }

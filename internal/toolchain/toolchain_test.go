@@ -331,3 +331,34 @@ func TestSkipPatterns(t *testing.T) {
 		t.Error("a bad pattern matches nothing")
 	}
 }
+
+// A scan started by a request that's then cancelled (a run stopped, a page reloaded) still
+// finishes for the others waiting on it: they don't get "not found" for an interpreter
+// that's there.
+func TestCancelledStarterDoesntSpoilTheScan(t *testing.T) {
+	bin, _ := isolate(t)
+	p := filepath.Join(bin, "python3.12")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\n/bin/sleep 0.3\necho 'Python 3.12.4'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDetector(time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{})
+	go func() {
+		close(started)
+		d.Find(ctx, pyDef, nil, nil)
+	}()
+	<-started
+	time.Sleep(50 * time.Millisecond) // the scan is probing the version
+	waiting := make(chan Found, 1)
+	go func() { waiting <- d.Find(context.Background(), pyDef, nil, nil) }()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	if got := labels(<-waiting); !slices.Equal(got, []string{"3.12.4"}) {
+		t.Fatalf("the one waiting got %v", got)
+	}
+	// And it's kept: the next Find needs no new scan.
+	if got := labels(d.Find(context.Background(), pyDef, nil, nil)); !slices.Equal(got, []string{"3.12.4"}) {
+		t.Fatalf("after: %v", got)
+	}
+}
