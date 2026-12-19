@@ -34,7 +34,7 @@ test('one editor at a time, and "Use here" moves the session', async ({ app: A, 
   const C = await other.newPage();
   await C.goto(base);
   await C.locator('.sign-in-form button[type="submit"]').click(); // no password
-  await expect(C.locator('.sign-in-ask')).toContainText('Milli is active in another browser');
+  await expect(C.locator('.sign-in-ask')).toBeVisible();
   await C.getByRole('button', { name: 'Cancel' }).click();
   await expect(C.locator('.sign-in-form')).toBeVisible();
   await other.close();

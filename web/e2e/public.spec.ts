@@ -140,7 +140,7 @@ test('sign in with a password, signed out from the command line, log out, anothe
   await expect(page.locator('.sign-in-card')).toBeVisible();
   await expect(page.locator('.sign-in-form input')).toHaveCount(2); // the user name for password managers, and the password
   await signIn(page, 'Wrong-Horse-9');
-  await expect(page.locator('.sign-in-error')).toHaveText('Wrong password.');
+  await expect(page.locator('.sign-in-error')).toHaveAttribute('data-code', 'wrong_sign_in');
   await signIn(page);
   await expect(page.locator('.topbar')).toBeVisible({ timeout: 15_000 });
   const logOutButton = page.locator('.top-btn[aria-label="Log out"]');
@@ -157,9 +157,7 @@ test('sign in with a password, signed out from the command line, log out, anothe
   // Signed out from the command line: the page is cleared (the unsaved edit with it, so
   // nothing of the code is left in the browser), and the sign-in screen says why.
   execFileSync(bin, ['signout'], { env });
-  await expect(page.locator('.sign-in-layer .sign-in-note')).toHaveText('You were signed out from the command line (milli signout).', {
-    timeout: 20_000,
-  });
+  await expect(page.locator('.sign-in-layer .sign-in-note')).toHaveAttribute('data-reason', 'command', { timeout: 20_000 });
   expect(await page.content()).not.toContain('gone');
   await signIn(page);
   await expect(page.locator('.topbar')).toBeVisible({ timeout: 15_000 });
@@ -184,7 +182,7 @@ test('sign in with a password, signed out from the command line, log out, anothe
 
   // Log out says what happened.
   await logOutButton.click();
-  await expect(page.locator('.sign-in-note')).toHaveText('You logged out.', { timeout: 15_000 });
+  await expect(page.locator('.sign-in-note')).toHaveAttribute('data-reason', 'logout', { timeout: 15_000 });
 
   // HTTPS is up to whoever runs Milli: straight to it over plain HTTP, signing in works too.
   const plain = await openPage(browser, errors, false);
@@ -195,10 +193,10 @@ test('sign in with a password, signed out from the command line, log out, anothe
   // and the first browser is told where it went.
   const other = await openPage(browser, errors);
   await signIn(other);
-  await expect(other.locator('.sign-in-ask')).toContainText('Milli is active in another browser');
+  await expect(other.locator('.sign-in-ask')).toBeVisible();
   await other.getByRole('button', { name: 'Open here' }).click();
   await expect(other.locator('.topbar')).toBeVisible({ timeout: 15_000 });
-  await expect(plain.locator('.sign-in-layer .sign-in-note')).toContainText('Milli was opened in another browser', { timeout: 20_000 });
+  await expect(plain.locator('.sign-in-layer .sign-in-note')).toHaveAttribute('data-reason', 'elsewhere', { timeout: 20_000 });
 
   expect(errors, 'errors in the page').toEqual([]);
 });

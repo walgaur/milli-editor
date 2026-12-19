@@ -37,7 +37,7 @@ function showForm(card: HTMLElement, status: SessionStatus, note: string): void 
   const error = h('p', { class: 'sign-in-error', attrs: { role: 'alert' } });
   const button = h('button', { class: 'btn btn-primary', text: 'Sign in', attrs: { type: 'submit' } });
   const form = h('form', { class: 'sign-in-form', attrs: { novalidate: '' } }, [
-    note ? h('p', { class: 'sign-in-note', text: note }) : null,
+    note ? h('p', { class: 'sign-in-note', text: note, dataset: { reason: status.ended?.reason ?? '' } }) : null,
     user,
     password,
     error,
@@ -65,6 +65,7 @@ function showForm(card: HTMLElement, status: SessionStatus, note: string): void 
       .catch((err: unknown) => {
         button.disabled = false;
         error.textContent = signInError(err);
+        error.dataset.code = api.isApiError(err) ? err.code : '';
         password.focus();
       });
   });

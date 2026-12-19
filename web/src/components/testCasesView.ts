@@ -250,6 +250,7 @@ export function createCasesView(onTitle: () => void): CasesView {
     if (key === noticeKey) return;
     noticeKey = key;
     notice.replaceChildren();
+    notice.dataset.kind = kind; // what it's about, apart from its wording
     notice.hidden = !e || !p || kind === '';
     if (!e || !p || kind === '') return;
     const button = (label: string, action: () => void, primary = false): HTMLButtonElement =>

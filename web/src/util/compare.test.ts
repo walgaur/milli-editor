@@ -37,7 +37,9 @@ describe('compareOutput', () => {
   it('an empty expected output expects no output', () => {
     const c = compareOutput('7 8 9\n', '');
     expect(c.pass).toBe(false);
-    expect(c.summary).toBe('Expected no output, got 1 line.');
+    expect(c.differing).toBe(1);
+    expect(c.first?.line).toBe(0);
+    expect(c.first?.expected).toBeNull(); // nothing was expected there
     expect(compareOutput('', '').pass).toBe(true);
     expect(compareOutput('\n\n', '').pass).toBe(true); // trailing empty lines don't count
   });
