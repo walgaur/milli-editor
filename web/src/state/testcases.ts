@@ -379,9 +379,18 @@ export async function flushCaseSaves(prefix?: string): Promise<void> {
   );
 }
 
-/** Saves a file's pending edits now (its tab is closing); the cases stay loaded. */
-export function flushFileCases(path: string): void {
+/**
+ * A file's tab is closing: its pending edits are saved now, and its cases' results (the
+ * output of their last run) are dropped, as its console output is. The cases stay loaded.
+ */
+export function closeFileCases(path: string): void {
   if (pendingSaves.has(path)) void flushCaseSaves(path);
+  const entry = files.get(path);
+  if (entry && (entry.outcomes.size > 0 || entry.compile)) {
+    entry.outcomes = new Map();
+    entry.compile = null;
+    changed(path);
+  }
 }
 
 /** Forgets cases at or under `path` (deleted: the server dropped them too). */

@@ -16,7 +16,7 @@ import {
 import { highlightLanguageId } from './languages';
 import { askSaveChanges } from './prompts';
 import { forgetRuns, renameRuns } from './run';
-import { flushFileCases } from './testcases';
+import { closeFileCases } from './testcases';
 
 /** Unsaved = edited in the editor, or the file vanished from disk while open. */
 export function isUnsaved(tab: Tab): boolean {
@@ -155,7 +155,7 @@ export async function closeTab(path: string): Promise<boolean> {
     if (choice === 'cancel') return false;
     if (choice === 'save' && !(await saveFile(path))) return false;
   }
-  flushFileCases(path); // its test cases stay saved for when it's reopened
+  closeFileCases(path); // its test cases stay saved for when it's reopened; their output goes
   removeTab(path);
   return true;
 }
