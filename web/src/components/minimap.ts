@@ -199,6 +199,9 @@ export function createMinimap(getText: () => string | null): Minimap {
       refreshText();
     },
     textChanged(immediate = false) {
+      // Not in use (off, or the engine draws its own): nothing to redraw while typing.
+      // Turning it on reads the text afresh (setEngine).
+      if (!engine) return;
       clearTimeout(textTimer);
       if (immediate) refreshText();
       else textTimer = setTimeout(refreshText, TEXT_REFRESH_DELAY_MS);
