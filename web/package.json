@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
-    "lint": "biome check",
+    "lint": "biome check && knip",
     "fmt": "biome check --write"
   },
   "devDependencies": {
@@ -22,6 +22,7 @@
     "@playwright/test": "1.65.1",
     "@types/node": "24.19.2",
     "devicon": "2.18.0",
+    "knip": "6.57.0",
     "typescript": "6.0.3",
     "vite": "8.3.8",
     "vitest": "5.1.1"

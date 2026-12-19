@@ -1,6 +1,7 @@
 # CI: checks every pull request (the result of merging it into mainline) and every push to
-# mainline. Builds the frontend and the binary, then runs the linters, all tests and the
-# check for known vulnerabilities.
+# mainline. Builds the frontend and the binary, then runs the linters (staticcheck and knip
+# among them), all tests and the check for known vulnerabilities; and, alongside, the
+# browser tests.
 name: ci
 
 on:
@@ -45,3 +46,23 @@ jobs:
       # can reach), from the Go vulnerability database.
       - name: Vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  # The browser tests (make e2e): the real milli, driven in the Google Chrome that GitHub's
+  # Ubuntu image comes with, running code with the compilers the image has.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Browser tests
+        run: make e2e

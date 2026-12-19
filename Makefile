@@ -5,6 +5,9 @@ PORT    ?= 7070
 # goreleaser from PATH, else where `go install` puts it
 GORELEASER ?= $(or $(shell command -v goreleaser),$(shell go env GOPATH)/bin/goreleaser)
 
+# staticcheck's release (make lint builds it once with `go run`, then Go's cache has it)
+STATICCHECK_VERSION := 2026.2.2
+
 export CGO_ENABLED := 0
 
 .PHONY: all build web go dev test test-short e2e lint fmt rules icons snapshot clean
@@ -52,10 +55,12 @@ e2e: build
 test-short:
 	go test -short ./...
 
-## lint: gofmt, go vet, golangci-lint (if installed), Biome for the frontend
+## lint: gofmt, go vet, staticcheck, golangci-lint (if installed), Biome and knip (unused
+## files, exports and dependencies) for the frontend
 lint:
 	@test -z "$$(gofmt -l cmd internal web/embed.go)" || (gofmt -l cmd internal web/embed.go; exit 1)
 	go vet ./...
+	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
 	@if command -v golangci-lint >/dev/null; then golangci-lint run ./...; else echo "golangci-lint not installed; skipped"; fi
 	cd web && npm run lint
 
