@@ -89,13 +89,21 @@ export const CLIENT_ID: string =
 const KEEPALIVE_LIMIT = 16 * 1024;
 
 let unloading = false;
+let stayed: ReturnType<typeof setTimeout> | undefined;
+
+/** A page still here this long after it started going away stayed ("Leave site?": Stay). */
+const STAYED_AFTER_MS = 1000;
 
 /**
  * The page is going away (a reload, a close): changes sent from now on use keepalive, so
- * they still arrive. Only then: browsers share one small keepalive budget per page.
+ * they still arrive. Only then: browsers share one small keepalive budget per page. If the
+ * person chose to stay, the page is still here a moment later (timers don't run in a page
+ * that's gone), and requests go back to normal.
  */
 export function pageUnloading(): void {
   unloading = true;
+  clearTimeout(stayed);
+  stayed = setTimeout(() => (unloading = false), STAYED_AFTER_MS);
 }
 
 async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
