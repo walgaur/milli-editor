@@ -24,7 +24,9 @@ export function setLanguageOverride(relPath: string, languageId: string | null):
     const overrides = { ...s.overrides };
     if (value) overrides[key] = value;
     else delete overrides[key];
-    return { overrides, runs: Object.fromEntries(Object.entries(s.runs).map(([p, r]) => [p, { ...r, needsLanguage: false }])) };
+    // This file has a language now: its "which language?" ends. Other files' don't.
+    const run = s.runs[relPath];
+    return run?.needsLanguage ? { overrides, runs: { ...s.runs, [relPath]: { ...run, needsLanguage: false } } } : { overrides };
   });
   setDocumentLanguage(relPath, highlightLanguageId(relPath));
   persist({ [key]: value });
