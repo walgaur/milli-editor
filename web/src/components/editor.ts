@@ -9,6 +9,7 @@ import { connectEditor } from '../state/editorBridge';
 import { setEditorColors } from '../state/editorColors';
 import { changeFontSize } from '../state/keybindings';
 import { highlightLanguageId } from '../state/languages';
+import { settingsSynced } from '../state/settings';
 import { engineName } from '../state/settingsDefaults';
 import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/tabs';
 import { clearChildren, h } from '../util/dom';
@@ -131,9 +132,19 @@ export function mountEditor(parent: HTMLElement): void {
   );
 
   // Engine selection (Settings → Editor engine).
+  // The first engine loads once the settings from the server are in (a moment): the
+  // browser's copy may name another engine, and a first visit would download Monaco for
+  // nothing. Changes after that switch at once.
+  let engineStarted = false;
+  void settingsSynced.then(() => {
+    engineStarted = true;
+    void switchEngine(store.get().settings.editor.engine);
+  });
   store.select(
     (s) => s.settings.editor.engine,
-    (id) => void switchEngine(id),
+    (id) => {
+      if (engineStarted) void switchEngine(id);
+    },
   );
 
   // Show the active tab's document when the tab (or its readiness) changes, and refresh

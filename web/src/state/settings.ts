@@ -106,8 +106,18 @@ export function applyLocalSettings(): void {
  * changes made on this page meanwhile (they are applied on top, and saved as usual).
  */
 export async function syncSettingsFromDisk(): Promise<void> {
-  setChosen(withUnsaved(normalizeSettings(await api.getSettings())));
+  try {
+    setChosen(withUnsaved(normalizeSettings(await api.getSettings())));
+  } finally {
+    markSynced();
+  }
 }
+
+let markSynced: () => void = () => {};
+/** Settles once the settings were first read from the server (or that failed). */
+export const settingsSynced = new Promise<void>((resolve) => {
+  markSynced = resolve;
+});
 
 // ---------------------------------------------------------------- previews
 //
