@@ -5,7 +5,15 @@
 // The right panel's tab decides the input: I/O sends the file's STDIN up front and closes
 // input; Console keeps input open so it can be typed while it runs.
 import * as api from '../api/client';
-import { ErrorCode, MAX_RUNS_PER_TAB, MAX_TEST_CASE_BYTES, type RunResult } from '../api/types';
+import {
+  ErrorCode,
+  type IOMode,
+  MAX_RUNS_PER_TAB,
+  MAX_TEST_CASE_BYTES,
+  type RunEvent,
+  type RunRequest,
+  type RunResult,
+} from '../api/types';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { activeTab, runningCount, runOf, setRun, showToast, store } from './appState';
 import { getContent } from './documents';
@@ -54,6 +62,65 @@ function failure(err: unknown): RunResult {
   return localResult('internal_error', api.errorMessage(err));
 }
 
+/** How a run is shown, and what its own events do. */
+interface Follow {
+  mode: IOMode;
+  interactive: boolean;
+  cases: boolean;
+  /** Its events other than started, phase and result. */
+  onEvent(path: string, event: RunEvent): void;
+  /** It ended (not stopped), and the file's run state says so. */
+  onEnd(path: string, result: RunResult): void;
+  /** It was stopped while the request was going (the run state already says "Stopped"). */
+  onStopped?(path: string): void;
+}
+
+/**
+ * Starts a run of the file at `path` and follows it to its end. `path` follows renames, so
+ * the hooks get the file's name at the time.
+ */
+async function follow(path: string, req: RunRequest, f: Follow): Promise<void> {
+  const run = begin(path);
+  setRun(path, {
+    mode: f.mode,
+    running: true,
+    result: null,
+    startedAt: performance.now(),
+    needsLanguage: false,
+    runId: null,
+    phase: null,
+    interactive: f.interactive,
+    stdinOpen: f.interactive,
+    cases: f.cases,
+  });
+  let result: RunResult | null = null;
+  const finish = (final: RunResult): void => {
+    setRun(run.ref.path, { running: false, result: final, runId: null, stdinOpen: false });
+    f.onEnd(run.ref.path, final);
+    if (final.status === 'toolchain_missing') void refreshLanguages();
+  };
+  try {
+    await streamRun(req, run.ctrl.signal, (event) => {
+      if (!current(run)) return;
+      const at = run.ref.path;
+      if (event.type === 'started') setRun(at, { runId: event.id });
+      else if (event.type === 'phase') setRun(at, { phase: event.phase });
+      else if (event.type === 'result') result = event.result;
+      else f.onEvent(at, event);
+    });
+    if (!current(run)) return;
+    finish(result ?? localResult('internal_error', 'The run ended unexpectedly.'));
+  } catch (err) {
+    if (!current(run)) {
+      f.onStopped?.(run.ref.path);
+      return;
+    }
+    finish(failure(err));
+  } finally {
+    end(run);
+  }
+}
+
 /**
  * Saves the active tab and runs its current editor content. The save runs alongside the run
  * (the run sends the editor text, so it never waits for the disk); a failed save is reported
@@ -78,68 +145,31 @@ export async function runActive(): Promise<void> {
     return;
   }
 
-  const run = begin(tab.path);
   const interactive = mode === 'console';
-  const stdin = interactive ? '' : stdinOf(tab.path);
   emitConsole({ kind: 'reset', path: tab.path, mode });
-  setRun(tab.path, {
-    mode,
-    running: true,
-    result: null,
-    startedAt: performance.now(),
-    needsLanguage: false,
-    runId: null,
-    phase: null,
-    interactive,
-    stdinOpen: interactive,
-    cases: false,
-  });
-
   // Output is streamed to the file's console (kept there once); the result carries the totals.
-  let result: RunResult | null = null;
-  const finish = (final: RunResult): void => {
-    setRun(run.ref.path, { running: false, result: final, runId: null, stdinOpen: false });
-    outputOf(run.ref.path, mode).last = runOf(run.ref.path);
-    if (final.status === 'toolchain_missing') void refreshLanguages();
-  };
-  try {
-    await streamRun(
-      {
-        fileName: basename(tab.path),
-        language: language.id,
-        content: getContent(tab.path) ?? '',
-        stdin,
-        interactive,
-        path: tab.path,
+  await follow(
+    tab.path,
+    {
+      fileName: basename(tab.path),
+      language: language.id,
+      content: getContent(tab.path) ?? '',
+      stdin: interactive ? '' : stdinOf(tab.path),
+      interactive,
+      path: tab.path,
+    },
+    {
+      mode,
+      interactive,
+      cases: false,
+      onEvent: (path, event) => {
+        if (event.type === 'output') emitConsole({ kind: 'output', path, mode, stream: event.stream, data: event.data });
       },
-      run.ctrl.signal,
-      (event) => {
-        if (!current(run)) return;
-        const path = run.ref.path;
-        switch (event.type) {
-          case 'started':
-            setRun(path, { runId: event.id });
-            break;
-          case 'phase':
-            setRun(path, { phase: event.phase });
-            break;
-          case 'output':
-            emitConsole({ kind: 'output', path, mode, stream: event.stream, data: event.data });
-            break;
-          case 'result':
-            result = event.result;
-            break;
-        }
+      onEnd: (path) => {
+        outputOf(path, mode).last = runOf(path);
       },
-    );
-    if (!current(run)) return;
-    finish(result ?? localResult('internal_error', 'The run ended unexpectedly.'));
-  } catch (err) {
-    if (!current(run)) return; // stopped: the UI already shows "Stopped"
-    finish(failure(err));
-  } finally {
-    end(run);
-  }
+    },
+  );
 }
 
 /** Runs one test case of the active file (the ▶ on a case). */
@@ -172,71 +202,31 @@ async function runCases(path: string, language: string, only: string[] | null): 
   }
   const ids = cases.map((c) => c.id);
 
-  const run = begin(path);
   caseRunStarted(path, ids);
-  setRun(path, {
-    mode: 'io',
-    running: true,
-    result: null,
-    startedAt: performance.now(),
-    needsLanguage: false,
-    runId: null,
-    phase: null,
-    interactive: false,
-    stdinOpen: false,
-    cases: true,
-  });
-
-  let result: RunResult | null = null;
-  const finish = (final: RunResult): void => {
-    caseRunFinished(run.ref.path, final);
-    setRun(run.ref.path, { running: false, result: final, runId: null });
-    if (final.status === 'toolchain_missing') void refreshLanguages();
-  };
-  try {
-    await streamRun(
-      { fileName: basename(path), language, content: getContent(path) ?? '', stdin: '', cases: cases.map((c) => c.input), path },
-      run.ctrl.signal,
-      (event) => {
-        if (!current(run)) return;
-        const p = run.ref.path;
-        switch (event.type) {
-          case 'started':
-            setRun(p, { runId: event.id });
-            break;
-          case 'phase':
-            setRun(p, { phase: event.phase });
-            break;
-          case 'output':
-            if (event.case === undefined) {
-              if (event.stream === 'compile') caseCompileOutput(p, event.data);
-            } else if (ids[event.case]) {
-              caseOutput(p, ids[event.case], event.stream, event.data);
-            }
-            break;
-          case 'caseStart':
-            if (ids[event.case]) caseStarted(p, ids[event.case]);
-            break;
-          case 'caseResult':
-            if (ids[event.case]) caseFinished(p, ids[event.case], event.result);
-            break;
-          case 'result':
-            result = event.result;
-            break;
+  await follow(
+    path,
+    { fileName: basename(path), language, content: getContent(path) ?? '', stdin: '', cases: cases.map((c) => c.input), path },
+    {
+      mode: 'io',
+      interactive: false,
+      cases: true,
+      onEvent: (p, event) => {
+        if (event.type === 'output') {
+          if (event.case === undefined) {
+            if (event.stream === 'compile') caseCompileOutput(p, event.data);
+          } else if (ids[event.case]) {
+            caseOutput(p, ids[event.case], event.stream, event.data);
+          }
+        } else if (event.type === 'caseStart') {
+          if (ids[event.case]) caseStarted(p, ids[event.case]);
+        } else if (event.type === 'caseResult') {
+          if (ids[event.case]) caseFinished(p, ids[event.case], event.result);
         }
       },
-    );
-    if (!current(run)) return;
-    finish(result ?? localResult('internal_error', 'The run ended unexpectedly.'));
-  } catch (err) {
-    if (!current(run)) {
-      caseRunFinished(run.ref.path, localResult('stopped', 'Stopped')); // stopped by the user
-      return;
-    }
-    finish(failure(err));
-  } finally {
-    end(run);
-  }
+      onEnd: (p, result) => caseRunFinished(p, result),
+      onStopped: (p) => caseRunFinished(p, localResult('stopped', 'Stopped')),
+    },
+  );
 }
 
 /** Sends typed input to a file's running program (and echoes it in its console). */
