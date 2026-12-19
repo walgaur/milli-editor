@@ -2,23 +2,27 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 BIN     := bin/milli
 PORT    ?= 7070
-TARGETS := linux/amd64 linux/arm64
 # goreleaser from PATH, else where `go install` puts it
 GORELEASER ?= $(or $(shell command -v goreleaser),$(shell go env GOPATH)/bin/goreleaser)
 
 export CGO_ENABLED := 0
 
-.PHONY: all build web go dev test test-short e2e lint fmt rules icons release snapshot clean
+.PHONY: all build web go dev test test-short e2e lint fmt rules icons snapshot clean
 
 all: build
 
 ## build: build the frontend, then a self-contained binary at bin/milli
 build: web go
 
-web:
-	cd web && npm ci && npm run build
+web: web/node_modules/.package-lock.json
+	cd web && npm run build
 	scripts/third-party-licenses.sh
 	scripts/compress-page.sh
+
+# The packages are installed again only when package-lock.json changed (npm writes this file).
+web/node_modules/.package-lock.json: web/package-lock.json
+	cd web && npm ci
+	@touch $@
 
 go:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/milli
@@ -27,7 +31,7 @@ go:
 ## :5173 (hot reload, proxying /api). Open the link printed by the Go server once (sets the
 ## cookie), then use http://localhost:5173
 dev:
-	@test -d web/node_modules || (cd web && npm ci)
+	@$(MAKE) --no-print-directory web/node_modules/.package-lock.json
 	@trap 'kill 0' INT TERM EXIT; \
 	scripts/dev-server.sh $(PORT) & \
 	cd web && npm run dev
@@ -43,8 +47,10 @@ test:
 e2e: build
 	cd web && npm run e2e
 
+## test-short: the quick check while working: Go tests without the race detector, and
+## without compiling and running real programs (-short)
 test-short:
-	go test ./...
+	go test -short ./...
 
 ## lint: gofmt, go vet, golangci-lint (if installed), Biome for the frontend
 lint:
@@ -64,15 +70,6 @@ rules:
 ## icons: render the PNG icons (app sizes, tray states) from their SVG sources. Needs ImageMagick 7.
 icons:
 	scripts/make-icons.sh
-
-## release: build every Linux target into bin/ (run `make web` first)
-release:
-	@for t in $(TARGETS); do \
-		os=$${t%/*}; arch=$${t#*/}; \
-		out=bin/milli-$(VERSION)-$$os-$$arch; \
-		echo "building $$out"; \
-		GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/milli || exit 1; \
-	done
 
 ## snapshot: a full local dry run of the GitHub release (binaries, .tar.gz, .rpm, .deb) into dist/,
 ## publishing nothing. Needs goreleaser: https://goreleaser.com/install/

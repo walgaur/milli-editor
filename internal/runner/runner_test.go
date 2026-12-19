@@ -43,8 +43,13 @@ func newTestRunner(t *testing.T, mutate func(*api.Settings)) *Runner {
 	return r
 }
 
+// requireToolchain skips a test that compiles and runs real programs when the language's
+// toolchain is missing, or with -short (make test-short).
 func requireToolchain(t *testing.T, id string) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("-short: real programs aren't compiled and run")
+	}
 	def, _ := language.MustDefault().Get(id)
 	if !toolchain.NewDetector(time.Minute).Resolve(context.Background(), def, api.LanguageSettings{}).Available {
 		t.Skipf("%s toolchain not installed", id)

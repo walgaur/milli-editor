@@ -15,10 +15,10 @@ make build          # frontend + a self-contained binary at bin/milli
 |---|---|
 | `make dev` | Go API on :7070 (rebuilt on `.go` changes) + Vite on :5173 (hot reload). Open the link the Go server prints once (it sets the cookie), then use `http://localhost:5173` |
 | `make test` | `go test -race ./...`, the frontend typecheck and unit tests. Runner tests skip languages whose compiler is missing |
+| `make test-short` | The quick check while working: `go test -short ./...` (no race detector; real programs aren't compiled and run) |
 | `make e2e` | Builds, then drives the real `milli` in Chrome with Playwright (`web/e2e`) |
 | `make lint` | `gofmt`, `go vet`, `golangci-lint` if installed, and Biome for the frontend |
 | `make rules` | Writes the page's copy of the settings rules (`web/src/state/settingsRules.gen.ts`) after a change in `internal/settings/rules.go`; a test fails when it's stale |
-| `make release` | Static linux/amd64 and linux/arm64 binaries (run `make web` first) |
 | `make snapshot` | Full local dry run of a GitHub release (binaries, `.tar.gz`, `.rpm`, `.deb`) into `dist/`. Needs [goreleaser](https://goreleaser.com/install/) |
 
 `milli serve --web-dir web/dist` (or `MILLI_WEB_DIR`) serves the frontend from a folder instead of the embedded copy.
