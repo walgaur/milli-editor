@@ -1,6 +1,8 @@
 package fsutil
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -46,6 +48,33 @@ func TestCopyFile(t *testing.T) {
 	}
 	if info, _ := os.Stat(dst); info.Mode().Perm() != 0o640 {
 		t.Fatalf("mode %v", info.Mode().Perm())
+	}
+}
+
+func TestCopyNew(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	if err := os.WriteFile(src, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := CopyNew(src, dst, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(dst); string(b) != "hello" {
+		t.Fatalf("got %q", b)
+	}
+	if info, _ := os.Stat(dst); info.Mode().Perm() != 0o640 {
+		t.Fatalf("mode %v", info.Mode().Perm())
+	}
+	// An existing file is left alone.
+	if err := os.WriteFile(dst, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := CopyNew(src, dst, 0o640); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("copy over an existing file: %v", err)
+	}
+	if b, _ := os.ReadFile(dst); string(b) != "mine" {
+		t.Fatalf("the existing file was changed: %q", b)
 	}
 }
 

@@ -3,13 +3,14 @@ package workspace
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"milli/internal/fsutil"
 )
 
 // maxCopyNumber bounds the search for a free "_copyN" name.
@@ -101,25 +102,8 @@ func copyTree(src, dst string, info fs.FileInfo, top bool) (err error) {
 		}
 		return nil
 	case info.Mode().IsRegular():
-		return copyRegular(src, dst, info.Mode().Perm())
+		return fsutil.CopyNew(src, dst, info.Mode().Perm()|0o600)
 	default:
 		return nil // sockets, devices, pipes: not copied
 	}
-}
-
-func copyRegular(src, dst string, perm fs.FileMode) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm|0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
 }

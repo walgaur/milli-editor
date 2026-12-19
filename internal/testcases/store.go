@@ -110,11 +110,7 @@ func moveFile(from, to string) error {
 	if err := os.Rename(from, to); err == nil {
 		return nil
 	}
-	data, err := os.ReadFile(from)
-	if err != nil {
-		return err
-	}
-	if err := fsutil.WriteFile(to, data, 0o600); err != nil {
+	if err := fsutil.CopyFile(from, to, 0o600); err != nil {
 		return err
 	}
 	return os.Remove(from)

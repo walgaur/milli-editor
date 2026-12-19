@@ -52,6 +52,28 @@ func CopyFile(src, dst string, perm fs.FileMode) error {
 	})
 }
 
+// CopyNew copies src to dst, a new file: if dst exists (made meanwhile by someone else,
+// say) it fails with fs.ErrExist and leaves it alone. A failed copy removes what it wrote.
+func CopyNew(src, dst string, perm fs.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(dst)
+	}
+	return err
+}
+
 func write(path string, perm fs.FileMode, fill func(io.Writer) error) (err error) {
 	dir, base := filepath.Split(path)
 	if dir == "" {
