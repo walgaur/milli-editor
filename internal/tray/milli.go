@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -36,7 +37,44 @@ type Milli struct {
 // NewMilli returns the Controller for the Milli whose settings are in store; exe is the
 // milli executable, to start it with.
 func NewMilli(store *settings.Store, exe string) *Milli {
-	return &Milli{store: store, exe: exe, http: &http.Client{Timeout: 3 * time.Second}}
+	m := &Milli{store: store, exe: exe, http: &http.Client{Timeout: 3 * time.Second}}
+	if info, ok := instance.Running(store.Dir()); ok {
+		reapIfMine(info.PID)
+	}
+	return m
+}
+
+// reapIfMine waits, in the background, for a process that is this one's child. The tray
+// restarted in place (a new version, the same process: update.Restart) still has the
+// `milli serve` the old one started as its child, but nothing waits for it any more: when
+// it exited it would stay a zombie.
+func reapIfMine(pid int) {
+	if pid <= 0 || parentOf(pid) != os.Getpid() {
+		return
+	}
+	go func() {
+		var ws syscall.WaitStatus
+		_, _ = syscall.Wait4(pid, &ws, 0, nil)
+	}()
+}
+
+// parentOf is a process's parent's id (0 if it can't be read): /proc/<pid>/stat's fourth
+// field, after the command name in parentheses (which may hold anything).
+func parentOf(pid int) int {
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return 0
+	}
+	i := bytes.LastIndexByte(data, ')')
+	if i < 0 {
+		return 0
+	}
+	fields := strings.Fields(string(data[i+1:]))
+	if len(fields) < 2 {
+		return 0
+	}
+	ppid, _ := strconv.Atoi(fields[1])
+	return ppid
 }
 
 var _ Controller = (*Milli)(nil)

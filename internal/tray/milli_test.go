@@ -1,13 +1,16 @@
 package tray
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"milli/internal/api"
 	"milli/internal/instance"
@@ -101,5 +104,30 @@ func TestServeError(t *testing.T) {
 	write("")
 	if got := serveError(p); got != "Milli stopped as soon as it started" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// A child nothing waits for (the server the tray started before it restarted in place) is
+// reaped when it ends, not left a zombie.
+func TestReapIfMine(t *testing.T) {
+	cmd := exec.Command("sleep", "0.2")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	if got := parentOf(pid); got != os.Getpid() {
+		t.Fatalf("parentOf(child) = %d, want %d", got, os.Getpid())
+	}
+	if parentOf(os.Getpid()) == os.Getpid() || parentOf(-1) != 0 {
+		t.Fatal("parentOf is wrong for others")
+	}
+	reapIfMine(pid)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(fmt.Sprintf("/proc/%d", pid)); os.IsNotExist(err) {
+			return // gone: reaped
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the child is still there (a zombie)")
+		}
 	}
 }
