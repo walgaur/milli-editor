@@ -4,7 +4,7 @@ How the backend fits together (packages, the life of a run, the event stream, fi
 
 ## Build from source
 
-Needs Go 1.27+ and Node 20+.
+Needs Go 1.26+ and Node.js 22.12+ (what Vitest needs; Vite alone would take 20.19).
 
 ```sh
 make build          # frontend + a self-contained binary at bin/milli
