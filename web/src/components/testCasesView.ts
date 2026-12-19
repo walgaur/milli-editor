@@ -486,7 +486,9 @@ export function createCasesView(onTitle: () => void): CasesView {
       .map((s) => s.data)
       .join('');
     if (v.cmp && !v.cmp.pass && lineCount(o.stdout) <= MAX_LINES_VIEW) {
-      outputArea.append(linesView(o.stdout, v.cmp, 'actual'));
+      const lines = linesView(o.stdout, v.cmp, 'actual');
+      outputArea.append(lines);
+      queueMicrotask(() => scrollToFirst(body, lines));
       if (stderr) {
         outputArea.append(
           h('div', { class: 'output-label case-stderr-label', text: 'stderr' }),

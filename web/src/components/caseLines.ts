@@ -58,7 +58,6 @@ export function linesView(text: string, cmp: Comparison, side: 'actual' | 'expec
       ]),
     );
   }
-  if (side === 'actual') queueMicrotask(() => view.querySelector('.case-line.first')?.scrollIntoView({ block: 'nearest' }));
   return view;
 }
 
@@ -68,11 +67,15 @@ export function lineCount(text: string): number {
   return n;
 }
 
-/** Scrolls a container (only it) so the first differing line of `lines` is in view. */
+/**
+ * Scrolls a container so the first differing line of `lines` is in view. Only the container:
+ * scrollIntoView would also scroll the panels around it, even ones that can't be scrolled
+ * back (overflow: hidden), hiding the top of the Tests panel in a short window.
+ */
 export function scrollToFirst(container: HTMLElement, lines: HTMLElement): void {
   const first = lines.querySelector<HTMLElement>('.case-line.first');
   if (!first) return;
-  const top = first.offsetTop; // the container is positioned, so this is relative to it
+  const top = first.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
   if (top < container.scrollTop || top + first.offsetHeight > container.scrollTop + container.clientHeight) {
     container.scrollTop = Math.max(0, top - container.clientHeight / 3);
   }

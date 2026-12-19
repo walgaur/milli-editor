@@ -242,3 +242,26 @@ test('an empty expected output expects no output', async ({ workspace, launch })
   await expect(tab(2)).toHaveAttribute('data-verdict', 'pass'); // printed nothing
   await expect(page.locator('.case-diff-summary')).not.toBeEmpty(); // says what differs
 });
+
+test('a wrong answer far down scrolls only the output to it, not the panel around it', async ({ workspace, launch }) => {
+  workspace.put('many.py', 'for i in range(200):\n    print("x" * 300 if i == 150 else i)\n');
+  const expected = Array.from({ length: 200 }, (_, i) => String(i)).join('\n');
+  workspace.put('.milli/tests/many.py.toml', `[[case]]\nexpected = '''\n${expected}\n'''\n`);
+  const page = await launch();
+  await page.setViewportSize({ width: 900, height: 380 }); // a short window: a short Tests panel
+  await openFile(page, 'many.py');
+  await ioMode(page, 'tests');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.case-tab').first()).toHaveAttribute('data-verdict', 'fail');
+  // The output box scrolls to the first wrong line (line 151)...
+  const lineInBox = () =>
+    page.evaluate(() => {
+      const box = document.querySelector('.cases-body')?.getBoundingClientRect();
+      const line = document.querySelector('.case-lines.actual .case-line.first')?.getBoundingClientRect();
+      return !!box && !!line && line.top >= box.top && line.top < box.bottom;
+    });
+  await expect.poll(lineInBox).toBe(true);
+  // ...and nothing around it moves: the panel can't be scrolled back by hand (overflow: hidden).
+  expect(await page.locator('aside.test-cases').evaluate((e) => e.scrollTop)).toBe(0);
+  await expect(page.locator('.io-mode-btn[data-mode="tests"]')).toBeInViewport();
+});
