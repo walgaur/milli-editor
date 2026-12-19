@@ -20,10 +20,11 @@ const (
 	// settleMax: a burst that never ends (a program writing all the time) still gets a look.
 	settleMax = 2 * time.Second
 	// every is how often it's looked at anyway while someone listens: changes in folders
-	// milli doesn't watch (it watches only those shown in the explorer) are seen too.
+	// milli doesn't watch (it watches only those shown in the explorer) are seen too…
 	every = 5 * time.Second
-	// slowAfter: a status that took this long is looked at less often.
-	slowAfter = time.Second
+	// …but not more often than costShare of the time spent on it allows: a status that
+	// took 500 ms is looked at every 10 s, so the look never takes over 5% of a core.
+	costShare = 20
 )
 
 // Tracker keeps the open folder's git status current and tells subscribers when it
@@ -40,15 +41,16 @@ type Tracker struct {
 
 	refreshing sync.Mutex // one refresh at a time
 
-	mu      sync.Mutex
-	subs    map[chan api.GitStatus]struct{}
-	status  api.GitStatus
-	repo    *Repo
-	repoFor string // the folder repo was found for
-	renames map[string]string
-	gitW    *fsnotify.Watcher
-	watched []string
-	slow    bool
+	mu       sync.Mutex
+	subs     map[chan api.GitStatus]struct{}
+	status   api.GitStatus
+	repo     *Repo
+	repoFor  string // the folder repo was found for
+	renames  map[string]string
+	gitW     *fsnotify.Watcher
+	watched  []string
+	took     time.Duration // how long the last status took…
+	lookedAt time.Time     // …and when it started
 }
 
 // NewTracker starts a tracker for the folder root() returns. enabled() false (the
@@ -143,6 +145,10 @@ func (t *Tracker) Original(ctx context.Context, rel string) (Original, error) {
 	return repo.Original(ctx, rel)
 }
 
+// lookAgain says whether the timer's look is due: a status that took `took` waits at least
+// costShare times as long since it started.
+func lookAgain(took, since time.Duration) bool { return since >= took*costShare }
+
 func (t *Tracker) loop() {
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
@@ -151,7 +157,6 @@ func (t *Tracker) loop() {
 	if t.gitW != nil {
 		gitEvents, gitErrors = t.gitW.Events, t.gitW.Errors
 	}
-	slowTicks := 0
 	for {
 		select {
 		case <-t.done:
@@ -163,15 +168,10 @@ func (t *Tracker) loop() {
 		case <-gitEvents:
 		case <-ticker.C:
 			t.mu.Lock()
-			listening, slow := len(t.subs) > 0, t.slow
+			listening, due := len(t.subs) > 0, lookAgain(t.took, time.Since(t.lookedAt))
 			t.mu.Unlock()
-			if !listening {
+			if !listening || !due {
 				continue
-			}
-			if slow { // a slow repository: every 30 s instead of 5
-				if slowTicks++; slowTicks%6 != 0 {
-					continue
-				}
 			}
 		}
 		// Let a burst of changes finish (but not for ever).
@@ -231,11 +231,11 @@ func (t *Tracker) refresh() {
 
 	status := emptyStatus()
 	renames := map[string]string{}
-	slow := false
+	start := time.Now()
+	var took time.Duration
 	if repo != nil && (t.enabled == nil || t.enabled()) {
-		start := time.Now()
 		changes, err := repo.Status(ctx)
-		slow = time.Since(start) > slowAfter
+		took = time.Since(start)
 		if err != nil {
 			t.log.Debug("git status", "err", err)
 			t.mu.Lock()
@@ -254,7 +254,7 @@ func (t *Tracker) refresh() {
 
 	t.mu.Lock()
 	changed := status.Repo != t.status.Repo || !maps.Equal(status.Files, t.status.Files)
-	t.status, t.renames, t.slow = status, renames, slow
+	t.status, t.renames, t.took, t.lookedAt = status, renames, took, start
 	subs := make([]chan api.GitStatus, 0, len(t.subs))
 	for ch := range t.subs {
 		subs = append(subs, ch)
