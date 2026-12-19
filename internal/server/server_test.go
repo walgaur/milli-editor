@@ -32,7 +32,6 @@ import (
 )
 
 const (
-	testPort  = 7070
 	testToken = "secret-token"
 	host      = "localhost:7070"
 )
@@ -182,7 +181,6 @@ func newTestServerWith(t *testing.T, change func(*Config, *settings.Store)) (*Se
 	}
 	t.Cleanup(signIns.Close)
 	cfg := Config{
-		Port:  testPort,
 		Token: func() string { return testToken },
 		Auth:  signIns,
 		// Requests in these tests come from the user running them.
@@ -767,12 +765,11 @@ func TestGonePageStopsItsRuns(t *testing.T) {
 	}
 }
 
-// newServerWith is newTestServer with a different listen host and public URL.
-func newServerWith(t *testing.T, host, public string) *Server {
+// newServerWith is newTestServer with a public URL ("" = none).
+func newServerWith(t *testing.T, public string) *Server {
 	t.Helper()
 	s, _ := newTestServer(t)
 	cfg := s.cfg
-	cfg.Host = host
 	u, err := address.ParsePublicURL(public)
 	if err != nil {
 		t.Fatal(err)
@@ -782,8 +779,8 @@ func newServerWith(t *testing.T, host, public string) *Server {
 }
 
 func TestRemoteAccess(t *testing.T) {
-	exposed := newServerWith(t, "0.0.0.0", "")
-	proxied := newServerWith(t, "", "https://milli.example.com")
+	exposed := newServerWith(t, "")
+	proxied := newServerWith(t, "https://milli.example.com")
 	withPassword := newPasswordServer(t)
 	signedIn := signIn(t, withPassword, "203.0.113.5")
 	tests := []struct {
@@ -1056,7 +1053,7 @@ func TestTerminalsOverRemoteAccess(t *testing.T) {
 		t.Skip("no sh")
 	}
 	t.Setenv("SHELL", "/bin/sh")
-	exposed := newServerWith(t, "0.0.0.0", "")
+	exposed := newServerWith(t, "")
 	exposed.cfg.Terminals = terminal.NewManager()
 	t.Cleanup(exposed.cfg.Terminals.Shutdown)
 	exposed = New(exposed.cfg)
@@ -1094,7 +1091,7 @@ func TestSavingSettingsKeepsTerminals(t *testing.T) {
 		t.Skip("no sh")
 	}
 	t.Setenv("SHELL", "/bin/sh")
-	s := newServerWith(t, "0.0.0.0", "")
+	s := newServerWith(t, "")
 	s.cfg.Terminals = terminal.NewManager()
 	t.Cleanup(s.cfg.Terminals.Shutdown)
 	s = New(s.cfg)
@@ -1272,11 +1269,8 @@ func TestSecurityHeadersAndPort80(t *testing.T) {
 			t.Errorf("no %s header", h)
 		}
 	}
-	cfg := s.cfg
-	cfg.Port = 80
-	s80 := New(cfg)
-	if rec := do(t, s80, req{method: "GET", path: "/api/v1/languages", host: "localhost"}); rec.Code != http.StatusOK {
-		t.Fatalf("port 80 without the port in Host: %d", rec.Code)
+	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages", host: "localhost"}); rec.Code != http.StatusOK {
+		t.Fatalf("a Host without the port: %d", rec.Code)
 	}
 }
 

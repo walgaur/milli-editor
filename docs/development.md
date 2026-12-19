@@ -82,9 +82,6 @@ Settings and the language picker pick up new languages automatically.
 
 ## Extension points
 
-Designed in, not built yet:
-
-- **Project / multi-file runs:** implement `runner.RunMode` (`SingleFileMode` is the only one today).
 - **More editor engines:** implement `EditorEngine` in `web/src/engines/<name>.ts`, add it to `loadEngine` and `EDITOR_ENGINES`, and to `Engines` in `internal/settings/rules.go` (then `make rules`).
 
 ## How it works

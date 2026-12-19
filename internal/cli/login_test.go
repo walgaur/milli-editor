@@ -226,17 +226,3 @@ func TestSetupDefaults(t *testing.T) {
 		t.Errorf("setup without a terminal: %v", err)
 	}
 }
-
-func TestNoModeAnyMore(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if _, err := runCLI(t, "config", "set", "mode", "public"); err == nil || !strings.Contains(err.Error(), "unknown setting") {
-		t.Errorf("config set mode: %v", err)
-	}
-	out, err := runCLI(t, "signout")
-	if err != nil || !strings.Contains(out, "Signed out") {
-		t.Errorf("signout: %v %s", err, out)
-	}
-	if _, err := runCLI(t, "totp", "on"); err == nil || !strings.Contains(err.Error(), "unknown command") {
-		t.Errorf("totp is gone: %v", err)
-	}
-}

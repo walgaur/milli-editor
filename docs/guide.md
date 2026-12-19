@@ -285,7 +285,7 @@ In `~/.config/milli/`:
 | `settings.toml` | Every setting: editor, languages (flags, your paths, skip folders), limits, terminal, shortcuts |
 | `state.toml` | Last folder, recent folders and the files opened in them, language overrides, panel sizes, the timer, the terminal's tabs and splits |
 
-The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped. Files from older versions (`settings.json`, …) are converted the first time Milli starts.
+The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped.
 
 ## Limits
 

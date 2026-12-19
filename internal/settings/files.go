@@ -70,18 +70,13 @@ type Store struct {
 	tokStamp stamp
 }
 
-// NewStore opens the config folder dir, creating it if needed, and moves files left by
-// older versions to their current form. langDefaults maps language ids to their default
-// flags and fills in missing language settings.
+// NewStore opens the config folder dir, creating it if needed. langDefaults maps language
+// ids to their default flags and fills in missing language settings.
 func NewStore(dir string, langDefaults map[string]string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create config dir %s: %w", dir, err)
 	}
-	s := &Store{dir: dir, langDefaults: langDefaults}
-	if err := s.migrateJSON(); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return &Store{dir: dir, langDefaults: langDefaults}, nil
 }
 
 // Dir returns the config folder.

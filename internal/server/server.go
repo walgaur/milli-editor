@@ -99,9 +99,6 @@ type (
 
 // Config configures the server.
 type Config struct {
-	Port int
-	// Host is where milli listens ("" = DefaultHost).
-	Host string
 	// PublicURL is the address users open when milli sits behind a domain or a reverse
 	// proxy (e.g. https://milli.example.com); nil when there is none.
 	PublicURL *url.URL

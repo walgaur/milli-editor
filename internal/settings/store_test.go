@@ -1,9 +1,7 @@
 package settings
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -45,7 +43,7 @@ func newTestStore(t *testing.T) *Store {
 func TestSettingsLoadMerge(t *testing.T) {
 	tests := []struct {
 		name  string
-		file  string // an older Milli's settings.json content (moved to TOML when the store opens); "" = missing
+		file  string // settings.toml content; "" = missing
 		check func(t *testing.T, s api.Settings)
 	}{
 		{
@@ -64,7 +62,7 @@ func TestSettingsLoadMerge(t *testing.T) {
 		},
 		{
 			name: "partial file keeps other defaults",
-			file: `{"editor":{"fontSize":20}}`,
+			file: "[editor]\nfont_size = 20\n",
 			check: func(t *testing.T, s api.Settings) {
 				if s.Editor.FontSize != 20 || s.Editor.TabSize != 4 || s.Editor.Theme != "dark" || s.Editor.Engine != "monaco" {
 					t.Fatalf("bad merge: %+v", s.Editor)
@@ -73,7 +71,7 @@ func TestSettingsLoadMerge(t *testing.T) {
 		},
 		{
 			name: "invalid values repaired: numbers clamped, the rest default",
-			file: `{"editor":{"fontSize":99,"theme":"purple","tabSize":3,"engine":"emacs"},"limits":{"memoryLimitMB":1,"outputLimitMB":0}}`,
+			file: "[editor]\nfont_size = 99\ntheme = 'purple'\ntab_size = 3\nengine = 'emacs'\n[limits]\nmemory_limit_mb = 1\noutput_limit_mb = 0\n",
 			check: func(t *testing.T, s api.Settings) {
 				if s.Editor.FontSize != 32 || s.Editor.Theme != "dark" || s.Editor.TabSize != 4 || s.Editor.Engine != "monaco" {
 					t.Fatalf("not repaired: %+v", s.Editor)
@@ -85,7 +83,7 @@ func TestSettingsLoadMerge(t *testing.T) {
 		},
 		{
 			name: "user flags kept, new language added, unknown kept",
-			file: `{"languages":{"c":{"flags":"-O0"},"rust":{"flags":"-g"}}}`,
+			file: "[languages.c]\nflags = '-O0'\n[languages.rust]\nflags = '-g'\n",
 			check: func(t *testing.T, s api.Settings) {
 				if s.Languages["c"].Flags != "-O0" {
 					t.Fatalf("user flags lost: %+v", s.Languages)
@@ -100,7 +98,7 @@ func TestSettingsLoadMerge(t *testing.T) {
 		},
 		{
 			name: "per-engine color themes kept, invalid entries dropped",
-			file: `{"editor":{"colorTheme":"monokai","colorThemes":{"monaco":"dark-2026","ace":"tomorrow_night","vim":"x","prism":"Bad Id!"}}}`,
+			file: "[editor.color_themes]\nmonaco = 'dark-2026'\nace = 'tomorrow_night'\nvim = 'x'\nprism = 'Bad Id!'\n",
 			check: func(t *testing.T, s api.Settings) {
 				want := map[string]string{"monaco": "dark-2026", "ace": "tomorrow_night"}
 				if !maps.Equal(s.Editor.ColorThemes, want) {
@@ -110,7 +108,7 @@ func TestSettingsLoadMerge(t *testing.T) {
 		},
 		{
 			name: "missing color themes become an empty map",
-			file: `{"editor":{"fontSize":14}}`,
+			file: "[editor]\nfont_size = 14\n",
 			check: func(t *testing.T, s api.Settings) {
 				if s.Editor.ColorThemes == nil || len(s.Editor.ColorThemes) != 0 {
 					t.Fatalf("colorThemes = %#v", s.Editor.ColorThemes)
@@ -119,7 +117,7 @@ func TestSettingsLoadMerge(t *testing.T) {
 		},
 		{
 			name: "an engine Milli doesn't know falls back to the default",
-			file: `{"editor":{"engine":"codejar","smoothCaret":true}}`,
+			file: "[editor]\nengine = 'codejar'\nsmooth_caret = true\n",
 			check: func(t *testing.T, s api.Settings) {
 				if s.Editor.Engine != "monaco" || !s.Editor.SmoothCaret {
 					t.Fatalf("engine: %+v", s.Editor)
@@ -128,7 +126,7 @@ func TestSettingsLoadMerge(t *testing.T) {
 		},
 		{
 			name: "empty flags preserved (not replaced by default)",
-			file: `{"languages":{"c":{"flags":""}}}`,
+			file: "[languages.c]\nflags = ''\n",
 			check: func(t *testing.T, s api.Settings) {
 				if s.Languages["c"].Flags != "" {
 					t.Fatalf("empty flags overwritten: %q", s.Languages["c"].Flags)
@@ -140,7 +138,7 @@ func TestSettingsLoadMerge(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			files := map[string]string{}
 			if tt.file != "" {
-				files["settings.json"] = tt.file
+				files[settingsFile] = tt.file
 			}
 			st, err := newStoreWith(t, files)
 			if err != nil {
@@ -170,10 +168,6 @@ func TestSettingsCorruptFile(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(filepath.Join(st.Dir(), settingsFile)); !strings.Contains(string(data), "theme = dark") {
 		t.Fatalf("the hand edit was overwritten:\n%s", data)
-	}
-	// An older Milli's broken settings.json is reported when the store opens (and kept).
-	if _, err := newStoreWith(t, map[string]string{"settings.json": "{not json"}); err == nil || !strings.Contains(err.Error(), "settings.json") {
-		t.Fatalf("expected a parse error: %v", err)
 	}
 }
 
@@ -237,50 +231,6 @@ func TestSettingsTOML(t *testing.T) {
 	}
 	if got.Editor.FontSize != 20 || got.Editor.Theme != "light" || got.Editor.TabSize != 4 || got.Languages["python"].Flags != "-X dev" || !slices.Equal(got.Languages["python"].Skip, []string{"uv", ".venv"}) || got.Languages["c"].Flags != "-O2" {
 		t.Errorf("hand-edited settings: %+v %+v", got.Editor, got.Languages)
-	}
-}
-
-// An older Milli's JSON files are moved to TOML when the store opens.
-func TestJSONFilesMoveToTOML(t *testing.T) {
-	files := map[string]string{
-		"settings.json": `{"editor":{"fontSize":11,"engine":"ace"},"languages":{"python":{"flags":"-X dev","skip":["*/uv/*"]}}}`,
-		"state.json":    `{"lastFolder":"/home/a/code","recentFolders":["/home/a/code"],"ioMode":"console","timer":{"mode":"countdown","duration":60000}}`,
-		"config.json":   `{"port":8081,"publicURL":"https://milli.example.com"}`,
-	}
-	st, err := newStoreWith(t, files)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := st.Settings()
-	if err != nil || s.Editor.FontSize != 11 || s.Editor.Engine != "ace" || s.Languages["python"].Flags != "-X dev" || s.Languages["python"].Skip[0] != "*/uv/*" {
-		t.Fatalf("settings: %v %+v", err, s)
-	}
-	state, err := st.State()
-	if err != nil || state.LastFolder != "/home/a/code" || state.IOMode != "console" || state.Timer.Duration != 60000 {
-		t.Fatalf("state: %v %+v", err, state)
-	}
-	cfg, err := st.Config()
-	if err != nil || cfg.Port != 8081 || cfg.PublicURL != "https://milli.example.com" {
-		t.Fatalf("config: %v %+v", err, cfg)
-	}
-	for name := range files {
-		if _, err := os.Stat(filepath.Join(st.Dir(), name)); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("%s should be gone", name)
-		}
-		toml := strings.TrimSuffix(name, ".json") + ".toml"
-		if _, err := os.Stat(filepath.Join(st.Dir(), toml)); err != nil {
-			t.Errorf("%s missing", toml)
-		}
-	}
-	// And they read the same from TOML.
-	if s2, _ := st.Settings(); !reflect.DeepEqual(s, s2) {
-		t.Errorf("settings changed after the move:\n%+v\n%+v", s, s2)
-	}
-	if state2, _ := st.State(); !reflect.DeepEqual(state, state2) {
-		t.Errorf("state changed after the move:\n%+v\n%+v", state, state2)
-	}
-	if data, _ := os.ReadFile(filepath.Join(st.Dir(), "config.toml")); !strings.Contains(string(data), "port = 8081\npublic_url = 'https://milli.example.com'") {
-		t.Errorf("config.toml:\n%s", data)
 	}
 }
 

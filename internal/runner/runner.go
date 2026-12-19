@@ -51,28 +51,21 @@ type SettingsProvider interface {
 	Settings() (api.Settings, error)
 }
 
-// Detector resolves the compiler or interpreter a run of a language uses.
-type Detector interface {
-	Resolve(ctx context.Context, def language.Definition, ls api.LanguageSettings) toolchain.Status
-}
-
 // Config holds the Runner's dependencies.
 type Config struct {
 	Languages *language.Registry
-	Detector  Detector
+	Detector  *toolchain.Detector
 	Settings  SettingsProvider
-	Process   process.ProcessRunner
-	Mode      RunMode // nil = SingleFileMode
-	TempRoot  string  // "" = a private per-user folder in the OS temp folder (runsRoot)
+	Process   *process.Runner
+	TempRoot  string // "" = a private per-user folder in the OS temp folder (runsRoot)
 }
 
 // Runner runs requests. It is safe for concurrent use.
 type Runner struct {
 	langs    *language.Registry
-	detector Detector
+	detector *toolchain.Detector
 	settings SettingsProvider
-	proc     process.ProcessRunner
-	mode     RunMode
+	proc     *process.Runner
 	tempRoot string
 
 	runs runTable       // runs started with Start
@@ -87,11 +80,7 @@ func New(cfg Config) (*Runner, error) {
 		detector: cfg.Detector,
 		settings: cfg.Settings,
 		proc:     cfg.Process,
-		mode:     cfg.Mode,
 		tempRoot: cfg.TempRoot,
-	}
-	if r.mode == nil {
-		r.mode = SingleFileMode{}
 	}
 	if r.tempRoot == "" {
 		root, err := runsRoot()

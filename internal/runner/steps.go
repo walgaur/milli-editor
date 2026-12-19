@@ -37,8 +37,19 @@ type execution struct {
 	lim   api.LimitSettings
 }
 
+// writeSource writes exactly one file into the run's folder, the active tab's content under
+// its own name, so nothing else from the user's folder is visible to the compiler or the
+// program. It returns the file's path.
+func writeSource(dir string, req Request) (string, error) {
+	src := filepath.Join(dir, req.FileName)
+	if err := os.WriteFile(src, []byte(req.Content), 0o600); err != nil {
+		return "", fmt.Errorf("write source file: %w", err)
+	}
+	return src, nil
+}
+
 func (r *Runner) execute(ctx context.Context, x execution) api.RunResult {
-	src, err := r.mode.Prepare(x.dir, x.req)
+	src, err := writeSource(x.dir, x.req)
 	if err != nil {
 		return failure(api.StatusInternalError, err.Error())
 	}

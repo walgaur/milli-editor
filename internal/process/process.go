@@ -17,7 +17,6 @@
 package process
 
 import (
-	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -67,14 +66,6 @@ type Result struct {
 	// PeakMemoryAtMost means the program used PeakMemoryBytes or less: it used less than
 	// the few MB that measuring it can see.
 	PeakMemoryAtMost bool
-}
-
-// ProcessRunner runs a process tree to completion. *Runner is the real one; tests of
-// code that runs programs may use their own.
-type ProcessRunner interface {
-	// Run starts spec and waits for it. Cancelling ctx kills the entire process tree.
-	// An error is returned only when the process could not be started.
-	Run(ctx context.Context, spec Spec) (Result, error)
 }
 
 // Options configure NewRunner.

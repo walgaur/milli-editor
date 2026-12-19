@@ -113,8 +113,6 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	p.closers = append(p.closers, func() { stop(); sessions.Close() })
 
 	p.server = server.New(server.Config{
-		Port:      at.Port,
-		Host:      at.Host,
 		PublicURL: at.Public,
 		Token:     store.CurrentToken,
 		Auth:      sessions,

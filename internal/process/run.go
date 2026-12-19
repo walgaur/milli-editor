@@ -14,7 +14,8 @@ import (
 // killed (a process that escaped the tree could otherwise hold them open forever).
 const drainTimeout = 2 * time.Second
 
-// Run starts spec as a process tree and waits for it to end.
+// Run starts spec as a process tree and waits for it to end. Cancelling ctx kills the
+// whole tree. An error is returned only when the process couldn't be started.
 func (r *Runner) Run(ctx context.Context, spec Spec) (Result, error) {
 	if len(spec.Args) == 0 {
 		return Result{}, errors.New("process: empty command")
