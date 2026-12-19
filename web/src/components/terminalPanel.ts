@@ -61,9 +61,10 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
   const newBtn = button('plus', 'New terminal', () => void newTab());
   const splitRightBtn = button('splitRight', 'Split right', () => void splitPane('row'));
   const splitDownBtn = button('splitDown', 'Split down', () => void splitPane('column'));
-  const modeBtn = button('dockBottom', '', () =>
-    updateSettings((d) => (d.terminal.mode = d.terminal.mode === 'dropdown' ? 'panel' : 'dropdown')),
-  );
+  const modeBtn = button('dockBottom', '', () => {
+    const next = store.get().settings.terminal.mode === 'dropdown' ? 'panel' : 'dropdown';
+    updateSettings((d) => (d.terminal.mode = next));
+  });
   const maxBtn = button('maximize', 'Maximize', () => toggleMaximize());
   const hideBtn = button('chevronUp', 'Hide', () => hide());
   // Shortcuts as set (Settings → Keyboard), ⌘ on a Mac.
