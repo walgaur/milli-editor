@@ -10,6 +10,7 @@ export type {
   Settings,
   TerminalSettings,
   TerminalThemeId,
+  ThemeName,
 } from './settings.gen';
 
 export interface ErrorBody {

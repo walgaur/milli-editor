@@ -97,12 +97,28 @@ func TestSettingsLoadMerge(t *testing.T) {
 			},
 		},
 		{
-			name: "per-engine color themes kept, invalid entries dropped",
-			file: "[editor.color_themes]\nmonaco = 'dark-2026'\nace = 'tomorrow_night'\nvim = 'x'\nprism = 'Bad Id!'\n",
+			name: "per-engine theme pairs kept, invalid entries dropped",
+			file: "[editor.themes.monaco]\ndark = 'dark-plus'\nlight = 'light-plus'\n[editor.themes.ace]\ndark = 'tomorrow_night'\n" +
+				"[editor.themes.vim]\ndark = 'x'\n[editor.themes.codemirror]\ndark = 'Bad Id!'\nlight = 'github-light'\n",
 			check: func(t *testing.T, s api.Settings) {
-				want := map[string]string{"monaco": "dark-2026", "ace": "tomorrow_night"}
+				want := map[string]api.ThemePair{
+					"monaco":     {Dark: "dark-plus", Light: "light-plus"},
+					"ace":        {Dark: "tomorrow_night"},
+					"codemirror": {Light: "github-light"},
+				}
 				if !maps.Equal(s.Editor.ColorThemes, want) {
 					t.Fatalf("colorThemes = %v", s.Editor.ColorThemes)
+				}
+			},
+		},
+		{
+			// Milli 0.0.7-rc.6 and older kept one theme per engine (used in both modes).
+			name: "a file from before theme pairs: each engine's one theme becomes both of its themes",
+			file: "[editor.color_themes]\nmonaco = 'dark-2026'\nace = 'tomorrow_night'\nvim = 'x'\nprism = 'Bad Id!'\n",
+			check: func(t *testing.T, s api.Settings) {
+				want := map[string]api.ThemePair{"monaco": {Dark: "dark-2026", Light: "dark-2026"}, "ace": {Dark: "tomorrow_night", Light: "tomorrow_night"}}
+				if !maps.Equal(s.Editor.ColorThemes, want) || s.Editor.OldColorThemes != nil {
+					t.Fatalf("colorThemes = %v, old = %v", s.Editor.ColorThemes, s.Editor.OldColorThemes)
 				}
 			},
 		},
@@ -192,7 +208,7 @@ func TestSettingsTOML(t *testing.T) {
 	want := Defaults(testLangs)
 	want.Editor.FontSize = 9
 	want.Editor.FontFamily = "Adwaita Mono"
-	want.Editor.ColorThemes = map[string]string{"monaco": "dark-2026"}
+	want.Editor.ColorThemes = map[string]api.ThemePair{"monaco": {Dark: "dark-2026", Light: "light-plus"}}
 	want.Keybindings = map[string]string{"toggleTimer": "Alt+Shift+T"}
 	ls := want.Languages["c"]
 	ls.Skip = []string{"*/uv/*"}
@@ -207,7 +223,7 @@ func TestSettingsTOML(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	for _, part := range []string{"# Milli settings.", "[editor]\n# 8 to 32\nfont_size = 9\n", "font_family = 'Adwaita Mono'", "[editor.color_themes]\nmonaco = 'dark-2026'", "[languages.c]", "skip = ['*/uv/*']", "[limits]\n# 16 to 1048576\nmemory_limit_mb = 1024", "[keybindings]\ntoggleTimer = 'Alt+Shift+T'"} {
+	for _, part := range []string{"# Milli settings.", "[editor]\n# 8 to 32\nfont_size = 9\n", "font_family = 'Adwaita Mono'", "[editor.themes.monaco]\ndark = 'dark-2026'\nlight = 'light-plus'", "[languages.c]", "skip = ['*/uv/*']", "[limits]\n# 16 to 1048576\nmemory_limit_mb = 1024", "[keybindings]\ntoggleTimer = 'Alt+Shift+T'"} {
 		if !strings.Contains(text, part) {
 			t.Errorf("settings.toml lacks %q:\n%s", part, text)
 		}
@@ -245,12 +261,12 @@ func TestValidate(t *testing.T) {
 		{"font too small", func(s *api.Settings) { s.Editor.FontSize = 7 }, true},
 		{"font max", func(s *api.Settings) { s.Editor.FontSize = 32 }, false},
 		{"bad theme", func(s *api.Settings) { s.Editor.Theme = "blue" }, true},
-		{"color theme per engine", func(s *api.Settings) {
-			s.Editor.ColorThemes = map[string]string{"monaco": "dark-2026", "ace": "tomorrow_night", "codemirror": "default"}
+		{"theme pair per engine", func(s *api.Settings) {
+			s.Editor.ColorThemes = map[string]api.ThemePair{"monaco": {Dark: "dark-2026", Light: "light-plus"}, "ace": {Dark: "tomorrow_night"}, "codemirror": {Light: "default"}}
 		}, false},
-		{"color theme unknown engine", func(s *api.Settings) { s.Editor.ColorThemes = map[string]string{"vim": "default"} }, true},
-		{"color theme bad id", func(s *api.Settings) { s.Editor.ColorThemes = map[string]string{"monaco": `x"y`} }, true},
-		{"color theme empty id", func(s *api.Settings) { s.Editor.ColorThemes = map[string]string{"monaco": ""} }, true},
+		{"theme pair unknown engine", func(s *api.Settings) { s.Editor.ColorThemes = map[string]api.ThemePair{"vim": {Dark: "default"}} }, true},
+		{"theme pair bad id", func(s *api.Settings) { s.Editor.ColorThemes = map[string]api.ThemePair{"monaco": {Light: `x"y`}} }, true},
+		{"theme pair empty (the engine's own)", func(s *api.Settings) { s.Editor.ColorThemes = map[string]api.ThemePair{"monaco": {}} }, false},
 		{"bad tab size", func(s *api.Settings) { s.Editor.TabSize = 3 }, true},
 		{"engine codemirror", func(s *api.Settings) { s.Editor.Engine = "codemirror" }, false},
 		{"engine ace", func(s *api.Settings) { s.Editor.Engine = "ace" }, false},

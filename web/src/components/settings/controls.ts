@@ -1,7 +1,7 @@
 // The Settings window's controls: rows, switches, segmented choices, selects, number fields
 // and the like. Each one keeps itself in step with the settings through the window's list
 // of syncers (run on every store change while the window is open).
-import type { EditorEngineId, Settings, TerminalThemeId } from '../../api/types';
+import type { EditorEngineId, Settings, TerminalThemeId, ThemeName } from '../../api/types';
 import { colorThemeId } from '../../engines/themes';
 import { store } from '../../state/appState';
 import { installedFonts } from '../../state/fonts';
@@ -115,20 +115,27 @@ export class Controls {
     return select;
   }
 
-  /** The active engine's color themes; the list changes with the engine. */
+  /** The active engine's dark and light colour themes; the lists change with the engine. */
   colorThemeSelect(): HTMLElement {
-    const select = h('select', { class: 'select color-theme-select' });
-    let listedEngine: EditorEngineId | null = null;
-    select.addEventListener('change', () => setColorTheme(store.get().settings.editor.engine, select.value));
-    this.syncers.push(() => {
-      const editor = store.get().settings.editor;
-      if (listedEngine !== editor.engine) {
-        listedEngine = editor.engine;
-        select.replaceChildren(...colorThemeOptions(editor.engine));
-      }
-      select.value = colorThemeId(editor);
-    });
-    return select;
+    const pick = (mode: ThemeName): HTMLElement => {
+      const select = h('select', {
+        class: 'select color-theme-select',
+        dataset: { mode },
+        attrs: { 'aria-label': `${mode === 'dark' ? 'Dark' : 'Light'} theme` },
+      });
+      let listedEngine: EditorEngineId | null = null;
+      select.addEventListener('change', () => setColorTheme(store.get().settings.editor.engine, mode, select.value));
+      this.syncers.push(() => {
+        const editor = store.get().settings.editor;
+        if (listedEngine !== editor.engine) {
+          listedEngine = editor.engine;
+          select.replaceChildren(...colorThemeOptions(editor.engine, mode));
+        }
+        select.value = colorThemeId(editor, editor.engine, mode);
+      });
+      return h('label', { class: 'color-theme-pick' }, [h('span', { text: mode === 'dark' ? 'Dark' : 'Light' }), select]);
+    };
+    return h('div', { class: 'color-theme-pair' }, [pick('dark'), pick('light')]);
   }
 
   terminalThemeSelect(): HTMLElement {

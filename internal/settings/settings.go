@@ -78,6 +78,7 @@ func (s *Store) SaveSettings(in api.Settings) (api.Settings, error) {
 // cloneSettings copies the maps and slices of a settings document.
 func cloneSettings(s api.Settings) api.Settings {
 	s.Editor.ColorThemes = maps.Clone(s.Editor.ColorThemes)
+	s.Editor.OldColorThemes = maps.Clone(s.Editor.OldColorThemes)
 	s.Editor.StatusBarHidden = slices.Clone(s.Editor.StatusBarHidden)
 	langs := make(map[string]api.LanguageSettings, len(s.Languages))
 	for id, ls := range s.Languages {

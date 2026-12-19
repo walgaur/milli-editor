@@ -149,7 +149,7 @@ var choiceTypeNames = map[string]string{
 
 // Settings whose type on the page says more than Go's.
 var pageTypes = map[string]string{
-	"editor.colorThemes": "Partial<Record<EditorEngineId, string>>", // only engines have themes
+	"editor.colorThemes": "Partial<Record<EditorEngineId, ThemePair>>", // only engines have themes
 }
 
 // settingsTypesTS writes api.Settings and the types in it as TypeScript, with Go's doc
@@ -181,6 +181,9 @@ func settingsTypesTS(t *testing.T) []byte {
 		fmt.Fprintf(&b, "export interface %s {\n", typ.Name())
 		for f := range typ.Fields() {
 			name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name == "-" {
+				continue // not sent to the page
+			}
 			path := prefix + name
 			b.WriteString(jsDoc(docs[typ.Name()+"."+f.Name], "  "))
 			optional := ""

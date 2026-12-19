@@ -197,12 +197,16 @@ function normalizeLanguage(raw: Record<string, unknown>): LanguageSettings {
 
 /** The settings whose checks are written out (kind "special"), each like its rule on the server. */
 const SPECIAL: Record<string, (v: unknown) => unknown> = {
-  // Theme ids are checked against each engine's catalog where they're used.
+  // Theme ids are checked against each engine's catalog where they're used. One theme for an
+  // engine (settings kept by a page from before theme pairs) becomes both of its themes.
   'editor.colorThemes': (v) => {
     const out: Settings['editor']['colorThemes'] = {};
+    const id = (x: unknown): string => (typeof x === 'string' && COLOR_THEME_ID.test(x) ? x : '');
     if (isObject(v)) {
-      for (const [engine, id] of Object.entries(v)) {
-        if (RULES.engines.includes(engine) && typeof id === 'string' && COLOR_THEME_ID.test(id)) out[engine as EditorEngineId] = id;
+      for (const [engine, pair] of Object.entries(v)) {
+        if (!RULES.engines.includes(engine)) continue;
+        if (typeof pair === 'string') out[engine as EditorEngineId] = { dark: id(pair), light: id(pair) };
+        else if (isObject(pair)) out[engine as EditorEngineId] = { dark: id(pair.dark), light: id(pair.light) };
       }
     }
     return out;

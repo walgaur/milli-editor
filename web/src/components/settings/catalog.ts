@@ -86,7 +86,12 @@ const scrollback = fieldOf('terminal.scrollback');
 
 export const SETTINGS = {
   // Appearance
-  theme: other('editor.theme', { tab: 'appearance', label: 'Theme', keywords: 'dark light mode' }),
+  theme: other('editor.theme', {
+    tab: 'appearance',
+    label: 'Theme',
+    hint: 'The editor uses its dark or its light colour theme (Editor > Color theme), and the whole app follows it.',
+    keywords: 'dark light mode',
+  }),
   accent: other('editor.accent', {
     tab: 'appearance',
     label: 'Accent colour',
@@ -116,7 +121,7 @@ export const SETTINGS = {
   colorTheme: other('editor.colorThemes', {
     tab: 'editor',
     label: 'Color theme',
-    hint: 'Each editor engine has its own themes and remembers its choice.',
+    hint: 'Each editor engine has its own: one for dark, one for light. Light/Dark switches between them, and the whole app follows.',
     keywords: 'colour scheme syntax highlighting',
     resetText: 'color themes',
   }),

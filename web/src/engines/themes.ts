@@ -2,7 +2,7 @@
 // (no shared palettes): Monaco uses VS Code's themes and grammars, Ace its built-in themes,
 // CodeMirror One Dark plus the @uiw theme pack.
 // This module is metadata only (small); the theme code loads with the engine on demand.
-import type { EditorEngineId, EditorSettings } from '../api/types';
+import type { EditorEngineId, EditorSettings, ThemeName } from '../api/types';
 
 export interface ColorThemeOption {
   id: string;
@@ -11,7 +11,7 @@ export interface ColorThemeOption {
   dark: boolean;
 }
 
-/** "Default" follows the Light/Dark toggle; every engine has it. */
+/** "Default" is the engine's own theme for dark, or for light; every engine has it. */
 export const DEFAULT_COLOR_THEME = 'default';
 
 const opt = (id: string, name: string, dark: boolean): ColorThemeOption => ({ id, name, dark });
@@ -156,10 +156,10 @@ const CODEMIRROR: ColorThemeOption[] = [
 
 const CATALOGS: Record<EditorEngineId, ColorThemeOption[]> = { monaco: MONACO, ace: ACE, codemirror: CODEMIRROR };
 
-const DEFAULT_HINT: Record<EditorEngineId, string> = {
-  monaco: 'Dark 2026 / Light 2026',
-  ace: 'One Dark / Chrome',
-  codemirror: 'One Dark / Light',
+const DEFAULT_NAMES: Record<EditorEngineId, Record<ThemeName, string>> = {
+  monaco: { dark: 'Dark 2026', light: 'Light 2026' },
+  ace: { dark: 'One Dark', light: 'Chrome' },
+  codemirror: { dark: 'One Dark', light: 'Light' },
 };
 
 /** The engine's color themes (without "Default"). */
@@ -176,24 +176,29 @@ const DEFAULT_THEMES = {
   ace: { dark: 'one_dark', light: 'chrome' },
 } as const;
 
-/** The theme an engine shows: the chosen one, or Default's for light or dark. */
+/** The theme an engine shows now: its theme for the current mode (or Default's). */
 export function resolvedColorTheme(s: EditorSettings, engine: keyof typeof DEFAULT_THEMES): string {
   const id = colorThemeId(s, engine);
   return id === DEFAULT_COLOR_THEME ? DEFAULT_THEMES[engine][s.theme] : id;
 }
 
-/** Label for the Default entry, e.g. "Default (Dark 2026 / Light 2026)". */
-export function defaultThemeLabel(engine: EditorEngineId): string {
-  return `Default (${DEFAULT_HINT[engine]})`;
+/** Label for a mode's Default entry, e.g. "Default (Dark 2026)". */
+export function defaultThemeLabel(engine: EditorEngineId, mode: ThemeName): string {
+  return `Default (${DEFAULT_NAMES[engine][mode]})`;
 }
 
-/** The engine's chosen color theme id, or "default" when unset or unknown. */
-export function colorThemeId(s: EditorSettings, engine: EditorEngineId = s.engine): string {
-  const id = s.colorThemes[engine];
-  return id && CATALOGS[engine].some((t) => t.id === id) ? id : DEFAULT_COLOR_THEME;
+/**
+ * An engine's theme for a mode (the current one unless given): the one chosen for it, or
+ * "default" when none is, or the one chosen isn't known or is of the other kind (a dark
+ * theme kept as the light one, as settings from before theme pairs can have).
+ */
+export function colorThemeId(s: EditorSettings, engine: EditorEngineId = s.engine, mode: ThemeName = s.theme): string {
+  const id = s.colorThemes[engine]?.[mode];
+  const t = id ? CATALOGS[engine].find((x) => x.id === id) : undefined;
+  return t && t.dark === (mode === 'dark') ? t.id : DEFAULT_COLOR_THEME;
 }
 
-/** Display name of the engine's chosen color theme. */
+/** Display name of an engine's theme now. */
 export function colorThemeName(s: EditorSettings, engine: EditorEngineId = s.engine): string {
   const id = colorThemeId(s, engine);
   return id === DEFAULT_COLOR_THEME ? 'Default' : (CATALOGS[engine].find((t) => t.id === id)?.name ?? id);

@@ -1,6 +1,6 @@
 // Editing a file in each engine, a file changed on disk while it's edited, and a program
 // stopped when its tab closes.
-import type { RunList } from '../src/api/types';
+import type { RunList, Settings } from '../src/api/types';
 import { expect, test } from './fixtures';
 import { openFile } from './helpers';
 
@@ -75,7 +75,7 @@ for (const [target, theme, final] of [
     await api.settings((s) => {
       s.editor.engine = 'monaco';
       s.editor.theme = 'dark';
-      s.editor.colorThemes = theme === 'default' ? {} : { [target]: theme };
+      s.editor.colorThemes = theme === 'default' ? {} : { [target]: { dark: theme, light: '' } };
     });
     const page = await launch();
     await openFile(page, 'a.cpp');
@@ -102,20 +102,45 @@ for (const [target, theme, final] of [
   });
 }
 
-test('the tabs take the editor theme’s text colour, not the app’s', async ({ api, workspace: ws, launch }) => {
+test('the editor and the app are light or dark together: Light/Dark switches theme, and a theme switches Light/Dark', async ({
+  api,
+  workspace: ws,
+  launch,
+}) => {
   ws.put('a.cpp', 'int main() {}\n');
   await api.settings((s) => {
     s.editor.engine = 'monaco';
-    s.editor.theme = 'light'; // the app is light…
-    s.editor.colorThemes = { monaco: 'dark-2026' }; // …and the code dark
+    s.editor.theme = 'dark';
+    s.editor.colorThemes = { monaco: { dark: 'dark-plus', light: 'light-plus' } };
   });
   const page = await launch();
   await openFile(page, 'a.cpp');
+  // How light the editor card and the tab text are (0 black … 1 white), and the app's mode.
   const lightness = (selector: string, prop: 'color' | 'backgroundColor') =>
     page.locator(selector).evaluate((el, p) => {
       const [r, g, b] = (getComputedStyle(el)[p].match(/[\d.]+/g) ?? []).map(Number);
       return (r * 299 + g * 587 + b * 114) / 1000 / 255;
     }, prop);
+  const mode = () => page.evaluate(() => document.documentElement.dataset.theme);
+  const colours = page.locator('.status-colortheme');
+
+  await expect(colours).toContainText('Dark+');
   await expect.poll(() => lightness('.editor-area', 'backgroundColor')).toBeLessThan(0.3);
-  expect(await lightness('.tab.active .tab-name', 'color')).toBeGreaterThan(0.7);
+  expect(await lightness('.tab.active .tab-name', 'color')).toBeGreaterThan(0.6);
+
+  // Light: the app and the editor's light theme together.
+  await page.locator('.theme-toggle').click();
+  await expect.poll(mode).toBe('light');
+  await expect(colours).toContainText('Light+');
+  await expect.poll(() => lightness('.editor-area', 'backgroundColor')).toBeGreaterThan(0.8);
+  expect(await lightness('.tab.active .tab-name', 'color')).toBeLessThan(0.4);
+
+  // Picking a dark theme while light: it becomes the dark one, and the app goes dark.
+  await colours.click();
+  await page.locator('.popup-item', { hasText: /^Dark Modern$/ }).click();
+  await expect.poll(mode).toBe('dark');
+  await expect(colours).toContainText('Dark Modern');
+  await expect
+    .poll(async () => (await api.call<Settings>('GET', '/api/v1/settings')).editor.colorThemes.monaco)
+    .toEqual({ dark: 'dark-modern', light: 'light-plus' });
 });
