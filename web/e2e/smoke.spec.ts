@@ -161,3 +161,20 @@ test('Tab out of Ctrl+K or Ctrl+P closes it', async ({ app: page }) => {
     await expect(page.locator('.qs-layer')).toHaveCount(0);
   }
 });
+
+// Go to Line works in every engine (Ace's needs its prompt bundled).
+for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
+  test(`${engine}: Go to Line`, async ({ api, workspace: ws, launch }) => {
+    ws.put('lines.py', 'a = 1\nb = 2\nc = 3\nd = 4\n');
+    await api.settings((s) => {
+      s.editor.engine = engine;
+    });
+    const page = await launch();
+    await openFile(page, 'lines.py');
+    await page.locator('.status-cursor').click();
+    await page.keyboard.type('3');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.status-cursor')).toHaveText(/^Ln 3,/);
+    await expect(page.locator('.editor-area')).not.toContainText('3a = 1');
+  });
+}

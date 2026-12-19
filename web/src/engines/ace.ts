@@ -8,6 +8,8 @@ import 'ace-builds/src-noconflict/mode-java';
 import 'ace-builds/src-noconflict/theme-one_dark';
 import 'ace-builds/src-noconflict/theme-chrome';
 import 'ace-builds/src-noconflict/ext-searchbox';
+// Go to Line opens Ace's prompt: bundled, since Ace can't load its modules by itself here.
+import 'ace-builds/src-noconflict/ext-prompt';
 import type { EditorSettings } from '../api/types';
 import type { EditorActionId } from '../state/keybindings';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily, type HighlightId, highlightId } from './engine';
