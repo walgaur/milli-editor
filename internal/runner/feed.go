@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"math"
-	"sync"
 	"time"
 
 	"milli/internal/api"
@@ -19,9 +18,6 @@ const FeedInterval = 2 * time.Second
 type Feed struct {
 	r   *Runner
 	pub *pubsub.Latest[api.RunList]
-
-	mu      sync.Mutex
-	prevCPU map[*ActiveProcess]cpuSample // the live list's CPU baselines
 }
 
 type cpuSample struct {
@@ -30,7 +26,7 @@ type cpuSample struct {
 }
 
 func newFeed(r *Runner) *Feed {
-	f := &Feed{r: r, prevCPU: map[*ActiveProcess]cpuSample{}}
+	f := &Feed{r: r}
 	f.pub = pubsub.New(f.produce)
 	return f
 }
@@ -39,24 +35,33 @@ func newFeed(r *Runner) *Feed {
 // FeedInterval while any run is going.
 func (f *Feed) Subscribe() (<-chan api.RunList, func()) { return f.pub.Subscribe() }
 
-// Snapshot lists the runs now: the latest list sent to subscribers if there are any,
-// otherwise one measured now (CPU use since each process started). It never disturbs the
-// subscribers' CPU measurements.
+// Snapshot lists the runs now, measured now. A run's CPU % is the latest one sent to
+// subscribers (over the last FeedInterval) when there is one, else since its processes
+// started. It never disturbs the subscribers' CPU measurements.
 func (f *Feed) Snapshot() api.RunList {
-	if l, ok := f.pub.Last(); ok {
-		return l
+	now, _ := f.list(nil)
+	last, ok := f.pub.Last()
+	if !ok {
+		return now
 	}
-	return f.list(nil)
+	recent := make(map[string]float64, len(last.Runs))
+	for _, r := range last.Runs {
+		recent[r.ID] = r.CPUPercent
+	}
+	for i, r := range now.Runs {
+		if cpu, ok := recent[r.ID]; ok {
+			now.Runs[i].CPUPercent = cpu
+		}
+	}
+	return now
 }
 
 func (f *Feed) produce(ctx context.Context, publish func(api.RunList)) {
-	f.mu.Lock()
-	f.prevCPU = map[*ActiveProcess]cpuSample{}
-	f.mu.Unlock()
 	changes := f.r.runs.changes()
 	ticker := time.NewTicker(FeedInterval)
 	defer ticker.Stop()
-	last := f.list(f.prevCPU)
+	// The CPU baselines belong to this producer alone (another may start as this one ends).
+	last, baselines := f.list(map[*ActiveProcess]cpuSample{})
 	publish(last)
 	for {
 		select {
@@ -68,15 +73,15 @@ func (f *Feed) produce(ctx context.Context, publish func(api.RunList)) {
 				continue // nothing running: nothing to refresh
 			}
 		}
-		last = f.list(f.prevCPU)
+		last, baselines = f.list(baselines)
 		publish(last)
 	}
 }
 
 // list builds the run list, measuring each run's processes. CPU % is over the time since
-// the previous measurement in baselines (updated), or since the process started when
-// baselines is nil.
-func (f *Feed) list(baselines map[*ActiveProcess]cpuSample) api.RunList {
+// the previous measurement in baselines, or since the process started when baselines is
+// nil; it returns the new baselines (finished processes forgotten).
+func (f *Feed) list(baselines map[*ActiveProcess]cpuSample) (api.RunList, map[*ActiveProcess]cpuSample) {
 	now := time.Now()
 	out := api.RunList{Now: now.UnixMilli(), Runs: []api.RunInfo{}}
 	seen := map[*ActiveProcess]cpuSample{}
@@ -101,12 +106,8 @@ func (f *Feed) list(baselines map[*ActiveProcess]cpuSample) api.RunList {
 			}
 			info.MemoryBytes += u.MemoryBytes
 			prev := cpuSample{at: a.Started}
-			if baselines != nil {
-				f.mu.Lock()
-				if p, ok := baselines[a]; ok {
-					prev = p
-				}
-				f.mu.Unlock()
+			if p, ok := baselines[a]; ok {
+				prev = p
 			}
 			if wall := now.Sub(prev.at); wall > 0 {
 				info.CPUPercent += round1(max(0, float64(u.CPUTime-prev.cpu)/float64(wall)*100))
@@ -115,12 +116,7 @@ func (f *Feed) list(baselines map[*ActiveProcess]cpuSample) api.RunList {
 		}
 		out.Runs = append(out.Runs, info)
 	}
-	if baselines != nil {
-		f.mu.Lock()
-		f.prevCPU = seen // forgets finished processes
-		f.mu.Unlock()
-	}
-	return out
+	return out, seen
 }
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }

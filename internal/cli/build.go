@@ -131,7 +131,7 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 		Log:       log,
 		About:     a.about,
 	})
-	p.idle = func() bool { return len(run.Feed().Snapshot().Runs) == 0 }
+	p.idle = func() bool { return run.Running() == 0 }
 	return p, nil
 }
 

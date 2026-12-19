@@ -114,6 +114,9 @@ func New(cfg Config) (*Runner, error) {
 // Feed reports the runs in progress (see Feed).
 func (r *Runner) Feed() *Feed { return r.feed }
 
+// Running is how many runs are in progress, now.
+func (r *Runner) Running() int { return len(r.runs.snapshot()) }
+
 // Run runs a request, telling obs about output as it is produced, and returns the result
 // (without its output: obs had it). Cancelling ctx kills the program and every process it
 // started; the status is then "stopped".
