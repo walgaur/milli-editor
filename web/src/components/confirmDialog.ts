@@ -1,6 +1,7 @@
 // A small promise-based modal dialog with custom buttons (confirmations, save prompts).
 import { type SaveChoice, setPrompts } from '../state/prompts';
-import { h, trapFocus } from '../util/dom';
+import { h } from '../util/dom';
+import { openModal } from '../util/modal';
 
 export interface DialogButton<V extends string> {
   label: string;
@@ -20,19 +21,8 @@ export interface DialogOptions<V extends string> {
 export function confirmDialog<V extends string>(opts: DialogOptions<V>): Promise<V> {
   return new Promise((resolve) => {
     const finish = (value: V): void => {
-      document.removeEventListener('keydown', onKey, true);
-      backdrop.classList.add('closing');
-      setTimeout(() => backdrop.remove(), 120);
-      releaseFocus();
+      modal.close();
       resolve(value);
-    };
-
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        finish(opts.cancelValue);
-      }
     };
 
     const buttons = opts.buttons.map((b) =>
@@ -48,14 +38,7 @@ export function confirmDialog<V extends string>(opts: DialogOptions<V>): Promise
       opts.message ? h('p', { class: 'dialog-message', text: opts.message }) : null,
       h('div', { class: 'dialog-actions' }, buttons),
     ]);
-    const backdrop = h('div', { class: 'modal-backdrop' }, [dialog]);
-    backdrop.addEventListener('mousedown', (e) => {
-      if (e.target === backdrop) finish(opts.cancelValue);
-    });
-
-    document.addEventListener('keydown', onKey, true);
-    document.body.append(backdrop);
-    const releaseFocus = trapFocus(dialog);
+    const modal = openModal(dialog, { dismiss: () => finish(opts.cancelValue) });
     const primary = opts.buttons.findIndex((b) => b.kind === 'primary' || b.kind === 'danger');
     (buttons[primary === -1 ? 0 : primary] ?? buttons[0])?.focus();
   });

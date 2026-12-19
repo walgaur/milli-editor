@@ -5,8 +5,9 @@ import { hasPassword } from '../../state/access';
 import { bindingFor, formatCombo, isCapturingShortcut } from '../../state/keybindings';
 import { AUTO_SAVES, SCROLLBACK_MAX, SCROLLBACK_MIN, TAB_SIZES } from '../../state/settingsDefaults';
 import { RESET_ALL_TEXT, resetTabs, resetText } from '../../state/settingsReset';
-import { h, trapFocus } from '../../util/dom';
+import { h } from '../../util/dom';
 import { icon } from '../../util/icons';
+import { type Modal, openModal } from '../../util/modal';
 import { confirmDialog } from '../confirmDialog';
 import { fontPicker } from '../fontPicker';
 import { shortcutsEditor } from '../shortcutsEditor';
@@ -21,8 +22,7 @@ import { rememberTab, type SettingsTab, TABS, tabLabel } from './tabs';
 const ITEM_SELECTOR = '.settings-row, .settings-block, .language-row, .shortcut-row';
 
 export class SettingsView {
-  private readonly backdrop: HTMLElement;
-  private readonly releaseFocus: () => void;
+  private readonly frame: Modal;
   private readonly modal: HTMLElement;
   private readonly syncers: Syncers = [];
   private readonly c = new Controls(this.syncers);
@@ -41,10 +41,7 @@ export class SettingsView {
   private readonly resetTabBtn: HTMLButtonElement;
   private tab: SettingsTab;
 
-  constructor(
-    private readonly close: () => void,
-    initialTab: SettingsTab,
-  ) {
+  constructor(close: () => void, initialTab: SettingsTab) {
     this.tab = initialTab;
 
     // --- Header: title, search, close; then the tab row ---
@@ -267,25 +264,26 @@ export class SettingsView {
     ]);
 
     this.search.addEventListener('input', () => this.applySearch());
-    this.backdrop = h('div', { class: 'modal-backdrop' }, [this.modal]);
-    this.backdrop.addEventListener('mousedown', (e) => {
-      if (e.target === this.backdrop) close();
+    this.frame = openModal(this.modal, {
+      dismiss: close,
+      escapeTaken: () => isCapturingShortcut() || this.fonts.handlesEscape(),
+      // The first Escape clears the search (back to the tab); the next one closes.
+      escapeFirst: () => {
+        if (!this.search.value) return false;
+        this.search.value = '';
+        this.applySearch();
+        this.search.focus();
+        return true;
+      },
     });
-    document.addEventListener('keydown', this.onKey, true);
-    document.body.append(this.backdrop);
-    this.releaseFocus = trapFocus(this.modal);
     this.sync();
     this.showTab(this.tab);
     this.search.focus();
   }
 
   destroy(): void {
-    document.removeEventListener('keydown', this.onKey, true);
-    this.releaseFocus();
+    this.frame.close();
     this.shortcuts.dispose(); // shortcuts work again even if one was being recorded
-    const el = this.backdrop;
-    el.classList.add('closing');
-    setTimeout(() => el.remove(), 120);
   }
 
   sync(): void {
@@ -294,23 +292,6 @@ export class SettingsView {
     this.shortcuts.sync();
     this.fonts.sync();
   }
-
-  private readonly onKey = (e: KeyboardEvent): void => {
-    // Only handle Escape when no dialog is stacked above us (and no shortcut is being recorded).
-    if (e.key !== 'Escape' || isCapturingShortcut() || this.fonts.handlesEscape()) return;
-    const stack = document.querySelectorAll('.modal-backdrop');
-    if (stack[stack.length - 1] !== this.backdrop) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (this.search.value) {
-      // First Escape clears the search (back to the tab); the next one closes.
-      this.search.value = '';
-      this.applySearch();
-      this.search.focus();
-      return;
-    }
-    this.close();
-  };
 
   // --- Tabs and search ---------------------------------------------------------------------------
 

@@ -4,8 +4,9 @@ import * as api from '../api/client';
 import type { BrowseResult } from '../api/types';
 import { store } from '../state/appState';
 import { openFolder, saveTemporaryTo } from '../state/workspace';
-import { clearChildren, h, trapFocus } from '../util/dom';
+import { clearChildren, h } from '../util/dom';
 import { folderIcon, icon } from '../util/icons';
+import { type Modal, openModal } from '../util/modal';
 import { validateName } from '../util/paths';
 
 type PickerMode = 'open' | 'saveTemporary';
@@ -54,8 +55,7 @@ function breadcrumbs(path: string, sep: string): Crumb[] {
 }
 
 class OpenFolderView {
-  private readonly backdrop: HTMLElement;
-  private readonly releaseFocus: () => void;
+  private readonly modal: Modal;
   private readonly crumbs = h('nav', { class: 'breadcrumbs', attrs: { 'aria-label': 'Path' } });
   private readonly list = h('div', { class: 'dir-list', attrs: { role: 'listbox' } });
   private readonly pathInput = h('input', {
@@ -126,13 +126,15 @@ class OpenFolderView {
         this.openBtn,
       ]),
     ]);
-    this.backdrop = h('div', { class: 'modal-backdrop' }, [modal]);
-    this.backdrop.addEventListener('mousedown', (e) => {
-      if (e.target === this.backdrop) close();
+    this.modal = openModal(modal, {
+      dismiss: close,
+      // Escape first closes the new folder row.
+      escapeFirst: () => {
+        if (this.newFolderRow.hidden) return false;
+        this.showNewFolder(false);
+        return true;
+      },
     });
-    document.addEventListener('keydown', this.onKey, true);
-    document.body.append(this.backdrop);
-    this.releaseFocus = trapFocus(modal);
     this.pathInput.focus(); // typing goes to the dialog, not the editor behind it
     this.error.hidden = true;
 
@@ -169,22 +171,8 @@ class OpenFolderView {
   }
 
   destroy(): void {
-    document.removeEventListener('keydown', this.onKey, true);
-    this.releaseFocus();
-    const el = this.backdrop;
-    el.classList.add('closing');
-    setTimeout(() => el.remove(), 120);
+    this.modal.close();
   }
-
-  private readonly onKey = (e: KeyboardEvent): void => {
-    const stack = document.querySelectorAll('.modal-backdrop');
-    if (e.key === 'Escape' && stack[stack.length - 1] === this.backdrop) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!this.newFolderRow.hidden) this.showNewFolder(false);
-      else this.close();
-    }
-  };
 
   private closeButton(): HTMLButtonElement {
     const b = h('button', { class: 'icon-btn', title: 'Close', attrs: { 'aria-label': 'Close' }, on: { click: this.close } });
