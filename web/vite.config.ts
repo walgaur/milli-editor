@@ -12,6 +12,9 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'es2022',
     chunkSizeWarningLimit: 4096,
+    // The licences of the npm packages bundled, with their texts; scripts/third-party-licenses.sh
+    // adds the rest (Monaco's own third parties, the VS Code grammars, Go and its modules).
+    license: { fileName: 'THIRD_PARTY_LICENSES.md' },
   },
   server: {
     port: 5173,

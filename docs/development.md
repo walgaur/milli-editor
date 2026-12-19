@@ -23,6 +23,8 @@ make build          # frontend + a self-contained binary at bin/milli
 
 `milli serve --web-dir web/dist` (or `MILLI_WEB_DIR`) serves the frontend from a folder instead of the embedded copy.
 
+`make web` also writes `web/dist/THIRD_PARTY_LICENSES.md`, the licence of every bundled package: Vite writes the npm packages' part, and `scripts/third-party-licenses.sh` adds the libraries inside Monaco, the VS Code grammars and themes, Go and the Go modules. It's embedded in the binary and shipped in the archives and packages. Adding a dependency needs nothing more: it's listed by itself.
+
 ## Releasing
 
 Push a version tag; GitHub Actions tests, builds and creates a **draft** release with the `.rpm`, `.deb` and `.tar.gz` files and notes from the commit messages (`add …` → Features, `fix …` → Bug fixes). Add highlights, then publish.

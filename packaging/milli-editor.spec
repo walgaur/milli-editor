@@ -23,7 +23,8 @@ Summary:        A local code editor for writing and running code by hand
 
 # Milli: MIT. Bundled: Inter font (OFL-1.1); devicon logos, Monaco, CodeMirror and xterm.js
 # (MIT); Ace (BSD-3-Clause); Go modules (MIT, Apache-2.0, BSD-2-Clause,
-# BSD-3-Clause, ISC). THIRD_PARTY.md lists the bundled assets.
+# BSD-3-Clause, ISC). THIRD_PARTY.md lists the bundled assets; THIRD_PARTY_LICENSES.md
+# (made by scripts/third-party-licenses.sh) has every bundled package's licence.
 License:        MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND OFL-1.1
 URL:            https://github.com/walgaur/milli-editor
 Source0:        %{name}.tar.gz
@@ -66,6 +67,9 @@ popd
 # releases, isn't downloaded).
 export CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
 export GOPROXY=https://proxy.golang.org,direct
+# Every bundled package's licence, added to the page before it's embedded (lists the Go
+# modules, so after the Go settings above).
+scripts/third-party-licenses.sh
 # main.builtBy: `milli about` says "Fedora COPR". The flags go before the package: go reads
 # everything after it as more packages.
 go build -trimpath \
@@ -79,7 +83,7 @@ install -Dpm 0755 milli %{buildroot}%{_bindir}/milli
 %{buildroot}%{_bindir}/milli version
 
 %files
-%license LICENSE THIRD_PARTY.md
+%license LICENSE THIRD_PARTY.md web/dist/THIRD_PARTY_LICENSES.md
 %doc README.md
 %{_bindir}/milli
 

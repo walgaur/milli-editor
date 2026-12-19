@@ -2,6 +2,11 @@
 
 Milli bundles these into its web interface (in the `milli` binary).
 
+The licence of every package Milli bundles (the page's npm packages, the libraries inside
+Monaco, the VS Code grammars and themes, Go and its modules) is in
+`THIRD_PARTY_LICENSES.md`, made when Milli is built (`scripts/third-party-licenses.sh`) and
+shipped next to this file.
+
 ## Inter
 
 The app's font, from [Inter](https://github.com/rsms/inter) (bundled through

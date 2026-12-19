@@ -34,6 +34,9 @@ archives:
       - README.md
       - LICENSE
       - THIRD_PARTY.md
+      # Every bundled package's licence (made by `make web`).
+      - src: web/dist/THIRD_PARTY_LICENSES.md
+        strip_parent: true
 
 # Packages installed with the system package manager:
 #   Fedora/RHEL:   sudo dnf install ./milli-editor-0.1.0-1.x86_64.rpm
@@ -82,6 +85,13 @@ nfpms:
         packager: rpm
       - src: THIRD_PARTY.md
         dst: /usr/share/doc/milli-editor/THIRD_PARTY.md
+        packager: deb
+      - src: web/dist/THIRD_PARTY_LICENSES.md
+        dst: /usr/share/licenses/milli-editor/THIRD_PARTY_LICENSES.md
+        type: license
+        packager: rpm
+      - src: web/dist/THIRD_PARTY_LICENSES.md
+        dst: /usr/share/doc/milli-editor/THIRD_PARTY_LICENSES.md
         packager: deb
       - src: LICENSE
         dst: /usr/share/doc/milli-editor/copyright
