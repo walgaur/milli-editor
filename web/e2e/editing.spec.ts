@@ -65,8 +65,9 @@ test('closing a tab stops its program', async ({ api, workspace: ws, launch }) =
 for (const [target, theme, final] of [
   ['ace', 'default', 'rgb(40, 44, 52)'], // One Dark
   ['codemirror', 'monokai', 'rgb(39, 40, 34)'],
+  ['codemirror', 'default', 'rgb(21, 22, 26)'], // Milli's own dark
 ] as const) {
-  test(`switching to ${target} gives the tabs its theme's colour straight away, nothing in between`, async ({
+  test(`switching to ${target} (${theme}) gives the tabs its theme's colour straight away, nothing in between`, async ({
     api,
     workspace: ws,
     launch,
@@ -143,4 +144,33 @@ test('the editor and the app are light or dark together: Light/Dark switches the
   await expect
     .poll(async () => (await api.call<Settings>('GET', '/api/v1/settings')).editor.colorThemes.monaco)
     .toEqual({ dark: 'dark-modern', light: 'light-plus' });
+});
+
+test('with Monaco the whole app takes the VS Code theme’s colours; the other engines keep Milli’s', async ({
+  api,
+  workspace: ws,
+  launch,
+}) => {
+  ws.put('a.cpp', 'int main() {}\n');
+  await api.settings((s) => {
+    s.editor.engine = 'monaco';
+    s.editor.theme = 'dark';
+    s.editor.colorThemes = { monaco: { dark: 'dark-modern', light: 'light-plus' } };
+  });
+  const page = await launch();
+  await openFile(page, 'a.cpp');
+  const surface = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--surface').trim().toLowerCase());
+  const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+  const ownAccent = await accent();
+
+  await expect.poll(surface).toBe('#181818'); // Dark Modern's side bar
+  // Light+ sets no side bar colour: VS Code's default for light themes.
+  await page.locator('.theme-toggle').click();
+  await expect.poll(surface).toBe('#f3f3f3');
+  expect(await accent()).toBe(ownAccent); // the accent stays yours
+
+  // CodeMirror: Milli's own light palette again.
+  await page.locator('.status-engine').click();
+  await page.locator('.popup-item', { hasText: /^CodeMirror/ }).click();
+  await expect.poll(surface).toMatch(/^#fff(fff)?$/);
 });

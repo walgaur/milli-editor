@@ -228,6 +228,12 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
     );
   }
   applyTheme(initial);
+  // Default is built in, so it's in place already: say so (once the engine is returned).
+  if (themeSeq === 0) {
+    queueMicrotask(() => {
+      if (!disposed && themeSeq === 0) onThemeApplied();
+    });
+  }
 
   class CodeMirrorSession implements EditorSession {
     state: EditorState;
@@ -338,6 +344,7 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
       reconfigure();
       applyTheme(s);
     },
+    appColors: () => null,
     editorColors() {
       const content = view.contentDOM;
       return { background: getComputedStyle(view.dom).backgroundColor, foreground: getComputedStyle(content).color };

@@ -58,6 +58,12 @@ export interface EditorEngine {
    * shared minimap. Valid once `onThemeApplied` fired.
    */
   editorColors(): EditorColors;
+  /**
+   * The whole app's colours from the current colour theme (Milli's colour name → CSS colour,
+   * like "--surface"), or null: the app keeps its own light or dark palette. Monaco's themes
+   * are VS Code's and describe the whole app; the other engines' describe the editor only.
+   */
+  appColors(): Record<string, string> | null;
   /** Disposes the view (sessions must be disposed by their owner first). */
   dispose(): void;
 }

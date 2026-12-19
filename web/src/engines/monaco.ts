@@ -21,6 +21,7 @@ import type { EditorActionId } from '../state/keybindings';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
 import { resolvedColorTheme } from './themes';
 import { applyVSCodeTheme, type LoadedTheme, registerTextMateLanguages } from './vscode/textmate';
+import { workbenchColors } from './vscode/workbench';
 
 let environmentReady = false;
 
@@ -214,6 +215,7 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
       editor.updateOptions(options(s));
       applyTheme(s);
     },
+    appColors: () => (theme ? workbenchColors(theme) : null),
     editorColors: () =>
       theme
         ? { background: theme.background, foreground: theme.foreground }

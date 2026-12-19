@@ -242,6 +242,7 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
         shown.stamp = configStamp;
       }
     },
+    appColors: () => null,
     editorColors() {
       // Before the chosen theme is applied Ace shows its built-in one (white): "not yet", or the
       // tabs above the code would take that colour.

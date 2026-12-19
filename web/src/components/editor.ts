@@ -182,6 +182,8 @@ export function mountEditor(parent: HTMLElement): void {
       colorsPending = true;
       return;
     }
+    // The app's colours first: CodeMirror's Default takes its background from them.
+    setAppColors(engine.appColors());
     const colors = engine.editorColors();
     // With no file shown CodeMirror has no background of its own, and Ace has none before its
     // theme is applied: a transparent one would give the card and the terminal the wrong colours.
@@ -192,6 +194,16 @@ export function mountEditor(parent: HTMLElement): void {
     document.documentElement.style.setProperty('--editor-fg', colors.foreground);
     setEditorColors(colors);
     requestAnimationFrame(() => minimap.themeChanged());
+  }
+
+  /** The app colours the theme set (Monaco's), so a theme without them puts Milli's back. */
+  let appColorNames: string[] = [];
+  /** The whole app takes the theme's colours (Monaco), or Milli's own light or dark ones (null). */
+  function setAppColors(colors: Record<string, string> | null): void {
+    const root = document.documentElement.style;
+    for (const name of appColorNames) if (!colors?.[name]) root.removeProperty(name);
+    for (const [name, value] of Object.entries(colors ?? {})) root.setProperty(name, value);
+    appColorNames = Object.keys(colors ?? {});
   }
 
   // Editor font: also used by STDIN and the output. Engines measure character widths, so
