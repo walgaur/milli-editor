@@ -16,13 +16,13 @@ const openElsewhere = "Milli is open in another tab, browser or device."
 // ("runs"), system usage ("system", with ?system=1), git status ("git") and, with
 // ?client=…, its own events ("run", "taken", "handoff"). Browsers allow only 6 connections
 // per http:// server for all tabs together, so each page keeps just this one open.
-func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
+func (s *Server) pageEvents(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	fsEvents, unsubFS := h.cfg.Workspace.Events()
+	fsEvents, unsubFS := s.cfg.Workspace.Events()
 	defer unsubFS()
 	var runLists <-chan api.RunList
-	if h.cfg.Runs != nil {
-		ch, unsub := h.cfg.Runs.Subscribe()
+	if s.cfg.Runs != nil {
+		ch, unsub := s.cfg.Runs.Subscribe()
 		defer unsub()
 		runLists = ch
 	}
@@ -33,9 +33,9 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 	var stopSamples func()
 	setSystem := func(on bool) {
 		switch {
-		case h.cfg.System == nil || on == (stopSamples != nil):
+		case s.cfg.System == nil || on == (stopSamples != nil):
 		case on:
-			samples, stopSamples = h.cfg.System.Subscribe()
+			samples, stopSamples = s.cfg.System.Subscribe()
 		default:
 			stopSamples()
 			samples, stopSamples = nil, nil
@@ -44,19 +44,19 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 	setSystem(q.Get("system") == "1")
 	defer func() { setSystem(false) }()
 	var gitStatus <-chan api.GitStatus
-	if h.cfg.Git != nil {
-		ch, unsub := h.cfg.Git.Subscribe()
+	if s.cfg.Git != nil {
+		ch, unsub := s.cfg.Git.Subscribe()
 		defer unsub()
 		gitStatus = ch
 	}
 	// A session no page has open ends after a while (the browser was closed).
-	defer h.cfg.Auth.Attach(sessionCookie(r))()
+	defer s.cfg.Auth.Attach(sessionCookie(r))()
 	var mine *page
 	var notify chan struct{}
 	var systemWish chan bool
 	client := q.Get("client")
 	if client != "" {
-		p, release := h.pages.attach(client)
+		p, release := s.pages.attach(client)
 		defer release()
 		mine, notify, systemWish = p, p.notify, p.system
 	}
@@ -65,7 +65,7 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 	streamSSE(w, r, func(send func(string, any) bool) bool {
 		if !checked {
 			checked = true
-			if !h.pages.holdEditor(client) {
+			if !s.pages.holdEditor(client) {
 				send("taken", struct{}{})
 				return false
 			}
@@ -85,10 +85,10 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 		case st := <-gitStatus:
 			return send("git", st)
 		case <-notify:
-			events := h.pages.drain(mine)
+			events := s.pages.drain(mine)
 			for i, e := range events {
 				if !send(e.name, e.data) {
-					h.pages.requeue(mine, events[i:]) // for when the page reconnects
+					s.pages.requeue(mine, events[i:]) // for when the page reconnects
 					return false
 				}
 			}
@@ -99,12 +99,12 @@ func (h *handlers) pageEvents(w http.ResponseWriter, r *http.Request) {
 
 // pageLeft: a page has gone (closed, reloaded, or lost the editor). Its runs stop; its
 // terminals keep running for the next page.
-func (h *handlers) pageLeft(client string) {
-	if h.cfg.Runner != nil {
-		h.cfg.Runner.StopClient(client)
+func (s *Server) pageLeft(client string) {
+	if s.cfg.Runner != nil {
+		s.cfg.Runner.StopClient(client)
 	}
-	if h.cfg.Terminals != nil {
-		h.cfg.Terminals.Detach(client)
+	if s.cfg.Terminals != nil {
+		s.cfg.Terminals.Detach(client)
 	}
 }
 
@@ -112,8 +112,8 @@ func (h *handlers) pageLeft(client string) {
 var errNoStream = errors.New("the page has no event stream open")
 
 // pageSystem switches system usage on or off on a page's open event stream.
-func (h *handlers) pageSystem(r *http.Request, in api.PageSystemRequest) (int, any, error) {
-	if !h.pages.wantSystem(r.PathValue("client"), in.On) {
+func (s *Server) pageSystem(r *http.Request, in api.PageSystemRequest) (int, any, error) {
+	if !s.pages.wantSystem(r.PathValue("client"), in.On) {
 		return 0, nil, errNoStream
 	}
 	return http.StatusNoContent, nil, nil
@@ -121,38 +121,32 @@ func (h *handlers) pageSystem(r *http.Request, in api.PageSystemRequest) (int, a
 
 // pageClose: a page is being closed or reloaded; it lets go at once (without waiting for
 // its event stream's grace period).
-func (h *handlers) pageClose(w http.ResponseWriter, r *http.Request) {
+func (s *Server) pageClose(w http.ResponseWriter, r *http.Request) {
 	client := r.PathValue("client")
-	h.pages.release(client) // a reload claims the editor again at once
-	h.pageLeft(client)
+	s.pages.release(client) // a reload claims the editor again at once
+	s.pageLeft(client)
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // pageClaim: a page asks for the editor; Milli is open in one place at a time. With
 // takeover it takes it from the page that has it, which is told and lets go.
-func (h *handlers) pageClaim(w http.ResponseWriter, r *http.Request) {
-	var req api.ClaimRequest
-	if err := decode(w, r, maxSmallBody, &req); err != nil {
-		writeErr(w, err)
-		return
-	}
-	prev, ok := h.pages.claim(r.PathValue("client"), req.Takeover)
+func (s *Server) pageClaim(r *http.Request, req api.ClaimRequest) (int, any, error) {
+	prev, ok := s.pages.claim(r.PathValue("client"), req.Takeover)
 	if !ok {
-		writeError(w, http.StatusConflict, api.CodeOpenElsewhere, openElsewhere)
-		return
+		return 0, nil, errOpenElsewhere
 	}
 	if prev != "" {
-		h.pages.publish(prev, "taken", struct{}{})
-		h.pageLeft(prev)
+		s.pages.publish(prev, "taken", struct{}{})
+		s.pageLeft(prev)
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return 0, nil, nil
 }
 
 // pageHandoff: a page that lost the editor leaves its unsaved edits (any JSON; only the
 // page reads it) for the page that has it, which is told to collect them.
-func (h *handlers) pageHandoff(w http.ResponseWriter, r *http.Request) {
+func (s *Server) pageHandoff(w http.ResponseWriter, r *http.Request) {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHandoffBytes))
-	if _, tooBig := err.(*http.MaxBytesError); tooBig {
+	if _, tooBig := errors.AsType[*http.MaxBytesError](err); tooBig {
 		writeError(w, http.StatusRequestEntityTooLarge, api.CodeBadRequest, "too much to hand over")
 		return
 	}
@@ -160,23 +154,22 @@ func (h *handlers) pageHandoff(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, api.CodeBadRequest, "invalid JSON body")
 		return
 	}
-	owner, ok := h.pages.leave(data)
+	owner, ok := s.pages.leave(data)
 	if !ok {
 		writeError(w, http.StatusRequestEntityTooLarge, api.CodeBadRequest, "too much to hand over")
 		return
 	}
 	if owner != "" {
-		h.pages.publish(owner, "handoff", struct{}{})
+		s.pages.publish(owner, "handoff", struct{}{})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // pageHandoffs: the page with the editor collects the unsaved edits left for it.
-func (h *handlers) pageHandoffs(w http.ResponseWriter, r *http.Request) {
-	list, ok := h.pages.takeHandoffs(r.PathValue("client"))
+func (s *Server) pageHandoffs(r *http.Request) ([]json.RawMessage, error) {
+	list, ok := s.pages.takeHandoffs(r.PathValue("client"))
 	if !ok {
-		writeError(w, http.StatusConflict, api.CodeOpenElsewhere, openElsewhere)
-		return
+		return nil, errOpenElsewhere
 	}
-	writeJSON(w, http.StatusOK, list)
+	return list, nil
 }

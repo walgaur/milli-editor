@@ -13,11 +13,11 @@ import (
 
 // terminalSettings returns the terminal settings, or why terminals can't be used by the
 // browser that sent r.
-func (h *handlers) terminalSettings(r *http.Request) (api.TerminalSettings, string) {
-	if h.cfg.Terminals == nil {
+func (s *Server) terminalSettings(r *http.Request) (api.TerminalSettings, string) {
+	if s.cfg.Terminals == nil {
 		return api.TerminalSettings{}, "Terminals aren't available here."
 	}
-	st, err := h.cfg.Settings.Settings()
+	st, err := s.cfg.Settings.Settings()
 	if err != nil {
 		return api.TerminalSettings{}, err.Error()
 	}
@@ -36,48 +36,40 @@ func terminalOff(t api.TerminalSettings, remote bool) string {
 	return ""
 }
 
-func (h *handlers) terminals(w http.ResponseWriter, r *http.Request) {
-	_, disabled := h.terminalSettings(r)
+func (s *Server) terminals(r *http.Request) (api.TerminalList, error) {
+	_, disabled := s.terminalSettings(r)
 	list := api.TerminalList{Terminals: []api.TerminalInfo{}, Disabled: disabled}
-	if h.cfg.Terminals != nil && disabled == "" {
-		list.Terminals = h.cfg.Terminals.List()
+	if s.cfg.Terminals != nil && disabled == "" {
+		list.Terminals = s.cfg.Terminals.List()
 	}
-	writeJSON(w, http.StatusOK, list)
+	return list, nil
 }
 
-func (h *handlers) newTerminal(w http.ResponseWriter, r *http.Request) {
-	ts, disabled := h.terminalSettings(r)
+func (s *Server) newTerminal(r *http.Request, req api.NewTerminalRequest) (int, any, error) {
+	ts, disabled := s.terminalSettings(r)
 	if disabled != "" {
-		writeError(w, http.StatusForbidden, api.CodeForbidden, disabled)
-		return
-	}
-	var req api.NewTerminalRequest
-	if err := decode(w, r, maxSmallBody, &req); err != nil {
-		writeErr(w, err)
-		return
+		return 0, nil, forbidden(disabled)
 	}
 	shell, err := terminal.Shell(ts.Shell)
 	if err != nil {
-		writeErr(w, badRequest(err))
-		return
+		return 0, nil, badRequest(err)
 	}
-	s, err := h.cfg.Terminals.Start(terminal.Spec{
+	term, err := s.cfg.Terminals.Start(terminal.Spec{
 		Shell: shell,
-		Dir:   terminal.Dir(req.Cwd, h.root()),
+		Dir:   terminal.Dir(req.Cwd, s.root()),
 		Env:   terminal.Env(os.Environ()),
 		Cols:  req.Cols,
 		Rows:  req.Rows,
 	})
 	if err != nil {
-		writeErr(w, err)
-		return
+		return 0, nil, err
 	}
-	title, cwd := s.Info()
-	writeJSON(w, http.StatusOK, api.TerminalInfo{ID: s.ID, Title: title, Cwd: cwd})
+	title, cwd := term.Info()
+	return http.StatusOK, api.TerminalInfo{ID: term.ID, Title: title, Cwd: cwd}, nil
 }
 
-func (h *handlers) closeTerminal(w http.ResponseWriter, r *http.Request) {
-	if h.cfg.Terminals == nil || !h.cfg.Terminals.Close(r.PathValue("id")) {
+func (s *Server) closeTerminal(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Terminals == nil || !s.cfg.Terminals.Close(r.PathValue("id")) {
 		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such terminal")
 		return
 	}
@@ -86,17 +78,17 @@ func (h *handlers) closeTerminal(w http.ResponseWriter, r *http.Request) {
 
 // connectTerminal connects the page with the editor to a terminal over a WebSocket.
 // Browsers can't add headers to a WebSocket, so the page says who it is in ?page=.
-func (h *handlers) connectTerminal(w http.ResponseWriter, r *http.Request) {
-	if _, disabled := h.terminalSettings(r); disabled != "" {
-		writeError(w, http.StatusForbidden, api.CodeForbidden, disabled)
+func (s *Server) connectTerminal(w http.ResponseWriter, r *http.Request) {
+	if _, disabled := s.terminalSettings(r); disabled != "" {
+		writeErr(w, forbidden(disabled))
 		return
 	}
 	client := r.URL.Query().Get("page")
-	if client == "" || !h.pages.mayWrite(client) {
-		writeError(w, http.StatusConflict, api.CodeOpenElsewhere, openElsewhere)
+	if client == "" || !s.pages.mayWrite(client) {
+		writeErr(w, errOpenElsewhere)
 		return
 	}
-	s, ok := h.cfg.Terminals.Get(r.PathValue("id"))
+	term, ok := s.cfg.Terminals.Get(r.PathValue("id"))
 	if !ok {
 		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such terminal")
 		return
@@ -113,7 +105,7 @@ func (h *handlers) connectTerminal(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // Accept has answered
 	}
-	s.Serve(r.Context(), conn, client)
+	term.Serve(r.Context(), conn, client)
 }
 
 // isWebSocket reports whether r is a WebSocket handshake websocket.Accept takes (RFC 6455):
@@ -134,9 +126,9 @@ func isWebSocket(r *http.Request) bool {
 }
 
 // root is the open folder ("" when there's no workspace).
-func (h *handlers) root() string {
-	if h.cfg.Workspace == nil {
+func (s *Server) root() string {
+	if s.cfg.Workspace == nil {
 		return ""
 	}
-	return h.cfg.Workspace.Root()
+	return s.cfg.Workspace.Root()
 }

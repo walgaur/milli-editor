@@ -19,7 +19,7 @@ import (
 
 // sessionStatus is GET /session: what signing in needs, whether this browser is signed in,
 // and why it was signed out.
-func (s *Server) sessionStatus(w http.ResponseWriter, r *http.Request) {
+func (s *Server) sessionStatus(r *http.Request) (api.SessionStatus, error) {
 	var st api.SessionStatus
 	st.Password = s.cfg.Auth.NeedsPassword()
 	_, ok, ended := s.cfg.Auth.Check(sessionCookie(r))
@@ -30,8 +30,7 @@ func (s *Server) sessionStatus(w http.ResponseWriter, r *http.Request) {
 	if ended != nil {
 		st.Ended = &api.SessionEnded{Reason: ended.Reason, At: ended.At, IP: ended.IP}
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, st)
+	return st, nil
 }
 
 // signIn is POST /session: the password starts a session, or, while another browser's
@@ -47,7 +46,6 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	if s.signInFailed(w, err) {
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	if res.Cookie == "" {
 		writeJSON(w, http.StatusOK, api.SignInResult{TakeOver: &api.TakeOver{
 			Ticket: res.Ticket, IP: res.Other.IP, Since: res.Other.Since,
@@ -70,7 +68,6 @@ func (s *Server) takeOver(w http.ResponseWriter, r *http.Request) {
 	if s.signInFailed(w, err) {
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	setSessionCookie(w, r, cookie)
 	writeJSON(w, http.StatusOK, api.SignInResult{SignedIn: true})
 }

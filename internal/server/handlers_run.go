@@ -12,11 +12,11 @@ import (
 // runStart starts a run for a page (browser tab) and answers with its id at once. The run's
 // events go to the page's event stream (GET /events?client=…), so a page needs one
 // connection however many programs it runs. The run is stopped if the page goes away.
-func (h *handlers) runStart(_ *http.Request, in api.RunRequest) (int, any, error) {
+func (s *Server) runStart(_ *http.Request, in api.RunRequest) (int, any, error) {
 	if in.Client == "" {
 		return 0, nil, badRequest(errors.New("client is required"))
 	}
-	h.pages.expect(in.Client) // gets the run's events; if it never connects, the run stops
+	s.pages.expect(in.Client) // gets the run's events; if it never connects, the run stops
 	req := runner.Request{
 		FileName:    in.FileName,
 		Language:    in.Language,
@@ -25,15 +25,15 @@ func (h *handlers) runStart(_ *http.Request, in api.RunRequest) (int, any, error
 		Interactive: in.Interactive,
 		Cases:       in.Cases,
 		Path:        in.Path,
-		Folder:      h.root(),
+		Folder:      s.root(),
 		Client:      in.Client,
 	}
 	var id string
 	var started sync.WaitGroup // the events carry the id, which Start returns
 	started.Add(1)
-	id, err := h.cfg.Runner.Start(h.runCtx, req, func(e api.RunEvent) {
+	id, err := s.cfg.Runner.Start(s.runCtx, req, func(e api.RunEvent) {
 		started.Wait()
-		h.pages.publish(in.Client, "run", api.PageRunEvent{Run: id, RunEvent: e})
+		s.pages.publish(in.Client, "run", api.PageRunEvent{Run: id, RunEvent: e})
 	})
 	started.Done()
 	if err != nil {
@@ -43,13 +43,13 @@ func (h *handlers) runStart(_ *http.Request, in api.RunRequest) (int, any, error
 }
 
 // runStdin sends console input to an interactive run.
-func (h *handlers) runStdin(r *http.Request, in api.StdinRequest) (int, any, error) {
-	return 0, nil, h.cfg.Runner.WriteStdin(r.PathValue("id"), in.Data, in.EOF)
+func (s *Server) runStdin(r *http.Request, in api.StdinRequest) (int, any, error) {
+	return 0, nil, s.cfg.Runner.WriteStdin(r.PathValue("id"), in.Data, in.EOF)
 }
 
 // runStop stops a run started from any browser tab.
-func (h *handlers) runStop(w http.ResponseWriter, r *http.Request) {
-	if err := h.cfg.Runner.StopRun(r.PathValue("id")); err != nil {
+func (s *Server) runStop(w http.ResponseWriter, r *http.Request) {
+	if err := s.cfg.Runner.StopRun(r.PathValue("id")); err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -57,10 +57,9 @@ func (h *handlers) runStop(w http.ResponseWriter, r *http.Request) {
 }
 
 // runs lists the runs in progress from every browser tab (the tray polls it).
-func (h *handlers) runs(w http.ResponseWriter, _ *http.Request) {
-	if h.cfg.Runs == nil {
-		writeError(w, http.StatusNotFound, api.CodeNotFound, "the run list is not available")
-		return
+func (s *Server) runs(*http.Request) (api.RunList, error) {
+	if s.cfg.Runs == nil {
+		return api.RunList{}, &apiError{http.StatusNotFound, api.CodeNotFound, "the run list is not available"}
 	}
-	writeJSON(w, http.StatusOK, h.cfg.Runs.Snapshot())
+	return s.cfg.Runs.Snapshot(), nil
 }

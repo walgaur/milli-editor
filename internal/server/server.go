@@ -135,6 +135,7 @@ type Server struct {
 	// request); cancelled when the server stops, which kills them.
 	runCtx  context.Context
 	stopAll context.CancelFunc
+	pages   *pageHub // the pages open, and which one has the editor
 }
 
 // New builds the server and its routes.

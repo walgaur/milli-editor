@@ -295,11 +295,11 @@ func trayRequest(r *http.Request) bool {
 // requireEditor refuses changes from an editor page that doesn't have the editor (one
 // left open elsewhere, e.g. a laptop waking up): only one place edits at a time.
 // Requests without the header (the tray, the CLI) and the /pages endpoints pass.
-func (h *handlers) requireEditor(next http.Handler) http.Handler {
+func (s *Server) requireEditor(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		write := r.Method != http.MethodGet && r.Method != http.MethodHead
-		if write && !strings.HasPrefix(r.URL.Path, apiPrefix+"/pages/") && !h.pages.mayWrite(r.Header.Get(pageHeader)) {
-			writeError(w, http.StatusConflict, api.CodeOpenElsewhere, openElsewhere)
+		if write && !strings.HasPrefix(r.URL.Path, apiPrefix+"/pages/") && !s.pages.mayWrite(r.Header.Get(pageHeader)) {
+			writeErr(w, errOpenElsewhere)
 			return
 		}
 		next.ServeHTTP(w, r)

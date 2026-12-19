@@ -42,10 +42,30 @@ var errorCodes = []struct {
 	{[]error{auth.ErrNotSetUp}, http.StatusServiceUnavailable, api.CodeNotSetUp},
 }
 
+// apiError is an answer of its own: its status, code and message (for those the services'
+// errors don't cover).
+type apiError struct {
+	status int
+	code   string
+	msg    string
+}
+
+func (e *apiError) Error() string { return e.msg }
+
+// errOpenElsewhere: the page asking doesn't have the editor.
+var errOpenElsewhere = &apiError{http.StatusConflict, api.CodeOpenElsewhere, openElsewhere}
+
+// forbidden refuses a request, saying why.
+func forbidden(why string) error { return &apiError{http.StatusForbidden, api.CodeForbidden, why} }
+
 // writeErr answers with a service error: its status and code (see errorCodes), and its
 // message. Moving temporary files onto existing ones also lists them, and a test case
 // file that can't be read is named (the page offers to open it).
 func writeErr(w http.ResponseWriter, err error) {
+	if e, ok := errors.AsType[*apiError](err); ok {
+		writeError(w, e.status, e.code, e.msg)
+		return
+	}
 	if conflict, ok := errors.AsType[*workspace.MoveConflictError](err); ok {
 		writeJSON(w, http.StatusConflict, api.ErrorBody{Error: api.ErrorDetail{
 			Code: api.CodeExists, Message: conflict.Error(), Paths: conflict.Paths,
