@@ -106,12 +106,12 @@ export function pageUnloading(): void {
   stayed = setTimeout(() => (unloading = false), STAYED_AFTER_MS);
 }
 
-async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: Method, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   const init: RequestInit = {
     method,
     credentials: 'same-origin',
     // The server only accepts changes from the page that has the editor.
-    headers: { Accept: 'application/json', 'X-Milli-Page': CLIENT_ID },
+    headers: { Accept: 'application/json', 'X-Milli-Page': CLIENT_ID, ...headers },
   };
   if (body !== undefined) {
     init.headers = { ...init.headers, 'Content-Type': 'application/json' };
@@ -127,14 +127,14 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     throw new ApiError(0, 'network_error', 'Cannot reach the milli server. Is it still running?');
   }
 
-  if (!res.ok) {
+  if (!res.ok && res.status !== 304) {
     const err = await toApiError(res);
     // A wrong password (or a late "open it here") is an answer for the sign-in screen, not a sign-out.
     if (res.status === 401 && err.code !== ErrorCode.WrongSignIn && err.code !== ErrorCode.SignInExpired) unauthorizedHandler();
     if (err.code === ErrorCode.OpenElsewhere && !path.startsWith('/pages/')) openElsewhereHandler();
     throw err;
   }
-  if (res.status === 204) {
+  if (res.status === 204 || res.status === 304) {
     return undefined as T;
   }
   const text = await res.text();
@@ -327,6 +327,11 @@ export function getTree(path: string): Promise<TreeResult> {
 
 export function readFile(path: string): Promise<FileContent> {
   return request('GET', `/fs/file${query({ path })}`);
+}
+
+/** The file, unless its version on disk is still `version` (then undefined: nothing sent). */
+export async function readFileIfChanged(path: string, version: string): Promise<FileContent | undefined> {
+  return request('GET', `/fs/file${query({ path })}`, undefined, { 'If-None-Match': `"${version}"` });
 }
 
 export function saveFile(req: SaveFileRequest): Promise<FileVersion> {

@@ -1353,3 +1353,27 @@ func TestShutdownOrder(t *testing.T) {
 		t.Error("still taking connections while the runs were stopped")
 	}
 }
+
+// GET /fs/file with the version the page has: 304 without the content when it's unchanged.
+func TestReadFileNotModified(t *testing.T) {
+	s, root := newTestServer(t)
+	if err := os.WriteFile(filepath.Join(root, "a.py"), []byte("print(1)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := do(t, s, req{method: "GET", path: "/api/v1/fs/file?path=a.py"})
+	var f api.FileContent
+	if err := json.Unmarshal(rec.Body.Bytes(), &f); err != nil || rec.Code != 200 || rec.Header().Get("ETag") != `"`+f.Version+`"` {
+		t.Fatalf("read: %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	rec = do(t, s, req{method: "GET", path: "/api/v1/fs/file?path=a.py", headers: map[string]string{"If-None-Match": `"` + f.Version + `"`}})
+	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+		t.Fatalf("unchanged: %d %q", rec.Code, rec.Body.String())
+	}
+	if err := os.WriteFile(filepath.Join(root, "a.py"), []byte("print(2)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec = do(t, s, req{method: "GET", path: "/api/v1/fs/file?path=a.py", headers: map[string]string{"If-None-Match": `"` + f.Version + `"`}})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "print(2)") {
+		t.Fatalf("changed: %d %s", rec.Code, rec.Body)
+	}
+}

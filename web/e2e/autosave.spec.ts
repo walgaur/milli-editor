@@ -66,3 +66,25 @@ test('the setting is in Settings → Editor', async ({ api, launch }) => {
   await saved;
   expect((await api.call<{ editor: { autoSave: string } }>('GET', '/api/v1/settings')).editor.autoSave).toBe('focus');
 });
+
+// After a save, the page checks the file on disk without downloading it again: the server
+// answers "not modified" for the version it just saved.
+test("a save doesn't download the file back", async ({ api, workspace, launch }) => {
+  workspace.put('a.py', 'print(1)\n');
+  await api.settings((s) => {
+    s.editor.autoSave = 'off';
+  });
+  const page = await launch();
+  await openFile(page, 'a.py');
+  const reads: number[] = [];
+  page.on('response', (r) => {
+    if (r.url().includes('/api/v1/fs/file?path=a.py')) reads.push(r.status());
+  });
+  await editorEnd(page);
+  await page.keyboard.type('# typed');
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => workspace.read('a.py')).toContain('# typed');
+  await expect.poll(() => reads.length, { timeout: 5000 }).toBeGreaterThan(0); // the check after the change on disk
+  expect(reads.every((s) => s === 304)).toBe(true);
+  await expect(page.locator('.tab.unsaved')).toHaveCount(0);
+});

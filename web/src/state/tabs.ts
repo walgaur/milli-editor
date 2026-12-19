@@ -243,9 +243,10 @@ export async function checkDiskChange(path: string): Promise<void> {
   }
   const check = ++checks;
   latestCheck.set(path, check);
-  let file: FileContent;
+  let file: FileContent | undefined;
   try {
-    file = await api.readFile(path);
+    // Only if it differs from what the tab has (a file shown as deleted is read whole).
+    file = tab.deletedOnDisk ? await api.readFile(path) : await api.readFileIfChanged(path, tab.diskVersion);
     if (latestCheck.get(path) !== check) return; // a newer read decides
   } catch (err) {
     if (latestCheck.get(path) !== check) return;
@@ -257,7 +258,7 @@ export async function checkDiskChange(path: string): Promise<void> {
   latestCheck.delete(path);
   const current = getTab(path);
   if (current?.status !== 'ready') return;
-  if (file.version === current.diskVersion && !current.deletedOnDisk) return; // e.g. our own save
+  if (!file || (file.version === current.diskVersion && !current.deletedOnDisk)) return; // e.g. our own save
 
   if (getContent(path) === file.content) {
     // Same content (our own save, or an identical external write): just rebase.

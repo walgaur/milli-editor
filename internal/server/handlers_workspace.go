@@ -60,8 +60,22 @@ func (h *handlers) tree(r *http.Request) (api.TreeResult, error) {
 	return h.cfg.Workspace.Tree(r.URL.Query().Get("path"))
 }
 
-func (h *handlers) readFile(r *http.Request) (api.FileContent, error) {
-	return h.cfg.Workspace.Read(r.URL.Query().Get("path"))
+// readFile is GET /fs/file. With If-None-Match naming the version the page already has, an
+// unchanged file is answered 304, without its content: the page asks after every change on
+// disk, its own saves included.
+func (h *handlers) readFile(w http.ResponseWriter, r *http.Request) {
+	file, err := h.cfg.Workspace.Read(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	etag := `"` + file.Version + `"`
+	w.Header().Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writeJSON(w, http.StatusOK, file)
 }
 
 func (h *handlers) saveFile(_ *http.Request, in api.SaveFileRequest) (int, any, error) {

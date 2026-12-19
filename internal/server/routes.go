@@ -53,7 +53,7 @@ func (s *Server) routes() http.Handler {
 	route("POST /browse/folder", withBody(maxSmallBody, h.makeFolder))
 	route("GET /fs/tree", answer(h.tree))
 	route("GET /fs/files", answer(h.listFiles))
-	route("GET /fs/file", answer(h.readFile))
+	route("GET /fs/file", h.readFile)
 	route("PUT /fs/file", withBody(maxLargeBody, h.saveFile))
 	route("POST /fs/file", withBody(maxSmallBody, h.createFile))
 	route("POST /fs/dir", withBody(maxSmallBody, h.createDir))
