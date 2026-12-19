@@ -9,7 +9,7 @@ import { resizeLayout, toggleExplorer } from '../../state/layout';
 import { toggleRun } from '../../state/run';
 import { newScratch } from '../../state/scratch';
 import { previewSettings, updateSettings } from '../../state/settings';
-import { AUTO_SAVES, EDITOR_ENGINES, engineName, TAB_SIZES } from '../../state/settingsDefaults';
+import { AUTO_SAVES, EDITOR_ENGINES, engineName, TAB_SIZES, TERMINAL_THEMES } from '../../state/settingsDefaults';
 import { openFile } from '../../state/tabs';
 import { newTab, showOrHideTerminal } from '../../state/terminal';
 import { isZen, toggleZen } from '../../state/zen';
@@ -48,6 +48,12 @@ export type Item =
   | (Base & { kind: 'action'; run: () => void });
 
 const s = (): Settings => store.get().settings;
+
+const CURSORS = [
+  ['block', 'Block'],
+  ['bar', 'Bar'],
+  ['underline', 'Underline'],
+] as const;
 
 /** A catalog setting's name, section and search words, as the command bar shows them. */
 function texts(def: SettingDef): Pick<Base, 'label' | 'tab' | 'keywords'> {
@@ -172,6 +178,54 @@ export const ITEMS: Item[] = [
         (d, f) => (d.terminal.fontFamily = f),
       ),
   },
+  toggleOf(SETTINGS.terminal),
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.terminalMode),
+    value: () => (s().terminal.mode === 'panel' ? 'Bottom panel' : 'Drop-down'),
+    options: () =>
+      (
+        [
+          ['dropdown', 'Drop-down'],
+          ['panel', 'Bottom panel'],
+        ] as const
+      ).map(([id, label]) => ({
+        label,
+        checked: s().terminal.mode === id,
+        apply: () => updateSettings((d) => (d.terminal.mode = id)),
+      })),
+  },
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.terminalColorTheme),
+    value: () => TERMINAL_THEMES.find((t) => t.id === s().terminal.colorTheme)?.name ?? '',
+    options: () =>
+      TERMINAL_THEMES.map((t) => ({
+        label: t.name,
+        checked: s().terminal.colorTheme === t.id,
+        apply: () => updateSettings((d) => (d.terminal.colorTheme = t.id)),
+        preview: () => previewSettings((d) => (d.terminal.colorTheme = t.id)),
+      })),
+  },
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.terminalCursor),
+    value: () => CURSORS.find(([id]) => id === s().terminal.cursorStyle)?.[1] ?? '',
+    options: () =>
+      CURSORS.map(([id, label]) => ({
+        label,
+        checked: s().terminal.cursorStyle === id,
+        apply: () => updateSettings((d) => (d.terminal.cursorStyle = id)),
+      })),
+  },
+  toggleOf(SETTINGS.terminalCursorBlink),
+  toggleOf(SETTINGS.copyOnSelect),
+  {
+    kind: 'number',
+    ...texts(SETTINGS.scrollback),
+    ...numberOf(SETTINGS.scrollback),
+  },
+  toggleOf(SETTINGS.terminalRemote),
   {
     kind: 'choice',
     ...texts(SETTINGS.engine),
@@ -266,6 +320,7 @@ export function actionItems(): Item[] {
     action(isZen() ? 'Leave Zen mode' : 'Zen mode', 'focus distraction free only code', toggleZen),
     action('About Milli', 'version build author license website report problem bug issues', () => openSettings('general')),
     action(SETTINGS.orphanCases.label, SETTINGS.orphanCases.keywords, () => openSettings('running')),
+    action(`${quickLabel(SETTINGS.shell)}…`, SETTINGS.shell.keywords, () => openSettings('terminal')),
   );
   items.push(action('Log out', 'sign out signout logout leave', () => void logOut()));
   if (path && canShowChanges(path))

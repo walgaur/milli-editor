@@ -72,3 +72,24 @@ test('shortcut labels follow the bindings', async ({ api, launch }) => {
   await expect(page.locator('.top-btn[aria-label="Terminal"]')).toHaveAttribute('title', 'Terminal (Ctrl+`)');
   await expect(page.locator('.btn-run .run-key')).toHaveText('Ctrl ↵');
 });
+
+// Every terminal setting is found from the command bar, like the others.
+test('Ctrl+K finds the terminal settings', async ({ app: page, api }) => {
+  const input = page.getByRole('combobox', { name: 'Search files, actions and settings' });
+  await page.keyboard.press('Control+KeyK');
+  for (const label of [
+    'Terminal scrollback',
+    'Terminal cursor',
+    'Terminal mode',
+    'Copy on select',
+    'Terminal color theme',
+    'Terminal shell',
+  ]) {
+    await input.fill(label);
+    await expect(page.locator('.qs-row .qs-label').first()).toContainText(label);
+  }
+  // A switch changes the setting right there.
+  await input.fill('copy on select');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await api.call<Settings>('GET', '/api/v1/settings')).terminal.copyOnSelect).toBe(true);
+});

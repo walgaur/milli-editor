@@ -12,6 +12,8 @@ import {
   MEMORY_LIMIT_MIN_MB,
   OUTPUT_LIMIT_MAX_MB,
   OUTPUT_LIMIT_MIN_MB,
+  SCROLLBACK_MAX,
+  SCROLLBACK_MIN,
   SIGN_OUT_AFTER_MAX,
   SIGN_OUT_AFTER_MIN,
   UI_FONT_SIZE_MAX,
@@ -224,6 +226,97 @@ export const SETTINGS = {
     get: (s) => s.access.signOutAfter,
     set: (d, n) => {
       d.access.signOutAfter = n;
+    },
+  },
+  terminal: {
+    kind: 'toggle',
+    tab: 'terminal',
+    label: 'Terminal',
+    hint: 'Turning it off closes the terminals that are open.',
+    keywords: 'shell console bash zsh enable',
+    get: (s) => s.terminal.enabled,
+    set: (d, on) => {
+      d.terminal.enabled = on;
+    },
+  },
+  terminalMode: {
+    kind: 'other',
+    tab: 'terminal',
+    label: 'Mode',
+    quickLabel: 'Terminal mode',
+    hint: 'Drop-down slides down over the editor and hides again; Bottom panel sits below the editor.',
+    keywords: 'quake dropdown panel dock position shell',
+  },
+  terminalColorTheme: {
+    kind: 'other',
+    tab: 'terminal',
+    label: 'Color theme',
+    quickLabel: 'Terminal color theme',
+    hint: 'Match editor uses the editor’s colors.',
+    keywords: 'colour scheme palette shell',
+  },
+  terminalCursor: {
+    kind: 'other',
+    tab: 'terminal',
+    label: 'Cursor',
+    quickLabel: 'Terminal cursor',
+    keywords: 'caret block bar underline shell',
+  },
+  terminalCursorBlink: {
+    kind: 'toggle',
+    tab: 'terminal',
+    label: 'Cursor blinks',
+    quickLabel: 'Terminal cursor blinks',
+    keywords: 'caret blink shell',
+    get: (s) => s.terminal.cursorBlink,
+    set: (d, on) => {
+      d.terminal.cursorBlink = on;
+    },
+  },
+  copyOnSelect: {
+    kind: 'toggle',
+    tab: 'terminal',
+    label: 'Copy on select',
+    hint: 'Selected text is copied right away. Ctrl+Shift+C copies and Ctrl+Shift+V pastes either way.',
+    keywords: 'clipboard terminal shell',
+    get: (s) => s.terminal.copyOnSelect,
+    set: (d, on) => {
+      d.terminal.copyOnSelect = on;
+    },
+  },
+  scrollback: {
+    kind: 'number',
+    tab: 'terminal',
+    label: 'Scrollback (lines)',
+    quickLabel: 'Terminal scrollback',
+    hint: `How much output each terminal keeps (${SCROLLBACK_MIN.toLocaleString()} to ${SCROLLBACK_MAX.toLocaleString()}).`,
+    keywords: 'history buffer lines shell',
+    min: SCROLLBACK_MIN,
+    max: SCROLLBACK_MAX,
+    unit: 'lines',
+    get: (s) => s.terminal.scrollback,
+    set: (d, n) => {
+      d.terminal.scrollback = n;
+    },
+  },
+  shell: {
+    kind: 'other',
+    tab: 'terminal',
+    label: 'Shell',
+    quickLabel: 'Terminal shell',
+    hint: 'A program and its arguments, like /usr/bin/fish or bash --login. Used by new terminals.',
+    keywords: 'bash zsh fish program terminal',
+  },
+  terminalRemote: {
+    kind: 'toggle',
+    tab: 'terminal',
+    label: 'Allow in browsers on other machines',
+    quickLabel: 'Terminal in browsers on other machines',
+    hint: 'In a browser on another machine (or through a reverse proxy), the terminal stays off unless this is on: it is a shell on the computer Milli runs on.',
+    keywords: 'remote security network host proxy shell',
+    get: (s) => s.terminal.allowRemote,
+    set: (d, on) => {
+      d.terminal.allowRemote = on;
     },
   },
   terminalFontSize: {

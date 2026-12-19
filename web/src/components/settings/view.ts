@@ -3,7 +3,7 @@
 // at once. The controls are built by controls.ts; the Languages pane by languages.ts.
 import { hasPassword } from '../../state/access';
 import { bindingFor, formatCombo, isCapturingShortcut } from '../../state/keybindings';
-import { AUTO_SAVES, SCROLLBACK_MAX, SCROLLBACK_MIN, TAB_SIZES } from '../../state/settingsDefaults';
+import { AUTO_SAVES, TAB_SIZES } from '../../state/settingsDefaults';
 import { RESET_ALL_TEXT, resetTabs, resetText } from '../../state/settingsReset';
 import { h } from '../../util/dom';
 import { icon } from '../../util/icons';
@@ -128,84 +128,39 @@ export class SettingsView {
     ]);
     this.addPane('languages', [h('div', { class: 'languages-split' }, [this.languages.nav, this.languages.list])]);
     this.addPane('terminal', [
+      // Its hint starts with the shortcut, as it's set now.
       this.c.row(
-        'Terminal',
-        this.c.toggle(
-          (s) => s.terminal.enabled,
-          (d, v) => (d.terminal.enabled = v),
-        ),
-        `${terminalKeyHint()}Turning it off closes the terminals that are open.`,
-        'shell console bash zsh enable',
+        SETTINGS.terminal.label,
+        this.c.toggle(SETTINGS.terminal.get, SETTINGS.terminal.set),
+        terminalKeyHint() + SETTINGS.terminal.hint,
+        SETTINGS.terminal.keywords,
       ),
-      this.c.row(
-        'Mode',
+      this.setting(
+        SETTINGS.terminalMode,
         this.c.segmented(
           ['dropdown', 'panel'],
           ['Drop-down', 'Bottom panel'],
           (s) => s.terminal.mode,
           (d, v) => (d.terminal.mode = v),
         ),
-        'Drop-down slides down over the editor and hides again; Bottom panel sits below the editor.',
-        'quake dropdown panel dock position',
       ),
-      this.c.row('Color theme', this.c.terminalThemeSelect(), 'Match editor uses the editor’s colors.', 'colour scheme palette'),
+      this.setting(SETTINGS.terminalColorTheme, this.c.terminalThemeSelect()),
       this.setting(SETTINGS.terminalFontSize, this.c.terminalFontSizeSelect()),
       this.setting(SETTINGS.terminalFont, this.c.terminalFontSelect()),
-      this.c.row(
-        'Cursor',
+      this.setting(
+        SETTINGS.terminalCursor,
         this.c.segmented(
           ['block', 'bar', 'underline'],
           ['Block', 'Bar', 'Underline'],
           (s) => s.terminal.cursorStyle,
           (d, v) => (d.terminal.cursorStyle = v),
         ),
-        undefined,
-        'caret',
       ),
-      this.c.row(
-        'Cursor blinks',
-        this.c.toggle(
-          (s) => s.terminal.cursorBlink,
-          (d, v) => (d.terminal.cursorBlink = v),
-        ),
-        undefined,
-        'caret blink',
-      ),
-      this.c.row(
-        'Copy on select',
-        this.c.toggle(
-          (s) => s.terminal.copyOnSelect,
-          (d, v) => (d.terminal.copyOnSelect = v),
-        ),
-        'Selected text is copied right away. Ctrl+Shift+C copies and Ctrl+Shift+V pastes either way.',
-        'clipboard',
-      ),
-      this.c.row(
-        'Scrollback (lines)',
-        this.c.numberInput(
-          SCROLLBACK_MIN,
-          SCROLLBACK_MAX,
-          (s) => s.terminal.scrollback,
-          (d, v) => (d.terminal.scrollback = v),
-        ),
-        `How much output each terminal keeps (${SCROLLBACK_MIN.toLocaleString()} to ${SCROLLBACK_MAX.toLocaleString()}).`,
-        'history buffer lines',
-      ),
-      this.c.row(
-        'Shell',
-        this.c.shellInput(),
-        'A program and its arguments, like /usr/bin/fish or bash --login. Used by new terminals.',
-        'bash zsh fish program',
-      ),
-      this.c.row(
-        'Allow in browsers on other machines',
-        this.c.toggle(
-          (s) => s.terminal.allowRemote,
-          (d, v) => (d.terminal.allowRemote = v),
-        ),
-        'In a browser on another machine (or through a reverse proxy), the terminal stays off unless this is on: it is a shell on the computer Milli runs on.',
-        'remote security network host proxy',
-      ),
+      this.setting(SETTINGS.terminalCursorBlink),
+      this.setting(SETTINGS.copyOnSelect),
+      this.setting(SETTINGS.scrollback),
+      this.setting(SETTINGS.shell, this.c.shellInput()),
+      this.setting(SETTINGS.terminalRemote),
     ]);
     this.addPane('keyboard', [this.shortcuts.element]);
     this.addPane('general', [
