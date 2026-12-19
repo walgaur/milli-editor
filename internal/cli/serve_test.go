@@ -34,6 +34,9 @@ func TestListenAddress(t *testing.T) {
 			t.Errorf("--port %d: %v", p, err)
 		}
 	}
+	if _, err := listenAddress(store, serveOptions{host: "my-laptop"}); err == nil {
+		t.Error("--host my-laptop: a name other than localhost is refused")
+	}
 }
 
 // claim: one Milli per user (the second is told where the first is), and a busy port is

@@ -1,5 +1,7 @@
 package settings
 
+import "milli/internal/address"
+
 // DefaultPort is the port Milli listens on when neither --port nor config.toml says.
 const DefaultPort = 7070
 
@@ -34,7 +36,7 @@ func (s *Store) configLocked() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if cfg.Port <= 0 || cfg.Port > 65535 {
+	if !address.ValidPort(cfg.Port) {
 		cfg.Port = DefaultPort
 	}
 	if st != (stamp{}) {

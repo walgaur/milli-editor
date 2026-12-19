@@ -165,8 +165,8 @@ func askWhere(p *prompter, ans *setupAnswers) error {
 		if answer == "" {
 			break
 		}
-		n, err := strconv.Atoi(answer)
-		if err != nil || n < 1 || n > 65535 {
+		n, err := address.ParsePort(answer)
+		if err != nil {
 			fmt.Fprintln(p.out, "   A number from 1 to 65535.")
 			continue
 		}

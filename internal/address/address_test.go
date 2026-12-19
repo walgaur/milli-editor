@@ -131,3 +131,18 @@ func TestLoopbackNames(t *testing.T) {
 		t.Error(`IsLocal: "" is the default host (this machine only), 0.0.0.0 every network`)
 	}
 }
+
+func TestParsePortAndHost(t *testing.T) {
+	for in, want := range map[string]int{"1": 1, "7070": 7070, " 65535 ": 65535, "0": 0, "65536": 0, "-1": 0, "http": 0, "": 0} {
+		got, err := ParsePort(in)
+		if got != want || (err == nil) != (want != 0) {
+			t.Errorf("ParsePort(%q) = %d, %v", in, got, err)
+		}
+	}
+	for in, want := range map[string]string{"0.0.0.0": "0.0.0.0", "[::1]": "::1", "LocalHost": "localhost", "127.0.0.1": "127.0.0.1", "example.com": "", "": "", "1.2.3": ""} {
+		got, err := ParseHost(in)
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("ParseHost(%q) = %q, %v", in, got, err)
+		}
+	}
+}

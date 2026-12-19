@@ -31,6 +31,28 @@ func IsLoopback(name string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// ValidPort reports whether p is a port Milli can listen on.
+func ValidPort(p int) bool { return p >= 1 && p <= 65535 }
+
+// ParsePort reads a port number typed by the user.
+func ParsePort(s string) (int, error) {
+	p, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil || !ValidPort(p) {
+		return 0, fmt.Errorf("the port must be a number from 1 to 65535, not %q", s)
+	}
+	return p, nil
+}
+
+// ParseHost reads an address to listen on: localhost or an IP address (brackets allowed).
+// It returns it as Milli keeps it (lower case, no brackets).
+func ParseHost(s string) (string, error) {
+	h := strings.ToLower(strings.Trim(strings.TrimSpace(s), "[]"))
+	if h != "localhost" && net.ParseIP(h) == nil {
+		return "", fmt.Errorf("the host must be an IP address such as 0.0.0.0 or 127.0.0.1, not %q", s)
+	}
+	return h, nil
+}
+
 // HostName is the host of host[:port] (a Host header, a connection's address), without
 // an IPv6 address's brackets.
 func HostName(hostport string) string {

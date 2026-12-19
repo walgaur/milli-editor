@@ -136,9 +136,14 @@ func listenAddress(store *settings.Store, opts serveOptions) (instance.Address, 
 	if err != nil {
 		return instance.Address{}, err
 	}
-	at := instance.Address{Port: cfg.Port, Host: cmp.Or(opts.host, cfg.Host, address.DefaultHost)}
+	at := instance.Address{Port: cfg.Port, Host: cmp.Or(cfg.Host, address.DefaultHost)}
+	if opts.host != "" {
+		if at.Host, err = address.ParseHost(opts.host); err != nil {
+			return at, fmt.Errorf("--host: %w", err)
+		}
+	}
 	if opts.port != 0 {
-		if opts.port < 1 || opts.port > 65535 {
+		if !address.ValidPort(opts.port) {
 			return at, fmt.Errorf("--port must be a number from 1 to 65535, not %d", opts.port)
 		}
 		at.Port = opts.port

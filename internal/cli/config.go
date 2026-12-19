@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"io"
-	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,9 +29,9 @@ var configKeys = []configKey{
 		about: "port to listen on (default 7070)",
 		show:  func(c settings.Config) string { return strconv.Itoa(c.Port) },
 		set: func(c *settings.Config, v string) error {
-			p, err := strconv.Atoi(v)
-			if err != nil || p < 1 || p > 65535 {
-				return fmt.Errorf("port must be a number from 1 to 65535, not %q", v)
+			p, err := address.ParsePort(v)
+			if err != nil {
+				return err
 			}
 			c.Port = p
 			return nil
@@ -49,9 +48,9 @@ var configKeys = []configKey{
 			return c.Host + "  (reachable from other machines)"
 		},
 		set: func(c *settings.Config, v string) error {
-			v = strings.ToLower(strings.Trim(v, "[]"))
-			if v != "localhost" && net.ParseIP(v) == nil {
-				return fmt.Errorf("host must be an IP address such as 0.0.0.0 or 127.0.0.1, not %q", v)
+			v, err := address.ParseHost(v)
+			if err != nil {
+				return err
 			}
 			c.Host = v
 			if v == address.DefaultHost {
