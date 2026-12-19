@@ -125,6 +125,10 @@ func (w *Watcher) loop() {
 			if !ok {
 				return
 			}
+			if errors.Is(err, fsnotify.ErrEventOverflow) {
+				w.overflow()
+				continue
+			}
 			w.log.Warn("file watcher error", "err", err)
 		}
 	}
@@ -151,6 +155,19 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 	// A file created and then written within the window is still just "created".
 	if prev := w.pending[rel]; !(prev == api.EventCreated && typ == api.EventChanged) {
 		w.pending[rel] = typ
+	}
+	if w.timer == nil {
+		w.timer = time.AfterFunc(batchWindow, w.flush)
+	}
+}
+
+// overflow: the kernel's queue of changes overflowed, so some were lost before Milli saw
+// them. Every subscriber is told to look again.
+func (w *Watcher) overflow() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, sub := range w.subs {
+		sub.missed = true
 	}
 	if w.timer == nil {
 		w.timer = time.AfterFunc(batchWindow, w.flush)
@@ -187,6 +204,13 @@ func (w *Watcher) flush() {
 			sub.missed = false
 		default:
 			sub.missed = true
+		}
+	}
+	// One that couldn't be told yet is told once it has room, without waiting for
+	// another change to come.
+	for _, sub := range w.subs {
+		if sub.missed && w.timer == nil {
+			w.timer = time.AfterFunc(batchWindow, w.flush)
 		}
 	}
 }
