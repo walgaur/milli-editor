@@ -113,7 +113,7 @@ bob 50
 ## Appearance
 
 - **Editor engine** (Settings → Editor): **Monaco** (VS Code's editor, the default), **CodeMirror 6** or **Ace**. Only the chosen engine is downloaded. Switching keeps open files and unsaved edits.
-- **Colour themes are per engine,** and each engine remembers its own. **Default** follows Light/Dark.
+- **Colour themes are per engine,** and each engine keeps two: one for dark, one for light (Settings → Editor → Color theme). **Light/Dark** switches between them, and the whole app follows the one in use, so the editor and the app are never one light and the other dark. Picking a theme from the status bar uses it: a dark one switches Milli to dark. **Default** is the engine's own (Monaco: Dark 2026 and Light 2026).
   - Monaco colours code exactly like VS Code, using VS Code's own grammars and built-in themes (see [NOTICE](../web/src/engines/vscode/NOTICE.md)).
   - Ace: its 48 bundled themes. CodeMirror: One Dark plus the [@uiw theme pack](https://github.com/uiwjs/react-codemirror/tree/master/themes).
 - **Font** (Settings → Appearance): any font installed on your computer, monospaced ones first. Used for the editor, input and output.
