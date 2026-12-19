@@ -6,7 +6,17 @@
   background: var(--editor-bg);
 }
 
+/* The tabs sit on the code's background, so their text, hover and scrollbar colours come from
+   the code's own text colour: a dark editor theme gets light tabs in the light app, and the
+   other way round. */
 .tabbar {
+  --text: var(--editor-fg);
+  --muted: color-mix(in srgb, var(--editor-fg) 62%, var(--editor-bg));
+  --faint: color-mix(in srgb, var(--editor-fg) 42%, var(--editor-bg));
+  --hover: color-mix(in srgb, var(--editor-fg) 8%, transparent);
+  --press: color-mix(in srgb, var(--editor-fg) 14%, transparent);
+  --line-strong: color-mix(in srgb, var(--editor-fg) 24%, transparent);
+
   display: flex;
   align-items: flex-end;
   height: calc(42px + var(--ui-grow));

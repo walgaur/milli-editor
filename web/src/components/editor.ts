@@ -56,6 +56,8 @@ export function mountEditor(parent: HTMLElement): void {
   let loadSeq = 0;
   /** The colours couldn't be read yet (nothing shown): read again when a file is shown. */
   let colorsPending = false;
+  /** Engines whose chosen colour theme has been applied: until then their colours are their built-in theme's. */
+  const themed = new WeakSet<EditorEngine>();
 
   async function switchEngine(id: EditorEngineId): Promise<void> {
     const seq = ++loadSeq;
@@ -76,6 +78,7 @@ export function mountEditor(parent: HTMLElement): void {
         settings: store.get().settings.editor,
         onCursorActivity: cursorActivity,
         onThemeApplied: () => {
+          themed.add(next);
           if (engine === next) applyEditorColors();
         },
       });
@@ -174,14 +177,19 @@ export function mountEditor(parent: HTMLElement): void {
    */
   function applyEditorColors(): void {
     if (!engine) return;
+    // Not before its chosen theme is applied (until then the card keeps the colours it has).
+    if (!themed.has(engine)) {
+      colorsPending = true;
+      return;
+    }
     const colors = engine.editorColors();
     // With no file shown CodeMirror has no background of its own, and Ace has none before its
     // theme is applied: a transparent one would give the card and the terminal the wrong colours.
     colorsPending = /^transparent$|^rgba\(.*,\s*0\)$/.test(colors.background.trim());
     if (colorsPending) return;
-    host.style.setProperty('--editor-fg', colors.foreground);
-    // The editor's card takes the code's background, so the tabs and the code are one surface.
+    // The editor's card takes the code's colours, so the tabs and the code are one surface.
     document.documentElement.style.setProperty('--editor-bg', colors.background);
+    document.documentElement.style.setProperty('--editor-fg', colors.foreground);
     setEditorColors(colors);
     requestAnimationFrame(() => minimap.themeChanged());
   }

@@ -62,30 +62,60 @@ test('closing a tab stops its program', async ({ api, workspace: ws, launch }) =
   await expect.poll(running).toBe(0);
 });
 
-test('switching to Ace in dark mode never gives the tabs a light background', async ({ api, workspace: ws, launch }) => {
+for (const [target, theme, final] of [
+  ['ace', 'default', 'rgb(40, 44, 52)'], // One Dark
+  ['codemirror', 'monokai', 'rgb(39, 40, 34)'],
+] as const) {
+  test(`switching to ${target} gives the tabs its theme's colour straight away, nothing in between`, async ({
+    api,
+    workspace: ws,
+    launch,
+  }) => {
+    ws.put('a.cpp', 'int main() {}\n');
+    await api.settings((s) => {
+      s.editor.engine = 'monaco';
+      s.editor.theme = 'dark';
+      s.editor.colorThemes = theme === 'default' ? {} : { [target]: theme };
+    });
+    const page = await launch();
+    await openFile(page, 'a.cpp');
+    const editorBg = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--editor-bg'));
+    await expect.poll(editorBg).not.toBe('');
+    // Every background the editor card (and so the tabs) is given from here on.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { seen: string[] }).seen = seen;
+      new MutationObserver(() => seen.push(document.documentElement.style.getPropertyValue('--editor-bg'))).observe(
+        document.documentElement,
+        {
+          attributes: true,
+          attributeFilter: ['style'],
+        },
+      );
+    });
+    const before = await editorBg();
+    await page.locator('.status-engine').click();
+    await page.locator('.popup-item', { hasText: new RegExp(`^${target === 'ace' ? 'Ace' : 'CodeMirror'}`) }).click();
+    await expect.poll(editorBg).toBe(final);
+    const seen = await page.evaluate(() => [...new Set((window as unknown as { seen: string[] }).seen)]);
+    expect(seen.filter((c) => c !== before)).toEqual([final]);
+  });
+}
+
+test('the tabs take the editor theme’s text colour, not the app’s', async ({ api, workspace: ws, launch }) => {
   ws.put('a.cpp', 'int main() {}\n');
   await api.settings((s) => {
     s.editor.engine = 'monaco';
-    s.editor.theme = 'dark';
+    s.editor.theme = 'light'; // the app is light…
+    s.editor.colorThemes = { monaco: 'dark-2026' }; // …and the code dark
   });
   const page = await launch();
   await openFile(page, 'a.cpp');
-  // Every background the editor card (and so the tabs) is given from here on.
-  await page.evaluate(() => {
-    const seen: string[] = [];
-    (window as unknown as { seen: string[] }).seen = seen;
-    new MutationObserver(() => seen.push(document.documentElement.style.getPropertyValue('--editor-bg'))).observe(
-      document.documentElement,
-      {
-        attributes: true,
-        attributeFilter: ['style'],
-      },
-    );
-  });
-  await page.locator('.status-engine').click();
-  await page.locator('.popup-item', { hasText: /^Ace/ }).click();
-  await expect(page.locator('.ace_editor.ace_dark')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--editor-bg'))).toBe('rgb(40, 44, 52)');
-  const seen = await page.evaluate(() => [...new Set((window as unknown as { seen: string[] }).seen)]);
-  expect(seen).not.toContain('rgb(255, 255, 255)');
+  const lightness = (selector: string, prop: 'color' | 'backgroundColor') =>
+    page.locator(selector).evaluate((el, p) => {
+      const [r, g, b] = (getComputedStyle(el)[p].match(/[\d.]+/g) ?? []).map(Number);
+      return (r * 299 + g * 587 + b * 114) / 1000 / 255;
+    }, prop);
+  await expect.poll(() => lightness('.editor-area', 'backgroundColor')).toBeLessThan(0.3);
+  expect(await lightness('.tab.active .tab-name', 'color')).toBeGreaterThan(0.7);
 });

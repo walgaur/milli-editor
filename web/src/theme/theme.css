@@ -131,6 +131,7 @@
      background and font (terminalPanel.ts). */
   --font-code: var(--font-mono);
   --editor-bg: var(--surface);
+  --editor-fg: var(--text);
   --editor-font-size: 14px;
   --editor-tab-size: 4;
   --term-bg: var(--surface);
