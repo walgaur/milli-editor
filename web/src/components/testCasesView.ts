@@ -3,7 +3,7 @@
 // expected output side by side (stacked when narrow) below it (top section), and its
 // output, compared with the expected output (bottom section). The panel layout (section
 // sizes, folding) is the same as plain STDIN/STDOUT; iopanel swaps the contents.
-import type { RunResult, TestCase } from '../api/types';
+import type { TestCase } from '../api/types';
 import { MAX_TEST_CASE_BYTES, MAX_TEST_CASES } from '../api/types';
 import { activeTab, DEFAULT_LAYOUT, runOf, store } from '../state/appState';
 import { bindingFor, formatCombo } from '../state/keybindings';
@@ -19,23 +19,20 @@ import {
   type FileCases,
   fileCases,
   keepMyCases,
-  type OutputSegment,
   onCasesChange,
   reloadCases,
   selectCase,
   updateCase,
   useSavedCases,
 } from '../state/testcases';
-import { type Comparison, compareOutput, normalizedLines } from '../util/compare';
 import { h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { icon } from '../util/icons';
 import { clamp, makeResizable } from '../util/resize';
+import { appendSegment, isScrolledToBottom, lineCount, linesView, MAX_LINES_VIEW, metaText, scrollToFirst } from './caseLines';
+import { caseMark, summaryDetail, summaryText, summaryTone, type Verdict, verdictOf } from './caseVerdicts';
 import { type MenuEntry, showMenu } from './menu';
-import { statusLabel, type Tone } from './runView';
-
-/** Output longer than this many lines is shown as plain text (the summary still says where it differs). */
-const MAX_LINES_VIEW = 5000;
+import { statusLabel } from './runView';
 
 /** The input's width next to the expected output can be dragged between these (percent). */
 const MIN_CASE_SPLIT = 20;
@@ -58,46 +55,6 @@ export interface CasesView {
   body: HTMLElement;
   /** Call when test case mode is switched on or the panel becomes visible. */
   refresh(): void;
-}
-
-export type VerdictKind = 'none' | 'queued' | 'running' | 'pass' | 'fail' | 'error' | 'stopped';
-
-export interface Verdict {
-  kind: VerdictKind;
-  label: string;
-  tone: Tone;
-  cmp: Comparison | null;
-}
-
-const comparisons = new WeakMap<CaseOutcome, Comparison>();
-
-/** A case's verdict from its last run (judged against the case as it was then). */
-function verdictOf(o: CaseOutcome | undefined): Verdict {
-  if (!o) return { kind: 'none', label: 'Not run', tone: 'muted', cmp: null };
-  if (o.state === 'queued') return { kind: 'queued', label: 'Waiting…', tone: 'muted', cmp: null };
-  if (o.state === 'running') return { kind: 'running', label: 'Running…', tone: 'running', cmp: null };
-  const r = o.result;
-  if (!r) return { kind: 'none', label: 'Not run', tone: 'muted', cmp: null };
-  if (r.status === 'stopped') return { kind: 'stopped', label: 'Stopped', tone: 'muted', cmp: null };
-  if (r.status !== 'success') {
-    const s = statusLabel(r.status);
-    return { kind: 'error', label: s.label, tone: s.tone === 'ok' ? 'error' : s.tone, cmp: null };
-  }
-  // Judged against the expected output the case had when it ran, not what's typed since. An
-  // empty one expects no output: printing anything is a wrong answer.
-  let cmp = comparisons.get(o);
-  if (!cmp) {
-    cmp = compareOutput(o.stdout, o.ranWith.expected);
-    comparisons.set(o, cmp);
-  }
-  return cmp.pass ? { kind: 'pass', label: 'Passed', tone: 'ok', cmp } : { kind: 'fail', label: 'Wrong answer', tone: 'error', cmp };
-}
-
-/** While a case runs or waits its turn, a small spinner after its name; its result colours the tab. */
-function caseMark(kind: VerdictKind): HTMLElement | null {
-  return kind === 'running'
-    ? h('span', { class: 'case-mark', attrs: { 'aria-hidden': 'true' } }, [h('span', { class: 'runs-spinner' })])
-    : null;
 }
 
 /** `onTitle` is called when the input section's title (the selected case) changes. */
@@ -329,7 +286,7 @@ export function createCasesView(onTitle: () => void): CasesView {
         ? [
             path,
             e.selected,
-            summaryText(e),
+            summaryText(e, runOf(path)),
             summaryTone(e),
             ...e.cases.map(
               (c) =>
@@ -376,61 +333,11 @@ export function createCasesView(onTitle: () => void): CasesView {
         queueMicrotask(() => scrollIntoRow(tabs, tab));
       }
     });
-    summary.textContent = summaryText(e);
+    summary.textContent = summaryText(e, runOf(path));
     summary.title = summaryDetail(e);
     summary.className = `case-summary ${summaryTone(e)}`;
     queueMicrotask(fadeEdges);
     onTitle();
-  }
-
-  function summaryText(e: FileCases): string {
-    const run = runOf(path);
-    if (run.running && run.cases) {
-      const all = e.cases.filter((c) => e.outcomes.has(c.id));
-      const at = all.findIndex((c) => e.outcomes.get(c.id)?.state === 'running');
-      if (run.phase === 'compiling' || at < 0) return run.phase === 'compiling' ? 'Compiling…' : 'Running…';
-      return `Running ${at + 1} of ${all.length}…`;
-    }
-    if (e.compile?.failure) return statusLabel(e.compile.failure.status).label;
-    let checked = 0;
-    let passed = 0;
-    let maxMs = -1;
-    for (const c of e.cases) {
-      const o = e.outcomes.get(c.id);
-      const v = verdictOf(o);
-      if (v.kind === 'pass' || v.kind === 'fail' || v.kind === 'error') checked++;
-      if (v.kind === 'pass') passed++;
-      if (o?.result?.runTimeMs != null) maxMs = Math.max(maxMs, o.result.runTimeMs);
-    }
-    const parts: string[] = [];
-    if (checked > 0) parts.push(`${passed}/${checked} passed`);
-    const notRun = e.cases.filter((c) => verdictOf(e.outcomes.get(c.id)).kind === 'none').length;
-    if (notRun > 0 && (checked > 0 || maxMs >= 0)) parts.push(`${notRun} not run`);
-    return parts.join(' · ');
-  }
-
-  /** The summary's tooltip: the slowest time and the most memory of the last results. */
-  function summaryDetail(e: FileCases): string {
-    let slowest: RunResult | null = null;
-    let biggest: RunResult | null = null;
-    for (const c of e.cases) {
-      const r = e.outcomes.get(c.id)?.result;
-      if (r?.runTimeMs != null && (slowest?.runTimeMs == null || r.runTimeMs > slowest.runTimeMs)) slowest = r;
-      if (r?.peakMemoryBytes != null && (biggest?.peakMemoryBytes == null || r.peakMemoryBytes > biggest.peakMemoryBytes)) biggest = r;
-    }
-    const parts: string[] = [];
-    if (slowest?.runTimeMs != null) parts.push(`Slowest: ${formatMs(slowest.runTimeMs)}`);
-    const peak = biggest ? formatPeak(biggest) : null;
-    if (peak) parts.push(`Most memory: ${peak}`);
-    return parts.join(' · ');
-  }
-
-  function summaryTone(e: FileCases): string {
-    if (e.compile?.failure) return 'error';
-    const vs = e.cases.map((c) => verdictOf(e.outcomes.get(c.id)).kind);
-    if (vs.some((k) => k === 'fail' || k === 'error')) return 'error';
-    if (vs.some((k) => k === 'pass')) return 'ok';
-    return '';
   }
 
   function syncInput(): void {
@@ -735,89 +642,4 @@ export function createCasesView(onTitle: () => void): CasesView {
   }
 
   return { bar, inputActions, input, title, outputText, status, meta, body, refresh };
-}
-
-// ---------------------------------------------------------------- helpers
-
-function appendSegment(pre: HTMLElement, s: OutputSegment): void {
-  if (s.stream === 'stdout') {
-    pre.append(s.data);
-    return;
-  }
-  const last = pre.lastChild;
-  if (last instanceof HTMLElement && last.className === 'console-stderr') last.append(s.data);
-  else pre.append(h('span', { class: 'console-stderr', text: s.data }));
-}
-
-/** Text as numbered lines, with differing lines marked and the first difference underlined. */
-function linesView(text: string, cmp: Comparison, side: 'actual' | 'expected'): HTMLElement {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
-  const shown = normalizedLines(text).length;
-  const view = h('div', { class: `case-lines ${side}` });
-  lines.forEach((line, i) => {
-    const marked = cmp.marked.has(i);
-    const content = h('span', { class: 'case-line-text' });
-    const span = cmp.first?.line === i ? (side === 'actual' ? cmp.first.actual : cmp.first.expected) : null;
-    if (span && span.end > span.start) {
-      content.append(
-        line.slice(0, span.start),
-        h('span', { class: 'case-char-diff', text: line.slice(span.start, span.end) }),
-        line.slice(span.end),
-      );
-    } else if (span) {
-      // Same text up to here, but one line is longer: mark where the shorter one ends.
-      content.append(line.slice(0, span.start), h('span', { class: 'case-char-gap' }), line.slice(span.start));
-    } else {
-      content.textContent = line;
-    }
-    view.append(
-      h('div', { class: `case-line${marked ? ' diff' : ''}${cmp.first?.line === i ? ' first' : ''}` }, [
-        h('span', { class: 'case-line-no', text: String(i + 1) }),
-        content,
-      ]),
-    );
-  });
-  // Where one side has fewer lines than the other, say so at the first missing line.
-  const first = cmp.first?.line;
-  if (first !== undefined && first >= shown) {
-    view.append(
-      h('div', { class: 'case-line diff first missing' }, [
-        h('span', { class: 'case-line-no', text: String(first + 1) }),
-        h('span', { class: 'case-line-text', text: side === 'actual' ? 'output ends here' : 'expected output ends here' }),
-      ]),
-    );
-  }
-  if (side === 'actual') queueMicrotask(() => view.querySelector('.case-line.first')?.scrollIntoView({ block: 'nearest' }));
-  return view;
-}
-
-function lineCount(text: string): number {
-  let n = 1;
-  for (let i = text.indexOf('\n'); i >= 0 && n <= MAX_LINES_VIEW; i = text.indexOf('\n', i + 1)) n++;
-  return n;
-}
-
-/** Scrolls a container (only it) so the first differing line of `lines` is in view. */
-function scrollToFirst(container: HTMLElement, lines: HTMLElement): void {
-  const first = lines.querySelector<HTMLElement>('.case-line.first');
-  if (!first) return;
-  const top = first.offsetTop; // the container is positioned, so this is relative to it
-  if (top < container.scrollTop || top + first.offsetHeight > container.scrollTop + container.clientHeight) {
-    container.scrollTop = Math.max(0, top - container.clientHeight / 3);
-  }
-}
-
-function metaText(r: RunResult | null): string {
-  if (!r) return '';
-  const parts: string[] = [];
-  if (r.runTimeMs !== null) parts.push(formatMs(r.runTimeMs));
-  const peak = formatPeak(r);
-  if (peak) parts.push(peak);
-  if (r.exitCode !== null && r.exitCode !== 0) parts.push(`exit code ${r.exitCode}`);
-  return parts.join(' · ');
-}
-
-function isScrolledToBottom(el: HTMLElement): boolean {
-  return el.scrollHeight - el.scrollTop - el.clientHeight < 24;
 }
