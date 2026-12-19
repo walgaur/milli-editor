@@ -156,20 +156,38 @@ func Defaults(langDefaults map[string]string) api.Settings {
 	}
 }
 
-// A rule checks one part of the settings (validate, for a page's save) and puts it right
+// A rule is one setting: where it is (its path in the JSON document, "editor.fontSize"),
+// what it accepts, how to check it (validate, for a page's save) and how to put it right
 // (repair, for a file that may have been edited by hand). Repair must leave something
-// validate accepts.
+// validate accepts. The page gets every rule's path, kind and limits (settingsRules.gen.ts).
 type rule struct {
+	path string
+	kind ruleKind
+	// What a number, choice or text accepts (the others: nothing here).
+	limits   Range
+	values   any    // a choice's values ([]string or []int)
+	re       string // a text's pattern
 	validate func(s *api.Settings) error
 	repair   func(s, def *api.Settings)
 }
 
-// number: a whole number in a range; out of range is clamped.
-func number(name string, r Range, field func(*api.Settings) *int) rule {
+// ruleKind is what kind of value a setting is, and so how it's checked.
+type ruleKind string
+
+const (
+	kindNumber  ruleKind = "number"  // a whole number in a range; out of range is clamped
+	kindChoice  ruleKind = "choice"  // one of a list; anything else becomes the default
+	kindText    ruleKind = "text"    // text matching a pattern; anything else becomes the default
+	kindToggle  ruleKind = "toggle"  // on or off: anything goes
+	kindSpecial ruleKind = "special" // a list or map with its own checks (written out below, and on the page)
+)
+
+func number(path string, r Range, field func(*api.Settings) *int) rule {
 	return rule{
+		path: path, kind: kindNumber, limits: r,
 		validate: func(s *api.Settings) error {
 			if !r.contains(*field(s)) {
-				return fmt.Errorf("%s must be between %d and %d", name, r.Min, r.Max)
+				return fmt.Errorf("%s must be between %d and %d", path, r.Min, r.Max)
 			}
 			return nil
 		},
@@ -177,12 +195,12 @@ func number(name string, r Range, field func(*api.Settings) *int) rule {
 	}
 }
 
-// choice: one of a list; anything else becomes the default.
-func choice[T comparable](name string, values []T, field func(*api.Settings) *T) rule {
+func choice[T comparable](path string, values []T, field func(*api.Settings) *T) rule {
 	return rule{
+		path: path, kind: kindChoice, values: values,
 		validate: func(s *api.Settings) error {
 			if !slices.Contains(values, *field(s)) {
-				return fmt.Errorf("%s must be one of %v", name, values)
+				return fmt.Errorf("%s must be one of %v", path, values)
 			}
 			return nil
 		},
@@ -194,12 +212,12 @@ func choice[T comparable](name string, values []T, field func(*api.Settings) *T)
 	}
 }
 
-// text: text matching a pattern; anything else becomes the default.
-func text(name string, re *regexp.Regexp, field func(*api.Settings) *string) rule {
+func text(path string, re *regexp.Regexp, field func(*api.Settings) *string) rule {
 	return rule{
+		path: path, kind: kindText, re: re.String(),
 		validate: func(s *api.Settings) error {
 			if !re.MatchString(*field(s)) {
-				return fmt.Errorf("%s: %q isn't allowed", name, *field(s))
+				return fmt.Errorf("%s: %q isn't allowed", path, *field(s))
 			}
 			return nil
 		},
@@ -211,41 +229,66 @@ func text(name string, re *regexp.Regexp, field func(*api.Settings) *string) rul
 	}
 }
 
-// rules lists every setting once.
+func toggle(path string) rule {
+	return rule{
+		path: path, kind: kindToggle,
+		validate: func(*api.Settings) error { return nil },
+		repair:   func(_, _ *api.Settings) {},
+	}
+}
+
+// lowerCase stores a text setting in lower case (after its own repair).
+func lowerCase(r rule, field func(*api.Settings) *string) rule {
+	repair := r.repair
+	r.repair = func(s, def *api.Settings) {
+		repair(s, def)
+		*field(s) = strings.ToLower(*field(s))
+	}
+	return r
+}
+
+// rules lists every setting once (TestRulesCoverEverySetting checks that none is missing).
 var rules = []rule{
 	number("editor.fontSize", Rules.FontSize, func(s *api.Settings) *int { return &s.Editor.FontSize }),
 	choice("editor.theme", Rules.Themes, func(s *api.Settings) *string { return &s.Editor.Theme }),
+	colorThemesRule,
+	toggle("editor.wordWrap"),
 	choice("editor.tabSize", Rules.TabSizes, func(s *api.Settings) *int { return &s.Editor.TabSize }),
 	choice("editor.engine", Rules.Engines, func(s *api.Settings) *string { return &s.Editor.Engine }),
-	choice("editor.autoSave", Rules.AutoSaves, func(s *api.Settings) *string { return &s.Editor.AutoSave }),
-	number("editor.autoSaveDelay", Rules.AutoSaveDelay, func(s *api.Settings) *int { return &s.Editor.AutoSaveDelay }),
+	toggle("editor.smoothCaret"),
+	toggle("editor.minimap"),
 	text("editor.fontFamily", fontFamily, func(s *api.Settings) *string { return &s.Editor.FontFamily }),
+	toggle("editor.showSystemUsage"),
+	toggle("editor.gitChanges"),
+	lowerCase(text("editor.accent", accentColour, func(s *api.Settings) *string { return &s.Editor.Accent }),
+		func(s *api.Settings) *string { return &s.Editor.Accent }),
+	statusBarRule,
 	text("editor.uiFont", fontFamily, func(s *api.Settings) *string { return &s.Editor.UIFont }),
 	number("editor.uiFontSize", Rules.UIFontSize, func(s *api.Settings) *int { return &s.Editor.UIFontSize }),
-	text("editor.accent", accentColour, func(s *api.Settings) *string { return &s.Editor.Accent }),
-	{ // stored in lower case
-		validate: func(*api.Settings) error { return nil },
-		repair:   func(s, _ *api.Settings) { s.Editor.Accent = strings.ToLower(s.Editor.Accent) },
-	},
-	colorThemesRule,
-	statusBarRule,
+	choice("editor.autoSave", Rules.AutoSaves, func(s *api.Settings) *string { return &s.Editor.AutoSave }),
+	number("editor.autoSaveDelay", Rules.AutoSaveDelay, func(s *api.Settings) *int { return &s.Editor.AutoSaveDelay }),
+	languagesRule,
 	number("limits.memoryLimitMB", Rules.MemoryLimitMB, func(s *api.Settings) *int { return &s.Limits.MemoryLimitMB }),
 	number("limits.outputLimitMB", Rules.OutputLimitMB, func(s *api.Settings) *int { return &s.Limits.OutputLimitMB }),
-	number("access.signOutAfter", Rules.SignOutAfter, func(s *api.Settings) *int { return &s.Access.SignOutAfter }),
+	toggle("terminal.enabled"),
+	toggle("terminal.allowRemote"),
 	choice("terminal.mode", Rules.TerminalModes, func(s *api.Settings) *string { return &s.Terminal.Mode }),
-	number("terminal.fontSize", Rules.FontSize, func(s *api.Settings) *int { return &s.Terminal.FontSize }),
+	shellRule,
 	text("terminal.fontFamily", fontFamily, func(s *api.Settings) *string { return &s.Terminal.FontFamily }),
+	number("terminal.fontSize", Rules.FontSize, func(s *api.Settings) *int { return &s.Terminal.FontSize }),
 	choice("terminal.colorTheme", Rules.TerminalThemes, func(s *api.Settings) *string { return &s.Terminal.ColorTheme }),
 	choice("terminal.cursorStyle", Rules.TerminalCursors, func(s *api.Settings) *string { return &s.Terminal.CursorStyle }),
+	toggle("terminal.cursorBlink"),
+	toggle("terminal.copyOnSelect"),
 	number("terminal.scrollback", Rules.Scrollback, func(s *api.Settings) *int { return &s.Terminal.Scrollback }),
-	shellRule,
-	languagesRule,
+	number("access.signOutAfter", Rules.SignOutAfter, func(s *api.Settings) *int { return &s.Access.SignOutAfter }),
 	keybindingsRule,
 }
 
 // colorThemesRule: the colour theme picked per engine (engine id → theme id). The page
 // owns each engine's catalog and falls back to "default" for an id it doesn't know.
 var colorThemesRule = rule{
+	path: "editor.colorThemes", kind: kindSpecial,
 	validate: func(s *api.Settings) error {
 		var errs []error
 		for engine, id := range s.Editor.ColorThemes {
@@ -268,6 +311,7 @@ var colorThemesRule = rule{
 
 // statusBarRule: the status bar items turned off.
 var statusBarRule = rule{
+	path: "editor.statusBarHidden", kind: kindSpecial,
 	validate: func(s *api.Settings) error {
 		if len(s.Editor.StatusBarHidden) > Rules.MaxStatusHide {
 			return fmt.Errorf("editor.statusBarHidden: at most %d items", Rules.MaxStatusHide)
@@ -292,6 +336,7 @@ var statusBarRule = rule{
 
 // shellRule: the terminal's shell is one line ("" = the login shell).
 var shellRule = rule{
+	path: "terminal.shell", kind: kindSpecial,
 	validate: func(s *api.Settings) error {
 		if len(s.Terminal.Shell) > Rules.MaxShellLength || strings.ContainsAny(s.Terminal.Shell, "\x00\n\r") {
 			return errors.New("terminal.shell must be a single line")
@@ -308,6 +353,7 @@ var shellRule = rule{
 
 // keybindingsRule: shortcuts the user changed, action id → key combo ("" unbinds it).
 var keybindingsRule = rule{
+	path: "keybindings", kind: kindSpecial,
 	validate: func(s *api.Settings) error {
 		if len(s.Keybindings) > Rules.MaxKeybindings {
 			return fmt.Errorf("keybindings: at most %d", Rules.MaxKeybindings)

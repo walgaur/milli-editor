@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -211,4 +213,84 @@ func TestAutoSaveDefault(t *testing.T) {
 	if s.Editor.UIFontSize != defaultUIFontSize {
 		t.Errorf("the app's font size = %d, want the default", s.Editor.UIFontSize)
 	}
+}
+
+// Every setting has exactly one rule, under its own path: a new field in api.Settings
+// without a rule (or a rule naming a field that's gone) fails here. And a rule's checks
+// work on the field its path names.
+func TestRulesCoverEverySetting(t *testing.T) {
+	fields := settingPaths(reflect.TypeFor[api.Settings](), "")
+	seen := map[string]bool{}
+	for _, r := range rules {
+		if seen[r.path] {
+			t.Errorf("%s has two rules", r.path)
+		}
+		seen[r.path] = true
+		if !slices.Contains(fields, r.path) {
+			t.Errorf("rule %q: api.Settings has no such field", r.path)
+		}
+	}
+	for _, f := range fields {
+		if !seen[f] {
+			t.Errorf("%s has no rule: add one to rules in rules.go", f)
+		}
+	}
+
+	// A wrong value at the rule's path is put right by the rule's repair.
+	def := Defaults(testLangs)
+	for _, r := range rules {
+		s := Defaults(testLangs)
+		v, want := fieldAt(&s, r.path), fieldAt(&def, r.path).Interface()
+		switch r.kind {
+		case kindNumber:
+			v.SetInt(int64(r.limits.Max) + 1000)
+			want = r.limits.Max
+		case kindChoice:
+			if v.Kind() == reflect.Int {
+				v.SetInt(-7)
+			} else {
+				v.SetString("not one of them")
+			}
+		case kindText:
+			v.SetString("\x00{not allowed")
+		default:
+			continue
+		}
+		r.repair(&s, &def)
+		if got := fieldAt(&s, r.path).Interface(); got != want {
+			t.Errorf("%s: repair left %v, want %v (does the rule change another field?)", r.path, got, want)
+		}
+	}
+}
+
+// settingPaths lists the JSON paths of a settings type's leaf fields ("editor.fontSize"): its
+// fields that aren't themselves groups of settings. Version isn't a setting.
+func settingPaths(t reflect.Type, prefix string) []string {
+	var out []string
+	for f := range t.Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "version" {
+			continue
+		}
+		if f.Type.Kind() == reflect.Struct {
+			out = append(out, settingPaths(f.Type, prefix+name+".")...)
+		} else {
+			out = append(out, prefix+name)
+		}
+	}
+	return out
+}
+
+// fieldAt is the field of s at a JSON path ("terminal.fontSize").
+func fieldAt(s *api.Settings, path string) reflect.Value {
+	v := reflect.ValueOf(s).Elem()
+	for name := range strings.SplitSeq(path, ".") {
+		for f := range v.Type().Fields() {
+			if tag, _, _ := strings.Cut(f.Tag.Get("json"), ","); tag == name {
+				v = v.FieldByIndex(f.Index)
+				break
+			}
+		}
+	}
+	return v
 }

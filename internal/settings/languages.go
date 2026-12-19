@@ -13,6 +13,7 @@ import (
 // languagesRule checks each language's settings: the programs added (Paths), the version
 // picked (Program) and the folders to skip (Skip). Flags are free text.
 var languagesRule = rule{
+	path: "languages", kind: kindSpecial,
 	validate: func(s *api.Settings) error {
 		var errs []error
 		for id, ls := range s.Languages {
