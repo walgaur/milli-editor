@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"milli/internal/api"
+	"milli/internal/testcases"
 )
 
 // FolderStore persists the folder to reopen and the recently opened folders.
@@ -52,7 +53,7 @@ var errNoCases = errors.New("test cases aren't kept here")
 
 // CasesDir is Milli's folder inside an open folder (its test cases are in .milli/tests).
 // It's hidden in the file tree and quick open, and files in it have no test cases.
-const CasesDir = ".milli"
+const CasesDir = testcases.FolderDir
 
 // maxRecentShown is how many recent folders Info lists.
 const maxRecentShown = 8

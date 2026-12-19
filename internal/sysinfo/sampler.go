@@ -5,6 +5,7 @@ package sysinfo
 
 import (
 	"context"
+	"math"
 	"runtime"
 	"sync"
 	"time"
@@ -112,7 +113,7 @@ func cpuPercent(prevp **cpuTimes) float64 {
 		return 0
 	}
 	busy := float64(now.busy - min(prev.busy, now.busy))
-	return round1(clamp(busy/float64(now.total-prev.total)*100, 0, 100))
+	return round1(min(max(busy/float64(now.total-prev.total)*100, 0), 100))
 }
 
 // folderStats returns the open folder's size. It is measured in the background: at once
@@ -144,6 +145,4 @@ func (s *Sampler) folderStats() *api.FolderStats {
 	return &f
 }
 
-func round1(v float64) float64 { return float64(int64(v*10+0.5)) / 10 }
-
-func clamp(v, lo, hi float64) float64 { return min(max(v, lo), hi) }
+func round1(v float64) float64 { return math.Round(v*10) / 10 }

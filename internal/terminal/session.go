@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+
+	"milli/internal/process"
 )
 
 // Session is one running terminal.
@@ -148,22 +150,10 @@ func (s *Session) killSession() {
 	}
 }
 
-// sessionOf is a process's session id (field 6 of /proc/<pid>/stat), or 0.
+// sessionOf is a process's session id, or 0.
 func sessionOf(pid int) int {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-	if err != nil {
-		return 0
-	}
-	i := bytes.LastIndexByte(data, ')') // the name (field 2) may hold spaces
-	if i < 0 {
-		return 0
-	}
-	f := strings.Fields(string(data[i+1:])) // fields from 3 on
-	if len(f) < 4 {
-		return 0
-	}
-	sid, _ := strconv.Atoi(f[3])
-	return sid
+	st, _ := process.ReadStat(pid)
+	return st.Session
 }
 
 // exitStatus is the shell's exit status, once it has exited.

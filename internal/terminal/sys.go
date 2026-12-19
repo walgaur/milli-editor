@@ -17,7 +17,7 @@ func newID() string {
 // setSize and foreground use the descriptor without (*os.File).Fd, which would switch the
 // pseudo-terminal to blocking reads that closing it no longer interrupts.
 func setSize(f *os.File, cols, rows int) error {
-	ws := struct{ rows, cols, x, y uint16 }{uint16(clamp(rows, 2, 1000)), uint16(clamp(cols, 2, 1000)), 0, 0}
+	ws := struct{ rows, cols, x, y uint16 }{uint16(min(max(rows, 2), 1000)), uint16(min(max(cols, 2), 1000)), 0, 0}
 	return ioctl(f, syscall.TIOCSWINSZ, unsafe.Pointer(&ws))
 }
 
@@ -43,5 +43,3 @@ func ioctl(f *os.File, req uintptr, arg unsafe.Pointer) error {
 	}
 	return nil
 }
-
-func clamp(v, lo, hi int) int { return min(max(v, lo), hi) }

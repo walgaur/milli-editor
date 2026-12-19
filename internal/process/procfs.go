@@ -70,7 +70,7 @@ func groupMembers(pgid int) []int {
 		if err != nil {
 			continue
 		}
-		if st, ok := parseStat(data); ok && st.pgrp == pgid {
+		if st, ok := parseStat(data); ok && st.Pgrp == pgid {
 			if pid, err := strconv.Atoi(name); err == nil {
 				pids = append(pids, pid)
 			}
@@ -104,44 +104,57 @@ func usageOf(pids []int) Usage {
 	var u Usage
 	var ticks int64
 	for _, pid := range pids {
-		data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-		if err != nil {
-			continue
-		}
-		if st, ok := parseStat(data); ok {
-			u.MemoryBytes += st.rssPages * pageSize
-			ticks += st.cpuTicks
+		if st, ok := ReadStat(pid); ok {
+			u.MemoryBytes += st.RSSPages * pageSize
+			ticks += st.CPUTicks
 		}
 	}
 	u.CPUTime = time.Duration(ticks) * time.Second / clockTicks
 	return u
 }
 
-type procStat struct {
-	pgrp     int
-	rssPages int64
-	cpuTicks int64 // utime + stime
+// Stat is what Milli reads from /proc/<pid>/stat.
+type Stat struct {
+	PPID     int   // field 4
+	Pgrp     int   // field 5
+	Session  int   // field 6
+	CPUTicks int64 // utime + stime (fields 14, 15), in clockTicks
+	RSSPages int64 // field 24
 }
 
-// parseStat extracts pgrp (field 5), utime and stime (14, 15) and rss (24) from
-// /proc/<pid>/stat. The command name (field 2) may contain spaces and parentheses, so
-// parsing starts after the last ')'.
-func parseStat(data []byte) (procStat, bool) {
+// ReadStat reads a process's /proc/<pid>/stat; false if it's gone or unreadable.
+func ReadStat(pid int) (Stat, bool) {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return Stat{}, false
+	}
+	return parseStat(data)
+}
+
+// parseStat reads /proc/<pid>/stat's content. The command name (field 2) may contain
+// spaces and parentheses, so parsing starts after the last ')'.
+func parseStat(data []byte) (Stat, bool) {
 	i := bytes.LastIndexByte(data, ')')
 	if i < 0 {
-		return procStat{}, false
+		return Stat{}, false
 	}
 	fields := bytes.Fields(data[i+1:])
 	// fields[0] is field 3 (state), so field N is fields[N-3].
 	if len(fields) < 22 {
-		return procStat{}, false
+		return Stat{}, false
 	}
-	pg, err1 := strconv.Atoi(string(fields[2]))
-	utime, err2 := strconv.ParseInt(string(fields[11]), 10, 64)
-	stime, err3 := strconv.ParseInt(string(fields[12]), 10, 64)
-	rss, err4 := strconv.ParseInt(string(fields[21]), 10, 64)
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
-		return procStat{}, false
+	ok := true
+	num := func(n int) int64 {
+		v, err := strconv.ParseInt(string(fields[n-3]), 10, 64)
+		ok = ok && err == nil
+		return v
 	}
-	return procStat{pgrp: pg, rssPages: rss, cpuTicks: utime + stime}, true
+	st := Stat{
+		PPID:     int(num(4)),
+		Pgrp:     int(num(5)),
+		Session:  int(num(6)),
+		CPUTicks: num(14) + num(15),
+		RSSPages: num(24),
+	}
+	return st, ok
 }

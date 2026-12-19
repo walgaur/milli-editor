@@ -1,7 +1,6 @@
 package tray
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -21,6 +20,7 @@ import (
 	"milli/internal/address"
 	"milli/internal/api"
 	"milli/internal/instance"
+	"milli/internal/process"
 	"milli/internal/service"
 	"milli/internal/settings"
 )
@@ -58,23 +58,10 @@ func reapIfMine(pid int) {
 	}()
 }
 
-// parentOf is a process's parent's id (0 if it can't be read): /proc/<pid>/stat's fourth
-// field, after the command name in parentheses (which may hold anything).
+// parentOf is a process's parent's id (0 if it can't be read).
 func parentOf(pid int) int {
-	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
-	if err != nil {
-		return 0
-	}
-	i := bytes.LastIndexByte(data, ')')
-	if i < 0 {
-		return 0
-	}
-	fields := strings.Fields(string(data[i+1:]))
-	if len(fields) < 2 {
-		return 0
-	}
-	ppid, _ := strconv.Atoi(fields[1])
-	return ppid
+	st, _ := process.ReadStat(pid)
+	return st.PPID
 }
 
 var _ Controller = (*Milli)(nil)
