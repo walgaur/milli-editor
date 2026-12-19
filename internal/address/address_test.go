@@ -89,3 +89,23 @@ func TestLinks(t *testing.T) {
 		t.Errorf("Links(0.0.0.0) = %v, want localhost last", all)
 	}
 }
+
+// The link from this machine: localhost when any loopback reaches Milli, else the one
+// address it listens on.
+func TestLocalURL(t *testing.T) {
+	for host, want := range map[string]string{
+		"":            "http://localhost:7070/",
+		"127.0.0.1":   "http://localhost:7070/",
+		"localhost":   "http://localhost:7070/",
+		"0.0.0.0":     "http://localhost:7070/",
+		"::":          "http://localhost:7070/",
+		"::1":         "http://[::1]:7070/",
+		"[::1]":       "http://[::1]:7070/",
+		"192.168.1.5": "http://192.168.1.5:7070/",
+		"127.0.0.2":   "http://127.0.0.2:7070/",
+	} {
+		if got := LocalURL(host, 7070); got != want {
+			t.Errorf("LocalURL(%q) = %s, want %s", host, got, want)
+		}
+	}
+}

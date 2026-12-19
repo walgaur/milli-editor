@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,8 +61,9 @@ func (m *Milli) State() State {
 	if !ok {
 		return State{}
 	}
-	// On this machine, localhost is the link to open, unless Milli sits behind a domain.
-	link := address.URL(addr.Port)
+	// On this machine, localhost is the link to open (or the one address Milli listens on),
+	// unless Milli sits behind a domain.
+	link := address.LocalURL(addr.Host, addr.Port)
 	if addr.Public != nil {
 		link = addr.Links()[0]
 	}
@@ -118,12 +120,9 @@ func (m *Milli) call(addr instance.Address, token, method, path string, out any)
 }
 
 // apiBase is where the tray reaches the running Milli's API from this machine: loopback,
-// unless Milli listens on one specific address only.
+// unless Milli listens on one specific address only (::1 included).
 func apiBase(addr instance.Address) string {
-	host := "127.0.0.1"
-	if ip := net.ParseIP(strings.Trim(addr.Host, "[]")); !address.IsLocal(addr.Host) && ip != nil && !ip.IsUnspecified() {
-		host = ip.String()
-	}
+	host := cmp.Or(address.LocalHost(addr.Host), "127.0.0.1")
 	return "http://" + net.JoinHostPort(host, strconv.Itoa(addr.Port))
 }
 

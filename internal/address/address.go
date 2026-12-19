@@ -94,3 +94,27 @@ func primaryAddress() string {
 func URL(port int) string {
 	return fmt.Sprintf("http://localhost:%d/", port)
 }
+
+// LocalHost is the address to reach a Milli listening on host from this machine: "" when
+// any loopback address does (it listens on all of them, on every network, or on
+// 127.0.0.1), else the one address it listens on (::1, 127.0.0.2, 192.168.1.5).
+func LocalHost(host string) string {
+	h := strings.Trim(host, "[]")
+	if h == "" || strings.EqualFold(h, "localhost") {
+		return ""
+	}
+	ip := net.ParseIP(h)
+	if ip == nil || ip.IsUnspecified() || ip.Equal(net.IPv4(127, 0, 0, 1)) {
+		return ""
+	}
+	return ip.String()
+}
+
+// LocalURL is the link to open a Milli listening on host and port from this machine:
+// localhost, unless it listens on one address only.
+func LocalURL(host string, port int) string {
+	if h := LocalHost(host); h != "" {
+		return "http://" + net.JoinHostPort(h, strconv.Itoa(port)) + "/"
+	}
+	return URL(port)
+}

@@ -73,6 +73,8 @@ func TestAPIBase(t *testing.T) {
 		"::":        "http://127.0.0.1:7070",
 		"10.0.0.5":  "http://10.0.0.5:7070", // listening on that address only
 		"[fd00::1]": "http://[fd00::1]:7070",
+		"::1":       "http://[::1]:7070", // loopback, but only that one
+		"localhost": "http://127.0.0.1:7070",
 	} {
 		if got := apiBase(instance.Address{Host: host, Port: 7070}); got != want {
 			t.Errorf("apiBase(%s) = %s, want %s", host, got, want)
