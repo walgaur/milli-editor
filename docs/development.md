@@ -27,7 +27,7 @@ make build          # frontend + a self-contained binary at bin/milli
 
 ## Releasing
 
-Push a version tag; GitHub Actions tests, builds and creates a **draft** release with the `.rpm`, `.deb` and `.tar.gz` files and notes from the commit messages (`add …` → Features, `fix …` → Bug fixes). Add highlights, then publish.
+Push a version tag; GitHub Actions tests, builds and creates a **draft** release with the `.rpm`, `.deb` and `.tar.gz` files and notes from the commit messages, which follow Conventional Commits (`feat(scope): …` → Features, `fix(scope): …` → Bug fixes, the rest → Other changes). Add highlights, then publish.
 
 ```sh
 git tag -s v0.1.0 -m "Milli v0.1.0: …"

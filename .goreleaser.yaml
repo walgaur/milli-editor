@@ -103,7 +103,8 @@ checksum:
 snapshot:
   version_template: "{{ incpatch .Version }}-dev"
 
-# Release notes: the commits since the previous tag, grouped by their first word.
+# Release notes: the commits since the previous tag, grouped by their type (Conventional
+# Commits: feat(scope): …, fix(scope): …; older commits began with "add" or "fix").
 changelog:
   use: git
   sort: asc
@@ -112,7 +113,7 @@ changelog:
       - "^Merge "
   groups:
     - title: Features
-      regexp: '(?i)^add\b'
+      regexp: '(?i)^(feat|add)\b'
       order: 0
     - title: Bug fixes
       regexp: '(?i)^fix\b'
