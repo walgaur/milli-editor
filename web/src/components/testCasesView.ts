@@ -69,7 +69,7 @@ export interface Verdict {
   cmp: Comparison | null;
 }
 
-const comparisons = new WeakMap<CaseOutcome, { expected: string; cmp: Comparison }>();
+const comparisons = new WeakMap<CaseOutcome, Comparison>();
 
 /** A case's verdict from its last run (judged against the case as it was then). */
 function verdictOf(o: CaseOutcome | undefined): Verdict {
@@ -85,15 +85,12 @@ function verdictOf(o: CaseOutcome | undefined): Verdict {
   }
   // Judged against the expected output the case had when it ran, not what's typed since. An
   // empty one expects no output: printing anything is a wrong answer.
-  const expected = o.ranWith.expected;
-  let memo = comparisons.get(o);
-  if (!memo) {
-    memo = { expected, cmp: compareOutput(o.stdout, expected) };
-    comparisons.set(o, memo);
+  let cmp = comparisons.get(o);
+  if (!cmp) {
+    cmp = compareOutput(o.stdout, o.ranWith.expected);
+    comparisons.set(o, cmp);
   }
-  return memo.cmp.pass
-    ? { kind: 'pass', label: 'Passed', tone: 'ok', cmp: memo.cmp }
-    : { kind: 'fail', label: 'Wrong answer', tone: 'error', cmp: memo.cmp };
+  return cmp.pass ? { kind: 'pass', label: 'Passed', tone: 'ok', cmp } : { kind: 'fail', label: 'Wrong answer', tone: 'error', cmp };
 }
 
 /** While a case runs or waits its turn, a small spinner after its name; its result colours the tab. */

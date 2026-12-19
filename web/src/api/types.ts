@@ -36,6 +36,8 @@ export const ErrorCode = {
   NotSetUp: 'not_set_up',
   SignInExpired: 'sign_in_expired',
   Internal: 'internal_error',
+  /** Made by the page, not the server: the server couldn't be reached. */
+  Unreachable: 'network_error',
 } as const;
 
 /** GET /session: what signing in needs, and this browser's state. */

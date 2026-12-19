@@ -238,8 +238,7 @@
 
 /* Like VS Code (editor.fontLigatures defaults to false): <<, <=, ++ stay as typed. */
 .editor-host .cm-content,
-.editor-host .ace_editor,
-.editor-host .pce-root {
+.editor-host .ace_editor {
   font-variant-ligatures: none;
 }
 

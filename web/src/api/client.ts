@@ -124,7 +124,7 @@ async function request<T>(method: Method, path: string, body?: unknown, headers?
   try {
     res = await fetch(BASE + path, init);
   } catch {
-    throw new ApiError(0, 'network_error', 'Cannot reach the milli server. Is it still running?');
+    throw new ApiError(0, ErrorCode.Unreachable, 'Cannot reach the milli server. Is it still running?');
   }
 
   if (!res.ok && res.status !== 304) {

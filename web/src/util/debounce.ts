@@ -3,7 +3,6 @@
 export interface Debounced<A extends unknown[]> {
   (...args: A): void;
   flush(): void;
-  cancel(): void;
 }
 
 export function debounce<A extends unknown[]>(fn: (...args: A) => void, waitMs: number): Debounced<A> {
@@ -27,11 +26,6 @@ export function debounce<A extends unknown[]>(fn: (...args: A) => void, waitMs: 
   debounced.flush = () => {
     if (timer !== undefined) clearTimeout(timer);
     run();
-  };
-  debounced.cancel = () => {
-    if (timer !== undefined) clearTimeout(timer);
-    timer = undefined;
-    pending = undefined;
   };
   return debounced;
 }
