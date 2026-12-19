@@ -1,7 +1,7 @@
 // The Settings window's sections.
-import type { SettingsTab } from '../../state/settingsReset';
 
-export type { SettingsTab };
+/** The Settings window's tabs. */
+export type SettingsTab = 'appearance' | 'editor' | 'running' | 'languages' | 'terminal' | 'keyboard' | 'general';
 
 export const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'appearance', label: 'Appearance' },

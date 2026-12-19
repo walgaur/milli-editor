@@ -4,33 +4,22 @@
 // policy: numbers are clamped into range, unknown choices take their default, and invalid
 // list entries are dropped.
 import type { AutoSave, EditorEngineId, LanguageSettings, Settings, TerminalSettings, TerminalThemeId } from '../api/types';
-import { DEFAULT_SETTINGS, FIELDS, type Field, RULES } from './settingsRules.gen';
+import { DEFAULT_SETTINGS, FIELDS, type Field, RULES, type SettingPath } from './settingsRules.gen';
 
 export const FONT_SIZE_MIN = RULES.fontSize.min;
 export const FONT_SIZE_MAX = RULES.fontSize.max;
 /** The editor's and the terminal's, each set on its own. */
 export const DEFAULT_FONT_SIZE = DEFAULT_SETTINGS.editor.fontSize;
-export const UI_FONT_SIZE_MIN = RULES.uiFontSize.min;
-export const UI_FONT_SIZE_MAX = RULES.uiFontSize.max;
 /** The app's own text size: what the UI is drawn at. */
 export const DEFAULT_UI_FONT_SIZE = DEFAULT_SETTINGS.editor.uiFontSize;
 export const TAB_SIZES = RULES.tabSizes;
-export const MEMORY_LIMIT_MIN_MB = RULES.memoryLimitMB.min;
 export const MEMORY_LIMIT_MAX_MB = RULES.memoryLimitMB.max;
-export const OUTPUT_LIMIT_MIN_MB = RULES.outputLimitMB.min;
-export const OUTPUT_LIMIT_MAX_MB = RULES.outputLimitMB.max;
-export const AUTO_SAVE_DELAY_MIN = RULES.autoSaveDelay.min;
-export const AUTO_SAVE_DELAY_MAX = RULES.autoSaveDelay.max;
 /** The autosave choices, as the Settings window and the command bar name them. */
 export const AUTO_SAVES: readonly { id: AutoSave; name: string; hint: string }[] = [
   { id: 'off', name: 'Off', hint: 'Only Ctrl+S (and Run) save' },
   { id: 'delay', name: 'After a delay', hint: 'A moment after you stop typing' },
   { id: 'focus', name: 'When focus leaves', hint: 'Switching to another file, tab or window' },
 ];
-export const SIGN_OUT_AFTER_MIN = RULES.signOutAfter.min;
-export const SIGN_OUT_AFTER_MAX = RULES.signOutAfter.max;
-export const SCROLLBACK_MIN = RULES.scrollback.min;
-export const SCROLLBACK_MAX = RULES.scrollback.max;
 /** At most this many programs added (and folders skipped) per language. */
 export const MAX_TOOL_PATHS = RULES.maxToolPaths;
 
@@ -247,6 +236,13 @@ const SPECIAL: Record<string, (v: unknown) => unknown> = {
 
 const patterns = new Map<string, RegExp>();
 
+/** What a setting accepts, from the server's rules. */
+export function fieldOf(path: SettingPath): Field {
+  const f = FIELDS.find((x) => x.path === path);
+  if (!f) throw new Error(`no setting ${path}`);
+  return f;
+}
+
 /** A setting's value put right, the way the server's rule does (`def` is its default). */
 function normalizeField(f: Field, v: unknown, def: unknown): unknown {
   switch (f.kind) {
@@ -270,17 +266,18 @@ function normalizeField(f: Field, v: unknown, def: unknown): unknown {
   }
 }
 
-/** The value at a path in a document ("editor.fontSize"); undefined where there's none. */
-function valueAt(doc: unknown, path: string): unknown {
+/** The value at a path in a settings document ("editor.fontSize"); undefined where there's none. */
+export function settingAt(doc: unknown, path: string): unknown {
   let v = doc;
   for (const key of path.split('.')) v = isObject(v) ? v[key] : undefined;
   return v;
 }
 
-function setAt(doc: Record<string, unknown>, path: string, value: unknown): void {
+/** Puts a value at a path in a settings document ("editor.fontSize"). */
+export function putSetting(doc: Settings, path: string, value: unknown): void {
   const keys = path.split('.');
   const last = keys.pop() as string;
-  let v = doc;
+  let v = doc as unknown as Record<string, unknown>;
   for (const key of keys) v = v[key] as Record<string, unknown>;
   v[last] = value;
 }
@@ -294,7 +291,7 @@ export function normalizeSettings(raw: unknown): Settings {
   const d = defaultSettings();
   const settings = defaultSettings();
   for (const f of FIELDS) {
-    setAt(settings as unknown as Record<string, unknown>, f.path, normalizeField(f, valueAt(raw, f.path), valueAt(d, f.path)));
+    putSetting(settings, f.path, normalizeField(f, settingAt(raw, f.path), settingAt(d, f.path)));
   }
   if (isObject(raw) && typeof raw.version === 'string') settings.version = raw.version;
   return settings;

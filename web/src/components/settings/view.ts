@@ -4,7 +4,6 @@
 import { hasPassword } from '../../state/access';
 import { bindingFor, formatCombo, isCapturingShortcut } from '../../state/keybindings';
 import { AUTO_SAVES, TAB_SIZES } from '../../state/settingsDefaults';
-import { RESET_ALL_TEXT, resetTabs, resetText } from '../../state/settingsReset';
 import { h } from '../../util/dom';
 import { icon } from '../../util/icons';
 import { type Modal, openModal } from '../../util/modal';
@@ -16,6 +15,7 @@ import { SETTINGS, type SettingDef } from './catalog';
 import { Controls, type Syncers } from './controls';
 import { LanguagesPane } from './languages';
 import { orphanCasesBlock } from './orphanCases';
+import { RESET_ALL_TEXT, resetTabs, resetText } from './reset';
 import { rememberTab, type SettingsTab, TABS, tabLabel } from './tabs';
 
 /** Searchable pieces of a section: a setting row, a language, a shortcut. */
@@ -77,12 +77,7 @@ export class SettingsView {
           (d, v) => (d.editor.theme = v),
         ),
       ),
-      this.c.row(
-        'Accent colour',
-        this.c.accentPicker(),
-        'Run, the active tab, selection and focus. Shades are worked out for light and dark.',
-        'color highlight tint',
-      ),
+      this.setting(SETTINGS.accent, this.c.accentPicker()),
       this.setting(SETTINGS.appFont, this.c.appFontSelect()),
       this.setting(SETTINGS.appFontSize),
     ]);
@@ -165,22 +160,14 @@ export class SettingsView {
     this.addPane('keyboard', [this.shortcuts.element]);
     this.addPane('general', [
       this.setting(SETTINGS.systemUsage),
-      h('div', { class: 'settings-block', dataset: { keywords: 'status bar items show hide' } }, [
+      h('div', { class: 'settings-block', dataset: { keywords: SETTINGS.statusBar.keywords } }, [
         h('div', { class: 'settings-label' }, [
-          h('span', { text: 'Status bar' }),
-          h('small', { text: 'What shows along the bottom. Right-clicking the status bar changes this too.' }),
+          h('span', { text: SETTINGS.statusBar.label }),
+          h('small', { text: SETTINGS.statusBar.hint }),
         ]),
         this.c.statusItems(),
       ]),
-      this.c.row(
-        'Git changes',
-        this.c.toggle(
-          (s) => s.editor.gitChanges,
-          (d, v) => (d.editor.gitChanges = v),
-        ),
-        'In a git repository, files changed since the last commit are marked in the explorer, and right-clicking one offers Show Changes.',
-        'git diff modified version control',
-      ),
+      this.setting(SETTINGS.gitChanges),
       ...(hasPassword() ? [this.setting(SETTINGS.signOutAfter)] : []),
       aboutBlock(),
       this.c.row(

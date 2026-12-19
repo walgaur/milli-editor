@@ -252,6 +252,11 @@ export interface Field {
   lower?: boolean;
 }
 
+/** Where each setting is in the document; and those that are numbers, and on/off switches. */
+export type SettingPath = 'editor.fontSize' | 'editor.theme' | 'editor.colorThemes' | 'editor.wordWrap' | 'editor.tabSize' | 'editor.engine' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.fontFamily' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'editor.accent' | 'editor.statusBarHidden' | 'editor.uiFont' | 'editor.uiFontSize' | 'editor.autoSave' | 'editor.autoSaveDelay' | 'languages' | 'limits.memoryLimitMB' | 'limits.outputLimitMB' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.mode' | 'terminal.shell' | 'terminal.fontFamily' | 'terminal.fontSize' | 'terminal.colorTheme' | 'terminal.cursorStyle' | 'terminal.cursorBlink' | 'terminal.copyOnSelect' | 'terminal.scrollback' | 'access.signOutAfter' | 'keybindings';
+export type NumberPath = 'editor.fontSize' | 'editor.uiFontSize' | 'editor.autoSaveDelay' | 'limits.memoryLimitMB' | 'limits.outputLimitMB' | 'terminal.fontSize' | 'terminal.scrollback' | 'access.signOutAfter';
+export type TogglePath = 'editor.wordWrap' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.cursorBlink' | 'terminal.copyOnSelect';
+
 /** Every setting, in the order of the server's rules (a Go test checks none is missing). */
 export const FIELDS: readonly Field[] = [
   {

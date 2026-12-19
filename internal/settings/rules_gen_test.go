@@ -123,6 +123,11 @@ export interface Field {
   lower?: boolean;
 }
 
+/** Where each setting is in the document; and those that are numbers, and on/off switches. */
+export type SettingPath = ` + pathUnion(func(rule) bool { return true }) + `;
+export type NumberPath = ` + pathUnion(func(r rule) bool { return r.kind == kindNumber }) + `;
+export type TogglePath = ` + pathUnion(func(r rule) bool { return r.kind == kindToggle }) + `;
+
 /** Every setting, in the order of the server's rules (a Go test checks none is missing). */
 export const FIELDS: readonly Field[] = ` + js(fields) + `;
 
@@ -304,4 +309,15 @@ func normalizeExamples(t *testing.T) []map[string]any {
 		out = append(out, map[string]any{"input": s, "output": Normalize(s, nil)})
 	}
 	return out
+}
+
+// pathUnion writes the paths of the rules that pass keep as a TypeScript union.
+func pathUnion(keep func(rule) bool) string {
+	var paths []string
+	for _, r := range rules {
+		if keep(r) {
+			paths = append(paths, "'"+r.path+"'")
+		}
+	}
+	return strings.Join(paths, " | ")
 }

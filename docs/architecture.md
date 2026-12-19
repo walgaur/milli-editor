@@ -202,7 +202,7 @@ All writes go through `fsutil.WriteFile`: a temporary file, fsync, then rename. 
 
 The rules for each setting (range, choices, list limits, defaults) are written once, in `internal/settings/rules.go`:
 
-- `Validate` and `Normalize` are derived from them. Normalize clamps numbers, falls back to the default for an unknown choice, and filters lists, so a hand edit is never fatal.
+- `Validate` and `Normalize` are derived from them. Every setting has one rule, with its path in the document ("editor.fontSize") and its kind: number, choice, text, on/off, or special (a list or map with its own checks). Normalize clamps numbers, falls back to the default for an unknown choice, and filters lists, so a hand edit is never fatal.
 - `make rules` writes the page's copies: the rules and defaults (`web/src/state/settingsRules.gen.ts`), and the settings types with their doc comments (`web/src/api/settings.gen.ts`, from `internal/api/settings.go`). A Go test fails when either file is stale.
 
 Each read of the settings carries a `version` (a hash of the file). A save with an outdated version gets 409. The page then reloads the settings and applies its unsaved changes again, so a hand edit to `settings.toml` is never overwritten by an older copy in the page.
@@ -232,9 +232,13 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
   4. Add a function in `web/src/api/client.ts`.
   5. If the handler returns a new error, map it in `server/errors.go`.
 - **A setting:**
-  1. Add the field to `api.Settings`, with a `comment` tag.
-  2. Add its rule in `settings/rules.go`.
-  3. Run `make rules`, then use it in the page.
+  1. Add the field to `api.Settings`, with a doc comment and a `comment` tag (the comment in `settings.toml`).
+  2. Add its rule to `rules` in `settings/rules.go`, and its default to `Defaults` unless it's the zero value.
+  3. Run `make rules`: the page gets its type, its rule and its default.
+  4. Add its entry to `SETTINGS` in `web/src/components/settings/catalog.ts` (which setting, which tab, label, hint, search words). Its tab's Reset then resets it.
+  5. Place it in its tab in `settings/view.ts`, and in the command bar (`commandBar/items.ts`) if it belongs there.
+
+  Tests fail when a step is missed: a field without a rule (`TestRulesCoverEverySetting`), stale generated files (`TestRulesFile`), a setting without a catalog entry (`catalog.test.ts`), and the page putting settings right differently from the server (`settingsDefaults.test.ts`).
 - **An event on the stream:**
   1. Add its type to `internal/api`.
   2. Publish it. Use `pageHub.publish` for one page, or add a `pubsub.Latest` source to `pageEvents` for every page.
