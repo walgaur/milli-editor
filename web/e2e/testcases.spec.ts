@@ -218,7 +218,9 @@ test('Copy in the output header copies the output as shown', async ({ workspace,
   await expect.poll(clipboard).toContain('out typed\n');
   expect(await clipboard()).toContain('err\n');
 
-  // Tests: the selected case's output.
+  // Tests: the selected case's output (once the first run has ended: its output can come
+  // before it does, and a file runs once at a time).
+  await expect(page.locator('.btn-run.running')).toHaveCount(0);
   await ioMode(page, 'tests');
   await page.keyboard.press('Control+Enter');
   await expect(page.locator('.case-tab').first()).not.toHaveAttribute('data-verdict', /none|queued|running/);
