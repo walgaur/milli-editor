@@ -1,5 +1,6 @@
 // The central application state and the single store instance.
 import type { IOMode, Language, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
+import { absPath } from '../util/paths';
 import { defaultSettings } from './settingsDefaults';
 import { Store } from './store';
 
@@ -145,6 +146,12 @@ export const store = new Store<AppState>({
 });
 
 // Small typed helpers shared by actions and components.
+
+/** Where a path of the open folder is on disk ("" = the folder); null when none is open. */
+export function absolutePath(rel: string): string | null {
+  const ws = store.get().workspace;
+  return ws ? absPath(ws, rel) : null;
+}
 
 export function getTab(path: string | null): Tab | undefined {
   if (path === null) return undefined;

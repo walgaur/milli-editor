@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { absBasename, basename, dirname, displayPath, extname, isWithin, joinPath, replacePrefix, validateName } from './paths';
+import {
+  absBasename,
+  absPath,
+  basename,
+  dirname,
+  displayPath,
+  extname,
+  isWithin,
+  joinPath,
+  relPath,
+  replacePrefix,
+  validateName,
+} from './paths';
 
 describe('workspace paths', () => {
   it('splits and joins', () => {
@@ -52,5 +64,25 @@ describe('absolute paths', () => {
     expect(absBasename('/a/b', '/')).toBe('b');
     expect(absBasename('/a/b/', '/')).toBe('b');
     expect(absBasename('/', '/')).toBe('/');
+  });
+});
+
+describe('paths on disk', () => {
+  const linux = { root: '/home/u/code', sep: '/' };
+  const win = { root: 'C:\\code\\', sep: '\\' };
+  it('builds the path of a file in the open folder', () => {
+    expect(absPath(linux, 'a/b.cpp')).toBe('/home/u/code/a/b.cpp');
+    expect(absPath({ ...linux, root: '/home/u/code/' }, 'b.cpp')).toBe('/home/u/code/b.cpp');
+    expect(absPath(linux, '')).toBe('/home/u/code');
+    expect(absPath({ root: '/', sep: '/' }, 'etc/x')).toBe('/etc/x');
+    expect(absPath(win, 'a/b.cpp')).toBe('C:\\code\\a\\b.cpp');
+  });
+  it('finds the path in the open folder of a place on disk', () => {
+    expect(relPath(linux, '/home/u/code/a/b.cpp')).toBe('a/b.cpp');
+    expect(relPath(linux, '/home/u/code')).toBe('');
+    expect(relPath(linux, '/home/u/codes/x')).toBeNull();
+    expect(relPath(linux, '/etc')).toBeNull();
+    expect(relPath(win, 'C:\\code\\a\\b.cpp')).toBe('a/b.cpp');
+    expect(relPath({ root: '/', sep: '/' }, '/etc/x')).toBe('etc/x');
   });
 });

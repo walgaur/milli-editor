@@ -2,7 +2,7 @@
 import * as api from '../api/client';
 import { ErrorCode, type Workspace } from '../api/types';
 import { basename, dirname, displayPath, isWithin, joinPath, replacePrefix } from '../util/paths';
-import { showToast, store, type TreeState } from './appState';
+import { absolutePath, showToast, store, type TreeState } from './appState';
 import { getContent } from './documents';
 import { copyLanguageOverrides, moveLanguageOverrides, moveRootOverrides } from './overrides';
 import { askReplaceFiles } from './prompts';
@@ -234,7 +234,7 @@ export function shortPath(abs: string, ws: Workspace | null = store.get().worksp
 
 /** Where a workspace file is on disk, for display ("~/code/dsa/graphs/bfs.cpp"). */
 export function fileLocation(rel: string): string {
-  return shortPath(absoluteFilePath(rel));
+  return shortPath(absolutePath(rel) ?? rel);
 }
 
 /** Copies text to the clipboard and confirms with a toast. */
@@ -254,12 +254,4 @@ export async function revealInFileManager(rel: string): Promise<void> {
   } catch (err) {
     showToast(`Couldn't open the file manager: ${api.errorMessage(err)}`);
   }
-}
-
-/** Absolute path of a workspace file in OS form. */
-export function absoluteFilePath(rel: string): string {
-  const ws = store.get().workspace;
-  if (!ws) return rel;
-  const root = ws.root.endsWith(ws.sep) ? ws.root.slice(0, -ws.sep.length) : ws.root;
-  return rel === '' ? root : root + ws.sep + rel.split('/').join(ws.sep);
 }

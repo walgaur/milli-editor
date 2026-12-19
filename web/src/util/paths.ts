@@ -1,4 +1,27 @@
 // Helpers for workspace-relative, "/"-separated paths ("" is the workspace root).
+import type { Workspace } from '../api/types';
+
+type Folder = Pick<Workspace, 'root' | 'sep'>;
+
+/** The folder's own path, without a trailing separator. */
+function rootOf(ws: Folder): string {
+  return ws.root.endsWith(ws.sep) && ws.root !== ws.sep ? ws.root.slice(0, -ws.sep.length) : ws.root;
+}
+
+/** Where a path of the open folder is on disk ("" = the folder itself), in the OS's form. */
+export function absPath(ws: Folder, rel: string): string {
+  const root = rootOf(ws);
+  if (rel === '') return root;
+  return (root.endsWith(ws.sep) ? root : root + ws.sep) + rel.split('/').join(ws.sep);
+}
+
+/** The open folder's path of a place on disk ("" = the folder itself), or null if it's outside. */
+export function relPath(ws: Folder, abs: string): string | null {
+  const root = rootOf(ws);
+  if (abs === root) return '';
+  const prefix = root.endsWith(ws.sep) ? root : root + ws.sep;
+  return abs.startsWith(prefix) ? abs.slice(prefix.length).split(ws.sep).join('/') : null;
+}
 
 export function basename(path: string): string {
   const i = path.lastIndexOf('/');

@@ -4,6 +4,7 @@
 import * as api from '../api/client';
 import type { TerminalLayout, TerminalPane, TerminalTab } from '../api/types';
 import { debounce } from '../util/debounce';
+import { relPath } from '../util/paths';
 import { store as appStore, showToast } from './appState';
 import { Store } from './store';
 
@@ -130,9 +131,7 @@ export function terminalFolder(): string | null {
   if (!layout.open || !tab || !ws) return null;
   const cwd = info[tab.focused]?.cwd;
   if (!cwd) return null;
-  const root = ws.root.replace(/\/+$/, '');
-  if (cwd === root) return '';
-  return cwd.startsWith(`${root}/`) ? cwd.slice(root.length + 1) : null;
+  return relPath(ws, cwd);
 }
 
 // ---------------------------------------------------------------- terminals

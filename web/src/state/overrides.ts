@@ -1,10 +1,10 @@
 // Per-file language overrides, keyed by absolute path in server state.
 import * as api from '../api/client';
 import type { Workspace } from '../api/types';
-import { replacePrefix } from '../util/paths';
-import { showToast, store } from './appState';
+import { absPath, relPath, replacePrefix } from '../util/paths';
+import { absolutePath, showToast, store } from './appState';
 import { setDocumentLanguage } from './documents';
-import { absolutePath, detectLanguage, highlightLanguageId } from './languages';
+import { detectLanguage, highlightLanguageId } from './languages';
 
 function persist(patch: Record<string, string>): void {
   api.patchState({ languageOverrides: patch }).catch((err: unknown) => {
@@ -75,13 +75,12 @@ export function copyLanguageOverrides(fromRel: string, toRel: string): void {
 
 /** Carries overrides along when the whole folder moved (temporary files saved to a folder). */
 export function moveRootOverrides(from: Workspace, to: Workspace): void {
-  const prefix = from.root.endsWith(from.sep) ? from.root : from.root + from.sep;
-  const toRoot = to.root.endsWith(to.sep) ? to.root.slice(0, -to.sep.length) : to.root;
   const overrides = { ...store.get().overrides };
   const patch: Record<string, string> = {};
   for (const [key, lang] of Object.entries(store.get().overrides)) {
-    if (!key.startsWith(prefix)) continue;
-    const moved = toRoot + to.sep + key.slice(prefix.length);
+    const rel = relPath(from, key);
+    if (!rel) continue;
+    const moved = absPath(to, rel);
     delete overrides[key];
     overrides[moved] = lang;
     patch[key] = '';

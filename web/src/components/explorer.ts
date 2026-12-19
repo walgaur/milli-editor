@@ -1,14 +1,13 @@
 // Explorer panel: folder header actions, lazy file tree, inline create/rename, context menu, resize.
 import * as api from '../api/client';
 import { ErrorCode, type TreeEntry } from '../api/types';
-import { showToast, store } from '../state/appState';
+import { absolutePath, showToast, store } from '../state/appState';
 import { canShowChanges, GIT_LABELS, gitCode, gitFolderChanged, gitStore } from '../state/git';
 import { effectiveLanguage } from '../state/languages';
 import { onFilesDrawer, resizeLayout, setFilesDrawer } from '../state/layout';
 import { openFile } from '../state/tabs';
 import { newTab, terminalFolder, terminalStore } from '../state/terminal';
 import {
-  absoluteFilePath,
   copyText,
   createFile,
   createFolder,
@@ -354,7 +353,7 @@ export function mountExplorer(parent: HTMLElement): void {
 
   function entryMenu(entry: TreeEntry): MenuEntry[] {
     const where: MenuEntry[] = [
-      { label: 'Copy Path', run: () => void copyText(absoluteFilePath(entry.path), 'Path') },
+      { label: 'Copy Path', run: () => void copyText(absolutePath(entry.path) ?? entry.path, 'Path') },
       { label: 'Copy Relative Path', run: () => void copyText(entry.path, 'Relative path') },
       { label: 'Open in File Manager', run: () => void revealInFileManager(entry.path) },
       ...terminalEntry(entry.type === 'dir' ? entry.path : dirname(entry.path)),

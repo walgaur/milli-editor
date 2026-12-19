@@ -2,16 +2,8 @@
 import * as api from '../api/client';
 import type { Language } from '../api/types';
 import { extname } from '../util/paths';
-import { showToast, store } from './appState';
+import { absolutePath, showToast, store } from './appState';
 import { settingsSaved, updateSettings } from './settings';
-
-/** Absolute path used to key per-file overrides in server state. */
-export function absolutePath(relPath: string): string | null {
-  const ws = store.get().workspace;
-  if (!ws) return null;
-  const root = ws.root.endsWith(ws.sep) ? ws.root.slice(0, -ws.sep.length) : ws.root;
-  return root + ws.sep + relPath.split('/').join(ws.sep);
-}
 
 export function findLanguage(id: string | undefined): Language | undefined {
   if (!id) return undefined;

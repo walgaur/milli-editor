@@ -38,6 +38,7 @@ import { terminalTheme } from '../terminal/themes';
 import type { TerminalView, ViewOptions } from '../terminal/view';
 import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
+import { relPath } from '../util/paths';
 import { makeResizable } from '../util/resize';
 import { onWheelZoom } from '../util/wheelZoom';
 import { showMenu } from './menu';
@@ -492,12 +493,12 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     const cwd = terminalStore.get().info[session]?.cwd || ws.root;
     if (path.startsWith('~')) return;
     const abs = normalize(path.startsWith('/') ? path : `${cwd}/${path}`);
-    const rootDir = ws.root.replace(/\/+$/, '');
-    if (!abs.startsWith(`${rootDir}/`)) {
+    const rel = relPath(ws, abs);
+    if (!rel) {
       showToast('Only files in the open folder open in the editor.');
       return;
     }
-    await openFile(abs.slice(rootDir.length + 1));
+    await openFile(rel);
     if (line > 0) requestAnimationFrame(() => goTo(line, column || 1));
   }
 
