@@ -61,3 +61,31 @@ test('closing a tab stops its program', async ({ api, workspace: ws, launch }) =
   await page.locator('.tab', { hasText: 'spin.py' }).locator('.tab-close').click();
   await expect.poll(running).toBe(0);
 });
+
+test('switching to Ace in dark mode never gives the tabs a light background', async ({ api, workspace: ws, launch }) => {
+  ws.put('a.cpp', 'int main() {}\n');
+  await api.settings((s) => {
+    s.editor.engine = 'monaco';
+    s.editor.theme = 'dark';
+  });
+  const page = await launch();
+  await openFile(page, 'a.cpp');
+  // Every background the editor card (and so the tabs) is given from here on.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { seen: string[] }).seen = seen;
+    new MutationObserver(() => seen.push(document.documentElement.style.getPropertyValue('--editor-bg'))).observe(
+      document.documentElement,
+      {
+        attributes: true,
+        attributeFilter: ['style'],
+      },
+    );
+  });
+  await page.locator('.status-engine').click();
+  await page.locator('.popup-item', { hasText: /^Ace/ }).click();
+  await expect(page.locator('.ace_editor.ace_dark')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--editor-bg'))).toBe('rgb(40, 44, 52)');
+  const seen = await page.evaluate(() => [...new Set((window as unknown as { seen: string[] }).seen)]);
+  expect(seen).not.toContain('rgb(255, 255, 255)');
+});

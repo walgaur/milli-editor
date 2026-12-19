@@ -77,6 +77,8 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
   let configStamp = 0;
   let themeKey = '';
   let themeSeq = 0;
+  /** A theme is loading: until it's applied, the colours on screen aren't the chosen theme's. */
+  let themeLoading = false;
   let disposed = false;
   const el = document.createElement('div');
   el.className = 'ace-host';
@@ -96,16 +98,20 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
     if (name === themeKey) return;
     themeKey = name;
     const seq = ++themeSeq;
+    themeLoading = true;
     loadTheme(name).then(
       (path) => {
         if (seq !== themeSeq || disposed) return;
         editor.renderer.setTheme(path, () => {
-          if (seq === themeSeq && !disposed) onThemeApplied();
+          if (seq !== themeSeq || disposed) return;
+          themeLoading = false;
+          onThemeApplied();
         });
       },
       (err: unknown) => {
         console.error(`milli: couldn't load the ${name} theme`, err);
         if (themeKey === name) themeKey = ''; // picking it again tries again
+        if (seq === themeSeq) themeLoading = false; // the previous theme stays
       },
     );
   }
@@ -237,6 +243,9 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
       }
     },
     editorColors() {
+      // Before the chosen theme is applied Ace shows its built-in one (white): "not yet", or the
+      // tabs above the code would take that colour.
+      if (themeLoading) return { background: 'transparent', foreground: '' };
       const text = editor.renderer.content.querySelector('.ace_text-layer') ?? editor.container;
       return { background: getComputedStyle(editor.container).backgroundColor, foreground: getComputedStyle(text).color };
     },

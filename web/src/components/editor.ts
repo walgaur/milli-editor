@@ -175,8 +175,8 @@ export function mountEditor(parent: HTMLElement): void {
   function applyEditorColors(): void {
     if (!engine) return;
     const colors = engine.editorColors();
-    // With no file shown CodeMirror has no background of its own;
-    // a transparent one would give the card and the terminal the wrong colours.
+    // With no file shown CodeMirror has no background of its own, and Ace has none before its
+    // theme is applied: a transparent one would give the card and the terminal the wrong colours.
     colorsPending = /^transparent$|^rgba\(.*,\s*0\)$/.test(colors.background.trim());
     if (colorsPending) return;
     host.style.setProperty('--editor-fg', colors.foreground);
