@@ -74,12 +74,14 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
       hideBtn.title = withShortcut('Hide', 'toggleTerminal');
     },
   );
+  // New terminal right after the tabs (as in the editor's tab bar); the rest on the right.
   const header = h('div', { class: 'terminal-header' }, [
     tabs.el,
+    newBtn,
+    h('span', { class: 'terminal-header-gap' }),
     searchBox,
     h('div', { class: 'terminal-actions' }, [
       searchBtn,
-      newBtn,
       splitRightBtn,
       splitDownBtn,
       h('span', { class: 'terminal-sep' }),

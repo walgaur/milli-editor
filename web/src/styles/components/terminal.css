@@ -99,11 +99,12 @@
   padding: 0 8px;
 }
 
+/* Only as wide as its tabs (then it scrolls), so New terminal sits right after them. */
 .terminal-tabs {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -175,6 +176,14 @@
 .terminal-tab .terminal-tab-close:hover {
   opacity: 1;
   background: var(--hover);
+}
+
+.terminal-header > .terminal-btn {
+  flex: none;
+}
+
+.terminal-header-gap {
+  flex: 1;
 }
 
 .terminal-actions {
