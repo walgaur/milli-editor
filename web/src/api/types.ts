@@ -167,9 +167,18 @@ export interface State {
   testCases: boolean;
   /** Every test case's pill shown at once (wrapped), instead of one row that scrolls. */
   casesAllShown: boolean;
+  /** The heights the test case boxes were dragged to. */
+  caseHeights: CaseHeights;
   timer: Timer;
   terminal: TerminalLayout;
   board: BoardLayout;
+}
+
+/** The heights, in pixels, the test case boxes were dragged to (0 = not dragged: the default). */
+export interface CaseHeights {
+  note: number;
+  input: number;
+  expected: number;
 }
 
 /** The drawing board's drop-down (its drawing is in the open folder, .milli/board.excalidraw). */
@@ -293,6 +302,7 @@ export interface StatePatch {
   ioMode?: IOMode;
   testCases?: boolean;
   casesAllShown?: boolean;
+  caseHeights?: CaseHeights;
   timer?: Timer;
   terminal?: TerminalLayout;
   board?: BoardLayout;

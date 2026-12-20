@@ -207,6 +207,44 @@ test('the pills stay on one row that scrolls sideways; the count shows them all'
   await expect.poll(async () => (await api.call<{ casesAllShown: boolean }>('GET', '/api/v1/state')).casesAllShown).toBe(false);
 });
 
+test('a case’s boxes start a few lines tall and drag taller, for every case and after a reload', async ({ api, workspace, launch }) => {
+  workspace.put('a.py', 'print(1)\n');
+  workspace.put('.milli/tests/a.py.toml', "[[case]]\ninput = ''\n\n[[case]]\ninput = '1'\n");
+  await api.call('PATCH', '/api/v1/state', { caseHeights: { note: 0, input: 0, expected: 0 } });
+  const page = await launch();
+  await openFile(page, 'a.py');
+  await ioMode(page, 'tests');
+  const box = page.locator(input);
+  const height = async () => (await box.boundingBox())?.height ?? 0;
+  const lineHeight = await box.evaluate((el) => Number.parseFloat(getComputedStyle(el).lineHeight));
+  // Empty, it's still three lines tall (not one).
+  expect(await height()).toBeGreaterThanOrEqual(3 * lineHeight);
+  const start = await height();
+
+  // Its grip (the bottom-right corner) drags it taller.
+  const b = await box.boundingBox();
+  if (!b) throw new Error('no box');
+  await page.mouse.move(b.x + b.width - 3, b.y + b.height - 3);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width - 3, b.y + b.height + 117, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(height).toBeGreaterThan(start + 100);
+  const dragged = Math.round(await height());
+  await expect
+    .poll(async () => (await api.call<{ caseHeights: { input: number } }>('GET', '/api/v1/state')).caseHeights.input)
+    .toBe(dragged);
+
+  // Typing doesn't shrink it back; another case has the same height; so does a reload.
+  await box.fill('1 2\n');
+  expect(Math.round(await height())).toBe(dragged);
+  await pill(page, 2).click();
+  expect(Math.round(await height())).toBe(dragged);
+  await page.reload();
+  await openFile(page, 'a.py');
+  await ioMode(page, 'tests');
+  await expect.poll(async () => Math.round(await height())).toBe(dragged);
+});
+
 test('Run pressed while the cases are still loading runs them', async ({ workspace, launch }) => {
   workspace.put('echo.py', 'print(input())\n');
   workspace.put('.milli/tests/echo.py.toml', "[[case]]\ninput = 'one'\nexpected = 'one'\n");

@@ -590,3 +590,12 @@ func TestBoardLayout(t *testing.T) {
 		t.Fatalf("got %+v, %v", got.Board, err)
 	}
 }
+
+// The heights the test case boxes were dragged to are remembered, kept in range.
+func TestCaseHeights(t *testing.T) {
+	st := newTestStore(t)
+	got, err := st.PatchState(api.StatePatch{CaseHeights: &api.CaseHeights{Note: 60, Input: 240, Expected: -5}})
+	if err != nil || got.CaseHeights != (api.CaseHeights{Note: 60, Input: 240}) {
+		t.Fatalf("got %+v, %v", got.CaseHeights, err)
+	}
+}

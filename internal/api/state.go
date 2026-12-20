@@ -25,6 +25,8 @@ type State struct {
 	// CasesAllShown shows every test case's pill at once (wrapped onto rows) instead of one
 	// row that scrolls sideways.
 	CasesAllShown bool `json:"casesAllShown" toml:"cases_all_shown"`
+	// CaseHeights are the heights the test case boxes were dragged to.
+	CaseHeights CaseHeights `json:"caseHeights" toml:"case_heights"`
 	// Timer is the top bar's stopwatch or countdown.
 	Timer Timer `json:"timer" toml:"timer"`
 	// Terminal is the terminal's layout: open or not, size, tabs and splits.
@@ -37,6 +39,14 @@ type State struct {
 // .milli/board.excalidraw).
 type BoardLayout struct {
 	Open bool `json:"open" toml:"open"`
+}
+
+// CaseHeights are the heights, in pixels, the test case card's boxes were dragged to (the
+// same for every case): each still grows with its text. 0 = not dragged (its default).
+type CaseHeights struct {
+	Note     int `json:"note" toml:"note"`
+	Input    int `json:"input" toml:"input"`
+	Expected int `json:"expected" toml:"expected"`
 }
 
 // TerminalLayout is where the terminal is and what's in it.
@@ -99,6 +109,7 @@ type StatePatch struct {
 	IOMode           *string             `json:"ioMode,omitempty"`
 	TestCases        *bool               `json:"testCases,omitempty"`
 	CasesAllShown    *bool               `json:"casesAllShown,omitempty"`
+	CaseHeights      *CaseHeights        `json:"caseHeights,omitempty"`
 	Timer            *Timer              `json:"timer,omitempty"`
 	Terminal         *TerminalLayout     `json:"terminal,omitempty"`
 	Board            *BoardLayout        `json:"board,omitempty"`

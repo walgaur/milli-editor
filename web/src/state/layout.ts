@@ -19,6 +19,7 @@ const persist = debounce((layout: Layout) => {
       ioMode: layout.ioMode,
       testCases: layout.testCases,
       casesAllShown: layout.casesAllShown,
+      caseHeights: layout.caseHeights,
     })
     .catch(() => {
       // Layout is cosmetic; a failed save is not worth interrupting the user.
@@ -77,6 +78,7 @@ export function applyServerState(state: State): void {
     ioMode: state.ioMode === 'console' ? 'console' : 'io',
     testCases: state.testCases === true,
     casesAllShown: state.casesAllShown === true,
+    caseHeights: { ...DEFAULT_LAYOUT.caseHeights, ...(state.caseHeights ?? {}) },
   });
   store.set({
     overrides: { ...(state.languageOverrides ?? {}) },

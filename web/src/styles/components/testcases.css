@@ -250,11 +250,12 @@
 }
 
 /* Note, input and expected output: set into the card, growing with their text up to a few
-   (the note) or a dozen lines (then they scroll). The note is prose, the others code. */
+   (the note) or a dozen lines (then they scroll; testCasesView.ts fits them). Their grip
+   drags them taller. The note is prose, the others code. */
 .case-field-input {
   display: block;
   width: 100%;
-  max-height: calc(4 * 1.5em + 18px);
+  max-height: 70vh;
   margin: 0;
   padding: 8px 10px;
   overflow-y: auto;
@@ -265,13 +266,13 @@
   font: inherit;
   font-size: var(--fs-md);
   line-height: 1.5;
-  resize: none;
+  resize: vertical;
   outline: none;
   transition: border-color var(--dur) var(--ease);
 }
 
 .case-field-input.case-code {
-  max-height: calc(12 * 1.55em + 18px);
+  min-height: calc(3 * 1.55em + 18px);
   font: var(--fs-md) / 1.55 var(--font-code);
   tab-size: var(--editor-tab-size);
   white-space: pre;

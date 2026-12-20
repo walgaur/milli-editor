@@ -1,5 +1,5 @@
 // The central application state and the single store instance.
-import type { IOMode, Language, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
+import type { CaseHeights, IOMode, Language, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
 import { absPath } from '../util/paths';
 import { defaultSettings } from './settingsDefaults';
 import { Store } from './store';
@@ -73,6 +73,8 @@ export interface Layout {
   testCases: boolean;
   /** Tests: every case's pill shown at once (wrapped), instead of one row that scrolls. */
   casesAllShown: boolean;
+  /** Tests: the heights the case boxes were dragged to (0 = not dragged). */
+  caseHeights: CaseHeights;
 }
 
 /** openFolder: switch folders. saveTemporary: pick a folder for the temporary files. */
@@ -126,6 +128,7 @@ export const DEFAULT_LAYOUT: Layout = {
   ioMode: 'io',
   testCases: false,
   casesAllShown: false,
+  caseHeights: { note: 0, input: 0, expected: 0 },
 };
 
 export const store = new Store<AppState>({

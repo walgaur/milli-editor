@@ -4,7 +4,7 @@
 // (compared with the expected output line by line) and stderr. The view scrolls as a whole;
 // a long output scrolls inside its own box. The pills stay on one row that scrolls sideways,
 // or, once their count is clicked, all show at once, wrapped onto rows.
-import type { RunResult, TestCase } from '../api/types';
+import type { CaseHeights, RunResult, TestCase } from '../api/types';
 import { MAX_TEST_CASE_BYTES, MAX_TEST_CASES } from '../api/types';
 import { activeTab, runOf, store } from '../state/appState';
 import { bindingFor, formatCombo } from '../state/keybindings';
@@ -109,6 +109,28 @@ export function createCasesView(): CasesView {
     class: 'case-field-input case-code case-expected',
     attrs: { id: 'case-expected', rows: '1', spellcheck: 'false', 'aria-label': 'Expected output' },
   });
+  const boxKeys = new Map<HTMLTextAreaElement, keyof CaseHeights>([
+    [noteBox, 'note'],
+    [inputBox, 'input'],
+    [expectedBox, 'expected'],
+  ]);
+  // Dragging a box's grip sets its height for every case (and after a reload); it still
+  // grows past it with its text.
+  for (const [box, key] of boxKeys) {
+    box.addEventListener('pointerdown', () => {
+      const start = box.offsetHeight;
+      window.addEventListener(
+        'pointerup',
+        () => {
+          const height = box.offsetHeight;
+          if (height === start) return;
+          resizeLayout({ caseHeights: { ...store.get().layout.caseHeights, [key]: height } });
+          fitHeight(box);
+        },
+        { once: true },
+      );
+    });
+  }
   const runBtn = h(
     'button',
     {
@@ -443,11 +465,21 @@ export function createCasesView(): CasesView {
       : '';
   }
 
-  /** A field grows with its text, up to its max-height (then it scrolls). */
+  /**
+   * A field grows with its text, up to a few lines (the note) or a dozen (then it scrolls),
+   * and is never shorter than the height it was dragged to (its grip).
+   */
   function fitHeight(box: HTMLTextAreaElement): void {
+    const key = boxKeys.get(box);
+    if (!key) return;
     box.style.height = 'auto';
+    if (box.scrollHeight === 0) return; // not shown: measured when it is
+    const css = getComputedStyle(box);
     const borders = box.offsetHeight - box.clientHeight;
-    if (box.scrollHeight > 0) box.style.height = `${box.scrollHeight + borders}px`;
+    const padding = Number.parseFloat(css.paddingTop) + Number.parseFloat(css.paddingBottom);
+    const lines = (key === 'note' ? 4 : 12) * (Number.parseFloat(css.lineHeight) || 20);
+    const fits = Math.min(box.scrollHeight + borders, lines + padding + borders);
+    box.style.height = `${Math.max(store.get().layout.caseHeights[key], fits)}px`;
   }
 
   /** Re-renders the result unless nothing it shows changed (`force` always does). */
@@ -696,6 +728,12 @@ export function createCasesView(): CasesView {
   store.select(
     (s) => s.layout.casesAllShown,
     () => fitPills(),
+  );
+  store.select(
+    (s) => s.layout.caseHeights,
+    () => {
+      for (const box of boxKeys.keys()) fitHeight(box);
+    },
   );
 
   return { view, refresh };
