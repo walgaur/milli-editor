@@ -256,10 +256,10 @@
   z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 212px;
+  gap: 10px;
+  width: calc(236px + var(--ui-grow) * 4);
   max-width: calc(100vw - 16px);
-  padding: 8px;
-  border-radius: var(--radius-control);
+  padding: 10px;
+  border-radius: var(--radius-card);
   animation: pop-in var(--dur) var(--ease);
 }

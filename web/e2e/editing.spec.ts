@@ -1,6 +1,6 @@
 // Editing a file in each engine, a file changed on disk while it's edited, and a program
 // stopped when its tab closes.
-import type { RunList, Settings } from '../src/api/types';
+import type { RunList } from '../src/api/types';
 import { expect, test } from './fixtures';
 import { openFile } from './helpers';
 

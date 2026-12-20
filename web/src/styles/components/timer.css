@@ -27,21 +27,34 @@
   color: var(--text);
 }
 
+/* Started: a pill with the progress ring and the time. */
 .timer-btn.active {
-  padding-right: 8px;
+  gap: 7px;
+  padding: 0 10px 0 8px;
   border-color: var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--hover);
   color: var(--text);
 }
 
 .timer-icon,
-.timer-icon .icon {
+.timer-icon > * {
   display: block;
 }
 
-.timer-time {
-  font-family: var(--font-mono);
-  font-size: var(--fs-sm);
+/* The time, in the app's font: figures of one width, colons centred on them. */
+.timer-time,
+.timer-face-text,
+.timer-field {
+  font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum", "case";
+}
+
+.timer-time {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 
 .timer-time:empty {
@@ -62,86 +75,177 @@
   animation: timer-ended 0.7s ease-in-out 4;
 }
 
+/* Progress rings: the small one in the button, the dial in the panel. */
+.timer-ring {
+  overflow: visible;
+}
+
+.timer-ring circle {
+  fill: none;
+}
+
+.timer-ring-track {
+  stroke: var(--line-strong);
+}
+
+.timer-ring-arc {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke var(--dur) var(--ease);
+}
+
+/* The dial's inner rings (the hour, the minute): lighter shades of the outer one. */
+.timer-ring-dial .timer-ring-1 .timer-ring-arc {
+  opacity: 0.7;
+}
+
+.timer-ring-dial .timer-ring-2 .timer-ring-arc {
+  opacity: 0.45;
+}
+
+.timer-ring-dial :is(.timer-ring-1, .timer-ring-2) .timer-ring-track {
+  opacity: 0.6;
+}
+
+.timer-ring-mini {
+  width: 14px;
+  height: 14px;
+}
+
+.timer-btn.paused .timer-ring-arc,
+.timer-face.paused .timer-ring-arc {
+  stroke: var(--faint);
+}
+
+.timer-btn.over .timer-ring-arc,
+.timer-face.over .timer-ring-arc {
+  stroke: var(--bad);
+}
+
+/* The panel. */
 .timer-modes {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
 }
 
 .timer-mode {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: calc(24px + var(--ui-grow));
-  border: 0;
-  border-radius: calc(var(--radius) - 2px);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  line-height: 1;
+  min-width: 0;
+  padding: 0 6px;
 }
 
 .timer-mode .icon {
-  width: 12px;
-  height: 12px;
-}
-
-.timer-mode:hover:not(:disabled) {
-  color: var(--text);
-}
-
-.timer-mode.selected {
-  background: var(--hover);
-  color: var(--text);
+  flex: none;
+  width: 13px;
+  height: 13px;
 }
 
 .timer-mode:disabled {
   opacity: 0.45;
+  cursor: default;
 }
 
+/* The dial: the ring, and in it the time (or a countdown's length to set). */
 .timer-face {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: calc(40px + var(--ui-grow) * 2);
-  font-family: var(--font-mono);
-  font-size: var(--fs-3xl);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  color: var(--text);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(196px + var(--ui-grow) * 4);
+  aspect-ratio: 1;
+  /* The time inside is sized by the dial (cqi: 1% of its width), so it keeps the same room
+     to the inner ring at any app font size. */
+  container-type: inline-size;
+  margin: 4px auto 0;
 }
 
-.timer-face.paused {
+.timer-ring-dial {
+  position: absolute;
+  inset: 0;
+  pointer-events: none; /* the length's fields are inside it */
+  width: 100%;
+  height: 100%;
+}
+
+.timer-face.idle .timer-ring-track {
+  stroke: var(--line);
+}
+
+.timer-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.timer-face-text {
+  color: var(--text);
+  font-size: 20cqi;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+/* h:mm:ss needs more room in the ring than m:ss. */
+.timer-face-text.long {
+  font-size: 13.5cqi;
+}
+
+.timer-face.paused .timer-face-text {
   color: var(--muted);
 }
 
-.timer-face.over {
+.timer-face.over .timer-face-text {
+  color: var(--bad);
+}
+
+.timer-sep {
+  color: var(--faint);
+  padding: 0 0.04em;
+}
+
+.timer-caption {
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.timer-face.over .timer-caption {
   color: var(--bad);
 }
 
 .timer-fields {
   display: flex;
+  align-items: flex-start;
+  font-size: 11.5cqi;
+  font-weight: 300;
+}
+
+.timer-fields > .timer-sep {
+  line-height: 1.5em;
+}
+
+.timer-part {
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  gap: 4px;
 }
 
 .timer-field {
-  width: 1.45em;
-  height: calc(34px + var(--ui-grow));
+  width: 1.5em;
+  height: 1.5em;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border: 0;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text);
-  font: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1;
   text-align: center;
   caret-color: var(--accent);
+  transition: background-color var(--dur) var(--ease);
 }
 
 .timer-field:hover {
@@ -150,12 +254,50 @@
 
 .timer-field:focus {
   outline: none;
-  border-color: var(--accent);
-  background: var(--surface-2);
+  background: var(--accent-soft);
 }
 
-.timer-colon {
+.timer-unit {
   color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Common countdown lengths. */
+.timer-presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.timer-preset {
+  height: calc(24px + var(--ui-grow));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+.timer-preset:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.timer-preset.active {
+  border-color: var(--accent-ring);
+  background: var(--accent-softer);
+  color: var(--accent-fg);
 }
 
 .timer-actions {
@@ -165,6 +307,6 @@
 }
 
 .timer-actions .btn {
-  height: calc(28px + var(--ui-grow));
+  height: calc(30px + var(--ui-grow));
   font-size: var(--fs-sm);
 }
