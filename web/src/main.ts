@@ -19,7 +19,6 @@ import { mountTabs } from './components/tabs';
 import { mountTerminal } from './components/terminalPanel';
 import { mountToast } from './components/toast';
 import { mountTopbar } from './components/topbar';
-import { mountZen } from './components/zen';
 import { activeRun, store } from './state/appState';
 import { installKeybindings } from './state/keybindings';
 import { runActive } from './state/run';
@@ -54,7 +53,6 @@ function buildShell(root: HTMLElement): void {
   mountSettingsModal();
   mountOpenFolderDialog();
   mountToast(root);
-  mountZen();
 }
 
 /** One dispatcher for every configurable shortcut (Settings → Keyboard shortcuts). */

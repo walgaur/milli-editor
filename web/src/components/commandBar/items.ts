@@ -12,7 +12,6 @@ import { previewSettings, updateSettings } from '../../state/settings';
 import { AUTO_SAVES, EDITOR_ENGINES, engineName, TAB_SIZES, TERMINAL_THEMES } from '../../state/settingsDefaults';
 import { openFile } from '../../state/tabs';
 import { newTab, showOrHideTerminal } from '../../state/terminal';
-import { isZen, toggleZen } from '../../state/zen';
 import { basename, dirname } from '../../util/paths';
 import { colorThemeMenu } from '../colorThemes';
 import { showChanges } from '../diffView';
@@ -317,7 +316,6 @@ export function actionItems(): Item[] {
     action('Show or hide the terminal', 'shell console', showOrHideTerminal),
     action('New terminal', 'shell tab', () => void newTab()),
     action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
-    action(isZen() ? 'Leave Zen mode' : 'Zen mode', 'focus distraction free only code', toggleZen),
     action('About Milli', 'version build author license website report problem bug issues', () => openSettings('general')),
     action(SETTINGS.orphanCases.label, SETTINGS.orphanCases.keywords, () => openSettings('running')),
     action(`${quickLabel(SETTINGS.shell)}…`, SETTINGS.shell.keywords, () => openSettings('terminal')),

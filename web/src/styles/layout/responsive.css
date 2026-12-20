@@ -114,10 +114,6 @@
     animation: drawer-in var(--dur-slow) var(--ease);
   }
 
-  .top-right .zen-btn {
-    display: none;
-  }
-
   .topbar {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }

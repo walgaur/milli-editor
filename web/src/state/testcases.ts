@@ -104,13 +104,27 @@ function emptyCase(input = ''): TestCase {
   return { id: newId(), input, expected: '' };
 }
 
+/** Loads in progress: a second caller (a Run pressed while they load) waits for the same one. */
+const loads = new Map<string, Promise<FileCases>>();
+
 /**
  * Loads a file's cases (once). A file without cases starts with one case holding the
- * current STDIN text, so turning test cases on mid-problem keeps the input.
+ * current STDIN text, so turning test cases on mid-problem keeps the input. While they
+ * load, every caller gets the loaded cases, never the empty list they start as.
  */
-export async function ensureCases(path: string): Promise<FileCases> {
+export function ensureCases(path: string): Promise<FileCases> {
   const existing = files.get(path);
-  if (existing) return existing;
+  const loading = loads.get(path);
+  if (existing?.status === 'loading' && loading) return loading;
+  if (existing) return Promise.resolve(existing);
+  const load = loadCases(path).finally(() => {
+    if (loads.get(path) === load) loads.delete(path);
+  });
+  loads.set(path, load);
+  return load;
+}
+
+async function loadCases(path: string): Promise<FileCases> {
   const entry: FileCases = {
     status: 'loading',
     cases: [],
@@ -426,6 +440,7 @@ export function resetCases(): void {
   pendingSaves.clear();
   reloadAfterSave.clear();
   files.clear();
+  loads.clear();
 }
 
 // ---------------------------------------------------------------- runs

@@ -9,7 +9,6 @@ import { updateSettings } from './settings';
 import { defaultSettings, defaultTerminal, FONT_SIZE_MAX, FONT_SIZE_MIN } from './settingsDefaults';
 import { isInTerminal, newTab, splitPane, toggleTerminal } from './terminal';
 import { toggleTimer } from './timer';
-import { toggleZen } from './zen';
 
 /** Actions implemented by the editor engines. */
 export type EditorActionId =
@@ -40,7 +39,6 @@ export type AppActionId =
   | 'fontReset'
   | 'toggleMinimap'
   | 'toggleTimer'
-  | 'toggleZen'
   | 'toggleTerminal'
   | 'newTerminal'
   | 'splitTerminal';
@@ -69,7 +67,6 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'fontReset', label: 'Reset font size', group: 'General', scope: 'app', defaultKey: 'Mod+0' },
   { id: 'toggleMinimap', label: 'Toggle minimap', group: 'General', scope: 'app', defaultKey: '' },
   { id: 'toggleTimer', label: 'Start or pause the timer', group: 'General', scope: 'app', defaultKey: 'Alt+Shift+T' },
-  { id: 'toggleZen', label: 'Zen mode (only the code)', group: 'General', scope: 'app', defaultKey: 'Alt+Shift+Z' },
   { id: 'toggleTerminal', label: 'Show or hide the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+`' },
   { id: 'newTerminal', label: 'New terminal tab', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+`' },
   { id: 'splitTerminal', label: 'Split the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+5' },
@@ -323,7 +320,6 @@ export function installKeybindings(app: AppActionHandlers): void {
       updateSettings((d) => (d.editor.minimap = on));
     },
     toggleTimer: () => toggleTimer(),
-    toggleZen: () => toggleZen(),
     toggleTerminal: () => toggleTerminal(),
     newTerminal: () => void newTab(),
     splitTerminal: () => void splitPane('row'),

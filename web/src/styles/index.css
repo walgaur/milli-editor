@@ -7,7 +7,6 @@
 @import "./base/utilities.css";
 
 @import "./layout/shell.css";
-@import "./layout/zen.css";
 
 @import "./components/controls.css";
 @import "./components/popover.css";

@@ -207,6 +207,16 @@ test('the pills stay on one row that scrolls sideways; the count shows them all'
   await expect.poll(async () => (await api.call<{ casesAllShown: boolean }>('GET', '/api/v1/state')).casesAllShown).toBe(false);
 });
 
+test('Run pressed while the cases are still loading runs them', async ({ workspace, launch }) => {
+  workspace.put('echo.py', 'print(input())\n');
+  workspace.put('.milli/tests/echo.py.toml', "[[case]]\ninput = 'one'\nexpected = 'one'\n");
+  const page = await launch();
+  await openFile(page, 'echo.py');
+  await ioMode(page, 'tests');
+  await page.keyboard.press('Control+Enter'); // at once: the cases are being read
+  await expect(page.locator('.case-pill').first()).toHaveAttribute('data-verdict', 'pass');
+});
+
 test('Copy copies the output as shown', async ({ workspace, launch }) => {
   workspace.put('echo.py', 'import sys\nprint("out " + input())\nprint("err", file=sys.stderr)\n');
   workspace.put('.milli/tests/echo.py.toml', "[[case]]\ninput = 'case one'\n");

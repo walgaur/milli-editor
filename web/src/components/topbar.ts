@@ -1,6 +1,6 @@
 // The top row: on the left the logo, the Files toggle and the folder; in the middle the
 // island (the file, the version it runs with, Run); on the right the timer, the terminal,
-// Zen, Settings and Log out. The island is the one place to look for "what runs, and how".
+// Settings and Log out. The island is the one place to look for "what runs, and how".
 import type { Language } from '../api/types';
 import { type AppState, activeRun, activeTab, store } from '../state/appState';
 import { bindingFor, formatCombo, withShortcut } from '../state/keybindings';
@@ -9,7 +9,6 @@ import { toggleExplorer } from '../state/layout';
 import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
 import { showOrHideTerminal, terminalStore } from '../state/terminal';
-import { onZen, toggleZen } from '../state/zen';
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, type IconName, icon } from '../util/icons';
 import { logo } from '../util/logo';
@@ -58,13 +57,10 @@ export function mountTopbar(parent: HTMLElement): void {
   // --- Right ---
   const termBtn = iconBtn('terminal', 'Terminal', showOrHideTerminal);
   const settingsBtn = iconBtn('settings', 'Settings', () => store.set({ modal: 'settings' }));
-  const zenBtn = iconBtn('zen', 'Zen mode: only the code', toggleZen);
-  zenBtn.classList.add('zen-btn');
-  const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, zenBtn, settingsBtn]);
+  const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, settingsBtn]);
   // One click to log out (on a computer that isn’t yours, say).
   right.append(iconBtn('logout', 'Log out', () => void logOut()));
   // Shortcuts as set (Settings → Keyboard), ⌘ on a Mac.
-  let zenOn = false;
   const labelShortcuts = (): void => {
     // The Run button shows its key compactly: "Ctrl ↵", "⌘ ↵".
     runKey.textContent = formatCombo(bindingFor('run'))
@@ -72,15 +68,8 @@ export function mountTopbar(parent: HTMLElement): void {
       .trim();
     runKey.hidden = runKey.textContent === '';
     termBtn.title = withShortcut('Terminal', 'toggleTerminal');
-    zenBtn.title = withShortcut(zenOn ? 'Leave Zen mode' : 'Zen mode: only the code', 'toggleZen');
   };
   store.select((s) => s.settings.keybindings, labelShortcuts);
-  onZen((on) => {
-    zenOn = on;
-    zenBtn.classList.toggle('on', on);
-    zenBtn.setAttribute('aria-pressed', String(on));
-    labelShortcuts();
-  });
 
   parent.append(h('header', { class: 'topbar' }, [left, island, right]));
 
