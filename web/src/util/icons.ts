@@ -63,6 +63,9 @@ const ICONS = {
   copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M11 5V4a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 0 3 4v5a1.5 1.5 0 0 0 1.5 1.5H5"/>',
   zen: '<path d="M2.5 5.5v-1a2 2 0 0 1 2-2h1M10.5 2.5h1a2 2 0 0 1 2 2v1M13.5 10.5v1a2 2 0 0 1-2 2h-1M5.5 13.5h-1a2 2 0 0 1-2-2v-1"/><circle cx="8" cy="8" r="1.5"/>',
   tests: '<path d="M3 4.5h10M3 8h6M3 11.5h4"/><path d="M10 11l1.5 1.5L14 9.5"/>',
+  // Run panel modes: Console (a prompt), Input (into a tray).
+  prompt: '<path d="M3 5l3 3-3 3M8.5 11.5h4.5"/>',
+  stdin: '<path d="M8 2.5v7M5 6.5l3 3 3-3M2.5 10.5v1.5a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-1.5"/>',
 } as const;
 
 export type IconName = keyof typeof ICONS;

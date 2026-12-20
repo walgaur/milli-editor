@@ -65,14 +65,15 @@ Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles a
 
 ## Test cases
 
-Turn on **Test cases** (the switch at the top of the I/O tab, or Settings → Running) to give a file several inputs, like LeetCode. Each case has an input and an optional **expected output**.
+Pick **Tests** at the top of the run panel (or Settings → Running) to give a file several inputs, like LeetCode. Each case has an input and an optional **expected output**.
 
-- **Run** (Ctrl+Enter) compiles once and runs every case in order; **▶ Run** in the case's header runs only that case, and only its result changes. A failing case doesn't stop the others.
-- The case tabs sit on one row that scrolls sideways (a scrollbar shows when there are more than fit). A tab turns **green** when its case passed and **red** when it gave a wrong answer or failed. An empty expected output means the program should print nothing, so any output is a wrong answer. A new case has no colour until it runs. A result is the run's: editing a case afterwards (its input or expected output) doesn't change its colour; the output says the case changed since it ran, and running it again gives the new result.
-- Each case is one card: its **note** (what it checks) on top, its input and expected output side by side below. Drag the line between them to share the width differently.
-- The summary reads e.g. `2/3 passed · 1 not run`; hover it for the slowest time and the most memory. Hover a tab for that case's time, memory and note.
-- **Checked like a judge:** line by line, ignoring `\r`, trailing spaces and empty lines at the end. A wrong answer says where (`Line 3 differs: expected "5", got "4".`) and marks the differing lines. Editing the expected output re-checks without running again.
-- Up to 50 cases per file, 500 KB each. Right-click a case tab (or ⋯) to run, duplicate or delete it.
+- **Run** (Ctrl+Enter) compiles once and runs every case in order; **▶ Run** at the bottom of the case runs only that case, and only its result changes. A failing case doesn't stop the others.
+- The cases are numbered pills in one row that scrolls sideways (the arrow keys move between them). A pill's dot is **green** when its case passed, **red** when it gave a wrong answer or failed, and hollow until it runs. When they don't fit, the count after them (`12 / 16 ▾`, the passed ones in green) shows them all, wrapped onto rows; Milli remembers. Hover a pill for its time, memory and note; hover the count for the slowest time and the most memory. A red dot on **Tests** itself says a case failed, from any mode.
+- Each case is one card: its **note** (what it checks), then its input and expected output, then ⋯ and ▶ Run.
+- Its result sits under the card: the verdict (**Passed**, **Wrong answer**, **Runtime error** with the signal and exit code, **Compilation error**, …) with the time and memory, then **stdout** and **stderr**, each in its own box with Copy. Nothing printed shows as an empty, hatched box.
+- **Checked like a judge:** line by line, ignoring `\r`, trailing spaces and empty lines at the end. After a wrong answer, stdout shows the lines both share once and, where they differ, the expected line (−) and then yours (+), the first difference within them underlined. An empty expected output means the program should print nothing, so any output is a wrong answer.
+- A result is the run's: editing a case afterwards (its input or expected output) doesn't change it; it's marked **Outdated** until the case runs again.
+- Up to 50 cases per file, 500 KB each. Right-click a pill (or ⋯) to run, duplicate or delete a case.
 
 ### Where test cases are saved
 

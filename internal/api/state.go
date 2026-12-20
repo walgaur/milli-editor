@@ -22,9 +22,9 @@ type State struct {
 	IOMode string `json:"ioMode" toml:"io_mode"`
 	// TestCases switches the I/O tab from one STDIN box to per-file test cases.
 	TestCases bool `json:"testCases" toml:"test_cases"`
-	// CaseSplit is how much of a test case's width its input takes, next to the expected
-	// output: a percentage (20–80), 0 for half.
-	CaseSplit int `json:"caseSplit" toml:"case_split"`
+	// CasesAllShown shows every test case's pill at once (wrapped onto rows) instead of one
+	// row that scrolls sideways.
+	CasesAllShown bool `json:"casesAllShown" toml:"cases_all_shown"`
 	// Timer is the top bar's stopwatch or countdown.
 	Timer Timer `json:"timer" toml:"timer"`
 	// Terminal is the terminal's layout: open or not, size, tabs and splits.
@@ -90,7 +90,7 @@ type StatePatch struct {
 	OutputCollapsed  *bool               `json:"outputCollapsed,omitempty"`
 	IOMode           *string             `json:"ioMode,omitempty"`
 	TestCases        *bool               `json:"testCases,omitempty"`
-	CaseSplit        *int                `json:"caseSplit,omitempty"`
+	CasesAllShown    *bool               `json:"casesAllShown,omitempty"`
 	Timer            *Timer              `json:"timer,omitempty"`
 	Terminal         *TerminalLayout     `json:"terminal,omitempty"`
 }

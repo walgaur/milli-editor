@@ -1,114 +1,126 @@
-/* Test cases (Tests mode of the run panel): one scrolling row of case tabs, the selected
-   case as a framed card (note, then input and expected output side by side), and the
-   output with the differences marked. */
+/* Test cases (Tests mode of the run panel): the row of numbered pills, the selected case as a
+   card (note, input, expected output, its ⋯ and Run), and under it the result of its last
+   run: a verdict banner, then stdout (line by line against the expected output) and stderr. */
 
-/* The tabs row: tabs (scrolling sideways), +, and the summary, always on one line. */
-.case-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  min-height: calc(36px + var(--ui-grow));
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--line);
+.cases-view {
+  overflow: hidden; /* .cases-scroll scrolls, under the pills */
 }
 
-/* One row that scrolls sideways, never wrapping, with a thin scrollbar when there are more
-   cases than fit. It looks like the Console / Input / Tests switch above it: a soft track,
-   the selected case raised. */
-.case-tabs {
+/* ---------- The pills ---------- */
+
+/* Pills (one row that scrolls sideways, or all of them wrapped), +, and the count. */
+.case-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 2px 12px 12px;
+}
+
+.case-pill-row.all {
+  align-items: flex-start;
+}
+
+.case-pills {
   display: flex;
   flex: 0 1 auto;
-  gap: 2px;
+  gap: 6px;
   min-width: 0;
-  padding: 2px;
+  padding: 1px; /* room for the selected pill's ring */
   overflow-x: auto;
-  border-radius: var(--radius-control);
-  background: var(--hover);
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: none;
 }
 
-.case-tab {
-  position: relative;
+.case-pills::-webkit-scrollbar {
+  display: none;
+}
+
+/* Faded where the row goes on out of sight. */
+.case-pills.more-right {
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+
+.case-pills.more-left {
+  mask-image: linear-gradient(90deg, transparent, #000 18px);
+}
+
+.case-pills.more-left.more-right {
+  mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 28px), transparent);
+}
+
+.case-pill-row.all .case-pills {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.case-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 7px;
   flex: none;
-  height: calc(26px + var(--ui-grow));
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius);
+  min-width: calc(46px + var(--ui-grow));
+  height: calc(30px + var(--ui-grow));
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--muted);
   font: inherit;
   font-size: var(--fs-sm-plus);
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:
     background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
     color var(--dur) var(--ease);
 }
 
-.case-tab:hover {
+.case-pill:hover {
+  background: var(--hover);
   color: var(--text);
 }
 
-/* Thin dividers between the cases, left out beside the selected one. */
-.case-tab + .case-tab::before {
-  content: "";
-  position: absolute;
-  top: 28%;
-  bottom: 28%;
-  left: -2px;
-  width: 1px;
-  background: var(--line-strong);
-}
-
-.case-tab.active::before,
-.case-tab.active + .case-tab::before {
-  display: none;
-}
-
-/* The selected case: raised, with a short line under its name in the name's colour (its
-   result's, or the accent before it has run), like the editor's open tab. */
-.case-tab.active {
-  background: color-mix(in oklab, var(--text) 16%, var(--surface));
+.case-pill.active {
+  border-color: var(--accent-ring);
+  background: var(--accent-soft);
   color: var(--text);
-  box-shadow:
-    var(--shadow-sm),
-    inset 0 0 0 1px var(--line-strong);
+  font-weight: 600;
 }
 
-.case-tab.active::after {
-  content: "";
-  position: absolute;
-  right: 10px;
-  bottom: 3px;
-  left: 10px;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
+.case-pill:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 1px;
 }
 
-.case-tab.active[data-verdict="none"]::after,
-.case-tab.active[data-verdict="stopped"]::after {
-  background: var(--accent);
+/* Its last result: green passed, red failed, hollow not run (or changed since). */
+.case-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--faint);
 }
 
-/* A case's result is its label's colour: green passed, red wrong or failed; muted until it
-   has run. The selected one is raised and keeps it. */
-.case-tab[data-verdict="pass"] {
-  color: color-mix(in oklab, var(--ok) 85%, var(--muted));
+.case-pill[data-verdict="pass"] .case-dot {
+  background: var(--ok);
+  box-shadow: none;
 }
 
-.case-tab[data-verdict="fail"],
-.case-tab[data-verdict="error"] {
-  color: var(--bad);
+.case-pill[data-verdict="fail"] .case-dot,
+.case-pill[data-verdict="error"] .case-dot {
+  background: var(--bad);
+  box-shadow: none;
 }
 
-.case-tab.active[data-verdict="pass"] {
-  color: var(--ok);
+.case-pill[data-verdict="stopped"] .case-dot {
+  background: var(--faint);
+  box-shadow: none;
+}
+
+/* Waiting its turn in a run: faded until it starts. */
+.case-pill[data-verdict="queued"] {
+  opacity: 0.55;
 }
 
 .case-mark {
@@ -120,16 +132,17 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 26px;
-  height: calc(26px + var(--ui-grow));
-  border: 0;
-  border-radius: var(--radius-sm);
+  width: calc(30px + var(--ui-grow));
+  height: calc(30px + var(--ui-grow));
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--muted);
   cursor: pointer;
 }
 
 .case-add:hover:not(:disabled) {
+  border-style: solid;
   background: var(--hover);
   color: var(--text);
 }
@@ -138,99 +151,348 @@
   opacity: 0.4;
 }
 
-/* The summary keeps its room; the tabs scroll instead. */
+/* The count ("2 / 3"); when the pills don't fit in one row it opens (and folds) them all. */
 .case-summary {
-  flex: 0 0 auto;
-  max-width: 55%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: calc(30px + var(--ui-grow));
   margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
   color: var(--muted);
+  font: inherit;
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.case-summary.ok {
+.case-summary.toggles {
+  cursor: pointer;
+}
+
+.case-summary.toggles:hover,
+.case-pill-row.all .case-summary.toggles {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.case-summary:disabled {
+  cursor: default;
+}
+
+.case-count.ok .case-count-passed {
   color: var(--ok);
+  font-weight: 600;
 }
 
-.case-summary.error {
+/* A compile failure in place of the count. */
+.case-count.error {
   color: var(--bad);
+  font-weight: 600;
 }
 
-/* Input section. */
-.case-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.case-chevron {
+  display: inline-flex;
 }
 
-.case-run {
-  gap: 5px;
-}
+/* ---------- The case ---------- */
 
-.case-actions .icon-btn {
-  width: 24px;
-  height: 24px;
-}
-
-.case-input-wrap {
+.cases-scroll {
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: 14px;
   min-height: 0;
-  container-type: size; /* its size comes from the panel, never from what's in it */
+  padding: 0 12px 14px;
+  overflow-y: auto;
 }
 
-.case-note {
+.case-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   flex: none;
-  padding: 6px 12px;
-  background: var(--warn-soft);
+  padding: 12px;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+
+.case-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.case-field-label {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  user-select: none;
+}
+
+/* Note, input and expected output: set into the card, growing with their text up to a few
+   (the note) or a dozen lines (then they scroll). The note is prose, the others code. */
+.case-field-input {
+  display: block;
+  width: 100%;
+  max-height: calc(4 * 1.5em + 18px);
+  margin: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+  transition: border-color var(--dur) var(--ease);
+}
+
+.case-field-input.case-code {
+  max-height: calc(12 * 1.55em + 18px);
+  font: var(--fs-md) / 1.55 var(--font-code);
+  tab-size: var(--editor-tab-size);
+  white-space: pre;
+}
+
+.case-field-input:focus {
+  border-color: var(--accent-ring);
+  box-shadow: 0 0 0 3px var(--accent-softer);
+}
+
+.case-field-input:disabled {
+  cursor: default;
+}
+
+.case-too-big {
+  margin-top: -4px;
   color: var(--warn);
   font-size: var(--fs-sm);
 }
 
-/* Output section. */
-.case-diff-summary {
-  margin-bottom: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius);
+.case-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.case-run {
+  gap: 6px;
+}
+
+.case-more {
+  width: calc(28px + var(--ui-grow));
+  height: calc(28px + var(--ui-grow));
+}
+
+/* ---------- Its result ---------- */
+
+.case-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.case-result:empty {
+  display: none;
+}
+
+/* The verdict: what happened, a detail when there's one to tell, the time and memory. */
+.case-verdict {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  background: var(--hover);
+}
+
+.case-verdict-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.case-verdict-mark:has(.runs-spinner) {
+  border: 0;
+}
+
+.case-verdict-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.case-verdict-title {
+  font-weight: 600;
+}
+
+.case-verdict-sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.case-verdict-meta {
+  flex: none;
+  color: var(--muted);
+  font: var(--fs-xs-plus) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.case-verdict.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.case-verdict.bad {
   background: var(--bad-soft);
   color: var(--bad);
-  font: var(--fs-sm-plus) / 1.5 var(--font-mono);
+}
+
+.case-verdict.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.case-verdict.muted,
+.case-verdict.running {
+  color: var(--muted);
+}
+
+/* The case was edited since this run: the result is the run's, faded, marked. */
+.case-verdict.outdated > :not(.case-outdated) {
+  opacity: 0.55;
+}
+
+.case-outdated {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+/* An output box: stdout, stderr, the compiler's output. */
+.case-box {
+  overflow: hidden;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+
+.case-box-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: calc(32px + var(--ui-grow));
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.case-box-name {
+  font: var(--fs-xs-plus) var(--font-mono);
+}
+
+.case-copy {
+  width: 24px;
+  height: 24px;
+}
+
+.case-legend {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  white-space: pre;
+}
+
+.case-legend .exp {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.case-legend .got {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+/* A long output scrolls in its box, not the panel. */
+.case-box-body {
+  max-height: min(55vh, 520px);
+  overflow: auto;
+}
+
+.case-box-pre {
+  margin: 0;
+  padding: 8px 12px;
+  font: var(--fs-md) / 1.55 var(--font-code);
+  tab-size: var(--editor-tab-size);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.case-stderr-label {
-  margin-top: 12px;
+.case-box-pre:empty {
+  display: none;
 }
 
-.case-stderr {
+.case-box.stderr .case-box-pre,
+.case-box.compile .case-box-pre {
   color: var(--bad);
 }
 
-/* Numbered lines with differences marked (output: red, expected: green). */
-.case-lines {
-  font: var(--fs-md) / 1.5 var(--font-code);
-  tab-size: 4;
+/* Nothing in it: a thin hatched strip, so emptiness isn't mistaken for output. */
+.case-box-empty {
+  height: 22px;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--hover) 6px 7px);
+}
+
+.case-box:has(> .case-box-body > .case-box-empty) .case-box-name {
+  color: var(--faint);
+}
+
+/* stdout against the expected output: shared lines once, a difference as − expected then + yours. */
+.case-diff {
+  padding: 6px 0;
+  font: var(--fs-md) / 1.6 var(--font-code);
+  tab-size: var(--editor-tab-size);
 }
 
 .case-line {
   display: flex;
-  margin: 0 -12px;
-  padding: 0 12px;
+  padding-right: 12px;
 }
 
 .case-line-no {
   flex: none;
   width: 3.2em;
-  padding-right: 10px;
   color: var(--faint);
   text-align: right;
   user-select: none;
   font-variant-numeric: tabular-nums;
+}
+
+.case-line-sign {
+  flex: none;
+  width: 1.8em;
+  text-align: center;
+  user-select: none;
 }
 
 .case-line-text {
@@ -239,19 +501,20 @@
   word-break: break-all;
 }
 
-.case-lines.actual .case-line.diff {
-  background: var(--bad-soft);
-  box-shadow: inset 2px 0 0 var(--bad);
-}
-
-.case-lines.expected .case-line.diff {
+.case-line.exp {
   background: var(--ok-soft);
-  box-shadow: inset 2px 0 0 var(--ok);
 }
 
-.case-line.missing .case-line-text {
-  color: var(--faint);
-  font-style: italic;
+.case-line.exp .case-line-sign {
+  color: var(--ok);
+}
+
+.case-line.got {
+  background: var(--bad-soft);
+}
+
+.case-line.got .case-line-sign {
+  color: var(--bad);
 }
 
 .case-char-diff {
@@ -260,14 +523,14 @@
   text-underline-offset: 3px;
 }
 
-.case-lines.actual .case-char-diff {
-  background: var(--bad-soft);
-  text-decoration-color: var(--bad);
-}
-
-.case-lines.expected .case-char-diff {
+.case-line.exp .case-char-diff {
   background: var(--ok-soft);
   text-decoration-color: var(--ok);
+}
+
+.case-line.got .case-char-diff {
+  background: var(--bad-soft);
+  text-decoration-color: var(--bad);
 }
 
 .case-char-gap {
@@ -280,155 +543,52 @@
   opacity: 0.6;
 }
 
-/* Input and expected output side by side (.case-input-wrap is the container); stacked when the panel is narrow.
-   The input takes --case-split of the width; the handle over the line between them drags it. */
-.case-io {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-.case-io > .case-col:first-child {
-  flex: 0 0 var(--case-split, 50%);
-}
-
-.case-split.resize-handle {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--case-split, 50%) - 4px);
-}
-
-.case-col {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-.case-col.expected {
-  border-left: 1px solid var(--line);
-}
-
-/* The panes' labels: NOTE, INPUT, EXPECTED OUTPUT. */
-.case-col-label {
-  flex: none;
-  padding: 7px 12px 2px;
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  user-select: none;
-}
-
-.case-col .stdin-input {
-  padding-top: 4px;
-}
-
-.case-col .stdin-input:disabled {
-  cursor: default;
-}
-
-@container (max-width: 380px) {
-  .case-io {
-    flex-direction: column;
-  }
-
-  .case-io > .case-col:first-child {
-    flex: 1 1 0;
-  }
-
-  .case-split.resize-handle {
-    display: none;
-  }
-
-  .case-col.expected {
-    border-top: 1px solid var(--line);
-    border-left: 0;
-  }
-}
-
-/* After a wrong answer: the expected output with the differences marked; click to edit. */
-.case-expected-view {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 4px 12px 8px;
-  cursor: text;
-}
-
-.case-expected-view:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-}
-
 /* The saved cases changed on disk or can't be read (the editor's notice bar, in the panel). */
 .case-notice {
   flex: none;
 }
 
-/* The selected case as one framed card: the note on top, input and expected output below. */
-.case-card {
+/* ---------- An empty panel (no file open; the console before a run) ---------- */
+
+.panel-empty {
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: 0;
-  margin: 8px 10px 10px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
 }
 
-/* The note: the card's top pane, one line when empty, growing with the text up to about
-   four lines (then it scrolls). */
-.case-note-pane {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  border-bottom: 1px solid var(--line);
-  cursor: text;
-}
-
-.case-note-input {
-  display: block;
-  width: 100%;
-  max-height: calc(4 * 1.45em + 10px);
-  margin: 0;
-  padding: 2px 12px 8px;
-  overflow-y: auto;
-  border: 0;
-  background: none;
+.panel-empty strong {
   color: var(--text);
-  font: inherit;
-  font-size: var(--fs-sm);
-  line-height: 1.45;
-  white-space: pre-wrap;
-  resize: none;
-  outline: none;
+  font-size: var(--fs-lg-minus);
+  font-weight: 600;
 }
 
-.case-note-input::placeholder {
-  color: var(--faint);
-}
-
-.case-note-pane:focus-within {
+.panel-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-card);
   background: var(--hover);
 }
 
-/* Waiting its turn in a run: faded until it starts. */
-.case-tab[data-verdict="queued"] {
-  opacity: 0.55;
+.panel-empty-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--faint);
+  font-size: var(--fs-sm);
 }
 
-/* A short case section (a short panel shares its height with the output): the input and
-   expected output keep the room, and the note gives way (unless it's being written). */
-@container (max-height: 150px) {
-  .case-note-pane:not(:focus-within) {
-    display: none;
-  }
+.panel-empty kbd {
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--muted);
+  font: var(--fs-xs) var(--font-mono);
 }

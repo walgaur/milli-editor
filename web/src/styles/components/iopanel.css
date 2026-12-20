@@ -21,12 +21,6 @@
   min-height: calc(35px + var(--ui-grow));
 }
 
-/* Tests: the case card (note, input and expected output) gets room for a few lines of each,
-   however small the section was dragged in Input mode; it can still be dragged taller. */
-.iopanel.test-cases:not(.stdin-collapsed, .output-collapsed) .stdin-section {
-  height: max(var(--stdin-h, 0px), min(calc(250px + var(--ui-grow) * 5), 60%));
-}
-
 .output-section {
   flex: 1;
 }
@@ -99,10 +93,6 @@
   border-top: 1px solid var(--line);
 }
 
-.stdin-collapsed .case-input-wrap {
-  display: none;
-}
-
 /* Horizontal collapse: the panel becomes a thin rail on the right edge. The resize gap is
    hidden then, so the rail keeps the same 8 px gap from the editor itself. */
 .iopanel.collapsed {
@@ -163,16 +153,24 @@
   background: var(--accent);
 }
 
+/* Input mode's stdin: a card set into the panel, like a test case's fields. */
 .stdin-input {
   flex: 1;
-  width: 100%;
+  width: auto;
   min-height: 0;
-  padding: 8px 12px;
-  border: 0;
+  margin: 0 12px 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-card);
   resize: none;
-  background: var(--surface);
+  background: var(--card);
   font: var(--fs-md) / 1.5 var(--font-code);
   outline: none;
+  transition: border-color var(--dur) var(--ease);
+}
+
+.stdin-input:focus {
+  border-color: var(--accent-ring);
 }
 
 .stdin-input::placeholder {
@@ -182,11 +180,62 @@
 /* ---------- Run panel header (Console · Input · Tests) ---------- */
 
 .io-tabs {
-  padding-left: 8px;
+  gap: 8px;
+  height: auto;
+  padding: 8px;
+}
+
+/* Three equal segments across the panel, each an icon and its name; Tests with a dot of how
+   the cases did. Too narrow for every name (a narrow panel, or more modes one day): only the
+   selected one keeps its name, the others show their icon (their name on hover). */
+.segmented.io-modes {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 3px;
+  container-type: inline-size;
 }
 
 .io-modes .segment {
+  flex: 1 1 0;
+  gap: 7px;
   min-width: 0;
+  height: calc(30px + var(--ui-grow));
+}
+
+.io-mode-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.io-mode-btn .icon {
+  flex: none;
+}
+
+.io-mode-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.io-mode-dot.ok {
+  background: var(--ok);
+}
+
+.io-mode-dot.error {
+  background: var(--bad);
+}
+
+@container (max-width: 270px) {
+  .io-mode-btn:not(.active) {
+    flex: 0 0 calc(34px + var(--ui-grow));
+  }
+
+  .io-mode-btn:not(.active) .io-mode-label {
+    display: none;
+  }
 }
 
 .io-view {

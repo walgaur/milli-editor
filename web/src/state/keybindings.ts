@@ -405,4 +405,4 @@ export function changeTerminalFontSize(delta: number): void {
 }
 
 /** Text boxes where the line actions work outside the editor. */
-const LINE_BOXES = 'textarea.stdin-input';
+const LINE_BOXES = 'textarea.stdin-input, textarea.case-code';

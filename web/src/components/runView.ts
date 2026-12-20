@@ -4,6 +4,7 @@
 // the chrome.
 import type { IOMode, RunResult, RunStatus } from '../api/types';
 import { type AppState, idleRun, type RunState, runOf, showToast, store } from '../state/appState';
+import { bindingFor, formatCombo } from '../state/keybindings';
 import { sendEOF, sendInput } from '../state/run';
 import { type OutputChunk, onConsole, outputOf } from '../state/runOutput';
 import { copyText } from '../state/workspace';
@@ -99,17 +100,30 @@ export function createRunView(mode: IOMode): RunView {
   });
   const inputRow = h('div', { class: 'console-input-row' }, [inputField, eofButton]);
   const hint = h('div', { class: 'output-hint' });
-  body.append(messages, compileBlock, consolePre, inputRow, hint);
+  // Ended without printing anything: a hatched strip (words there would read as output).
+  const noOutput = h('div', { class: 'case-box-empty output-none', attrs: { 'aria-label': 'No output' } });
+  // The console before anything ran: what it is, and how to start.
+  const idle = h('div', { class: 'panel-empty console-idle' });
+  if (mode === 'console') {
+    const run = formatCombo(bindingFor('run'));
+    idle.append(
+      h('div', { class: 'panel-empty-icon' }, [icon('prompt', 20)]),
+      h('strong', { text: 'Console' }),
+      ...(run ? [h('span', { class: 'panel-empty-hint' }, [h('kbd', { text: run }), ' run'])] : []),
+    );
+  }
+  body.append(messages, compileBlock, consolePre, inputRow, noOutput, hint, idle);
+  noOutput.hidden = true;
   compileBlock.hidden = true;
   consolePre.hidden = true;
   inputRow.hidden = true;
   let consoleEmpty = true;
-  setHint(idleHint());
+  setIdle(true);
 
-  function idleHint(): string {
-    return mode === 'console'
-      ? 'Run the file to use it here like a terminal: its output appears as it runs, and you type its input.'
-      : 'Run the file to see its output here.';
+  /** Before anything ran: the console's empty state (Input mode's output stays blank). */
+  function setIdle(on: boolean): void {
+    idle.hidden = !on || mode !== 'console';
+    body.classList.toggle('idle', on && mode === 'console');
   }
 
   function endInput(): void {
@@ -205,6 +219,8 @@ export function createRunView(mode: IOMode): RunView {
   function render(run: RunState): void {
     clearChildren(messages);
     meta.textContent = '';
+    noOutput.hidden = true;
+    setIdle(false);
     if (!run.running && ticker !== undefined) {
       clearInterval(ticker);
       ticker = undefined;
@@ -242,7 +258,8 @@ export function createRunView(mode: IOMode): RunView {
       return;
     }
     if (!run.result) {
-      setHint(idleHint());
+      setHint('');
+      setIdle(consoleEmpty && compileBlock.hidden === true);
       return;
     }
     renderResult(run.result, s.tone);
@@ -284,7 +301,8 @@ export function createRunView(mode: IOMode): RunView {
     }
     // The console has every chunk of output: empty there means none at all.
     const ended = r.status === 'success' || r.status === 'runtime_error';
-    setHint(ended && consoleEmpty ? 'The program produced no output.' : '');
+    noOutput.hidden = !(ended && consoleEmpty);
+    setHint('');
   }
 
   return { body, status, meta, outputText: () => consolePre.textContent ?? '' };

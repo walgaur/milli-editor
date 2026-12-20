@@ -61,7 +61,7 @@ test('test-case edits survive a reload right after typing', async ({ api, worksp
   const page = await launch();
   await openFile(page, 'sum.py');
   await ioMode(page, 'tests');
-  await page.locator('.case-input-wrap textarea.case-input').fill('1 2 3');
+  await page.locator('textarea.case-input').fill('1 2 3');
   await page.reload(); // before the pause after which edits are saved
   await expect
     .poll(async () => {

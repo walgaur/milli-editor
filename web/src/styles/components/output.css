@@ -48,6 +48,37 @@
   background: var(--surface);
 }
 
+/* The console before a run: its empty state, centred. */
+.output-body.idle {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Ended without printing anything. */
+.output-none {
+  border-radius: var(--radius);
+}
+
+/* Input mode's verdict in the Output header: a soft pill in its colour. */
+.io-header .run-status:not(:empty) {
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  font-size: var(--fs-xs-plus);
+}
+
+.io-header .run-status.ok {
+  background: var(--ok-soft);
+}
+
+.io-header .run-status.error {
+  background: var(--bad-soft);
+}
+
+.io-header .run-status.warn {
+  background: var(--warn-soft);
+}
+
 /* Console tab: the input reads like the next line of a terminal (it shows only there). */
 .console-body .console-input {
   padding: 0;
@@ -164,4 +195,9 @@
   width: 24px;
   height: 24px;
   margin-right: -6px;
+}
+
+/* Nothing has run in the console: no header (nothing to copy, no status). */
+.console-section:has(> .output-body.idle) > .io-header {
+  display: none;
 }

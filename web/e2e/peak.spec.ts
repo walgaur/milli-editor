@@ -69,17 +69,17 @@ test('peak memory', async ({ app: page, workspace: ws }) => {
   await test.step('test cases: each case, and the most in the summary', async () => {
     await openFile(page, 'big.cpp');
     await ioMode(page, 'tests');
-    await expect(page.locator('.case-tab').first()).toBeVisible();
-    const caseInput = page.locator('.case-input-wrap textarea.case-input');
+    await expect(page.locator('.case-pill').first()).toBeVisible();
+    const caseInput = page.locator('textarea.case-input');
     await caseInput.fill('10');
     await page.locator('.case-add').click();
-    await expect(page.locator('.case-tab')).toHaveCount(2);
-    await page.locator('.case-input-wrap textarea.case-input').fill('80');
+    await expect(page.locator('.case-pill')).toHaveCount(2);
+    await page.locator('textarea.case-input').fill('80');
     await page.waitForTimeout(600); // case edits are saved after a pause
     await run(page);
     // The summary shows the slowest time; its tooltip adds the most memory.
     await expect(page.locator('.case-summary')).toHaveAttribute('title', /Slowest: \d+ ms · Most memory: (8\d|9\d) MB/);
-    const titles = await page.locator('.case-tab').evaluateAll((es) => es.map((e) => (e as HTMLElement).title));
+    const titles = await page.locator('.case-pill').evaluateAll((es) => es.map((e) => (e as HTMLElement).title));
     expect(titles.length).toBeGreaterThanOrEqual(2);
     for (const t of titles) expect(t).toMatch(/ MB$/);
   });

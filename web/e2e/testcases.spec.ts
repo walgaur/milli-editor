@@ -7,7 +7,8 @@ import { expect, test } from './fixtures';
 import { ioMode, openFile, sel } from './helpers';
 
 const casesFile = '.milli/tests/sum.py.toml';
-const input = '.case-input-wrap textarea.case-input';
+const input = 'textarea.case-input';
+const pill = (page: import('@playwright/test').Page, n: number) => page.locator('.case-pill', { hasText: new RegExp(`^${n}$`) });
 
 test('saved in the folder, in .milli/tests, which Files doesn’t show', async ({ workspace, launch }) => {
   workspace.put('sum.py', 'print(sum(map(int, input().split())))\n');
@@ -36,7 +37,7 @@ test('a change on disk (a git pull) shows in the panel', async ({ workspace, lau
   await expect(page.locator(input)).toHaveValue('1 2');
   workspace.put(casesFile, "[[case]]\ninput = '5 6'\n\n[[case]]\ninput = '7'\n");
   await expect(page.locator(input)).toHaveValue('5 6');
-  await expect(page.locator('.case-tab')).toHaveCount(2);
+  await expect(page.locator('.case-pill')).toHaveCount(2);
 });
 
 test('edits made while the file changed on disk aren’t saved over it without asking', async ({ workspace, launch }) => {
@@ -97,12 +98,12 @@ test('a note says what a case checks: saved with the case, shown on its tab', as
   await openFile(page, 'sum.py');
   await ioMode(page, 'tests');
   const note = page.locator('.case-note-input');
-  await expect(note).toHaveAttribute('placeholder', 'What does this case check?');
+  await expect(note).toHaveAttribute('aria-label', 'Note');
   await note.fill('ties keep\nthe input order');
   await expect
     .poll(() => fs.existsSync(path.join(workspace.dir, casesFile)) && workspace.read(casesFile))
     .toBe("[[case]]\nnote = '''\nties keep\nthe input order'''\n");
-  await expect(page.locator('.case-tab.active')).toHaveAttribute('title', /ties keep\nthe input order$/);
+  await expect(page.locator('.case-pill.active')).toHaveAttribute('title', /ties keep\nthe input order$/);
 
   // Read back after a reload; a new case starts without one.
   await page.reload();
@@ -113,77 +114,73 @@ test('a note says what a case checks: saved with the case, shown on its tab', as
   await expect(page.locator('.case-note-input')).toHaveValue('');
 });
 
-test('the line between Input and Expected output can be dragged', async ({ api, workspace, launch }) => {
+test('a case’s input and expected output take the editor’s line shortcuts', async ({ workspace, launch }) => {
   workspace.put('sum.py', 'print(1)\n');
   const page = await launch();
   await openFile(page, 'sum.py');
   await ioMode(page, 'tests');
-  const inputCol = page.locator('.case-io > .case-col').first();
-  const ioBox = await page.locator('.case-io').boundingBox();
-  const before = (await inputCol.boundingBox())?.width ?? 0;
-  const handle = await page.locator('.case-split').boundingBox();
-  if (!ioBox || !handle) throw new Error('no case columns');
-  expect(Math.abs(before - ioBox.width / 2)).toBeLessThan(2); // half each at first
-
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2 - ioBox.width * 0.2, handle.y + handle.height / 2, { steps: 5 });
-  await page.mouse.up();
-  await expect.poll(async () => (await inputCol.boundingBox())?.width ?? 0).toBeLessThan(before - ioBox.width * 0.15);
-  await expect.poll(async () => (await api.call<{ caseSplit: number }>('GET', '/api/v1/state')).caseSplit).toBe(30);
-
-  await page.locator('.case-split').dblclick();
-  await expect.poll(async () => (await api.call<{ caseSplit: number }>('GET', '/api/v1/state')).caseSplit).toBe(50);
+  for (const box of [input, 'textarea.case-expected']) {
+    await page.locator(box).fill('first\nsecond');
+    await page.locator(box).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 0));
+    await page.keyboard.press('Alt+ArrowDown'); // move line down
+    await expect(page.locator(box)).toHaveValue('second\nfirst');
+  }
 });
 
-test('a case tab is coloured by its own last result: green passed, red failed', async ({ workspace, launch }) => {
+test('a case’s pill is dotted with its own last result: green passed, red failed', async ({ workspace, launch }) => {
   workspace.put('double.py', 'print(int(input()) * 2)\n');
   workspace.put('.milli/tests/double.py.toml', "[[case]]\ninput = '1'\nexpected = '2'\n\n[[case]]\ninput = '2'\nexpected = '5'\n");
   const page = await launch();
   await openFile(page, 'double.py');
   await ioMode(page, 'tests');
-  const tab = (n: number) => page.locator('.case-tab', { hasText: `Case ${n}` });
-  const result = (n: number) => tab(n).getAttribute('data-verdict');
+  const result = (n: number) => pill(page, n).getAttribute('data-verdict');
+  const testsDot = page.locator('.io-mode-btn[data-mode="tests"] .io-mode-dot');
 
-  // Nothing has run: no colours.
+  // Nothing has run: hollow dots, no count, no dot on the Tests tab.
   expect([await result(1), await result(2)]).toEqual(['none', 'none']);
+  await expect(testsDot).toBeHidden();
 
-  // Run all: case 1 passes (green), case 2 fails (red).
+  // Run all: case 1 passes (green), case 2 fails (red); the Tests tab says one failed.
   await page.keyboard.press('Control+Enter');
-  await expect(tab(1)).toHaveAttribute('data-verdict', 'pass');
-  await expect(tab(2)).toHaveAttribute('data-verdict', 'fail');
-  const colour = (n: number) => tab(n).evaluate((el) => getComputedStyle(el).color);
-  expect(await colour(1)).not.toBe(await colour(2));
-  await expect(page.locator('.case-summary')).toHaveText(/^1\/2 passed/);
+  await expect(pill(page, 1)).toHaveAttribute('data-verdict', 'pass');
+  await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'fail');
+  const dot = (n: number) =>
+    pill(page, n)
+      .locator('.case-dot')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await dot(1)).not.toBe(await dot(2));
+  await expect(page.locator('.case-summary')).toHaveText(/^1 \/ 2/);
+  await expect(testsDot).toHaveClass(/error/);
 
-  // A new case is neutral, and the summary says it hasn't run.
+  // A new case hasn't run: a hollow dot.
   await page.locator('.case-add').click();
-  await expect(tab(3)).toHaveAttribute('data-verdict', 'none');
-  await expect(page.locator('.case-summary')).toContainText('1 not run');
+  await expect(pill(page, 3)).toHaveAttribute('data-verdict', 'none');
 
   // A result is the run's: editing the case afterwards doesn't change it. Case 2 failed
-  // (4, not 5); typing the right expected output keeps it red until it runs again.
-  await tab(2).click();
-  await page.locator('.case-expected-view').click();
+  // (4, not 5); typing the right expected output keeps it red, marked outdated, until it runs again.
+  await pill(page, 2).click();
+  await expect(page.locator('.case-verdict.bad')).toContainText('Wrong answer');
   await page.locator('textarea.case-expected').fill('4');
-  await page.locator(input).click();
-  await expect(tab(2)).toHaveAttribute('data-verdict', 'fail');
-  await expect(page.locator('.case-changed')).toContainText('changed since it ran');
+  await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'fail');
+  await expect(page.locator('.case-outdated')).toBeVisible();
   await page.locator(input).fill('3');
-  await expect(tab(2)).toHaveAttribute('data-verdict', 'fail');
+  await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'fail');
 
-  // ▶ Run runs only the selected case: only its result changes.
+  // Run runs only the selected case: only its result changes.
   await page.locator('.case-run').click();
-  await expect(tab(2)).toHaveAttribute('data-verdict', 'fail'); // 6, not 4
-  await expect(page.locator('.case-changed')).toHaveCount(0);
-  await page.locator('.case-expected-view').click(); // a wrong answer shows the differences; a click edits
+  await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'fail'); // 6, not 4
+  await expect(page.locator('.case-outdated')).toHaveCount(0);
+  // The difference: the expected line, then the program's.
+  await expect(page.locator('.case-box.stdout .case-line.exp')).toHaveText(/4$/);
+  await expect(page.locator('.case-box.stdout .case-line.got')).toHaveText(/6$/);
   await page.locator('textarea.case-expected').fill('6');
   await page.locator('.case-run').click();
-  await expect(tab(2)).toHaveAttribute('data-verdict', 'pass');
+  await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'pass');
+  await expect(page.locator('.case-verdict.ok')).toContainText('Passed');
   expect([await result(1), await result(3)]).toEqual(['pass', 'none']);
 });
 
-test('case tabs stay on one row and scroll sideways', async ({ workspace, launch }) => {
+test('the pills stay on one row that scrolls sideways; the count shows them all', async ({ api, workspace, launch }) => {
   workspace.put('a.py', 'print(1)\n');
   let file = '';
   for (let i = 1; i <= 14; i++) file += `[[case]]\ninput = '${i}'\n\n`;
@@ -191,17 +188,26 @@ test('case tabs stay on one row and scroll sideways', async ({ workspace, launch
   const page = await launch();
   await openFile(page, 'a.py');
   await ioMode(page, 'tests');
-  const tops = await page.locator('.case-tab').evaluateAll((els) => new Set(els.map((e) => (e as HTMLElement).offsetTop)).size);
-  expect(tops).toBe(1); // never stacked onto more rows
-  const row = page.locator('.case-tabs');
+  const rows = () => page.locator('.case-pill').evaluateAll((els) => new Set(els.map((e) => (e as HTMLElement).offsetTop)).size);
+  expect(await rows()).toBe(1); // never stacked onto more rows
+  const row = page.locator('.case-pills');
   expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   // The last case selected: scrolled into view.
   await page.locator('.case-add').click();
-  await expect(page.locator('.case-tab.active')).toBeInViewport();
+  await expect(page.locator('.case-pill.active')).toBeInViewport();
   expect(await row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+
+  // The count shows them all, wrapped; again folds them back. Remembered.
+  const summary = page.locator('.case-summary');
+  await summary.click();
+  await expect.poll(rows).toBeGreaterThan(1);
+  await expect.poll(async () => (await api.call<{ casesAllShown: boolean }>('GET', '/api/v1/state')).casesAllShown).toBe(true);
+  await summary.click();
+  await expect.poll(rows).toBe(1);
+  await expect.poll(async () => (await api.call<{ casesAllShown: boolean }>('GET', '/api/v1/state')).casesAllShown).toBe(false);
 });
 
-test('Copy in the output header copies the output as shown', async ({ workspace, launch }) => {
+test('Copy copies the output as shown', async ({ workspace, launch }) => {
   workspace.put('echo.py', 'import sys\nprint("out " + input())\nprint("err", file=sys.stderr)\n');
   workspace.put('.milli/tests/echo.py.toml', "[[case]]\ninput = 'case one'\n");
   const page = await launch();
@@ -223,11 +229,12 @@ test('Copy in the output header copies the output as shown', async ({ workspace,
   await expect(page.locator('.btn-run.running')).toHaveCount(0);
   await ioMode(page, 'tests');
   await page.keyboard.press('Control+Enter');
-  await expect(page.locator('.case-tab').first()).not.toHaveAttribute('data-verdict', /none|queued|running/);
-  await page.locator('.io-view[data-mode="io"] .output-copy').click();
-  // stdout and stderr arrive in whatever order the program wrote them: both are there.
-  await expect.poll(clipboard).toContain('out case one');
-  expect(await clipboard()).toContain('err');
+  await expect(page.locator('.case-pill').first()).not.toHaveAttribute('data-verdict', /none|queued|running/);
+  // Each stream in its own box, each with its own Copy.
+  await page.locator('.case-box.stdout .case-copy').click();
+  await expect.poll(clipboard).toBe('out case one\n');
+  await page.locator('.case-box.stderr .case-copy').click();
+  await expect.poll(clipboard).toBe('err\n');
 });
 
 test('an empty expected output expects no output', async ({ workspace, launch }) => {
@@ -237,10 +244,11 @@ test('an empty expected output expects no output', async ({ workspace, launch })
   await openFile(page, 'maybe.py');
   await ioMode(page, 'tests');
   await page.keyboard.press('Control+Enter');
-  const tab = (n: number) => page.locator('.case-tab', { hasText: `Case ${n}` });
-  await expect(tab(1)).toHaveAttribute('data-verdict', 'fail'); // printed 5, expected nothing
-  await expect(tab(2)).toHaveAttribute('data-verdict', 'pass'); // printed nothing
-  await expect(page.locator('.case-diff-summary')).not.toBeEmpty(); // says what differs
+  await expect(pill(page, 1)).toHaveAttribute('data-verdict', 'fail'); // printed 5, expected nothing
+  await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'pass'); // printed nothing
+  await pill(page, 1).click();
+  await expect(page.locator('.case-box.stdout .case-line.got')).toHaveText(/5$/); // what it printed, marked
+  await expect(page.locator('.case-box.stdout .case-line.exp')).toHaveCount(0); // nothing expected
 });
 
 test('a wrong answer far down scrolls only the output to it, not the panel around it', async ({ workspace, launch }) => {
@@ -252,12 +260,12 @@ test('a wrong answer far down scrolls only the output to it, not the panel aroun
   await openFile(page, 'many.py');
   await ioMode(page, 'tests');
   await page.keyboard.press('Control+Enter');
-  await expect(page.locator('.case-tab').first()).toHaveAttribute('data-verdict', 'fail');
+  await expect(page.locator('.case-pill').first()).toHaveAttribute('data-verdict', 'fail');
   // The output box scrolls to the first wrong line (line 151)...
   const lineInBox = () =>
     page.evaluate(() => {
-      const box = document.querySelector('.cases-body')?.getBoundingClientRect();
-      const line = document.querySelector('.case-lines.actual .case-line.first')?.getBoundingClientRect();
+      const box = document.querySelector('.case-box.stdout .case-box-body')?.getBoundingClientRect();
+      const line = document.querySelector('.case-diff .case-line.first')?.getBoundingClientRect();
       return !!box && !!line && line.top >= box.top && line.top < box.bottom;
     });
   await expect.poll(lineInBox).toBe(true);
@@ -266,26 +274,25 @@ test('a wrong answer far down scrolls only the output to it, not the panel aroun
   await expect(page.locator('.io-mode-btn[data-mode="tests"]')).toBeInViewport();
 });
 
-test('a short Tests panel still shows the case’s header and input, and the output’s verdict', async ({ workspace, launch }) => {
+test('in a short Tests panel, a run brings its verdict into view', async ({ workspace, launch }) => {
   workspace.put('echo.py', 'print(input())\n');
   workspace.put('.milli/tests/echo.py.toml', "[[case]]\ninput = 'seven'\nexpected = 'eight'\n");
   const page = await launch();
-  await page.setViewportSize({ width: 900, height: 600 }); // the panel goes below the editor
-  await openFile(page, 'echo.py');
-  await ioMode(page, 'tests');
-  await page.keyboard.press('Control+Enter');
-  await expect(page.locator('.case-tab').first()).toHaveAttribute('data-verdict', 'fail');
   const inPanel = async (selector: string) => {
     const panel = (await page.locator('aside.iopanel').boundingBox())!;
     const box = await page.locator(selector).boundingBox();
     return !!box && box.height > 0 && box.y >= panel.y - 1 && box.y + box.height <= panel.y + panel.height + 1;
   };
-  for (const s of ['.case-run', '.run-status.error', '.case-lines.actual .case-line.first'])
-    expect([s, await inPanel(s)]).toEqual([s, true]);
-  await expect(page.locator(input)).toBeInViewport();
-
-  // Shorter still: the two headers (Run, and the verdict) stay.
-  await page.setViewportSize({ width: 900, height: 380 });
-  await expect.poll(() => inPanel('.run-status.error')).toBe(true);
-  await expect.poll(() => inPanel('.case-run')).toBe(true);
+  for (const height of [600, 380]) {
+    await page.setViewportSize({ width: 900, height }); // the panel goes below the editor
+    await openFile(page, 'echo.py');
+    await ioMode(page, 'tests');
+    await page.locator('.cases-scroll').evaluate((el) => (el.scrollTop = 0));
+    await page.keyboard.press('Control+Enter');
+    await expect(page.locator('.case-pill').first()).toHaveAttribute('data-verdict', 'fail');
+    await expect.poll(() => inPanel('.case-verdict.bad')).toBe(true);
+    // The case is still there, above it.
+    await page.locator(input).scrollIntoViewIfNeeded();
+    await expect(page.locator(input)).toBeInViewport();
+  }
 });

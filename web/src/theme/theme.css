@@ -32,6 +32,11 @@
   --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
   --backdrop: rgba(5, 6, 8, 0.55);
   --scrollbar: rgba(255, 255, 255, 0.14);
+  /* A card inside a panel (a test case, an output box): a clear step up, with an edge; the
+     fields in it go back down to the panel's colour, so they read as set into it. */
+  --card: #202127;
+  --card-edge: rgba(255, 255, 255, 0.07);
+  --field: #15161a;
   /* Accent-coloured text: lighter than the accent on dark. */
   --accent-fg: color-mix(in oklab, var(--accent) 78%, white);
 }
@@ -59,6 +64,10 @@
   --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
   --backdrop: rgba(15, 23, 42, 0.32);
   --scrollbar: rgba(0, 0, 0, 0.18);
+  /* Light has no glow to lift a card: it gets a firmer grey and a visible edge. */
+  --card: #f4f4f2;
+  --card-edge: rgba(0, 0, 0, 0.12);
+  --field: #ffffff;
   /* Darker than the accent on light, so it stays readable. */
   --accent-fg: color-mix(in oklab, var(--accent) 80%, black);
 }

@@ -1,7 +1,6 @@
-// A test case's verdict from its last run (passed, wrong answer, an error…), and the summary
-// of a file's cases shown next to their tabs.
+// A test case's verdict from its last run (passed, wrong answer, an error…), and how a
+// file's cases did (the count after their pills, and its tooltip).
 import type { RunResult } from '../api/types';
-import type { RunState } from '../state/appState';
 import type { CaseOutcome, FileCases } from '../state/testcases';
 import { type Comparison, compareOutput } from '../util/compare';
 import { h } from '../util/dom';
@@ -46,32 +45,6 @@ export function caseMark(kind: VerdictKind): HTMLElement | null {
   return kind === 'running'
     ? h('span', { class: 'case-mark', attrs: { 'aria-hidden': 'true' } }, [h('span', { class: 'runs-spinner' })])
     : null;
-}
-
-/** The pass summary next to the case tabs ("3/4 passed · 1 not run", or the run's progress). */
-export function summaryText(e: FileCases, run: RunState): string {
-  if (run.running && run.cases) {
-    const all = e.cases.filter((c) => e.outcomes.has(c.id));
-    const at = all.findIndex((c) => e.outcomes.get(c.id)?.state === 'running');
-    if (run.phase === 'compiling' || at < 0) return run.phase === 'compiling' ? 'Compiling…' : 'Running…';
-    return `Running ${at + 1} of ${all.length}…`;
-  }
-  if (e.compile?.failure) return statusLabel(e.compile.failure.status).label;
-  let checked = 0;
-  let passed = 0;
-  let maxMs = -1;
-  for (const c of e.cases) {
-    const o = e.outcomes.get(c.id);
-    const v = verdictOf(o);
-    if (v.kind === 'pass' || v.kind === 'fail' || v.kind === 'error') checked++;
-    if (v.kind === 'pass') passed++;
-    if (o?.result?.runTimeMs != null) maxMs = Math.max(maxMs, o.result.runTimeMs);
-  }
-  const parts: string[] = [];
-  if (checked > 0) parts.push(`${passed}/${checked} passed`);
-  const notRun = e.cases.filter((c) => verdictOf(e.outcomes.get(c.id)).kind === 'none').length;
-  if (notRun > 0 && (checked > 0 || maxMs >= 0)) parts.push(`${notRun} not run`);
-  return parts.join(' · ');
 }
 
 /** The summary's tooltip: the slowest time and the most memory of the last results. */

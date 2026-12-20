@@ -51,8 +51,8 @@ export type Shapes = [
   Match<Same<Keys<T.SessionStatus>, 'ended' | 'password' | 'signOutAfter' | 'signedIn'>>, // api.SessionStatus
   Match<Same<Keys<T.SignInResult>, 'signedIn' | 'takeOver'>>, // api.SignInResult
   Match<Same<Keys<T.SkippedFolder>, 'hidden' | 'path'>>, // api.SkippedFolder
-  Match<Same<Keys<T.State>, 'caseSplit' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'lastFolder' | 'outputCollapsed' | 'recentFiles' | 'recentFolders' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.State
-  Match<Same<Keys<T.StatePatch>, 'caseSplit' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'outputCollapsed' | 'recentFiles' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.StatePatch
+  Match<Same<Keys<T.State>, 'casesAllShown' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'lastFolder' | 'outputCollapsed' | 'recentFiles' | 'recentFolders' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.State
+  Match<Same<Keys<T.StatePatch>, 'casesAllShown' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'outputCollapsed' | 'recentFiles' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.StatePatch
   Match<Same<Keys<T.StdinRequest>, 'data' | 'eof'>>, // api.StdinRequest
   Match<Same<Keys<T.SystemStats>, 'cpu' | 'folder' | 'memory' | 'time'>>, // api.SystemStats
   Match<Same<Keys<T.TakeOver>, 'ip' | 'since' | 'ticket'>>, // api.TakeOver

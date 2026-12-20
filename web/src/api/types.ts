@@ -165,8 +165,8 @@ export interface State {
   ioMode: IOMode | '';
   /** The I/O tab shows per-file test cases instead of one STDIN box. */
   testCases: boolean;
-  /** A test case's input width next to its expected output: a percentage (20–80), 0 for half. */
-  caseSplit: number;
+  /** Every test case's pill shown at once (wrapped), instead of one row that scrolls. */
+  casesAllShown: boolean;
   timer: Timer;
   terminal: TerminalLayout;
 }
@@ -262,7 +262,7 @@ export interface StatePatch {
   outputCollapsed?: boolean;
   ioMode?: IOMode;
   testCases?: boolean;
-  caseSplit?: number;
+  casesAllShown?: boolean;
   timer?: Timer;
   terminal?: TerminalLayout;
 }
