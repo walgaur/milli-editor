@@ -38,8 +38,21 @@ const themeSources = import.meta.glob<string>('./themes/*.json', { query: '?raw'
 
 export type ThemeKind = 'dark' | 'light' | 'hc-dark' | 'hc-light';
 
-/** milli theme id → VS Code theme file and kind (VS Code's uiTheme). */
-const VSCODE_THEMES: Record<string, { file: string; kind: ThemeKind }> = {
+/** milli theme id → VS Code theme file and kind (VS Code's uiTheme), and colours changed. */
+const VSCODE_THEMES: Record<string, { file: string; kind: ThemeKind; colors?: Record<string, string> }> = {
+  // Default: VS Code's 2026 themes, on the tone of Milli's sections (theme.css --surface)
+  // so the editor is one section among the others, with a current line that shows.
+  'milli-dark': {
+    file: '2026-dark.json',
+    kind: 'dark',
+    colors: {
+      'editor.background': '#1E1F24',
+      'editorGutter.background': '#1E1F24',
+      'editorStickyScroll.background': '#1E1F24',
+      'editor.lineHighlightBackground': '#2A2B31',
+    },
+  },
+  'milli-light': { file: '2026-light.json', kind: 'light', colors: { 'editor.lineHighlightBackground': '#F0F0F0' } },
   'dark-2026': { file: '2026-dark.json', kind: 'dark' },
   'light-2026': { file: '2026-light.json', kind: 'light' },
   'dark-modern': { file: 'dark_modern.json', kind: 'dark' },
@@ -130,7 +143,9 @@ function loadVSCodeTheme(id: string): Promise<LoadedTheme> {
     promise = (async () => {
       const meta = VSCODE_THEMES[id];
       if (!meta) throw new Error(`unknown theme ${id}`);
-      const { colors, tokenColors } = await resolveThemeFile(meta.file);
+      const file = await resolveThemeFile(meta.file);
+      const colors = { ...file.colors, ...meta.colors };
+      const tokenColors = file.tokenColors;
       const defaults = DEFAULT_COLORS[meta.kind];
       const background = opaqueHex(colors['editor.background'] ?? defaults.background, defaults.background);
       const foreground = opaqueHex(colors['editor.foreground'] ?? defaults.foreground, background);

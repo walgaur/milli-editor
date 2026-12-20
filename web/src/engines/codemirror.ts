@@ -89,7 +89,7 @@ function defaultTheme(dark: boolean): Extension {
 function makeDefaultTheme(dark: boolean): Extension {
   // Milli's --surface and --text (theme.css), written out: inside the editor card those names
   // take the editor's own colours, which come from here.
-  const bg = dark ? '#15161a' : '#ffffff';
+  const bg = dark ? '#1e1f24' : '#ffffff';
   const fg = dark ? '#e7e8eb' : '#1b1c1f';
   const chrome = EditorView.theme(
     {
@@ -98,7 +98,7 @@ function makeDefaultTheme(dark: boolean): Extension {
       '.cm-cursor, .cm-dropCursor': { borderLeftColor: fg },
       '.cm-gutters': { backgroundColor: bg, color: dark ? '#555b64' : '#a3a9b1', border: 'none' },
       '.cm-activeLineGutter': { backgroundColor: 'transparent', color: dark ? '#b4bac3' : '#3b424b' },
-      '.cm-activeLine': { backgroundColor: dark ? '#25272c' : '#f3f5f8' },
+      '.cm-activeLine': { backgroundColor: dark ? '#2a2b31' : '#f0f0f0' },
       '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
         backgroundColor: dark ? '#264f78' : '#add6ff',
       },

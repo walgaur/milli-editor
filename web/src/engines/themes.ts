@@ -172,7 +172,7 @@ export function colorThemesFor(engine: EditorEngineId): readonly ColorThemeOptio
  * its own look on Milli's colours, so it resolves in its adapter.
  */
 const DEFAULT_THEMES = {
-  monaco: { dark: 'dark-2026', light: 'light-2026' },
+  monaco: { dark: 'milli-dark', light: 'milli-light' },
   ace: { dark: 'one_dark', light: 'chrome' },
 } as const;
 

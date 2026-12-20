@@ -13,14 +13,19 @@
 :root[data-editor-theme="dark"] :is(.editor-area, .diff-view),
 .terminal[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #0d0e10;
-  --surface: #15161a;
-  --surface-2: #1b1c21;
-  --raised: #202127;
-  --hover: rgba(255, 255, 255, 0.045);
-  --press: rgba(255, 255, 255, 0.075);
-  --line: rgba(255, 255, 255, 0.06);
-  --line-strong: rgba(255, 255, 255, 0.11);
+  /* Sections (Files, the editor, the run panel) are one tone, a clear step up from the
+     page, as in light; the Default editor theme takes that tone too (engines). */
+  --canvas: #0a0a0c;
+  --surface: #1e1f24;
+  --surface-2: #28292f;
+  --raised: #2c2d33;
+  --control: var(--raised); /* buttons, keys */
+  --chip: #3a3b43; /* the chosen segment, on a --surface-2 track */
+  --hover: rgba(255, 255, 255, 0.07);
+  --press: rgba(255, 255, 255, 0.11);
+  --select: color-mix(in oklab, var(--accent) 26%, transparent); /* the selected row */
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.16);
   --text: #e7e8eb;
   --muted: #9a9ea8;
   --faint: #7a7f8a;
@@ -28,15 +33,16 @@
   --bad: #ef8080;
   --on-bad: #0b0c0e; /* text on a --bad fill: white on this light red is too faint */
   --warn: #dcab5e;
-  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.28);
+  /* A section: a hairline edge (whatever colour an editor theme gives it) and a shadow. */
+  --shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 8px 24px rgba(0, 0, 0, 0.4);
   --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
   --backdrop: rgba(5, 6, 8, 0.55);
   --scrollbar: rgba(255, 255, 255, 0.14);
   /* A card inside a panel (a test case, an output box): a clear step up, with an edge; the
      fields in it go back down to the panel's colour, so they read as set into it. */
-  --card: #202127;
-  --card-edge: rgba(255, 255, 255, 0.07);
-  --field: #15161a;
+  --card: #26272c;
+  --card-edge: rgba(255, 255, 255, 0.09);
+  --field: #1e1f24;
   /* Accent-coloured text: lighter than the accent on dark. */
   --accent-fg: color-mix(in oklab, var(--accent) 78%, white);
 }
@@ -45,14 +51,17 @@
 :root[data-editor-theme="light"] :is(.editor-area, .diff-view),
 .terminal[data-theme="light"] {
   color-scheme: light;
-  --canvas: #ececea;
+  --canvas: #e2e2de;
   --surface: #ffffff;
-  --surface-2: #f6f6f4;
+  --surface-2: #ebebe7;
   --raised: #ffffff;
-  --hover: rgba(0, 0, 0, 0.04);
-  --press: rgba(0, 0, 0, 0.07);
-  --line: rgba(0, 0, 0, 0.07);
-  --line-strong: rgba(0, 0, 0, 0.13);
+  --control: #ebebe7; /* white on white wouldn't show */
+  --chip: #ffffff;
+  --hover: rgba(0, 0, 0, 0.075);
+  --press: rgba(0, 0, 0, 0.12);
+  --select: color-mix(in oklab, var(--accent) 30%, transparent);
+  --line: rgba(0, 0, 0, 0.11);
+  --line-strong: rgba(0, 0, 0, 0.18);
   --text: #1b1c1f;
   --muted: #5d616a;
   --faint: #6b6f78;
@@ -60,12 +69,12 @@
   --bad: #c93c3c;
   --on-bad: #fff;
   --warn: #a8691a;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.05);
+  --shadow: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.06);
   --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
   --backdrop: rgba(15, 23, 42, 0.32);
   --scrollbar: rgba(0, 0, 0, 0.18);
-  /* Light has no glow to lift a card: it gets a firmer grey and a visible edge. */
-  --card: #f4f4f2;
+  /* Light has no glow to lift a card: a touch of grey and a visible edge. */
+  --card: #f5f5f2;
   --card-edge: rgba(0, 0, 0, 0.12);
   --field: #ffffff;
   /* Darker than the accent on light, so it stays readable. */

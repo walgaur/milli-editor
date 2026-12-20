@@ -65,7 +65,7 @@ test('closing a tab stops its program', async ({ api, workspace: ws, launch }) =
 for (const [target, theme, final] of [
   ['ace', 'default', 'rgb(40, 44, 52)'], // One Dark
   ['codemirror', 'monokai', 'rgb(39, 40, 34)'],
-  ['codemirror', 'default', 'rgb(21, 22, 26)'], // Milli's own dark
+  ['codemirror', 'default', 'rgb(30, 31, 36)'], // Milli's own dark: its sections' tone, as Monaco's Default
 ] as const) {
   test(`switching to ${target} (${theme}) gives the tabs its theme's colour straight away, nothing in between`, async ({
     api,
@@ -99,7 +99,8 @@ for (const [target, theme, final] of [
     await page.locator('.popup-item', { hasText: new RegExp(`^${target === 'ace' ? 'Ace' : 'CodeMirror'}`) }).click();
     await expect.poll(editorBg).toBe(final);
     const seen = await page.evaluate(() => [...new Set((window as unknown as { seen: string[] }).seen)]);
-    expect(seen.filter((c) => c !== before)).toEqual([final]);
+    // Only the new colour ever shows (none in between); with both Defaults on the sections' tone, nothing changes at all.
+    expect(seen.filter((c) => c !== before && c !== final)).toEqual([]);
   });
 }
 

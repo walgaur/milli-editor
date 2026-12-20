@@ -106,7 +106,7 @@
 }
 
 .tree-row.active {
-  background: var(--accent-soft);
+  background: var(--select);
   color: var(--text);
 }
 

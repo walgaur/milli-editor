@@ -84,7 +84,7 @@
 }
 
 .qs-row.active {
-  background: var(--accent-soft);
+  background: var(--select);
 }
 
 .qs-row .icon {
