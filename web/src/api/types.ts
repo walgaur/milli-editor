@@ -169,6 +169,36 @@ export interface State {
   casesAllShown: boolean;
   timer: Timer;
   terminal: TerminalLayout;
+  board: BoardLayout;
+}
+
+/** The drawing board's drop-down (its drawing is in the open folder, .milli/board.excalidraw). */
+export interface BoardLayout {
+  open: boolean;
+}
+
+/** GET /board: the open folder's drawing board. */
+export interface Board {
+  /** The file as it is, an Excalidraw scene in JSON ('' when there's none yet). */
+  content: string;
+  /** Identifies the content ('' when there's no file); a save sends it back. */
+  version: string;
+  /** The open folder it's in (absolute); a save sends it back. */
+  folder: string;
+}
+
+/** PUT /board. */
+export interface SaveBoard {
+  content: string;
+  /** The version read or last saved ('' when there was no file); a board changed on disk since is a conflict. */
+  baseVersion: string;
+  /** The folder it was read from: a save waiting while the folder was switched is a conflict. */
+  folder: string;
+}
+
+/** PUT /board's answer. */
+export interface BoardVersion {
+  version: string;
 }
 
 /** The terminal: open or not, its size, tabs and splits. */
@@ -265,6 +295,7 @@ export interface StatePatch {
   casesAllShown?: boolean;
   timer?: Timer;
   terminal?: TerminalLayout;
+  board?: BoardLayout;
 }
 
 export interface RunRequest {

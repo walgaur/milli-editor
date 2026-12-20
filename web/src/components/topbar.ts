@@ -1,8 +1,9 @@
 // The top row: on the left the logo, the Files toggle and the folder; in the middle the
 // island (the file, the version it runs with, Run); on the right the timer, the terminal,
-// Settings and Log out. The island is the one place to look for "what runs, and how".
+// the board, Settings and Log out. The island is the one place to look for "what runs, and how".
 import type { Language } from '../api/types';
 import { type AppState, activeRun, activeTab, store } from '../state/appState';
+import { boardStore, toggleBoard } from '../state/board';
 import { bindingFor, formatCombo, withShortcut } from '../state/keybindings';
 import { detectLanguage, effectiveLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
 import { toggleExplorer } from '../state/layout';
@@ -56,8 +57,9 @@ export function mountTopbar(parent: HTMLElement): void {
 
   // --- Right ---
   const termBtn = iconBtn('terminal', 'Terminal', showOrHideTerminal);
+  const boardBtn = iconBtn('board', 'Board', toggleBoard);
   const settingsBtn = iconBtn('settings', 'Settings', () => store.set({ modal: 'settings' }));
-  const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, settingsBtn]);
+  const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, boardBtn, settingsBtn]);
   // One click to log out (on a computer that isn’t yours, say).
   right.append(iconBtn('logout', 'Log out', () => void logOut()));
   // Shortcuts as set (Settings → Keyboard), ⌘ on a Mac.
@@ -68,6 +70,7 @@ export function mountTopbar(parent: HTMLElement): void {
       .trim();
     runKey.hidden = runKey.textContent === '';
     termBtn.title = withShortcut('Terminal', 'toggleTerminal');
+    boardBtn.title = withShortcut('Board', 'toggleBoard');
   };
   store.select((s) => s.settings.keybindings, labelShortcuts);
 
@@ -85,6 +88,13 @@ export function mountTopbar(parent: HTMLElement): void {
     (on) => {
       termBtn.classList.toggle('on', on);
       termBtn.setAttribute('aria-pressed', String(on));
+    },
+  );
+  boardStore.select(
+    (b) => b.layout.open,
+    (on) => {
+      boardBtn.classList.toggle('on', on);
+      boardBtn.setAttribute('aria-pressed', String(on));
     },
   );
   store.select(

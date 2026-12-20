@@ -145,6 +145,7 @@
   --z-inline-menu: 20; /* the font picker's list */
   --z-drawer: 30; /* Files as a drawer on phones */
   --z-dropdown: 40; /* the drop-down terminal */
+  --z-board: 45; /* the drawing board, over the desk and the status bar */
   /* Over the page: */
   --z-panel: 60; /* status-bar panels (system usage, running programs) */
   --z-modal: 100;

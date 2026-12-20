@@ -61,6 +61,7 @@ internal/pubsub/      latest-value broadcaster (status bar, runs, git)
 internal/fsutil/      atomic writes, copies, binary detection
 web/                  TypeScript + Vite frontend (no framework)
 web/src/engines/      editor engines behind one interface: monaco, codemirror, ace
+web/src/board/        the drawing board: Excalidraw, the one React part, loaded when the board first shows
 web/e2e/              Playwright tests against the real binary
 site/                 project page (GitHub Pages)
 assets/icons/         app icon (SVG, PNG sizes, symbolic), tray icon SVG: an M held by a text cursor

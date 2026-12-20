@@ -69,6 +69,7 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	setIf(&st.CasesAllShown, p.CasesAllShown)
 	setIf(&st.Timer, p.Timer)
 	setIf(&st.Terminal, p.Terminal)
+	setIf(&st.Board, p.Board)
 	st = cleanState(st)
 	if _, _, err := s.write(stateFile, st); err != nil {
 		return api.State{}, err

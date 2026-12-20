@@ -93,6 +93,8 @@ type (
 		DeleteTestCases(rel string) error
 		OrphanTestCases() api.OrphanCases
 		AttachTestCases(in api.AttachTestCases) error
+		Board() (api.Board, error)
+		SaveBoard(in api.SaveBoard) (api.BoardVersion, error)
 		Events() (<-chan api.FSEvent, func())
 	}
 )

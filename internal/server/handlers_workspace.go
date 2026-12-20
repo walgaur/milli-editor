@@ -134,3 +134,13 @@ func (s *Server) orphanCases(_ *http.Request) (api.OrphanCases, error) {
 func (s *Server) attachCases(_ *http.Request, in api.AttachTestCases) (int, any, error) {
 	return http.StatusOK, in, s.cfg.Workspace.AttachTestCases(in)
 }
+
+// getBoard answers with the open folder's drawing board (.milli/board.excalidraw).
+func (s *Server) getBoard(_ *http.Request) (api.Board, error) {
+	return s.cfg.Workspace.Board()
+}
+
+func (s *Server) putBoard(_ *http.Request, in api.SaveBoard) (int, any, error) {
+	v, err := s.cfg.Workspace.SaveBoard(in)
+	return http.StatusOK, v, err
+}

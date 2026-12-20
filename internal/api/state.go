@@ -29,6 +29,14 @@ type State struct {
 	Timer Timer `json:"timer" toml:"timer"`
 	// Terminal is the terminal's layout: open or not, size, tabs and splits.
 	Terminal TerminalLayout `json:"terminal" toml:"terminal"`
+	// Board is the drawing board's drop-down: open or not.
+	Board BoardLayout `json:"board" toml:"board"`
+}
+
+// BoardLayout is the drawing board's drop-down (its drawing is in the open folder,
+// .milli/board.excalidraw).
+type BoardLayout struct {
+	Open bool `json:"open" toml:"open"`
 }
 
 // TerminalLayout is where the terminal is and what's in it.
@@ -93,4 +101,5 @@ type StatePatch struct {
 	CasesAllShown    *bool               `json:"casesAllShown,omitempty"`
 	Timer            *Timer              `json:"timer,omitempty"`
 	Terminal         *TerminalLayout     `json:"terminal,omitempty"`
+	Board            *BoardLayout        `json:"board,omitempty"`
 }

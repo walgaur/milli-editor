@@ -44,7 +44,7 @@ func (s *Server) routes() http.Handler {
 	route("POST /pages/{client}/handoffs", answer(s.pageHandoffs))
 	route("POST /pages/{client}/system", withBody(maxSmallBody, s.pageSystem))
 
-	// The open folder, its files and test cases (handlers_workspace.go).
+	// The open folder, its files, test cases and drawing board (handlers_workspace.go).
 	route("GET /workspace", answer(s.getWorkspace))
 	route("PUT /workspace", withBody(maxSmallBody, s.putWorkspace))
 	route("POST /workspace/move", withBody(maxSmallBody, s.moveWorkspace))
@@ -65,6 +65,8 @@ func (s *Server) routes() http.Handler {
 	route("DELETE /cases", s.deleteCases)
 	route("GET /cases/orphans", answer(s.orphanCases))
 	route("POST /cases/attach", withBody(maxSmallBody, s.attachCases))
+	route("GET /board", answer(s.getBoard))
+	route("PUT /board", withBody(maxLargeBody, s.putBoard))
 
 	// Git (handlers_git.go) and terminals (handlers_terminal.go).
 	route("GET /git/status", answer(s.gitStatus))

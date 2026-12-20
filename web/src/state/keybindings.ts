@@ -4,6 +4,7 @@
 import { isMac } from '../util/dom';
 import { isLineAction, textareaLineAction } from '../util/textareaLines';
 import { store } from './appState';
+import { isInBoard, toggleBoard } from './board';
 import { isInEditor, runEditorAction } from './editorBridge';
 import { updateSettings } from './settings';
 import { defaultSettings, defaultTerminal, FONT_SIZE_MAX, FONT_SIZE_MIN } from './settingsDefaults';
@@ -41,7 +42,8 @@ export type AppActionId =
   | 'toggleTimer'
   | 'toggleTerminal'
   | 'newTerminal'
-  | 'splitTerminal';
+  | 'splitTerminal'
+  | 'toggleBoard';
 
 export type ActionId = AppActionId | EditorActionId;
 
@@ -70,6 +72,7 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'toggleTerminal', label: 'Show or hide the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+`' },
   { id: 'newTerminal', label: 'New terminal tab', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+`' },
   { id: 'splitTerminal', label: 'Split the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+5' },
+  { id: 'toggleBoard', label: 'Show or hide the board', group: 'General', scope: 'app', defaultKey: 'Alt+Shift+B' },
   { id: 'moveLineUp', label: 'Move line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowUp' },
   { id: 'moveLineDown', label: 'Move line down', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowDown' },
   { id: 'copyLineUp', label: 'Copy line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+Shift+ArrowUp' },
@@ -323,6 +326,7 @@ export function installKeybindings(app: AppActionHandlers): void {
     toggleTerminal: () => toggleTerminal(),
     newTerminal: () => void newTab(),
     splitTerminal: () => void splitPane('row'),
+    toggleBoard: () => toggleBoard(),
   };
 
   window.addEventListener(
@@ -345,6 +349,16 @@ export function installKeybindings(app: AppActionHandlers): void {
           e.preventDefault();
           e.stopPropagation();
           changeTerminalFontSize(action.id === 'fontIncrease' ? 1 : action.id === 'fontDecrease' ? -1 : 0);
+        }
+        return;
+      }
+      // On the board, keys go to Excalidraw (Ctrl+K makes a link, Ctrl+= zooms…), except
+      // a few of Milli's own.
+      if (isInBoard(e.target)) {
+        if (action && BOARD_KEYS.has(action.id)) {
+          e.preventDefault();
+          e.stopPropagation();
+          runApp[action.id as AppActionId]();
         }
         return;
       }
@@ -385,12 +399,25 @@ export function installKeybindings(app: AppActionHandlers): void {
 /** App actions that work while the terminal has focus (the rest of the keys go to the shell). */
 const TERMINAL_KEYS = new Set<ActionId>([
   'toggleTerminal',
+  'toggleBoard',
   'newTerminal',
   'splitTerminal',
   'quickSettings',
   'openSettings',
   'toggleTimer',
   'run',
+]);
+
+/** App actions that work while the board has focus (the rest of the keys go to Excalidraw). */
+const BOARD_KEYS = new Set<ActionId>([
+  'toggleBoard',
+  'run',
+  'save',
+  'quickOpen',
+  'quickSettings',
+  'openSettings',
+  'toggleTimer',
+  'toggleTerminal',
 ]);
 
 /** Changes the terminal's own font size by `delta` (0 = reset); the editor's stays as it is. */

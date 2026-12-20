@@ -7,6 +7,7 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 - [Running](#running)
 - [Test cases](#test-cases)
 - [Terminal](#terminal)
+- [Board](#board)
 - [Appearance](#appearance)
 - [Status bar](#status-bar)
 - [Commands](#commands)
@@ -110,6 +111,17 @@ bob 50
 - **Settings → Terminal:** mode, colour theme (**Match editor**, or One Dark, Dracula, Tokyo Night, Nord, Gruvbox, Solarized, GitHub Light), font and size (the editor's by default), cursor, copy on select, scrollback and the shell to run.
 - **Fast with lots of output:** it draws with the graphics card, and a program that prints faster than the page can show is paused for a moment instead of freezing the page.
 - **From other machines:** in a browser on another machine (or through a reverse proxy), the terminal is off until **Allow in browsers on other machines** is on: it's a shell on the computer Milli runs on. In a browser on that computer it always works. It can also be turned off altogether.
+
+## Board
+
+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (or the board button in the top bar) drops an [Excalidraw](https://excalidraw.com) board down from under the top bar, covering everything below it: draw with a mouse or a pen tablet, add shapes, arrows and text. The same key, the board button or the ⌃ button on the board hides it again. The top bar stays, so Run and the timer keep working.
+
+- **One board per folder, kept in it:** `.milli/board.excalidraw`, a plain Excalidraw file that excalidraw.com opens too. It's saved a moment after each change, and made only once you draw something. Whether it goes into git is up to you. With the temporary files there's no folder to keep it in, so the board offers to open one.
+- **Its own light or dark:** Excalidraw's menu (☰) or <kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd>, kept in the board's file. It doesn't change Milli's Light/Dark or the editor's theme, and they don't change it; a new board starts in Milli's.
+- **Keys go to Excalidraw** while the board has focus (<kbd>1</kbd>–<kbd>0</kbd> pick tools, <kbd>Ctrl</kbd>+<kbd>K</kbd> adds a link, <kbd>Ctrl</kbd>+<kbd>=</kbd> zooms). Milli's board key, Run, Save, Go to file, Settings, the timer and the terminal still work.
+- **One drop-down at a time:** opening the board hides the terminal's drop-down, and the other way round. A terminal docked below the editor stays.
+- **Changed outside Milli** (a `git pull`, say): the board shows the file as it is on disk the next time it opens, or as soon as a save finds the file changed.
+- **Offline:** its fonts come with Milli; Chinese and Japanese text uses your system's fonts. There's no collaboration, shared links or library browsing: nothing leaves your computer.
 
 ## Appearance
 
@@ -263,6 +275,7 @@ gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com   # then log out 
 |---|---|---|
 | Settings, token, state | `~/.config/milli/` | `XDG_CONFIG_HOME` |
 | Test cases | `.milli/tests/` in the open folder; the temporary files' in `~/.local/share/milli/cases/` | `XDG_DATA_HOME` (the data folder) |
+| Board | `.milli/board.excalidraw` in the open folder | |
 | Runs and temporary files | `/tmp/milli-runs-<your user id>/`, `/tmp/milli-temp-*/` | `TMPDIR` |
 | Log of a Milli started from the top bar icon | `~/.local/state/milli/serve.log` | `XDG_STATE_HOME` |
 
@@ -284,7 +297,7 @@ In `~/.config/milli/`:
 | `session.toml` | The signed-in browser (Milli keeps only a hash of its cookie) |
 | `milli.lock` | Held while Milli runs; records its PID and port |
 | `settings.toml` | Every setting: editor, languages (flags, your paths, skip folders), limits, terminal, shortcuts |
-| `state.toml` | Last folder, recent folders and the files opened in them, language overrides, panel sizes, the timer, the terminal's tabs and splits |
+| `state.toml` | Last folder, recent folders and the files opened in them, language overrides, panel sizes, the timer, the terminal's tabs and splits, whether the board shows |
 
 The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped.
 

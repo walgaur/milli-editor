@@ -22,6 +22,7 @@
 @import "./components/testcases.css";
 @import "./components/statusbar.css";
 @import "./components/terminal.css";
+@import "./components/board.css";
 @import "./components/diff.css";
 @import "./components/palette.css";
 @import "./components/settings.css";

@@ -46,6 +46,8 @@ const ICONS = {
   palette:
     '<path d="M8 2a6 6 0 1 0 0 12c.9 0 1.2-.7.8-1.4-.5-.8.1-1.8 1-1.8H11a3 3 0 0 0 3-3C14 4.6 11.3 2 8 2z"/><circle cx="5.2" cy="7" r=".8" fill="currentColor" stroke="none"/><circle cx="7.8" cy="4.8" r=".8" fill="currentColor" stroke="none"/><circle cx="10.6" cy="6.4" r=".8" fill="currentColor" stroke="none"/>',
   terminal: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M5 6.5l2 1.5-2 1.5M8.5 10h2.5"/>',
+  /** The drawing board: a scribble on a card. */
+  board: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M4.75 9.5c1.1-2 2.2-2.2 2.9-.9s1.9 1.3 3.6-1.4"/>',
   inout: '<path d="M2.5 5.5h8M8.5 3.5l2 2-2 2M13.5 10.5h-8M7.5 8.5l-2 2 2 2"/>',
   chevronDown: '<path d="M4 6l4 4 4-4"/>',
   chevronUp: '<path d="M4 10l4-4 4 4"/>',

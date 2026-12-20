@@ -3,6 +3,7 @@
 import type { EditorEngineId, Settings } from '../../api/types';
 import { colorThemeName } from '../../engines/themes';
 import { activeRun, store } from '../../state/appState';
+import { toggleBoard } from '../../state/board';
 import { installedFonts } from '../../state/fonts';
 import { canShowChanges } from '../../state/git';
 import { resizeLayout, toggleExplorer } from '../../state/layout';
@@ -295,7 +296,7 @@ export const ITEMS: Item[] = [
   ).map(([label, tab, keywords]): Item => ({ kind: 'action', label, tab: 'Settings', keywords, run: () => openSettings(tab) })),
 ];
 
-/** Things to do: run, new scratch files, the terminal, Files, Show Changes. */
+/** Things to do: run, new scratch files, the terminal, the board, Files, Show Changes. */
 export function actionItems(): Item[] {
   const action = (label: string, keywords: string, run: () => void): Item => ({
     kind: 'action',
@@ -315,6 +316,7 @@ export function actionItems(): Item[] {
     action('Go to a file…', 'open find search quick', toggleQuickOpen),
     action('Show or hide the terminal', 'shell console', showOrHideTerminal),
     action('New terminal', 'shell tab', () => void newTab()),
+    action('Show or hide the board', 'draw drawing sketch whiteboard excalidraw pen diagram', toggleBoard),
     action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
     action('About Milli', 'version build author license website report problem bug issues', () => openSettings('general')),
     action(SETTINGS.orphanCases.label, SETTINGS.orphanCases.keywords, () => openSettings('running')),

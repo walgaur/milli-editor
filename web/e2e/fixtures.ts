@@ -56,6 +56,7 @@ const PATCHABLE = [
   'casesAllShown',
   'timer',
   'terminal',
+  'board',
 ] as const;
 
 function patchableState(s: State): Partial<State> {

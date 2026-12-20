@@ -15,6 +15,9 @@ type Match<_ extends true> = true;
 export type Shapes = [
   Match<Same<Keys<T.About>, 'author' | 'builtBy' | 'commit' | 'date' | 'description' | 'homepage' | 'issues' | 'license' | 'name' | 'version'>>, // api.About
   Match<Same<Keys<T.AddedPath>, 'path' | 'problem'>>, // api.AddedPath
+  Match<Same<Keys<T.Board>, 'content' | 'folder' | 'version'>>, // api.Board
+  Match<Same<Keys<T.BoardLayout>, 'open'>>, // api.BoardLayout
+  Match<Same<Keys<T.BoardVersion>, 'version'>>, // api.BoardVersion
   Match<Same<Keys<T.BrowseEntry>, 'name' | 'path'>>, // api.BrowseEntry
   Match<Same<Keys<T.BrowseResult>, 'entries' | 'parent' | 'path'>>, // api.BrowseResult
   Match<Same<Keys<Inner<T.SystemStats['cpu']>>, 'cores' | 'load1' | 'percent'>>, // api.CPUStats
@@ -45,14 +48,15 @@ export type Shapes = [
   Match<Same<Keys<T.RunRequest>, 'cases' | 'client' | 'content' | 'fileName' | 'interactive' | 'language' | 'path' | 'stdin'>>, // api.RunRequest
   Match<Same<Keys<T.RunResult>, 'compileOutput' | 'compileTimeMs' | 'exitCode' | 'message' | 'peakMemoryAtMost' | 'peakMemoryBytes' | 'runTimeMs' | 'status' | 'stderr' | 'stdout' | 'truncated'>>, // api.RunResult
   Match<Same<Keys<T.RunStarted>, 'id'>>, // api.RunStarted
+  Match<Same<Keys<T.SaveBoard>, 'baseVersion' | 'content' | 'folder'>>, // api.SaveBoard
   Match<Same<Keys<T.SaveFileRequest>, 'baseVersion' | 'content' | 'path'>>, // api.SaveFileRequest
   Match<Same<Keys<T.SavedTestCases>, 'version'>>, // api.SavedTestCases
   Match<Same<Keys<T.SessionEnded>, 'at' | 'ip' | 'reason'>>, // api.SessionEnded
   Match<Same<Keys<T.SessionStatus>, 'ended' | 'password' | 'signOutAfter' | 'signedIn'>>, // api.SessionStatus
   Match<Same<Keys<T.SignInResult>, 'signedIn' | 'takeOver'>>, // api.SignInResult
   Match<Same<Keys<T.SkippedFolder>, 'hidden' | 'path'>>, // api.SkippedFolder
-  Match<Same<Keys<T.State>, 'casesAllShown' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'lastFolder' | 'outputCollapsed' | 'recentFiles' | 'recentFolders' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.State
-  Match<Same<Keys<T.StatePatch>, 'casesAllShown' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'outputCollapsed' | 'recentFiles' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.StatePatch
+  Match<Same<Keys<T.State>, 'board' | 'casesAllShown' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'lastFolder' | 'outputCollapsed' | 'recentFiles' | 'recentFolders' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.State
+  Match<Same<Keys<T.StatePatch>, 'board' | 'casesAllShown' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'outputCollapsed' | 'recentFiles' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.StatePatch
   Match<Same<Keys<T.StdinRequest>, 'data' | 'eof'>>, // api.StdinRequest
   Match<Same<Keys<T.SystemStats>, 'cpu' | 'folder' | 'memory' | 'time'>>, // api.SystemStats
   Match<Same<Keys<T.TakeOver>, 'ip' | 'since' | 'ticket'>>, // api.TakeOver

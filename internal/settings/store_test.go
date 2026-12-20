@@ -581,3 +581,12 @@ func TestCasesAllShown(t *testing.T) {
 		t.Fatalf("got %v, %v", got.CasesAllShown, err)
 	}
 }
+
+// Whether the board shows is remembered.
+func TestBoardLayout(t *testing.T) {
+	st := newTestStore(t)
+	got, err := st.PatchState(api.StatePatch{Board: &api.BoardLayout{Open: true}})
+	if err != nil || !got.Board.Open {
+		t.Fatalf("got %+v, %v", got.Board, err)
+	}
+}

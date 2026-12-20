@@ -1,6 +1,8 @@
 // Typed API client: one function per /api/v1 endpoint. All fetch logic lives here.
 import type {
   About,
+  Board,
+  BoardVersion,
   BrowseResult,
   ErrorBody,
   FileContent,
@@ -20,6 +22,7 @@ import type {
   RunList,
   RunRequest,
   RunStarted,
+  SaveBoard,
   SavedTestCases,
   SaveFileRequest,
   SessionStatus,
@@ -221,6 +224,17 @@ export function getOrphanCases(): Promise<OrphanCases> {
 /** Gives the test cases of a file that's gone to another file. */
 export function attachTestCases(from: string, to: string): Promise<void> {
   return request('POST', '/cases/attach', { from, to });
+}
+
+// The drawing board (.milli/board.excalidraw in the open folder)
+
+export function getBoard(): Promise<Board> {
+  return request('GET', '/board');
+}
+
+/** Saves the board unless it changed on disk since `baseVersion` (409 conflict). */
+export function saveBoard(body: SaveBoard): Promise<BoardVersion> {
+  return request('PUT', '/board', body);
 }
 
 // Fonts

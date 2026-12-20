@@ -3,6 +3,7 @@ import './theme/fonts.css';
 import './theme/theme.css';
 import './styles/index.css';
 
+import { mountBoard } from './components/boardPanel';
 import { toggleQuickSettings } from './components/commandBar/palette';
 import { installPrompts } from './components/confirmDialog';
 import { mountDiffView } from './components/diffView';
@@ -50,6 +51,7 @@ function buildShell(root: HTMLElement): void {
   mountIOPanel(main);
   mountTerminal(main, center);
   mountStatusbar(root);
+  mountBoard(root);
   mountSettingsModal();
   mountOpenFolderDialog();
   mountToast(root);

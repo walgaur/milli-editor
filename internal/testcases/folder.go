@@ -41,8 +41,14 @@ var errNotAFolder = errors.New("it isn't a folder (Milli doesn't follow a link t
 
 // open opens the folder's .milli, making it when create is true and it isn't there. With
 // no .milli (and create false) the error is fs.ErrNotExist.
-func (f *Folder) open(create bool) (*os.Root, error) {
-	top := filepath.Join(f.root, FolderDir)
+func (f *Folder) open(create bool) (*os.Root, error) { return OpenDir(f.root, create) }
+
+// OpenDir opens the .milli of the open folder (absolute, symlinks resolved), making it
+// when create is true and it isn't there. With no .milli (and create false) the error is
+// fs.ErrNotExist. .milli must be a real folder, not a link: what's read and written
+// through the os.Root returned stays inside it.
+func OpenDir(folder string, create bool) (*os.Root, error) {
+	top := filepath.Join(folder, FolderDir)
 	info, err := os.Lstat(top)
 	if errors.Is(err, fs.ErrNotExist) && create {
 		if err := os.Mkdir(top, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {

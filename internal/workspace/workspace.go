@@ -66,9 +66,10 @@ type Service struct {
 	home    string
 	cases   CaseStores // nil: test cases aren't kept
 
-	tempMu sync.Mutex // creating the temporary folder
-	mu     sync.RWMutex
-	root   string
+	tempMu  sync.Mutex // creating the temporary folder
+	boardMu sync.Mutex // a board's save: its check and its write
+	mu      sync.RWMutex
+	root    string
 	// tempBase/tempRoot: the temporary folder, created on first use and kept until Close
 	// (switching to a folder and back finds the same files).
 	tempBase  string

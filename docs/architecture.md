@@ -58,7 +58,7 @@ flowchart TD
 | | `process` | Runs a program as a process tree with a memory limit (a cgroup per run, or `/proc` polling). |
 | | `toolchain` | Finds compilers and interpreters and their versions; the language list the page shows. |
 | | `language` | The language definitions (extensions, command templates). Data only. |
-| | `workspace` | The open folder: path checks, file operations, temporary files, the file watcher. |
+| | `workspace` | The open folder: path checks, file operations, temporary files, the file watcher, the drawing board's file. |
 | | `testcases` | Each file's test cases: in the open folder (`.milli/tests/<file>.toml`), or for the temporary files in `~/.local/share/milli/cases`. |
 | | `git` | Which files changed since the last commit; a file's committed version. |
 | | `terminal` | Shells on pseudo-terminals, and their WebSocket protocol. |
@@ -189,6 +189,7 @@ Milli stops reading the terminal while more than 2 MiB of output is unacknowledg
 | `~/.config/milli/token` | The tray's access token, accepted only for its two requests from this machine. | `settings` |
 | `~/.config/milli/milli.lock`, `tray.lock` | One server and one tray per user. Locked with `flock`, so a lock dies with its process. | `instance` |
 | `<open folder>/.milli/tests/` | The folder's test cases, one TOML file per source file at the same path (`src/a.cpp` → `src/a.cpp.toml`). Hidden in the file tree and quick open; created by the first saved case, removed with the last. | `testcases` |
+| `<open folder>/.milli/board.excalidraw` | The folder's drawing board, an Excalidraw scene in JSON (`GET`/`PUT /board`). Written only when it changed, and only if it's still the version the page read, in the folder it read it from. | `workspace` |
 | `~/.local/share/milli/cases/` | The temporary files' test cases, one JSON file per source file (named by a hash of its path). Cases an earlier Milli kept here for files in a folder move into the folder when first read. | `testcases` |
 | `~/.local/state/milli/serve.log` | The log of a Milli started by the tray. | `tray` |
 | `$TMPDIR/milli-runs-<uid>/` | Run work folders. | `runner` |
