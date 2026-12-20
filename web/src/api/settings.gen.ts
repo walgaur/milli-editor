@@ -44,12 +44,11 @@ export interface EditorSettings {
   /** "light" | "dark" */
   theme: ThemeName;
   /**
-   * ColorThemes holds each engine's two colour themes: engine id → the one used while Theme
-   * is dark and the one used while it's light. The whole app follows the one in use. Each
-   * engine has its own themes (the frontend owns the catalogs); a missing one or "default"
-   * is the engine's own for that mode.
+   * ColorThemes holds the color theme picked for each engine: engine id → theme id. Each
+   * engine has its own themes (the frontend owns the catalogs); a missing entry or
+   * "default" follows the light/dark Theme.
    */
-  colorThemes: Partial<Record<EditorEngineId, ThemePair>>;
+  colorThemes: Partial<Record<EditorEngineId, string>>;
   wordWrap: boolean;
   /** 2 | 4 | 8 */
   tabSize: number;
@@ -94,12 +93,6 @@ export interface EditorSettings {
   autoSave: AutoSave;
   /** AutoSaveDelay is how long after the last change "delay" saves, in milliseconds. */
   autoSaveDelay: number;
-}
-
-/** ThemePair is an editor engine's two colour themes. */
-export interface ThemePair {
-  dark: string;
-  light: string;
 }
 
 /** LanguageSettings hold per-language user settings. */

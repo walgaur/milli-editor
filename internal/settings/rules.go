@@ -29,7 +29,7 @@ type RuleSet struct {
 	Engines       []string `json:"engines"`
 	AutoSaves     []string `json:"autoSaves"`
 	AutoSaveDelay Range    `json:"autoSaveDelay"` // milliseconds
-	ColorThemeID  string   `json:"colorThemeId"`  // pattern of a colour theme id ("" allowed)
+	ColorThemeID  string   `json:"colorThemeId"`  // pattern of a colour theme id
 	FontFamily    string   `json:"fontFamily"`    // pattern of a font name (used inside CSS strings)
 	Accent        string   `json:"accent"`        // pattern of the accent colour
 	StatusItemID  string   `json:"statusItemId"`  // pattern of a status bar item id
@@ -64,7 +64,7 @@ var Rules = RuleSet{
 	Engines:       []string{"monaco", "codemirror", "ace"},
 	AutoSaves:     []string{"off", "delay", "focus"},
 	AutoSaveDelay: Range{100, 10000},
-	ColorThemeID:  `^(?:[a-z0-9][a-z0-9_-]{0,63})?$`, // "" = the engine's own
+	ColorThemeID:  `^[a-z0-9][a-z0-9_-]{0,63}$`,
 	FontFamily:    `^[\p{L}\p{N} ._\-+&'()!,]{0,100}$`,
 	Accent:        `^#[0-9a-fA-F]{6}$`,
 	StatusItemID:  `^[a-z][a-z-]{0,31}$`,
@@ -137,7 +137,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			FontSize:        defaultFontSize,
 			UIFontSize:      defaultUIFontSize,
 			Theme:           "dark",
-			ColorThemes:     map[string]api.ThemePair{},
+			ColorThemes:     map[string]string{},
 			TabSize:         4,
 			Engine:          "monaco",
 			ShowSystemUsage: true,
@@ -288,52 +288,28 @@ var rules = []rule{
 	keybindingsRule,
 }
 
-// colorThemesRule: each engine's dark and light colour theme (engine id → pair; "" is the
-// engine's own). The page owns each engine's catalog and uses the engine's own theme for an
-// id it doesn't know, or one of the wrong kind (a light theme as the dark one). A file from
-// before theme pairs has one theme per engine: it becomes both of that engine's themes (the
-// page uses it for the mode it's made for).
+// colorThemesRule: the colour theme picked per engine (engine id → theme id). The page
+// owns each engine's catalog and falls back to "default" for an id it doesn't know.
 var colorThemesRule = rule{
 	path: "editor.colorThemes", kind: kindSpecial,
 	validate: func(s *api.Settings) error {
 		var errs []error
-		for engine, pair := range s.Editor.ColorThemes {
-			if !validThemePair(engine, pair) {
-				errs = append(errs, fmt.Errorf("editor.colorThemes: %q = %+v isn't allowed", engine, pair))
+		for engine, id := range s.Editor.ColorThemes {
+			if !slices.Contains(Rules.Engines, engine) || !colorThemeID.MatchString(id) {
+				errs = append(errs, fmt.Errorf("editor.colorThemes: %q = %q isn't allowed", engine, id))
 			}
 		}
 		return errors.Join(errs...)
 	},
 	repair: func(s, _ *api.Settings) {
-		kept := map[string]api.ThemePair{}
-		for engine, id := range s.Editor.OldColorThemes {
-			if _, ok := s.Editor.ColorThemes[engine]; !ok {
-				kept[engine] = api.ThemePair{Dark: id, Light: id}
+		kept := map[string]string{}
+		for engine, id := range s.Editor.ColorThemes {
+			if slices.Contains(Rules.Engines, engine) && colorThemeID.MatchString(id) {
+				kept[engine] = id
 			}
-		}
-		s.Editor.OldColorThemes = nil
-		for engine, pair := range s.Editor.ColorThemes {
-			kept[engine] = pair
-		}
-		for engine, pair := range kept {
-			if !slices.Contains(Rules.Engines, engine) {
-				delete(kept, engine)
-				continue
-			}
-			if !colorThemeID.MatchString(pair.Dark) {
-				pair.Dark = ""
-			}
-			if !colorThemeID.MatchString(pair.Light) {
-				pair.Light = ""
-			}
-			kept[engine] = pair
 		}
 		s.Editor.ColorThemes = kept
 	},
-}
-
-func validThemePair(engine string, p api.ThemePair) bool {
-	return slices.Contains(Rules.Engines, engine) && colorThemeID.MatchString(p.Dark) && colorThemeID.MatchString(p.Light)
 }
 
 // statusBarRule: the status bar items turned off.

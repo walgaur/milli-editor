@@ -81,14 +81,16 @@ function once(key: string, make: () => Extension): Extension {
   return ext;
 }
 
-/** milli's default look: the app's editor colors with One Dark / CodeMirror's default highlighting. */
+/** milli's default look: the app's own code colors with One Dark / CodeMirror's default highlighting. */
 function defaultTheme(dark: boolean): Extension {
   return once(`default:${dark}`, () => makeDefaultTheme(dark));
 }
 
 function makeDefaultTheme(dark: boolean): Extension {
-  const bg = 'var(--surface)';
-  const fg = 'var(--text)';
+  // Milli's --surface and --text (theme.css), written out: inside the editor card those names
+  // take the editor's own colours, which come from here.
+  const bg = dark ? '#15161a' : '#ffffff';
+  const fg = dark ? '#e7e8eb' : '#1b1c1f';
   const chrome = EditorView.theme(
     {
       '&': { backgroundColor: bg, color: fg },
@@ -196,7 +198,10 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
 
   const configEffects = (): StateEffect<unknown>[] => [themeSlot.reconfigure(theme), optionsSlot.reconfigure(optionsExtension(settings))];
 
-  const view = new EditorView({ parent: host, state: EditorState.create() });
+  /** What the view holds with no file shown: nothing, in the theme (so it has its colours). */
+  const emptyState = (): EditorState => EditorState.create({ extensions: themeSlot.of(theme) });
+
+  const view = new EditorView({ parent: host, state: emptyState() });
 
   /** Reconfigures every document (the shown one now, the others when shown). */
   function reconfigure(): void {
@@ -204,6 +209,8 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
     if (shown) {
       view.dispatch({ effects: configEffects() });
       shown.stamp = configStamp;
+    } else {
+      view.setState(emptyState());
     }
   }
 
@@ -298,7 +305,7 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
       const next = session as CodeMirrorSession | null;
       shown = next;
       if (!next) {
-        view.setState(EditorState.create());
+        view.setState(emptyState());
         return;
       }
       view.setState(next.state);
@@ -344,7 +351,6 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
       reconfigure();
       applyTheme(s);
     },
-    appColors: () => null,
     editorColors() {
       const content = view.contentDOM;
       return { background: getComputedStyle(view.dom).backgroundColor, foreground: getComputedStyle(content).color };

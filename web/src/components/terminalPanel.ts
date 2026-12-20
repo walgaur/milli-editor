@@ -32,6 +32,7 @@ import {
 } from '../state/terminal';
 import { terminalTheme } from '../terminal/themes';
 import type { TerminalView, ViewOptions } from '../terminal/view';
+import { isDark } from '../util/color';
 import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
 import { relPath } from '../util/paths';
@@ -395,8 +396,12 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
   // Options: terminal settings, the editor's font and colours.
   const applyOptions = (): void => {
     const o = options();
-    // Padding and the space below the last row show the terminal's own background.
-    root.style.setProperty('--term-bg', o.theme.background ?? '');
+    // Padding and the space below the last row show the terminal's own background, and its
+    // header the palette of the theme's kind, whatever Light/Dark is (theme.css).
+    const bg = o.theme.background ?? '';
+    root.style.setProperty('--term-bg', bg);
+    root.style.setProperty('--term-fg', o.theme.foreground ?? '');
+    root.dataset.theme = isDark(bg) ? 'dark' : 'light';
     root.style.setProperty('--term-font', o.fontFamily);
     for (const v of shown.values()) v.setOptions(o);
   };

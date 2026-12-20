@@ -850,27 +850,3 @@
   flex-basis: 100%;
   color: var(--bad);
 }
-
-/* Color theme: the engine's dark and its light theme, one under the other. */
-.color-theme-pair {
-  display: grid;
-  flex: none;
-  grid-template-columns: auto calc(190px + var(--ui-grow) * 4);
-  gap: 6px 10px;
-  align-items: center;
-}
-
-.color-theme-pick {
-  display: contents;
-}
-
-.color-theme-pick > span {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-align: right;
-}
-
-.color-theme-pick > .select {
-  width: 100%;
-  min-width: 0;
-}

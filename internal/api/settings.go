@@ -23,17 +23,13 @@ type Settings struct {
 type EditorSettings struct {
 	FontSize int    `json:"fontSize" toml:"font_size" comment:"8 to 32"`        // 8–32
 	Theme    string `json:"theme" toml:"theme" comment:"\"dark\" or \"light\""` // "light" | "dark"
-	// ColorThemes holds each engine's two colour themes: engine id → the one used while Theme
-	// is dark and the one used while it's light. The whole app follows the one in use. Each
-	// engine has its own themes (the frontend owns the catalogs); a missing one or "default"
-	// is the engine's own for that mode.
-	ColorThemes map[string]ThemePair `json:"colorThemes" toml:"themes" comment:"Colour themes of each editor engine: dark (used while Milli is dark) and light; \"default\" or none = the engine's own."`
-	// OldColorThemes is the one theme per engine of settings.toml before theme pairs (Milli
-	// 0.0.7-rc.6 and older): read, made into ColorThemes, and never written again.
-	OldColorThemes map[string]string `json:"-" toml:"color_themes,omitempty"`
-	WordWrap       bool              `json:"wordWrap" toml:"word_wrap"`
-	TabSize        int               `json:"tabSize" toml:"tab_size" comment:"2, 4 or 8"`                          // 2 | 4 | 8
-	Engine         string            `json:"engine" toml:"engine" comment:"\"monaco\", \"codemirror\" or \"ace\""` // "monaco" | "codemirror" | "ace"
+	// ColorThemes holds the color theme picked for each engine: engine id → theme id. Each
+	// engine has its own themes (the frontend owns the catalogs); a missing entry or
+	// "default" follows the light/dark Theme.
+	ColorThemes map[string]string `json:"colorThemes" toml:"color_themes" comment:"Colour theme for each editor engine; \"default\" follows the theme."`
+	WordWrap    bool              `json:"wordWrap" toml:"word_wrap"`
+	TabSize     int               `json:"tabSize" toml:"tab_size" comment:"2, 4 or 8"`                          // 2 | 4 | 8
+	Engine      string            `json:"engine" toml:"engine" comment:"\"monaco\", \"codemirror\" or \"ace\""` // "monaco" | "codemirror" | "ace"
 	// SmoothCaret animates cursor movement (engines with a custom-drawn caret only).
 	SmoothCaret bool `json:"smoothCaret" toml:"smooth_caret"`
 	Minimap     bool `json:"minimap" toml:"minimap"`
@@ -61,12 +57,6 @@ type EditorSettings struct {
 	AutoSave string `json:"autoSave" toml:"auto_save" comment:"\"off\", \"delay\" (a moment after you stop typing) or \"focus\" (when you switch to another file or window)"`
 	// AutoSaveDelay is how long after the last change "delay" saves, in milliseconds.
 	AutoSaveDelay int `json:"autoSaveDelay" toml:"auto_save_delay" comment:"With \"delay\": milliseconds after the last change, 100 to 10000"`
-}
-
-// ThemePair is an editor engine's two colour themes.
-type ThemePair struct {
-	Dark  string `json:"dark" toml:"dark,omitempty"`
-	Light string `json:"light" toml:"light,omitempty"`
 }
 
 // LanguageSettings hold per-language user settings.

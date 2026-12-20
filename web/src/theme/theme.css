@@ -1,10 +1,17 @@
 /* Design tokens. Calm and minimal: neutral surfaces, separation by space and tone (almost
    no lines), one accent used sparingly, colour only where it means something.
    Dark is the default; [data-theme] on <html> switches the whole UI. The accent comes from
-   Settings (set on <html> by appearance.ts); its shades are derived here. */
+   Settings (set on <html> by appearance.ts); its shades are derived here.
+   The editor card and Show Changes sit on the editor theme's own background, and the terminal
+   on its theme's, which Light/Dark doesn't change: inside them it's the palette of that
+   theme's kind instead ([data-editor-theme] on <html>, set by editor.ts with --editor-bg;
+   [data-theme] on the terminal, by terminalPanel.ts), with the theme's own background and
+   text (below). */
 
 :root,
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+:root[data-editor-theme="dark"] :is(.editor-area, .diff-view),
+.terminal[data-theme="dark"] {
   color-scheme: dark;
   --canvas: #0d0e10;
   --surface: #15161a;
@@ -29,7 +36,9 @@
   --accent-fg: color-mix(in oklab, var(--accent) 78%, white);
 }
 
-:root[data-theme="light"] {
+:root[data-theme="light"],
+:root[data-editor-theme="light"] :is(.editor-area, .diff-view),
+.terminal[data-theme="light"] {
   color-scheme: light;
   --canvas: #ececea;
   --surface: #ffffff;
@@ -52,6 +61,22 @@
   --scrollbar: rgba(0, 0, 0, 0.18);
   /* Darker than the accent on light, so it stays readable. */
   --accent-fg: color-mix(in oklab, var(--accent) 80%, black);
+}
+
+:root[data-editor-theme] :is(.editor-area, .diff-view) {
+  --surface: var(--editor-bg);
+  --surface-2: color-mix(in srgb, var(--editor-fg) 5%, var(--editor-bg));
+  --raised: color-mix(in srgb, var(--editor-fg) 8%, var(--editor-bg));
+  --text: var(--editor-fg);
+  color: var(--text); /* for what inherits its colour instead of naming one */
+}
+
+.terminal[data-theme] {
+  --surface: var(--term-bg);
+  --surface-2: color-mix(in srgb, var(--term-fg) 5%, var(--term-bg));
+  --raised: color-mix(in srgb, var(--term-fg) 8%, var(--term-bg));
+  --text: var(--term-fg);
+  color: var(--text);
 }
 
 :root {
@@ -128,13 +153,14 @@
   --dur-pulse: 900ms; /* one half of a "running" pulse */
   /* Set from TypeScript (these are the values until then): the editor's font, colours,
      size and tab size (editor.ts, editorColors.ts, diffView.ts), and the terminal's
-     background and font (terminalPanel.ts). */
+     background, text colour and font (terminalPanel.ts). */
   --font-code: var(--font-mono);
   --editor-bg: var(--surface);
   --editor-fg: var(--text);
   --editor-font-size: 14px;
   --editor-tab-size: 4;
   --term-bg: var(--surface);
+  --term-fg: var(--text);
   --term-font: var(--font-mono);
   --dur: 150ms;
   --dur-slow: 240ms;

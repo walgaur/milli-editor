@@ -36,7 +36,7 @@ export const RULES = {
     "min": 100,
     "max": 10000
   },
-  "colorThemeId": "^(?:[a-z0-9][a-z0-9_-]{0,63})?$",
+  "colorThemeId": "^[a-z0-9][a-z0-9_-]{0,63}$",
   "fontFamily": "^[\\p{L}\\p{N} ._\\-+&'()!,]{0,100}$",
   "accent": "^#[0-9a-fA-F]{6}$",
   "statusItemId": "^[a-z][a-z-]{0,31}$",
@@ -643,14 +643,8 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "fontSize": 14,
         "theme": "dark",
         "colorThemes": {
-          "monaco": {
-            "dark": "Bad!",
-            "light": "light-plus"
-          },
-          "vim": {
-            "dark": "x",
-            "light": ""
-          }
+          "monaco": "Bad!",
+          "vim": "x"
         },
         "wordWrap": false,
         "tabSize": 4,
@@ -699,12 +693,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "editor": {
         "fontSize": 14,
         "theme": "dark",
-        "colorThemes": {
-          "monaco": {
-            "dark": "",
-            "light": "light-plus"
-          }
-        },
+        "colorThemes": {},
         "wordWrap": false,
         "tabSize": 4,
         "engine": "monaco",

@@ -89,7 +89,7 @@ export const SETTINGS = {
   theme: other('editor.theme', {
     tab: 'appearance',
     label: 'Theme',
-    hint: 'The editor uses its dark or its light colour theme (Editor > Color theme), and the whole app follows it.',
+    hint: "Milli's own colours. The editor keeps its colour theme (Editor > Color theme); only Default follows this.",
     keywords: 'dark light mode',
   }),
   accent: other('editor.accent', {
@@ -121,7 +121,7 @@ export const SETTINGS = {
   colorTheme: other('editor.colorThemes', {
     tab: 'editor',
     label: 'Color theme',
-    hint: 'Each editor engine has its own: one for dark, one for light. Light/Dark switches between them, and the whole app follows.',
+    hint: 'Each editor engine has its own themes and remembers its choice. Light/Dark leaves it as it is; Default follows Light/Dark.',
     keywords: 'colour scheme syntax highlighting',
     resetText: 'color themes',
   }),

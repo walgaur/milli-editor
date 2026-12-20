@@ -2,6 +2,7 @@
 // Code's terminal colours for a dark or light background; the rest are well-known palettes.
 import type { ITheme } from '@xterm/xterm';
 import type { EditorColors } from '../engines/engine';
+import { isDark } from '../util/color';
 
 type Ansi = [string, string, string, string, string, string, string, string];
 
@@ -99,25 +100,6 @@ const PALETTES: Record<string, ITheme> = {
     ['#57606a', '#a40e26', '#1a7f37', '#633c01', '#218bff', '#a475f9', '#3192aa', '#8c959f'],
   ),
 };
-
-/** Whether a CSS colour (#rgb, #rrggbb, rgb()) is dark. */
-function isDark(color: string): boolean {
-  const c = color.trim();
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  const hex = /^#([0-9a-f]{3,8})$/i.exec(c);
-  if (hex) {
-    let h = hex[1];
-    if (h.length <= 4) h = [...h].map((x) => x + x).join('');
-    [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-  } else {
-    const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(c);
-    if (!m) return true;
-    [r, g, b] = [m[1], m[2], m[3]].map(Number);
-  }
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 140;
-}
 
 /** The terminal theme for a setting, given the editor's colours (and the app's light/dark). */
 export function terminalTheme(id: string, editor: EditorColors | null, appDark: boolean): ITheme {

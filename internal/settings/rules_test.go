@@ -96,8 +96,8 @@ func TestSettingsCacheSeesHandEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, _ := st.Settings()
-	a.Editor.ColorThemes["monaco"] = api.ThemePair{Dark: "changed"} // callers get a copy
-	if b, _ := st.Settings(); b.Editor.ColorThemes["monaco"].Dark == "changed" {
+	a.Editor.ColorThemes["monaco"] = "changed" // callers get a copy
+	if b, _ := st.Settings(); b.Editor.ColorThemes["monaco"] == "changed" {
 		t.Fatal("a caller changed the cached settings")
 	}
 	path := filepath.Join(st.Dir(), settingsFile)
@@ -245,7 +245,7 @@ func settingPaths(t reflect.Type, prefix string) []string {
 	var out []string
 	for f := range t.Fields() {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if name == "version" || name == "-" {
+		if name == "version" {
 			continue
 		}
 		if f.Type.Kind() == reflect.Struct {
@@ -281,7 +281,7 @@ var brokenSettings = []func(*api.Settings){
 		s.Editor = api.EditorSettings{FontSize: -3, Theme: "x", TabSize: 5, Engine: "", Accent: "red", UIFont: `"`, FontFamily: "{"}
 	},
 	func(s *api.Settings) {
-		s.Editor.ColorThemes = map[string]api.ThemePair{"vim": {Dark: "x"}, "monaco": {Dark: "Bad!", Light: "light-plus"}}
+		s.Editor.ColorThemes = map[string]string{"vim": "x", "monaco": "Bad!"}
 		s.Editor.StatusBarHidden = []string{"A", "a", "a", strings.Repeat("b", 40)}
 	},
 	func(s *api.Settings) { s.Limits = api.LimitSettings{MemoryLimitMB: 1 << 30, OutputLimitMB: -1} },
