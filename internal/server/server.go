@@ -176,7 +176,11 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, ready func()) error
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+	err := srv.Shutdown(shutdownCtx)
+	// srv.Serve has returned, so the listener is closed, before the runs are stopped: when
+	// Shutdown came before that goroutine had started, the listener would still be open.
+	<-errCh
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
