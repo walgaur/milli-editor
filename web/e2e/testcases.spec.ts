@@ -245,6 +245,14 @@ test('Copy copies the output as shown', async ({ workspace, launch }) => {
   await expect.poll(clipboard).toBe('out case one\n');
   await page.locator('.case-box.stderr .case-copy').click();
   await expect.poll(clipboard).toBe('err\n');
+
+  // The case's own fields have Copy too; an empty one's is off.
+  await page.getByRole('button', { name: 'Copy the input' }).click();
+  await expect.poll(clipboard).toBe('case one');
+  await expect(page.getByRole('button', { name: 'Copy the note' })).toBeDisabled();
+  await page.locator('.case-note-input').fill('why');
+  await page.getByRole('button', { name: 'Copy the note' }).click();
+  await expect.poll(clipboard).toBe('why');
 });
 
 test('an empty expected output expects no output', async ({ workspace, launch }) => {

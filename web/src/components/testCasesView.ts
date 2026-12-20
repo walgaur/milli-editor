@@ -73,19 +73,41 @@ export function createCasesView(): CasesView {
   new ResizeObserver(() => fitPills()).observe(pills);
 
   // --- The selected case: one card ---
-  const field = (label: string, input: HTMLTextAreaElement): HTMLElement =>
-    h('label', { class: 'case-field' }, [h('span', { class: 'case-field-label', text: label }), input]);
+  /** Each field's Copy button (disabled while the field is empty). */
+  const copyButtons = new Map<HTMLTextAreaElement, HTMLButtonElement>();
+  /** A field: its name and Copy over the box. */
+  const field = (label: string, input: HTMLTextAreaElement): HTMLElement => {
+    const copy = h(
+      'button',
+      {
+        class: 'icon-btn case-copy',
+        title: `Copy the ${label.toLowerCase()}`,
+        attrs: { type: 'button', 'aria-label': `Copy the ${label.toLowerCase()}` },
+        on: { click: () => void copyText(input.value, label) },
+      },
+      [icon('copy', 13)],
+    );
+    copyButtons.set(input, copy);
+    return h('div', { class: 'case-field' }, [
+      h('div', { class: 'case-field-head' }, [h('label', { class: 'case-field-label', text: label, attrs: { for: input.id } }), copy]),
+      input,
+    ]);
+  };
+  const syncCopy = (box: HTMLTextAreaElement): void => {
+    const copy = copyButtons.get(box);
+    if (copy) copy.disabled = box.value === '';
+  };
   const noteBox = h('textarea', {
     class: 'case-field-input case-note-input',
-    attrs: { rows: '1', spellcheck: 'true', 'aria-label': 'Note' },
+    attrs: { id: 'case-note', rows: '1', spellcheck: 'true', 'aria-label': 'Note' },
   });
   const inputBox = h('textarea', {
     class: 'case-field-input case-code case-input',
-    attrs: { rows: '1', spellcheck: 'false', 'aria-label': 'Input' },
+    attrs: { id: 'case-input', rows: '1', spellcheck: 'false', 'aria-label': 'Input' },
   });
   const expectedBox = h('textarea', {
     class: 'case-field-input case-code case-expected',
-    attrs: { rows: '1', spellcheck: 'false', 'aria-label': 'Expected output' },
+    attrs: { id: 'case-expected', rows: '1', spellcheck: 'false', 'aria-label': 'Expected output' },
   });
   const runBtn = h(
     'button',
@@ -409,6 +431,7 @@ export function createCasesView(): CasesView {
         box.dataset.case = c.id;
       }
       fitHeight(box);
+      syncCopy(box);
     };
     show(noteBox, c?.note ?? '');
     show(inputBox, c?.input ?? '');
@@ -622,6 +645,7 @@ export function createCasesView(): CasesView {
   const edit = (box: HTMLTextAreaElement, key: 'note' | 'input' | 'expected'): void => {
     box.addEventListener('input', () => {
       fitHeight(box);
+      syncCopy(box);
       const c = selected();
       if (c && path) updateCase(path, c.id, { [key]: box.value });
     });

@@ -228,11 +228,25 @@
   gap: 6px;
 }
 
+/* A field's name, and its Copy at the far end. */
+.case-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  margin: -4px -6px -2px 0;
+}
+
 .case-field-label {
   color: var(--muted);
   font-size: var(--fs-sm);
   font-weight: 500;
   user-select: none;
+}
+
+.case-field-head .case-copy:disabled {
+  opacity: 0.35;
 }
 
 /* Note, input and expected output: set into the card, growing with their text up to a few
