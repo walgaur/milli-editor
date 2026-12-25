@@ -245,6 +245,73 @@ test('a case’s boxes start a few lines tall and drag taller, for every case an
   await expect.poll(async () => Math.round(await height())).toBe(dragged);
 });
 
+test('the case and its result share the panel: a handle between them, each folds, all remembered', async ({ api, workspace, launch }) => {
+  workspace.put('say.py', 'print("got")\n');
+  workspace.put('.milli/tests/say.py.toml', "[[case]]\nnote = 'says it'\ninput = '1'\nexpected = 'want'\n");
+  await api.call('PATCH', '/api/v1/state', { casePanel: { cardHeight: 0, cardFolded: false, resultFolded: false } });
+  const page = await launch();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openFile(page, 'say.py');
+  await ioMode(page, 'tests');
+  const handle = page.locator('.case-split');
+  const card = page.locator('.case-card');
+  const result = page.locator('.case-result');
+  const panel = async () =>
+    (await api.call<{ casePanel: { cardHeight: number; cardFolded: boolean; resultFolded: boolean } }>('GET', '/api/v1/state')).casePanel;
+  // No result yet: nothing to share.
+  await expect(handle).toBeHidden();
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.case-verdict.bad')).toBeVisible();
+  await expect(handle).toBeVisible();
+
+  // The result fills the panel down to its bottom.
+  const scroll = (await page.locator('.cases-scroll').boundingBox())!;
+  const res = (await result.boundingBox())!;
+  expect(Math.abs(res.y + res.height - (scroll.y + scroll.height - 14))).toBeLessThan(3);
+
+  // Dragging the handle up gives the result more room; remembered, and kept after a reload.
+  const before = (await card.boundingBox())!.height;
+  const h = (await handle.boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2, h.y - 120, { steps: 6 });
+  await page.mouse.up();
+  const dragged = Math.round((await card.boundingBox())!.height);
+  expect(dragged).toBeLessThan(before - 100);
+  await expect.poll(async () => (await panel()).cardHeight).toBe(dragged);
+  await page.reload();
+  await openFile(page, 'say.py');
+  await ioMode(page, 'tests');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.case-verdict.bad')).toBeVisible();
+  await expect.poll(async () => Math.round((await card.boundingBox())!.height)).toBe(dragged);
+  // A double-click gives the card back the height its boxes make.
+  await handle.dblclick();
+  await expect.poll(async () => (await panel()).cardHeight).toBe(0);
+
+  // The card folds to one line: its number and note, ⋯ and Run (which still runs it).
+  await page.getByRole('button', { name: 'Fold the case to one line' }).click();
+  await expect(page.locator(input)).toBeHidden();
+  await expect(page.locator('.case-folded-title')).toHaveText(/Case 1\s*says it/);
+  expect((await card.boundingBox())!.height).toBeLessThan(60);
+  await expect(handle).toBeHidden();
+  await expect.poll(async () => (await panel()).cardFolded).toBe(true);
+  await page.locator('.case-run').click();
+  await expect(page.locator('.case-verdict.bad')).toBeVisible();
+  await page.getByRole('button', { name: 'Show the case' }).click();
+  await expect(page.locator(input)).toBeVisible();
+
+  // The result folds to its verdict.
+  await page.getByRole('button', { name: 'Fold the output' }).click();
+  await expect(page.locator('.case-box.stdout')).toBeHidden();
+  await expect(page.locator('.case-verdict.bad')).toBeVisible();
+  await expect(handle).toBeHidden();
+  await expect.poll(async () => (await panel()).resultFolded).toBe(true);
+  await page.getByRole('button', { name: 'Show the output' }).click();
+  await expect(page.locator('.case-box.stdout')).toBeVisible();
+  await expect.poll(async () => (await panel()).resultFolded).toBe(false);
+});
+
 test('Run pressed while the cases are still loading runs them', async ({ workspace, launch }) => {
   workspace.put('echo.py', 'print(input())\n');
   workspace.put('.milli/tests/echo.py.toml', "[[case]]\ninput = 'one'\nexpected = 'one'\n");

@@ -169,6 +169,8 @@ export interface State {
   casesAllShown: boolean;
   /** The heights the test case boxes were dragged to. */
   caseHeights: CaseHeights;
+  /** How the case's card and its result share the Tests panel. */
+  casePanel: CasePanel;
   timer: Timer;
   terminal: TerminalLayout;
   board: BoardLayout;
@@ -179,6 +181,16 @@ export interface CaseHeights {
   note: number;
   input: number;
   expected: number;
+}
+
+/** How the Tests panel shares its height between the case's card and its result. */
+export interface CasePanel {
+  /** The card's height (px) with a result below it, as dragged; 0 = as its boxes make it. */
+  cardHeight: number;
+  /** The card shown as one line: its number, note, ⋯ and Run. */
+  cardFolded: boolean;
+  /** The result shown as its verdict line alone. */
+  resultFolded: boolean;
 }
 
 /** The drawing board's drop-down (its drawing is in the open folder, .milli/board.excalidraw). */
@@ -303,6 +315,7 @@ export interface StatePatch {
   testCases?: boolean;
   casesAllShown?: boolean;
   caseHeights?: CaseHeights;
+  casePanel?: CasePanel;
   timer?: Timer;
   terminal?: TerminalLayout;
   board?: BoardLayout;

@@ -27,6 +27,8 @@ type State struct {
 	CasesAllShown bool `json:"casesAllShown" toml:"cases_all_shown"`
 	// CaseHeights are the heights the test case boxes were dragged to.
 	CaseHeights CaseHeights `json:"caseHeights" toml:"case_heights"`
+	// CasePanel is how the case's card and its result share the Tests panel.
+	CasePanel CasePanel `json:"casePanel" toml:"case_panel"`
 	// Timer is the top bar's stopwatch or countdown.
 	Timer Timer `json:"timer" toml:"timer"`
 	// Terminal is the terminal's layout: open or not, size, tabs and splits.
@@ -47,6 +49,18 @@ type CaseHeights struct {
 	Note     int `json:"note" toml:"note"`
 	Input    int `json:"input" toml:"input"`
 	Expected int `json:"expected" toml:"expected"`
+}
+
+// CasePanel is how the Tests panel shares its height between the case's card and its
+// result (the same for every case).
+type CasePanel struct {
+	// CardHeight is the card's height in pixels when a result is shown below it, as its
+	// handle was dragged; 0 = as tall as its boxes make it (up to most of the panel).
+	CardHeight int `json:"cardHeight" toml:"card_height"`
+	// CardFolded shows the card as one line (its number, note, ⋯ and Run).
+	CardFolded bool `json:"cardFolded" toml:"card_folded"`
+	// ResultFolded shows the result as its verdict line alone.
+	ResultFolded bool `json:"resultFolded" toml:"result_folded"`
 }
 
 // TerminalLayout is where the terminal is and what's in it.
@@ -110,6 +124,7 @@ type StatePatch struct {
 	TestCases        *bool               `json:"testCases,omitempty"`
 	CasesAllShown    *bool               `json:"casesAllShown,omitempty"`
 	CaseHeights      *CaseHeights        `json:"caseHeights,omitempty"`
+	CasePanel        *CasePanel          `json:"casePanel,omitempty"`
 	Timer            *Timer              `json:"timer,omitempty"`
 	Terminal         *TerminalLayout     `json:"terminal,omitempty"`
 	Board            *BoardLayout        `json:"board,omitempty"`

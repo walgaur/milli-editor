@@ -599,3 +599,16 @@ func TestCaseHeights(t *testing.T) {
 		t.Fatalf("got %+v, %v", got.CaseHeights, err)
 	}
 }
+
+// How the case's card and its result share the Tests panel is remembered, kept in range.
+func TestCasePanel(t *testing.T) {
+	st := newTestStore(t)
+	got, err := st.PatchState(api.StatePatch{CasePanel: &api.CasePanel{CardHeight: -3, CardFolded: true}})
+	if err != nil || got.CasePanel != (api.CasePanel{CardFolded: true}) {
+		t.Fatalf("got %+v, %v", got.CasePanel, err)
+	}
+	got, err = st.PatchState(api.StatePatch{CasePanel: &api.CasePanel{CardHeight: 260, ResultFolded: true}})
+	if err != nil || got.CasePanel != (api.CasePanel{CardHeight: 260, ResultFolded: true}) {
+		t.Fatalf("got %+v, %v", got.CasePanel, err)
+	}
+}

@@ -55,6 +55,7 @@ const PATCHABLE = [
   'testCases',
   'casesAllShown',
   'caseHeights',
+  'casePanel',
   'timer',
   'terminal',
   'board',

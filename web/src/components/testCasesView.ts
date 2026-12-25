@@ -1,10 +1,12 @@
 // Tests mode of the run panel: a row of numbered pills (one per case, dotted with its last
 // result), the selected case as one card (its note, input and expected output, then its ⋯
 // and Run), and under the card the result of its last run: a verdict banner, then stdout
-// (compared with the expected output line by line) and stderr. The view scrolls as a whole;
-// a long output scrolls inside its own box. The pills stay on one row that scrolls sideways,
-// or, once their count is clicked, all show at once, wrapped onto rows.
-import type { CaseHeights, RunResult, TestCase } from '../api/types';
+// (compared with the expected output line by line) and stderr. With a result shown, a handle
+// between the two shares the panel's height (the result fills the rest and scrolls inside);
+// either folds (the card to one line, the result to its verdict). Too short a panel for
+// both scrolls as a whole. The pills stay on one row that scrolls sideways, or, once their
+// count is clicked, all show at once, wrapped onto rows.
+import type { CaseHeights, CasePanel, RunResult, TestCase } from '../api/types';
 import { MAX_TEST_CASE_BYTES, MAX_TEST_CASES } from '../api/types';
 import { activeTab, runOf, store } from '../state/appState';
 import { bindingFor, formatCombo } from '../state/keybindings';
@@ -31,6 +33,7 @@ import { h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { type IconName, icon } from '../util/icons';
 import { basename } from '../util/paths';
+import { clamp, makeResizable } from '../util/resize';
 import { appendSegment, diffLines, lineCount, MAX_LINES_VIEW, scrollToFirst } from './caseLines';
 import { caseMark, summaryDetail, type Verdict, verdictOf } from './caseVerdicts';
 import { type MenuEntry, showMenu } from './menu';
@@ -164,22 +167,44 @@ export function createCasesView(): CasesView {
     [icon('more', 14)],
   );
   const tooBig = h('div', { class: 'case-too-big', attrs: { role: 'status' } });
-  const card = h('div', { class: 'case-card' }, [
+  const fields = h('div', { class: 'case-fields' }, [
     field('Note', noteBox),
     field('Input', inputBox),
     field('Expected output', expectedBox),
     tooBig,
-    h('div', { class: 'case-card-actions' }, [moreBtn, runBtn]),
+  ]);
+  const cardFold = h('button', {
+    class: 'icon-btn case-fold',
+    attrs: { type: 'button' },
+    on: { click: () => setPanel({ cardFolded: !store.get().layout.casePanel.cardFolded }) },
+  });
+  // Folded, the card is its footer: the case's number and note, then ⋯ and Run.
+  const foldedTitle = h('span', { class: 'case-folded-title' });
+  const card = h('div', { class: 'case-card' }, [
+    fields,
+    h('div', { class: 'case-card-actions' }, [cardFold, foldedTitle, h('span', { class: 'case-card-gap' }), moreBtn, runBtn]),
   ]);
 
   // --- Its last result, under the card ---
   const result = h('div', { class: 'case-result' });
+  const resultFold = h('button', {
+    class: 'icon-btn case-fold case-result-fold',
+    attrs: { type: 'button' },
+    on: { click: () => setPanel({ resultFolded: !store.get().layout.casePanel.resultFolded }) },
+  });
+  // Between the card and its result: drag it (or arrow keys) to share the height; a
+  // double-click gives the card back the height its boxes make.
+  const splitter = h('div', {
+    class: 'case-split',
+    title: 'Drag to share the height; double-click to reset',
+    attrs: { role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': 'Resize the case and its result', tabindex: '0' },
+  });
   const compilePre = h('pre', { class: 'case-box-pre' });
 
   // The saved cases changed on disk, or can't be read: what to do.
   const notice = h('div', { class: 'notice-bar case-notice', attrs: { role: 'status' } });
   notice.hidden = true;
-  const scroller = h('div', { class: 'cases-scroll' }, [card, result]);
+  const scroller = h('div', { class: 'cases-scroll' }, [card, splitter, result]);
   const empty = h('div', { class: 'panel-empty cases-empty' });
   const view = h('div', { class: 'io-view cases-view', attrs: { role: 'tabpanel', 'data-mode': 'tests' } }, [
     notice,
@@ -463,7 +488,82 @@ export function createCasesView(): CasesView {
     tooBig.textContent = big
       ? `Over ${MAX_TEST_CASE_BYTES / 1024} KB (input and expected output together): not saved until it's shorter.`
       : '';
+    const n = c ? (entry()?.cases.findIndex((x) => x.id === c.id) ?? -1) + 1 : 0;
+    const note = (c?.note ?? '').split('\n')[0].trim();
+    foldedTitle.replaceChildren(
+      h('span', { class: 'case-folded-number', text: n ? `Case ${n}` : '' }),
+      ...(note ? [h('span', { class: 'case-folded-note', text: note })] : []),
+    );
+    placeSplit();
   }
+
+  // --- How the card and the result share the panel ---
+
+  /** Neither the card nor the result gets less than this, or the panel scrolls as a whole. */
+  const MIN_PART = 96;
+
+  function setPanel(patch: Partial<CasePanel>): void {
+    resizeLayout({ casePanel: { ...store.get().layout.casePanel, ...patch } });
+  }
+
+  /** The height the card and the result share, below the pills. */
+  function room(): number {
+    const css = getComputedStyle(scroller);
+    return scroller.clientHeight - Number.parseFloat(css.paddingBottom) - splitter.offsetHeight;
+  }
+
+  /**
+   * Folds the card and the result as set, and with both shown splits the height: the card
+   * as dragged (or as its boxes make it, up to most of the panel), the result the rest.
+   */
+  function placeSplit(): void {
+    const { cardHeight, cardFolded, resultFolded } = store.get().layout.casePanel;
+    const wasFolded = fields.hidden;
+    card.classList.toggle('folded', cardFolded);
+    fields.hidden = cardFolded;
+    if (wasFolded && !cardFolded) for (const box of boxKeys.keys()) fitHeight(box);
+    cardFold.replaceChildren(icon(cardFolded ? 'chevronRight' : 'chevronDown', 14));
+    const cardLabel = cardFolded ? 'Show the case' : 'Fold the case to one line';
+    cardFold.title = cardLabel;
+    cardFold.setAttribute('aria-label', cardLabel);
+    cardFold.setAttribute('aria-expanded', String(!cardFolded));
+    result.classList.toggle('folded', resultFolded);
+    resultFold.replaceChildren(icon(resultFolded ? 'chevronRight' : 'chevronDown', 14));
+    const resultLabel = resultFolded ? 'Show the output' : 'Fold the output';
+    resultFold.title = resultLabel;
+    resultFold.setAttribute('aria-label', resultLabel);
+    resultFold.setAttribute('aria-expanded', String(!resultFolded));
+
+    card.style.height = '';
+    const shown = result.childElementCount > 0 && !resultFolded;
+    const space = room();
+    const split = shown && !cardFolded && space >= 2 * MIN_PART;
+    splitter.hidden = !split;
+    scroller.classList.toggle('split', split);
+    // The result fills what's left: beside the dragged card, or under the folded one.
+    scroller.classList.toggle('fills', split || (shown && cardFolded && space >= MIN_PART));
+    if (!split) return;
+    const want = cardHeight > 0 ? cardHeight : Math.min(card.offsetHeight, Math.round(space * 0.6));
+    card.style.height = `${clamp(want, MIN_PART, space - MIN_PART)}px`;
+  }
+
+  let dragFrom = 0;
+  makeResizable(splitter, {
+    axis: 'y',
+    onStart: () => (dragFrom = card.offsetHeight),
+    onDrag: (delta) => (card.style.height = `${clamp(dragFrom + delta, MIN_PART, room() - MIN_PART)}px`),
+    onEnd: () => setPanel({ cardHeight: card.offsetHeight }),
+  });
+  splitter.addEventListener('dblclick', () => setPanel({ cardHeight: 0 }));
+  splitter.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const step = e.key === 'ArrowUp' ? -24 : 24;
+    setPanel({ cardHeight: clamp(card.offsetHeight + step, MIN_PART, room() - MIN_PART) });
+  });
+  new ResizeObserver(() => placeSplit()).observe(scroller);
+  // A result shown, or gone: split again.
+  new MutationObserver(() => placeSplit()).observe(result, { childList: true });
 
   /**
    * A field grows with its text, up to a few lines (the note) or a dozen (then it scrolls),
@@ -545,6 +645,9 @@ export function createCasesView(): CasesView {
       if (e.compile?.output && !failure) parts.push(compileBox());
     }
     result.append(...parts);
+    // The verdict folds what's under it (when there's something).
+    const head = result.firstElementChild;
+    if (head?.classList.contains('case-verdict') && result.childElementCount > 1) head.append(resultFold);
 
     // A run that just ended: its result comes into view, if the case pushed it out of sight.
     const state = `${path}|${c.id}|${o?.state ?? ''}`;
@@ -678,6 +781,7 @@ export function createCasesView(): CasesView {
     box.addEventListener('input', () => {
       fitHeight(box);
       syncCopy(box);
+      if (store.get().layout.casePanel.cardHeight === 0) placeSplit();
       const c = selected();
       if (c && path) updateCase(path, c.id, { [key]: box.value });
     });
@@ -728,6 +832,10 @@ export function createCasesView(): CasesView {
   store.select(
     (s) => s.layout.casesAllShown,
     () => fitPills(),
+  );
+  store.select(
+    (s) => s.layout.casePanel,
+    () => placeSplit(),
   );
   store.select(
     (s) => s.layout.caseHeights,

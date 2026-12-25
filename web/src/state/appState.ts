@@ -1,5 +1,5 @@
 // The central application state and the single store instance.
-import type { CaseHeights, IOMode, Language, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
+import type { CaseHeights, CasePanel, IOMode, Language, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
 import { absPath } from '../util/paths';
 import { defaultSettings } from './settingsDefaults';
 import { Store } from './store';
@@ -75,6 +75,8 @@ export interface Layout {
   casesAllShown: boolean;
   /** Tests: the heights the case boxes were dragged to (0 = not dragged). */
   caseHeights: CaseHeights;
+  /** Tests: how the case's card and its result share the panel. */
+  casePanel: CasePanel;
 }
 
 /** openFolder: switch folders. saveTemporary: pick a folder for the temporary files. */
@@ -129,6 +131,7 @@ export const DEFAULT_LAYOUT: Layout = {
   testCases: false,
   casesAllShown: false,
   caseHeights: { note: 0, input: 0, expected: 0 },
+  casePanel: { cardHeight: 0, cardFolded: false, resultFolded: false },
 };
 
 export const store = new Store<AppState>({

@@ -222,6 +222,85 @@
   background: var(--card);
 }
 
+.case-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Folded: one line, its number and note, then ⋯ and Run. */
+.case-card.folded {
+  padding-block: 6px;
+}
+
+.case-folded-title {
+  display: none;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.case-card.folded .case-folded-title {
+  display: flex;
+}
+
+.case-folded-number {
+  font-weight: 600;
+}
+
+.case-folded-note {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+.case-card-gap {
+  flex: 1;
+}
+
+/* Sharing the height: the card as dragged (its boxes scroll inside it), a handle, then the
+   result filling the rest. The panel itself doesn't scroll then. */
+.cases-scroll.fills {
+  overflow: hidden;
+}
+
+.cases-scroll.split {
+  gap: 0;
+}
+
+.cases-scroll.split .case-card {
+  overflow-y: auto;
+}
+
+.case-split {
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 14px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.case-split::after {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--line-strong);
+  transition: background-color var(--dur) var(--ease);
+}
+
+.case-split:hover::after,
+.case-split.active::after,
+.case-split:focus-visible::after {
+  background: var(--accent);
+}
+
+.case-split:focus-visible {
+  outline: none;
+}
+
 .case-field {
   display: flex;
   flex-direction: column;
@@ -319,6 +398,42 @@
 
 .case-result:empty {
   display: none;
+}
+
+/* Folded: the verdict alone. */
+.case-result.folded > :not(:first-child) {
+  display: none;
+}
+
+.case-result-fold {
+  flex: none;
+  margin: -4px -6px -4px 0;
+}
+
+/* Filling the rest: the outputs share the height, each scrolling inside its box (an empty
+   one stays small). */
+.cases-scroll.fills .case-result {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cases-scroll.fills .case-result:not(.folded) .case-box {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 96px;
+}
+
+.cases-scroll.fills .case-result .case-box:has(.case-box-empty) {
+  flex: none;
+  min-height: 0;
+}
+
+.cases-scroll.fills .case-box-body {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
 }
 
 /* The verdict: what happened, a detail when there's one to tell, the time and memory. */

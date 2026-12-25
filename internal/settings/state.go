@@ -68,6 +68,7 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	setIf(&st.TestCases, p.TestCases)
 	setIf(&st.CasesAllShown, p.CasesAllShown)
 	setIf(&st.CaseHeights, p.CaseHeights)
+	setIf(&st.CasePanel, p.CasePanel)
 	setIf(&st.Timer, p.Timer)
 	setIf(&st.Terminal, p.Terminal)
 	setIf(&st.Board, p.Board)
@@ -115,6 +116,7 @@ func cleanState(st api.State) api.State {
 	st.CaseHeights.Note = clamp(st.CaseHeights.Note, 0, maxPanelSize)
 	st.CaseHeights.Input = clamp(st.CaseHeights.Input, 0, maxPanelSize)
 	st.CaseHeights.Expected = clamp(st.CaseHeights.Expected, 0, maxPanelSize)
+	st.CasePanel.CardHeight = clamp(st.CasePanel.CardHeight, 0, maxPanelSize)
 	if st.IOMode != "io" && st.IOMode != "console" {
 		st.IOMode = "" // the default, "io"
 	}
