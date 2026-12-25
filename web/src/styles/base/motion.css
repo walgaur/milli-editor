@@ -69,3 +69,27 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A long name (Files, tabs) scrolls while hovered (util/marquee.ts): the text moves to its end and back,
+   pausing at each end. Not with reduced motion: the tooltip has the full name. */
+.marquee {
+  text-overflow: clip;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .marquee > .marquee-text {
+    display: inline-block;
+    animation: marquee var(--marquee-time, 4s) ease-in-out infinite alternate;
+  }
+}
+
+@keyframes marquee {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+  85%,
+  100% {
+    transform: translateX(var(--marquee-shift, 0));
+  }
+}

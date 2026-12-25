@@ -296,6 +296,12 @@ export function fileLocation(rel: string): string {
   return shortPath(absolutePath(rel) ?? rel);
 }
 
+/** A file's or folder's tooltip: its full name first, then the folder it's in. */
+export function nameAndFolder(rel: string): string {
+  const slash = rel.lastIndexOf('/');
+  return `${rel.slice(slash + 1)}\n${fileLocation(slash < 0 ? '' : rel.slice(0, slash))}`;
+}
+
 /** Copies text to the clipboard and confirms with a toast. */
 export async function copyText(text: string, what: string): Promise<void> {
   try {

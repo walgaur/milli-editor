@@ -14,12 +14,14 @@ import {
   deleteEntry,
   duplicateEntry,
   fileLocation,
+  nameAndFolder,
   renameEntry,
   revealInFileManager,
   toggleDir,
 } from '../state/workspace';
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, folderIcon, icon } from '../util/icons';
+import { marqueeName, marqueeOnHover } from '../util/marquee';
 import { basename, dirname, isWithin, validateName } from '../util/paths';
 import { clamp, makeResizable } from '../util/resize';
 import { confirmDialog } from './confirmDialog';
@@ -182,11 +184,12 @@ export function mountExplorer(parent: HTMLElement): void {
     if (isDir) chevron.append(icon(expanded ? 'chevronDown' : 'chevronRight', 12));
     const langId = isDir ? undefined : effectiveLanguage(entry.path)?.id;
 
+    const name = renaming ? null : marqueeName(entry.name, 'tree-name');
     const row = h(
       'div',
       {
         class: `tree-row${!isDir && entry.path === activePath ? ' active' : ''}${isDir && entry.path === terminalHere ? ' term-here' : ''}${git ? ` git git-${git}` : ''}`,
-        title: git && !isDir ? `${fileLocation(entry.path)} · ${GIT_LABELS[git] ?? 'Changed'}` : fileLocation(entry.path),
+        title: git && !isDir ? `${nameAndFolder(entry.path)} · ${GIT_LABELS[git] ?? 'Changed'}` : nameAndFolder(entry.path),
         attrs: {
           role: 'treeitem',
           tabindex: '-1',
@@ -196,7 +199,7 @@ export function mountExplorer(parent: HTMLElement): void {
       [
         chevron,
         isDir ? folderIcon() : fileIcon(langId),
-        renaming ? inputWithError() : h('span', { class: 'tree-name', text: entry.name }),
+        name ?? inputWithError(),
         ...(isDir && entry.path === terminalHere
           ? [h('span', { class: 'tree-term', title: 'The terminal is in this folder' }, [icon('terminal', 12)])]
           : []),
@@ -219,6 +222,7 @@ export function mountExplorer(parent: HTMLElement): void {
     if (!isDir) fileRows.set(entry.path, row);
 
     if (!renaming) {
+      if (name) marqueeOnHover(row, name);
       row.addEventListener('click', () => {
         if (isDir) {
           selectedDir = entry.path;

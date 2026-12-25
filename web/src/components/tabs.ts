@@ -6,9 +6,10 @@ import { absolutePath, runOf, showToast, store, type Tab } from '../state/appSta
 import { canShowChanges } from '../state/git';
 import { effectiveLanguage } from '../state/languages';
 import { activateTab, closeAllTabs, closeTab, closeTabs, isUnsaved } from '../state/tabs';
-import { copyText, createFile, fileLocation, renameEntry, revealInFileManager } from '../state/workspace';
+import { copyText, createFile, nameAndFolder, renameEntry, revealInFileManager } from '../state/workspace';
 import { clearChildren, h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
+import { marqueeName, marqueeOnHover } from '../util/marquee';
 import { basename, dirname, validateName } from '../util/paths';
 import { showChanges } from './diffView';
 import { type MenuEntry, showMenu } from './menu';
@@ -87,6 +88,7 @@ export function mountTabs(parent: HTMLElement): void {
     closeBtn.append(icon('close', 12));
     const dir = dirname(tab.path);
     const running = runOf(tab.path).running;
+    const name = tab.path === renaming ? null : marqueeName(basename(tab.path), 'tab-name');
     const el = h(
       'div',
       {
@@ -97,7 +99,7 @@ export function mountTabs(parent: HTMLElement): void {
       [
         fileIcon(effectiveLanguage(tab.path)?.id),
         running ? h('span', { class: 'tab-running', attrs: { 'aria-label': 'Running' } }) : null,
-        tab.path === renaming ? renameInput : h('span', { class: 'tab-name', text: basename(tab.path) }),
+        name ?? renameInput,
         showDir && dir ? h('span', { class: 'tab-dir', text: dir }) : null,
         h('span', { class: 'tab-dot', attrs: { 'aria-hidden': 'true' } }),
         closeBtn,
@@ -110,6 +112,7 @@ export function mountTabs(parent: HTMLElement): void {
       if (e.button === 1) void closeTab(tab.path);
     });
     el.addEventListener('click', () => activateTab(tab.path));
+    if (name) marqueeOnHover(el, name);
     el.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       showMenu(tabMenu(tab.path), e.clientX, e.clientY);
@@ -278,5 +281,5 @@ export function mountTabs(parent: HTMLElement): void {
 /** Where the file is saved; temporary files say they are deleted when milli stops. */
 function tabTooltip(path: string): string {
   if (store.get().workspace?.temporary) return `${path}\nTemporary file: deleted when milli stops. Save to a folder to keep it.`;
-  return fileLocation(path);
+  return nameAndFolder(path);
 }

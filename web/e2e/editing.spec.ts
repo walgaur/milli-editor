@@ -260,3 +260,37 @@ for (const [engine, dark, light] of [
     await checkTabs(false);
   });
 }
+
+test('a long file name scrolls while hovered, in Files and on its tab; the tooltip has it in full', async ({ workspace: ws, launch }) => {
+  const long = 'frequency-of-frequencies-with-a-much-longer-name-than-fits.cpp';
+  ws.put(`cpp_toolkit/${long}`, 'int main() {}\n');
+  ws.put('a.py', 'print(1)\n');
+  const page = await launch();
+  await page.locator('.tree-name', { hasText: /^cpp_toolkit$/ }).click();
+  await page.locator('.tree-name', { hasText: long }).click();
+  const row = page.locator('.tree-row', { has: page.locator('.tree-name', { hasText: long }) });
+  const tab = page.locator('.tab', { hasText: long });
+  await expect(tab).toBeVisible();
+
+  for (const [where, el] of [
+    ['Files', row],
+    ['the tab', tab],
+  ] as const) {
+    expect((await el.getAttribute('title'))?.split('\n')[0], where).toBe(long);
+    await el.hover();
+    const name = el.locator('.tree-name, .tab-name');
+    await expect(name, where).toHaveClass(/marquee/);
+    // It moves: the text is somewhere else a moment later.
+    const x = () => name.locator('.marquee-text').evaluate((t) => t.getBoundingClientRect().x);
+    const first = await x();
+    await expect.poll(x, { message: where }).not.toBe(first);
+    await page.mouse.move(0, 0);
+    await expect(name, where).not.toHaveClass(/marquee/);
+  }
+
+  // A name that fits doesn't move.
+  const short = page.locator('.tree-row', { has: page.locator('.tree-name', { hasText: /^a\.py$/ }) });
+  await short.hover();
+  await page.waitForTimeout(300);
+  await expect(short.locator('.tree-name')).not.toHaveClass(/marquee/);
+});
