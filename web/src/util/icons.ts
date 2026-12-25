@@ -1,9 +1,6 @@
 // Inline SVG icons (stroke-based, 16px grid) and the languages' logos for files.
-import cLogo from 'devicon/icons/c/c-original.svg?raw';
-import cppLogo from 'devicon/icons/cplusplus/cplusplus-original.svg?raw';
-import javaLogo from 'devicon/icons/java/java-original.svg?raw';
-import jsLogo from 'devicon/icons/javascript/javascript-original.svg?raw';
-import pythonLogo from 'devicon/icons/python/python-original.svg?raw';
+import { LANGUAGE_NAMES, type LanguageId } from '../api/languages.gen';
+import { type Logo, pageLanguage } from '../languages';
 import { h, svg } from './dom';
 
 const wrap = (body: string, size = 16): string =>
@@ -84,25 +81,6 @@ export function icon(name: IconName, size = 16): SVGElement {
   return el.cloneNode(true) as SVGElement;
 }
 
-/**
- * Each language's own logo (devicon, MIT; see THIRD_PARTY.md), drawn as an image so the
- * logos' gradient ids can't clash when a logo shows many times on one page.
- *
- * The logos fill their 128-unit boxes very differently (C's solid letter reaches every edge,
- * Python sits well inside), so each one is re-framed: `ink` is where the logo is drawn and
- * `fill` how much of the icon's box its longer side takes. Solid shapes look bigger than
- * open ones, so they get less.
- */
-type Logo = { name: string; svg: string; ink: [x: number, y: number, w: number, h: number]; fill: number };
-
-const LANGUAGE_LOGOS: Record<string, Logo> = {
-  c: { name: 'C', svg: cLogo, ink: [3, 0, 122, 128], fill: 0.8 },
-  cpp: { name: 'C++', svg: cppLogo, ink: [6.5, 0, 113.75, 128], fill: 0.92 },
-  python: { name: 'Python', svg: pythonLogo, ink: [12.75, 12.25, 102.5, 110.75], fill: 0.88 },
-  javascript: { name: 'JavaScript', svg: jsLogo, ink: [1.25, 1.25, 125.5, 125.5], fill: 0.8 },
-  java: { name: 'Java', svg: javaLogo, ink: [18, 1.5, 92, 125], fill: 1 },
-};
-
 /** A square viewBox with the logo's ink centred in it, taking `fill` of its side. */
 export function logoViewBox(ink: Logo['ink'], fill: number): string {
   const [x, y, w, h] = ink;
@@ -113,9 +91,12 @@ export function logoViewBox(ink: Logo['ink'], fill: number): string {
 
 const logoUrls = new Map<string, string>();
 
-/** The logo as a data: URL. Python's soft shadow is left out: a smudge at 16 px. */
+/**
+ * A language's logo as a data: URL, drawn as an image so the logos' gradient ids can't
+ * clash when a logo shows many times on one page. Python's soft shadow is left out: a smudge at 16 px.
+ */
 export function languageLogoUrl(langId: string): string | null {
-  const logo = LANGUAGE_LOGOS[langId];
+  const logo = pageLanguage(langId)?.logo;
   if (!logo) return null;
   let url = logoUrls.get(langId);
   if (!url) {
@@ -139,7 +120,7 @@ export function fileIcon(langId: string | undefined): HTMLElement {
   }
   const url = languageLogoUrl(langId);
   if (!url) return h('span', { class: 'file-icon lang-badge', text: langId.slice(0, 2), attrs: { 'aria-hidden': 'true' } });
-  const el = h('span', { class: 'file-icon lang-logo', attrs: { role: 'img', 'aria-label': LANGUAGE_LOGOS[langId].name } });
+  const el = h('span', { class: 'file-icon lang-logo', attrs: { role: 'img', 'aria-label': LANGUAGE_NAMES[langId as LanguageId] } });
   el.style.backgroundImage = `url("${url}")`;
   return el;
 }

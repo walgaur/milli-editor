@@ -92,9 +92,10 @@ export interface Language {
   id: string;
   name: string;
   extensions: string[];
-  monacoId: string;
   kind: LanguageKind;
   defaultFlags: string;
+  /** The code a new file starts with; `{name}` in it is the file's name without its extension. */
+  starter: string;
   available: boolean;
   /** First line of the version output of the one a run uses. */
   version: string;

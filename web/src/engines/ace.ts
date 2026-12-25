@@ -1,31 +1,33 @@
 // Ace engine: one editor; each document is an Ace EditSession (text, undo, cursor, scroll).
-// Only the modes, themes and search box milli needs are bundled; no autocompletion extension.
+// Only the themes and search box milli needs are bundled (a language's mode loads with its
+// first file: languages.ts); no autocompletion extension.
 import * as ace from 'ace-builds';
-import 'ace-builds/src-noconflict/mode-c_cpp';
-import 'ace-builds/src-noconflict/mode-python';
-import 'ace-builds/src-noconflict/mode-javascript';
-import 'ace-builds/src-noconflict/mode-java';
 import 'ace-builds/src-noconflict/theme-one_dark';
 import 'ace-builds/src-noconflict/theme-chrome';
 import 'ace-builds/src-noconflict/ext-searchbox';
 // Go to Line opens Ace's prompt: bundled, since Ace can't load its modules by itself here.
 import 'ace-builds/src-noconflict/ext-prompt';
 import type { EditorSettings } from '../api/types';
+import { pageLanguage } from '../languages';
 import type { EditorActionId } from '../state/keybindings';
-import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily, type HighlightId, highlightId } from './engine';
+import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
 import { resolvedColorTheme } from './themes';
 
-const MODES: Record<HighlightId, string> = {
-  c: 'ace/mode/c_cpp',
-  cpp: 'ace/mode/c_cpp',
-  python: 'ace/mode/python',
-  javascript: 'ace/mode/javascript',
-  java: 'ace/mode/java',
-};
+/** The modes loaded so far: a file in one of them is coloured at once. */
+const loadedModes = new Set<string>();
 
-function modeFor(languageId: string): string {
-  const lang = highlightId(languageId);
-  return lang ? MODES[lang] : 'ace/mode/text';
+/** Loads a language's mode and returns it for setMode (plain text without one). */
+async function loadMode(languageId: string): Promise<string> {
+  const lang = pageLanguage(languageId)?.ace;
+  if (!lang) return 'ace/mode/text';
+  await lang.load();
+  loadedModes.add(languageId);
+  return `ace/mode/${lang.mode}`;
+}
+
+/** The mode to show now: plain text while the language's own loads. */
+function modeNow(languageId: string): string {
+  return loadedModes.has(languageId) ? `ace/mode/${pageLanguage(languageId)?.ace?.mode}` : 'ace/mode/text';
 }
 
 /** Ace's other themes, each its own chunk, loaded when picked (the defaults are bundled above). */
@@ -137,13 +139,15 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
   class AceSession implements EditorSession {
     readonly session: ace.Ace.EditSession;
     stamp = -1;
+    private languageId = '';
+    private disposed = false;
 
     constructor(content: string, languageId: string, onChange: () => void) {
       this.session = ace.createEditSession(content);
       // No background syntax checker (Ace's JavaScript mode would start one): milli doesn't
       // lint, and must be off before the mode is set, or the worker starts at once.
       this.session.setUseWorker(false);
-      this.session.setMode(modeFor(languageId));
+      this.setLanguage(languageId);
       this.session.setUndoManager(new ace.UndoManager());
       this.session.on('change', onChange);
     }
@@ -164,11 +168,21 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
     }
 
     setLanguage(languageId: string): void {
-      this.session.setMode(modeFor(languageId));
+      if (languageId === this.languageId) return;
+      this.languageId = languageId;
+      this.session.setMode(modeNow(languageId));
+      if (loadedModes.has(languageId)) return;
+      loadMode(languageId).then(
+        (mode) => {
+          if (!this.disposed && this.languageId === languageId) this.session.setMode(mode);
+        },
+        (err: unknown) => console.error(`milli: ${languageId} colours`, err),
+      );
     }
 
     dispose(): void {
       if (shown === this) engine.show(null);
+      this.disposed = true;
       this.session.destroy();
     }
   }

@@ -35,7 +35,7 @@ export type Shapes = [
   Match<Same<Keys<T.FontList>, 'fonts'>>, // api.FontList
   Match<Same<Keys<T.GitOriginal>, 'binary' | 'content' | 'exists' | 'tooLarge'>>, // api.GitOriginal
   Match<Same<Keys<T.GitStatus>, 'files' | 'repo'>>, // api.GitStatus
-  Match<Same<Keys<T.Language>, 'addedPaths' | 'available' | 'defaultFlags' | 'defaultProgram' | 'extensions' | 'id' | 'kind' | 'monacoId' | 'name' | 'pinMissing' | 'program' | 'selected' | 'skipped' | 'version' | 'versions'>>, // api.Language
+  Match<Same<Keys<T.Language>, 'addedPaths' | 'available' | 'defaultFlags' | 'defaultProgram' | 'extensions' | 'id' | 'kind' | 'name' | 'pinMissing' | 'program' | 'selected' | 'skipped' | 'starter' | 'version' | 'versions'>>, // api.Language
   Match<Same<Keys<T.LanguageVersion>, 'added' | 'addedAs' | 'id' | 'label' | 'line' | 'program'>>, // api.LanguageVersion
   Match<Same<Keys<Inner<T.SystemStats['memory']>>, 'available' | 'percent' | 'total' | 'used'>>, // api.MemoryStats
   Match<Same<Keys<T.MoveWorkspaceRequest>, 'overwrite' | 'path'>>, // api.MoveWorkspaceRequest

@@ -197,3 +197,17 @@ func TestLibraryFlags(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 }
+
+// The code a new file starts with runs as it is: it prints Hello, without a warning.
+func TestStarters(t *testing.T) {
+	for _, def := range language.Definitions() {
+		t.Run(def.ID, func(t *testing.T) {
+			requireToolchain(t, def.ID)
+			res := runBuffered(newTestRunner(t, nil), context.Background(), Request{FileName: "Main" + def.Extensions[0],
+				Content: strings.ReplaceAll(def.Starter, "{name}", "Main")})
+			if res.Status != api.StatusSuccess || res.Stdout != "Hello\n" || res.CompileOutput+res.Stderr != "" {
+				t.Fatalf("%+v", res)
+			}
+		})
+	}
+}

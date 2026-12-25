@@ -134,13 +134,16 @@ func (p Program) Matches(name string) bool {
 }
 
 // Definition declaratively describes one language. Adding a language means adding one
-// Definition to definitions.go (plus its Monaco grammar and icon on the frontend).
+// Definition to definitions.go and its part of the page (web/src/languages.ts).
 type Definition struct {
 	ID           string
 	Name         string
 	Extensions   []string
-	MonacoID     string
 	DefaultFlags string
+	// Starter is the code a new file starts with: it runs as it is and prints Hello. Where
+	// it says {name} it needs a class named after the file, which is then called Main,
+	// Main2, … rather than scratch, scratch-2, ….
+	Starter string
 	// Build is the commands that make the program, in order (templates); none for a
 	// language whose source runs as it is.
 	Build [][]string

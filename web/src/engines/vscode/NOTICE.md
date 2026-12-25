@@ -1,10 +1,10 @@
 # VS Code grammars and themes
 
-These files are used, unmodified, by the Monaco engine to color code exactly as VS Code does
+These files are used, with only their spacing changed, by the Monaco engine to color code exactly as VS Code does
 (with `vscode-textmate` and `vscode-oniguruma`, the same libraries VS Code uses).
 
-They were copied from VS Code 1.143 (the VSCodium 1.143.17232 build), from
-`resources/app/extensions/`:
+They are those of VS Code 1.143.0, from `extensions/` in
+https://github.com/microsoft/vscode/tree/1.143.0:
 
 | File                                                                           | From                     | Origin                              | License |
 | ------------------------------------------------------------------------------ | ------------------------ | ----------------------------------- | ------- |
@@ -19,4 +19,5 @@ VS Code: Copyright (c) Microsoft Corporation. Licensed under the MIT License.
 See https://github.com/microsoft/vscode/blob/main/LICENSE.txt and VS Code's ThirdPartyNotices.txt
 for the grammar authors' notices.
 
-To update: copy the same files from a newer VS Code (or VSCodium) installation.
+To update: change the release in `scripts/vscode-grammars.sh` and run it (it fetches the
+grammars); copy the themes from the same release.

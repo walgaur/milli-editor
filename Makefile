@@ -78,10 +78,12 @@ fmt:
 
 ## rules: write the page's copies of the settings rules and types (web/src/state/settingsRules.gen.ts,
 ## web/src/api/settings.gen.ts) from internal/settings/rules.go and internal/api/settings.go, and the
-## check of the page's other API types (web/src/api/shapes.gen.ts) from internal/api.
+## check of the page's other API types (web/src/api/shapes.gen.ts) from internal/api, and the list
+## of languages (web/src/api/languages.gen.ts) from internal/language/definitions.go.
 rules:
 	go test ./internal/settings -run TestRulesFile -update
 	go test ./internal/api -run TestShapesFile -update
+	go test ./internal/language -run TestLanguagesFile -update
 
 ## icons: render the PNG icons (app sizes, tray states) from their SVG sources. Needs ImageMagick 7.
 icons:

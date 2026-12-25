@@ -15,10 +15,6 @@ import {
   moveLineUp,
   toggleComment,
 } from '@codemirror/commands';
-import { cppLanguage } from '@codemirror/lang-cpp';
-import { javaLanguage } from '@codemirror/lang-java';
-import { javascriptLanguage } from '@codemirror/lang-javascript';
-import { pythonLanguage } from '@codemirror/lang-python';
 import {
   bracketMatching,
   defaultHighlightStyle,
@@ -42,21 +38,19 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import type { EditorSettings } from '../api/types';
+import { pageLanguage } from '../languages';
 import type { EditorActionId } from '../state/keybindings';
-import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily, type HighlightId, highlightId } from './engine';
+import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
 import { CODEMIRROR_EXPORTS, colorThemeId, DEFAULT_COLOR_THEME } from './themes';
 
-const LANGUAGES: Record<HighlightId, Extension> = {
-  c: cppLanguage,
-  cpp: cppLanguage,
-  python: pythonLanguage,
-  javascript: javascriptLanguage,
-  java: javaLanguage,
-};
+/** The languages loaded so far (languages.ts): a file in one of them is coloured at once. */
+const loadedLanguages = new Map<string, Extension>();
 
-function languageExtension(id: string): Extension {
-  const lang = highlightId(id);
-  return lang ? LANGUAGES[lang] : [];
+/** Loads a language's colours (none for plain text). */
+async function loadLanguage(id: string): Promise<Extension> {
+  const extension = (await pageLanguage(id)?.codemirror?.()) ?? [];
+  loadedLanguages.set(id, extension);
+  return extension;
 }
 
 /** Layout shared by every color theme. */
@@ -246,18 +240,18 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
     state: EditorState;
     stamp = configStamp;
     scroll: StateEffect<unknown> | null = null;
-    private languageId: string;
+    private languageId = '';
 
     constructor(
       content: string,
       languageId: string,
       readonly onChange: () => void,
     ) {
-      this.languageId = languageId;
       this.state = EditorState.create({
         doc: content,
-        extensions: [base, languageSlot.of(languageExtension(languageId)), themeSlot.of(theme), optionsSlot.of(optionsExtension(settings))],
+        extensions: [base, languageSlot.of([]), themeSlot.of(theme), optionsSlot.of(optionsExtension(settings))],
       });
+      this.setLanguage(languageId);
     }
 
     getValue(): string {
@@ -285,7 +279,19 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
     setLanguage(languageId: string): void {
       if (languageId === this.languageId) return;
       this.languageId = languageId;
-      const effects = languageSlot.reconfigure(languageExtension(languageId));
+      const loaded = loadedLanguages.get(languageId);
+      this.colour(loaded ?? []); // plain text while its own colours load
+      if (loaded) return;
+      loadLanguage(languageId).then(
+        (extension) => {
+          if (this.languageId === languageId) this.colour(extension);
+        },
+        (err: unknown) => console.error(`milli: ${languageId} colours`, err),
+      );
+    }
+
+    private colour(extension: Extension): void {
+      const effects = languageSlot.reconfigure(extension);
       if (shown === this) view.dispatch({ effects });
       else this.state = this.state.update({ effects }).state;
     }

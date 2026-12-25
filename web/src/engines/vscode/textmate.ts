@@ -9,29 +9,12 @@ import * as monaco from 'monaco-editor/editor/editor.api';
 import { loadWASM, OnigScanner, OnigString } from 'vscode-oniguruma';
 import onigWasmUrl from 'vscode-oniguruma/release/onig.wasm?url';
 import { type IGrammar, INITIAL, type IRawTheme, parseRawGrammar, Registry, type StateStack } from 'vscode-textmate';
-import { type HighlightId, highlightId } from '../engine';
+import { LANGUAGE_IDS, pageLanguage } from '../../languages';
 
 type IRawThemeSetting = IRawTheme['settings'][number];
 
-/** Monaco language id → root grammar scope. */
-const LANGUAGE_SCOPES: Record<HighlightId, string> = {
-  c: 'source.c',
-  cpp: 'source.cpp',
-  python: 'source.python',
-  javascript: 'source.js',
-  java: 'source.java',
-};
-
 /** Grammar scope → file in ./grammars. Other scopes the grammars reference (asm, glsl, ...) aren't bundled. */
-const GRAMMAR_FILES: Record<string, string> = {
-  'source.c': 'c.tmLanguage.json',
-  'source.cpp': 'cpp.tmLanguage.json',
-  'source.cpp.embedded.macro': 'cpp.embedded.macro.tmLanguage.json',
-  'source.python': 'MagicPython.tmLanguage.json',
-  'source.regexp.python': 'MagicRegExp.tmLanguage.json',
-  'source.js': 'JavaScript.tmLanguage.json',
-  'source.java': 'java.tmLanguage.json',
-};
+const GRAMMAR_FILES: Record<string, string> = Object.assign({}, ...LANGUAGE_IDS.map((id) => pageLanguage(id)?.monaco?.grammars ?? {}));
 
 const grammarSources = import.meta.glob<string>('./grammars/*.json', { query: '?raw', import: 'default' });
 const themeSources = import.meta.glob<string>('./themes/*.json', { query: '?raw', import: 'default' });
@@ -267,53 +250,23 @@ const providerRegistrations = new Map<string, monaco.IDisposable>();
 /** (Re-)registers a language's tokens provider; Monaco then re-tokenizes its models. */
 async function registerProvider(languageId: string): Promise<void> {
   const registry = await getRegistry();
-  const lang = highlightId(languageId);
-  if (!lang) return;
-  const grammar = await registry.loadGrammar(LANGUAGE_SCOPES[lang]);
+  const scope = Object.keys(pageLanguage(languageId)?.monaco?.grammars ?? {})[0];
+  if (!scope) return;
+  const grammar = await registry.loadGrammar(scope);
   if (!grammar) return;
   providerRegistrations.get(languageId)?.dispose();
   providerRegistrations.set(languageId, monaco.languages.setTokensProvider(languageId, tokensProvider(grammar)));
 }
 
-type ConfModule = { conf: monaco.languages.LanguageConfiguration };
-
-/** Monaco language registrations. Comments, brackets and indentation rules come from Monaco's own definitions. */
-const LANGUAGES: (monaco.languages.ILanguageExtensionPoint & { conf: () => Promise<ConfModule> })[] = [
-  { id: 'c', extensions: ['.c', '.h'], aliases: ['C', 'c'], conf: () => import('monaco-editor/languages/definitions/cpp/cpp') },
-  {
-    id: 'cpp',
-    extensions: ['.cpp', '.cc', '.cxx', '.hpp', '.hh', '.hxx'],
-    aliases: ['C++', 'Cpp', 'cpp'],
-    conf: () => import('monaco-editor/languages/definitions/cpp/cpp'),
-  },
-  {
-    id: 'python',
-    extensions: ['.py', '.pyw'],
-    aliases: ['Python', 'py'],
-    conf: () => import('monaco-editor/languages/definitions/python/python'),
-  },
-  {
-    id: 'javascript',
-    extensions: ['.js', '.mjs', '.cjs'],
-    aliases: ['JavaScript', 'js'],
-    conf: () => import('monaco-editor/languages/definitions/javascript/javascript'),
-  },
-  {
-    id: 'java',
-    extensions: ['.java'],
-    aliases: ['Java', 'java'],
-    conf: () => import('monaco-editor/languages/definitions/java/java'),
-  },
-];
-
 /**
- * Registers C, C++, Python, JavaScript and Java with Monaco. A language's configuration and grammar load the
+ * Registers Milli's languages with Monaco. A language's configuration and grammar load the
  * first time a document in that language is opened.
  */
 export function registerTextMateLanguages(): void {
-  for (const { conf, ...language } of LANGUAGES) {
-    const languageId = language.id;
-    monaco.languages.register(language);
+  for (const languageId of LANGUAGE_IDS) {
+    const conf = pageLanguage(languageId)?.monaco?.conf;
+    if (!conf) continue;
+    monaco.languages.register({ id: languageId });
     monaco.languages.onLanguageEncountered(languageId, () => {
       void conf().then((m) => monaco.languages.setLanguageConfiguration(languageId, m.conf));
       encountered.add(languageId);

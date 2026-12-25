@@ -10,6 +10,7 @@
       "!src/state/settingsRules.gen.ts",
       "!src/api/settings.gen.ts",
       "!src/api/shapes.gen.ts",
+      "!src/api/languages.gen.ts",
       "!e2e/.report",
       "!e2e/.results"
     ]

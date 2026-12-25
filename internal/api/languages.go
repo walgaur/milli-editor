@@ -5,11 +5,13 @@ type Language struct {
 	ID           string   `json:"id"`
 	Name         string   `json:"name"`
 	Extensions   []string `json:"extensions"`
-	MonacoID     string   `json:"monacoId"`
 	Kind         string   `json:"kind"` // "compiled" | "interpreted"
 	DefaultFlags string   `json:"defaultFlags"`
-	Available    bool     `json:"available"`
-	Version      string   `json:"version"` // first line of the version output; "" when unavailable
+	// Starter is the code a new file starts with; {name} in it is the file's name without
+	// its extension.
+	Starter   string `json:"starter"`
+	Available bool   `json:"available"`
+	Version   string `json:"version"` // first line of the version output; "" when unavailable
 	// Program is the compiler/interpreter a run uses, or the usual one ("g++") when none
 	// was found.
 	Program string `json:"program"`

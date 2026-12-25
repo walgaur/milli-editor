@@ -82,19 +82,20 @@ scripts/make-icons.sh renders the PNG icons (app and tray) from SVG: `make icons
 
 ## Adding a language
 
-1. **Definition.** Add a `Definition` to [`internal/language/definitions.go`](../internal/language/definitions.go): `ID`, `Name`, `Extensions`, `MonacoID`, `DefaultFlags`, how it's built and run, its `Toolchain`, and optional `Env` and `ToolNoun` (what to call it when missing, e.g. "JDK"). Milli doesn't install compilers, so there's nothing per distro.
+1. **Definition.** Add a `Definition` to [`internal/language/definitions.go`](../internal/language/definitions.go): `ID`, `Name`, `Extensions`, `DefaultFlags`, `Starter` (the code a new file starts with), how it's built and run, its `Toolchain`, and optional `Env` and `ToolNoun` (what to call it when missing, e.g. "JDK"). Milli doesn't install compilers, so there's nothing per distro.
    - **`Build`** is the commands that make the program, in order; a language without any runs its source (Python). They run once, however many test cases there are, and what they made is kept for the next run of the same code. **`Run`** starts the program.
    - **Placeholders**, each a whole argument: `{tool}` (the compiler or interpreter picked), `{tool:NAME}` (a program next to it, `javac` next to `java`; list it in `Toolchain.Needs`), `{flags}` (the user's), `{libs}` (their `-l` flags again, for after the source), `{src}`, `{out}` (what the build makes: a program or a folder), `{entry}` (what to start in it, a main class) and `{helper}`.
    - **`Prepare`** looks at the source first, when the file's name or `{entry}` depends on it (Java). **`Direct`** is a way to run the source without the build, for flags the build can't take.
    - **`Toolchain`** says which programs to look for, where, and how to read their version: `VersionPattern` if it isn't a word of its own (`go version go1.26.0`), `MinVersion` if older ones won't do (`"22.18"`).
 
    `TestAnotherLanguage` in `internal/runner/build_test.go` is a whole small example (Go).
-2. **Highlighting.** `monacoId` is passed to every engine. If an engine doesn't know the language yet, it shows plain text until you register it:
-   - Monaco: copy VS Code's grammar into `web/src/engines/vscode/grammars/`, then add it in [`textmate.ts`](../web/src/engines/vscode/textmate.ts).
-   - CodeMirror: map it in `languageExtension` in [`codemirror.ts`](../web/src/engines/codemirror.ts).
-   - Ace: import its mode and map it in `modeFor` in [`ace.ts`](../web/src/engines/ace.ts).
-3. **Icon** in [`web/src/util/icons.ts`](../web/src/util/icons.ts).
-4. **Tests.** `make test` catches duplicate ids and extensions, missing commands and unknown placeholders. Add a case to `internal/runner/runner_test.go`.
+2. **The page.** Run `make rules`: it adds the language to the page's list, and the type check then fails until [`web/src/languages.ts`](../web/src/languages.ts) has an entry for it, with everything the page needs:
+   - its **logo**, from devicon (`ink` is what the logo's `getBBox()` gives in the browser's console);
+   - **Monaco:** VS Code's grammar. Add its path to [`scripts/vscode-grammars.sh`](../scripts/vscode-grammars.sh), run it, and add a row to [`NOTICE.md`](../web/src/engines/vscode/NOTICE.md);
+   - **CodeMirror:** its language package, and **Ace:** its mode.
+
+   An engine without colours for the language gets `null`: plain text there.
+3. **Tests.** They go through every language by themselves: ids, extensions, commands and placeholders, that the starter code runs without a warning, that the grammar files are there, and (`make e2e`) that each editor colours it. Add what's special about the language to `internal/runner/runner_test.go`.
 
 Settings and the language picker pick up new languages automatically.
 
