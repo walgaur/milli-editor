@@ -114,7 +114,7 @@ bob 50
 
 ## Board
 
-<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (or the board button in the top bar) drops an [Excalidraw](https://excalidraw.com) board down from under the top bar, covering everything below it: draw with a mouse or a pen tablet, add shapes, arrows and text. The same key, the board button or the ⌃ button on the board hides it again. The top bar stays, so Run and the timer keep working.
+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (or the board button in the top bar) drops an [Excalidraw](https://excalidraw.com) board down from under the top bar, covering everything below it: draw with a mouse or a pen tablet, add shapes, arrows and text. The same key, the board button or the ⌃ button on the board hides it again. The top bar stays, but its middle (the file, its version and Run) steps aside so it doesn't crowd Excalidraw's toolbar; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> still runs the file.
 
 - **One board per folder, kept in it:** `.milli/board.excalidraw`, a plain Excalidraw file that excalidraw.com opens too. It's saved a moment after each change, and made only once you draw something. Whether it goes into git is up to you. With the temporary files there's no folder to keep it in, so the board offers to open one.
 - **Its own light or dark:** Excalidraw's menu (☰) or <kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd>, kept in the board's file. It doesn't change Milli's Light/Dark or the editor's theme, and they don't change it; a new board starts in Milli's.

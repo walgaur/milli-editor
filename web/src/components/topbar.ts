@@ -95,6 +95,10 @@ export function mountTopbar(parent: HTMLElement): void {
     (on) => {
       boardBtn.classList.toggle('on', on);
       boardBtn.setAttribute('aria-pressed', String(on));
+      // The board covers the code: the island (the file, its version, Run) steps aside, in
+      // place, so it doesn't crowd Excalidraw's toolbar. Ctrl+Enter still runs.
+      island.classList.toggle('away', on);
+      island.inert = on;
     },
   );
   store.select(

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { type Api, expect, test } from './fixtures';
+import { openFile } from './helpers';
 
 const FILE = path.join('.milli', 'board.excalidraw');
 
@@ -178,4 +179,31 @@ test('board, end to end', async ({ api, workspace: ws, launch }) => {
     await page.locator('.board-open-folder').click();
     await expect(page.locator('.folder-dialog, [role="dialog"]').first()).toBeVisible();
   });
+});
+
+test('while the board is open the top bar’s island steps aside, and Ctrl+Enter still runs', async ({ api, workspace: ws, launch }) => {
+  ws.put('hi.py', 'print("hi from the board")\n');
+  await setBoard(api, false);
+  const page = await launch();
+  await openFile(page, 'hi.py');
+  const island = page.locator('.topbar .island');
+  await expect(island).toBeVisible();
+
+  await page.keyboard.press('Alt+Shift+KeyB');
+  await expect(layer(page)).toHaveClass(/\bopen\b/);
+  await expect(island).toBeHidden();
+  expect(await island.evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+  // The rest of the bar stays where it was, and works.
+  await expect(page.locator('.topbar .top-left')).toBeVisible();
+  await expect(boardBtn(page)).toBeVisible();
+  const right = await page.locator('.topbar .top-right').boundingBox();
+  expect(right && page.viewportSize() && Math.round(right.x + right.width)).toBeGreaterThan((page.viewportSize()?.width ?? 0) - 40);
+
+  // Ctrl+Enter from the board runs the file; its output is there once the board is closed.
+  await page.locator('.board .excalidraw').focus();
+  await page.keyboard.press('Control+Enter');
+  await boardBtn(page).click();
+  await expect(island).toBeVisible();
+  expect(await island.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await expect(page.locator('.iopanel')).toContainText('hi from the board');
 });
