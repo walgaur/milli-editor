@@ -27,3 +27,7 @@ updates:
       npm-packages:
         patterns: ["*"]
     open-pull-requests-limit: 5
+    ignore:
+      # Node's types follow the Node that runs the build (24, in CI and here), not the newest.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
