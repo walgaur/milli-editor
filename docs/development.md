@@ -36,6 +36,10 @@ git push origin v0.1.0
 
 The workflows' actions are pinned to commits (a tag can be moved to other code), and GoReleaser and govulncheck to versions. Dependabot opens a pull request a week for each of the actions, the Go modules and the npm packages, when there's something to update (`.github/dependabot.yml`); CI checks it, and merging it is the update.
 
+## Linux only, kept apart
+
+Milli runs on Linux only. Code that needs Linux (`/proc`, cgroups, `Pdeathsig`, the peer check) lives in `*_linux.go` files, each with a `*_other.go` stand-in that says "not known here" (or refuses, for the peer check). `make lint` checks that everything but the tray (whose library needs cgo on macOS) and what imports it still builds for macOS, so the split doesn't rot.
+
 ## Layout
 
 ```

@@ -55,11 +55,17 @@ e2e: build
 test-short:
 	go test -short ./...
 
+# PORTABLE_PKGS: every Go package but the tray and what imports it (cli, cmd/milli).
+PORTABLE_PKGS = $(shell go list ./... | grep -v -e /internal/tray -e /internal/cli -e /cmd/milli)
+
 ## lint: gofmt, go vet, staticcheck, golangci-lint (if installed), Biome and knip (unused
 ## files, exports and dependencies) for the frontend
 lint:
 	@test -z "$$(gofmt -l cmd internal web/embed.go)" || (gofmt -l cmd internal web/embed.go; exit 1)
 	go vet ./...
+	@# Linux-only code stays in *_linux.go files, with a stand-in elsewhere: everything builds
+	@# for macOS too, but the tray (its library needs cgo there) and what imports it.
+	GOOS=darwin go vet $(PORTABLE_PKGS)
 	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
 	@if command -v golangci-lint >/dev/null; then golangci-lint run ./...; else echo "golangci-lint not installed; skipped"; fi
 	cd web && npm run lint

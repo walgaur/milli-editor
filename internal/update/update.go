@@ -19,7 +19,7 @@ const Every = 5 * time.Second
 // the one this process runs. The same new file must be seen on two checks in a row, so a
 // copy that is still being written isn't taken. It stops looking when ctx ends.
 func Watch(ctx context.Context, exe string, every time.Duration) <-chan struct{} {
-	return watch(ctx, exe, every, func() (os.FileInfo, error) { return os.Stat("/proc/self/exe") })
+	return watch(ctx, exe, every, runningProgram)
 }
 
 // watch is Watch with the running program's file given (for tests).

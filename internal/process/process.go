@@ -46,7 +46,15 @@ type Spec struct {
 	StackBytes int64
 }
 
-// Usage is a running process tree's resource use.
+// Stat is what Milli knows of a process (on Linux, from /proc/<pid>/stat; ReadStat).
+type Stat struct {
+	PPID     int   // field 4
+	Pgrp     int   // field 5
+	Session  int   // field 6
+	CPUTicks int64 // utime + stime (fields 14, 15), in clockTicks
+	RSSPages int64 // field 24
+}
+
 type Usage struct {
 	MemoryBytes int64         // memory the processes hold now
 	CPUTime     time.Duration // user + system CPU time used so far

@@ -26,7 +26,7 @@ tar -xzf milli-editor_*.tar.gz            # any Linux, then ./milli
 
 To check a download was built by this repository's release workflow (with the [GitHub CLI](https://cli.github.com)): `gh attestation verify milli-editor_*.tar.gz --repo walgaur/milli-editor`.
 
-On Windows, use WSL2.
+Milli runs on Linux only.
 
 ## Run it
 

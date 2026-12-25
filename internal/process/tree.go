@@ -36,12 +36,6 @@ func (r *Runner) newTree(limit int64) (tree, error) {
 	return newPgroupTree(limit), nil
 }
 
-// sysProcAttr is how every run's top process starts: in a process group of its own (so
-// the whole group can be signalled), and killed if Milli dies, so no program outlives it.
-func sysProcAttr() *syscall.SysProcAttr {
-	return &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
-}
-
 // exitStatus is a process's exit code, or 128+n and the signal's name when a signal
 // ended it (like a shell reports it).
 func exitStatus(ps *os.ProcessState) (code int, signal string) {

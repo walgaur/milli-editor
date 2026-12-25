@@ -1,0 +1,25 @@
+//go:build !linux
+
+package process
+
+import (
+	"runtime"
+	"syscall"
+)
+
+// maxrssUnit: wait4's ru_maxrss is in kilobytes on the BSDs, bytes on macOS.
+var maxrssUnit int64 = 1024
+
+func init() {
+	if runtime.GOOS == "darwin" {
+		maxrssUnit = 1
+	}
+}
+
+func helperAttr() *syscall.SysProcAttr { return &syscall.SysProcAttr{} }
+
+// shrink and ownPeak read and reset the helper's memory through Linux's /proc
+// (measure_linux.go); elsewhere the peak keeps the helper's own memory in it.
+func shrink() {}
+
+func ownPeak() int64 { return 0 }

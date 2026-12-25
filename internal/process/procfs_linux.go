@@ -113,15 +113,6 @@ func usageOf(pids []int) Usage {
 	return u
 }
 
-// Stat is what Milli reads from /proc/<pid>/stat.
-type Stat struct {
-	PPID     int   // field 4
-	Pgrp     int   // field 5
-	Session  int   // field 6
-	CPUTicks int64 // utime + stime (fields 14, 15), in clockTicks
-	RSSPages int64 // field 24
-}
-
 // ReadStat reads a process's /proc/<pid>/stat; false if it's gone or unreadable.
 func ReadStat(pid int) (Stat, bool) {
 	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
