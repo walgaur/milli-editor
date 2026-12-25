@@ -40,7 +40,7 @@ type pathStripper struct {
 }
 
 // newPathStripper strips dir. savedAs is the name the source has in there, shown as
-// fileName when that differs (Java: a public class's file is named after it), in paths and
+// fileName when that differs (Java: a public class's file is named after it; Go: x_test.go wouldn't build), in paths and
 // in stack traces ("(Main.java:3)").
 func newPathStripper(dir, savedAs, fileName string) *pathStripper {
 	dirs := []string{dir}
@@ -58,6 +58,7 @@ func newPathStripper(dir, savedAs, fileName string) *pathStripper {
 			replace(d+"/"+savedAs, fileName)
 		}
 		replace("("+savedAs+":", "("+fileName+":")
+		replace("./"+savedAs+":", "./"+fileName+":") // go build's way
 	}
 	for _, d := range dirs {
 		replace(d+"/", "")

@@ -52,7 +52,7 @@ On your home network, or a server on the internet? In `milli setup`, choose wher
 
 ## Languages
 
-**C, C++, Python, JavaScript** (Node.js) **and Java**, using what's installed on your machine. More are planned.
+**C, C++, Python, JavaScript** (Node.js)**, Java and Go**, using what's installed on your machine. More are planned.
 
 Install them the usual way for your system. Milli finds every version you have (on your PATH, and in pyenv, nvm, SDKMAN, `/usr/lib/jvm` and the like), runs the newest, and lets you pick another next to the language in the top bar. `milli lang list` shows what it found; add others (a virtualenv's Python, a JDK in `/opt`) in **Settings → Languages**.
 

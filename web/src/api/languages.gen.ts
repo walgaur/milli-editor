@@ -7,6 +7,7 @@ export const LANGUAGE_NAMES = {
   python: 'Python',
   javascript: 'JavaScript',
   java: 'Java',
+  go: 'Go',
 } as const;
 
 export type LanguageId = keyof typeof LANGUAGE_NAMES;

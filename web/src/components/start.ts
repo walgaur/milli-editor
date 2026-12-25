@@ -10,13 +10,16 @@ export function renderStart(el: HTMLElement): void {
   const ws = store.get().workspace;
   const mod = isMac() ? '⌘' : 'Ctrl';
   const cards = store.get().languages.map((lang) => languageCard(lang));
+  const langs = h('div', { class: 'start-langs' }, cards);
+  // Rows of up to five, as even as they go: six languages are 3 + 3, not 5 + 1.
+  langs.style.setProperty('--cols', String(Math.ceil(cards.length / Math.ceil(cards.length / 5))));
   el.append(
     h('div', { class: 'start' }, [
       h('div', { class: 'start-head' }, [
         h('h1', { class: 'start-title', text: 'What do you want to try?' }),
         h('p', { class: 'start-sub', text: 'Pick a language: a new file opens, ready to run. Name it later, or never.' }),
       ]),
-      cards.length ? h('div', { class: 'start-langs' }, cards) : null,
+      cards.length ? langs : null,
       ws?.temporary
         ? h('p', { class: 'start-temporary' }, [
             icon('warning', 14),

@@ -2,7 +2,6 @@ package runner
 
 import (
 	"context"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,7 +11,6 @@ import (
 	"milli/internal/language"
 	"milli/internal/process"
 	"milli/internal/settings"
-	"milli/internal/testenv"
 	"milli/internal/toolchain"
 )
 
@@ -126,29 +124,32 @@ func runnerFor(t *testing.T, def language.Definition) *Runner {
 	return r
 }
 
-// A language Milli doesn't have yet, by its definition alone: Go, whose version isn't a
-// word of its own.
-func TestAnotherLanguage(t *testing.T) {
-	if testing.Short() {
-		t.Skip("-short: real programs aren't compiled and run")
+func TestGo(t *testing.T) {
+	requireToolchain(t, "go")
+	r := newTestRunner(t, func(s *api.Settings) { s.Limits.MemoryLimitMB = 512 })
+	run := func(name, code string, cases ...string) api.RunResult {
+		return runBuffered(r, context.Background(), Request{FileName: name, Content: code, Stdin: "1 2", Cases: cases})
 	}
-	if _, err := exec.LookPath("go"); err != nil {
-		testenv.Need(t, "go", "go not on PATH")
-	}
-	r := runnerFor(t, language.Definition{ID: "go", Name: "Go", Extensions: []string{".go"},
-		Build: [][]string{{language.PlaceholderTool, "build", language.PlaceholderFlags, "-o", language.PlaceholderOut, language.PlaceholderSrc}},
-		Run:   []string{language.PlaceholderOut},
-		Env:   []string{"GO111MODULE=off", "CGO_ENABLED=0"},
-		Toolchain: language.Toolchain{Usual: "go", Programs: []language.Program{{Name: `go`}}, VersionArgs: []string{"version"},
-			VersionPattern: `^go version go(\d+(?:\.\d+)*)`, MinVersion: "1.21"}})
 	code := "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tvar a, b int\n\tfmt.Scan(&a, &b)\n\tfmt.Println(a + b)\n}\n"
-	res := runBuffered(r, context.Background(), Request{FileName: "sum.go", Content: code, Cases: []string{"1 2", "3 4"}})
-	if res.Status != api.StatusSuccess || res.CompileTimeMs == nil || res.Stdout != "3\n7\n" {
-		t.Fatalf("%+v", res)
+	if res := run("sum.go", code, "1 2", "3 4"); res.Status != api.StatusSuccess || res.CompileTimeMs == nil || res.Stdout != "3\n7\n" {
+		t.Fatalf("cases: %+v", res)
 	}
-	res = runBuffered(r, context.Background(), Request{FileName: "sum.go", Content: strings.Replace(code, "a + b", "a + c", 1)})
-	if res.Status != api.StatusCompileError || !strings.Contains(res.CompileOutput, "sum.go:8:") {
-		t.Fatalf("compile error: %+v", res)
+	// Names go build leaves out run too, and you see your own.
+	for _, name := range []string{"sum_test.go", "_sum.go", "x_windows.go", "two sum.go"} {
+		if res := run(name, code); res.Status != api.StatusSuccess || res.Stdout != "3\n" {
+			t.Errorf("%s: %+v", name, res)
+		}
+	}
+	bad := run("sum_test.go", strings.Replace(code, "a + b", "a + c", 1))
+	if bad.Status != api.StatusCompileError || !strings.Contains(bad.CompileOutput, "./sum_test.go:8:18: undefined: c") {
+		t.Errorf("compile error: %+v", bad)
+	}
+	panics := run("sum_test.go", "package main\n\nfunc main() {\n\tvar a []int\n\t_ = a[3]\n}\n")
+	if panics.Status != api.StatusRuntimeError || !strings.Contains(panics.Stderr, "index out of range") || !strings.Contains(panics.Stderr, "\tsum_test.go:5") {
+		t.Errorf("panic: %+v", panics)
+	}
+	if res := run("lib.go", "package lib\n"); res.Status != api.StatusCompileError || !strings.Contains(res.CompileOutput, "main package") {
+		t.Errorf("not package main: %+v", res)
 	}
 }
 

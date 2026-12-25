@@ -33,11 +33,13 @@
   font-size: var(--fs-lg-minus);
 }
 
+/* At most --cols cards in a row (start.ts), fewer where they don't fit. */
 .start-langs {
+  --gap: 10px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 10px;
-  width: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(max(110px, (100% - (var(--cols) - 1) * var(--gap)) / var(--cols) - 1px), 1fr));
+  gap: var(--gap);
+  width: min(100%, var(--cols) * 122px);
 }
 
 .start-lang {

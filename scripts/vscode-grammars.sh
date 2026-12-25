@@ -14,6 +14,7 @@ python/syntaxes/MagicPython.tmLanguage.json
 python/syntaxes/MagicRegExp.tmLanguage.json
 javascript/syntaxes/JavaScript.tmLanguage.json
 java/syntaxes/java.tmLanguage.json
+go/syntaxes/go.tmLanguage.json
 "
 
 cd "$(dirname "$0")/../web/src/engines/vscode"

@@ -53,8 +53,8 @@ async function loadTheme(name: string): Promise<string> {
 }
 
 /** Options stored per session in Ace (re-applied when a session is shown). */
-function sessionOptions(s: EditorSettings): Partial<ace.Ace.EditSessionOptions> {
-  return { tabSize: s.tabSize, useSoftTabs: true, wrap: s.wordWrap };
+function sessionOptions(s: EditorSettings, languageId: string): Partial<ace.Ace.EditSessionOptions> {
+  return { tabSize: s.tabSize, useSoftTabs: !pageLanguage(languageId)?.tabs, wrap: s.wordWrap };
 }
 
 /** milli actions → Ace's built-in command names. */
@@ -139,7 +139,7 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
   class AceSession implements EditorSession {
     readonly session: ace.Ace.EditSession;
     stamp = -1;
-    private languageId = '';
+    languageId = '';
     private disposed = false;
 
     constructor(content: string, languageId: string, onChange: () => void) {
@@ -170,6 +170,7 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
     setLanguage(languageId: string): void {
       if (languageId === this.languageId) return;
       this.languageId = languageId;
+      this.session.setUseSoftTabs(!pageLanguage(languageId)?.tabs);
       this.session.setMode(modeNow(languageId));
       if (loadedModes.has(languageId)) return;
       loadMode(languageId).then(
@@ -197,7 +198,7 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
         return;
       }
       if (next.stamp !== configStamp) {
-        next.session.setOptions(sessionOptions(settings));
+        next.session.setOptions(sessionOptions(settings, next.languageId));
         next.stamp = configStamp;
       }
       editor.setSession(next.session);
@@ -252,7 +253,7 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
       applyTheme(s);
       applySmoothCaret(s);
       if (shown) {
-        shown.session.setOptions(sessionOptions(s));
+        shown.session.setOptions(sessionOptions(s, shown.languageId));
         shown.stamp = configStamp;
       }
     },

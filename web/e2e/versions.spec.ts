@@ -2,9 +2,12 @@
 // adding one by hand, and a picked one that disappears. Uses the fake Pythons from setup.ts.
 import { execFileSync } from 'node:child_process';
 import type { Page } from '@playwright/test';
+import { LANGUAGE_NAMES } from '../src/api/languages.gen';
 import type { LanguageSettings } from '../src/api/types';
 import { type Api, expect, extraPython, test } from './fixtures';
 import { ioMode, openFile } from './helpers';
+
+const LANGUAGES = Object.keys(LANGUAGE_NAMES).length;
 
 const LATEST = '3.99.1';
 
@@ -66,7 +69,7 @@ test('Python versions', async ({ api, workspace: ws, launch }) => {
   await test.step('Settings → Languages opens on the active file’s language', async () => {
     await openLanguages(page);
     await expect(page.locator('.language-nav-item.selected')).toHaveAttribute('data-id', 'python');
-    await expect(page.locator('.language-nav-item')).toHaveCount(5);
+    await expect(page.locator('.language-nav-item')).toHaveCount(LANGUAGES);
     expect(await page.locator('.language-row').evaluateAll((es) => es.filter((e) => getComputedStyle(e).display !== 'none').length)).toBe(
       1,
     );
@@ -90,7 +93,7 @@ test('Python versions', async ({ api, workspace: ws, launch }) => {
       await page
         .locator('.language-row')
         .evaluateAll((es) => es.filter((e) => getComputedStyle(e).display !== 'none' && !(e as HTMLElement).hidden).length),
-    ).toBe(5);
+    ).toBe(LANGUAGES);
     await expect(page.locator('.language-nav')).toBeHidden();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');

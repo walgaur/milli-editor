@@ -58,3 +58,64 @@ test('a new file starts with code that runs', async ({ launch }) => {
   await expect(page.locator(sel.tabName, { hasText: /^Main\.java$/ })).toBeVisible();
   await expect(page.locator(sel.editorArea)).toContainText('class Main');
 });
+
+// Go is indented with tabs (gofmt) in every editor, also in a new file and after the tab size
+// changes; the others with spaces.
+for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
+  test(`${engine}: Go indents with tabs, Python with spaces`, async ({ api, workspace: ws, launch }) => {
+    ws.put('new.go', '');
+    ws.put('new.py', '');
+    await api.settings((s) => {
+      s.editor.engine = engine;
+      s.editor.tabSize = 4;
+    });
+    const page = await launch();
+    const type = async (file: string, line: string) => {
+      await openFile(page, file);
+      await page.locator(sel.editorArea).click({ position: { x: 300, y: 60 } });
+      await page.keyboard.press('Control+End');
+      await page.keyboard.press('Tab');
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Control+s');
+    };
+    const size = page.locator('.status-tabsize');
+    await type('new.go', 'a');
+    await expect.poll(() => ws.read('new.go')).toMatch(/^\ta\n/);
+    await expect(size).toHaveText('Tab size: 4');
+    await type('new.py', 'a');
+    await expect.poll(() => ws.read('new.py')).toMatch(/^ {4}a\n/);
+    await expect(size).toHaveText('Spaces: 4');
+
+    // Another tab size: still tabs.
+    await size.click();
+    await page
+      .getByRole('menuitemradio', { name: '2 spaces' })
+      .or(page.locator('.menu-item', { hasText: '2 spaces' }))
+      .first()
+      .click();
+    await expect(size).toHaveText('Spaces: 2');
+    await openFile(page, 'new.go');
+    await expect(size).toHaveText('Tab size: 2');
+    await page.locator(sel.editorArea).click({ position: { x: 300, y: 60 } });
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('b');
+    await page.keyboard.press('Control+s');
+    await expect.poll(() => ws.read('new.go')).toMatch(/^\tb/);
+  });
+}
+
+test('Go: a new file runs', async ({ launch }) => {
+  const page = await launch();
+  // The languages' cards are in even rows: no card alone under the others.
+  await expect(page.locator('.start-lang').first()).toBeVisible();
+  const tops = await page.locator('.start-lang').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+  const rows = [...new Set(tops)].map((top) => tops.filter((t) => t === top).length);
+  expect(Math.max(...rows) - Math.min(...rows), `cards per row: ${rows}`).toBeLessThanOrEqual(1);
+  await page.locator('.start-lang', { has: page.locator('.start-name', { hasText: /^Go$/ }) }).click();
+  await expect(page.locator(sel.tabName, { hasText: /^scratch\.go$/ })).toBeVisible();
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.iopanel')).toContainText('Hello', { timeout: 30_000 });
+});

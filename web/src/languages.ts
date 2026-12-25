@@ -10,6 +10,7 @@ import type { Extension } from '@codemirror/state';
 import type {} from 'ace-builds'; // the types of its mode files
 import cLogo from 'devicon/icons/c/c-original.svg?raw';
 import cppLogo from 'devicon/icons/cplusplus/cplusplus-original.svg?raw';
+import goLogo from 'devicon/icons/go/go-original.svg?raw';
 import javaLogo from 'devicon/icons/java/java-original.svg?raw';
 import jsLogo from 'devicon/icons/javascript/javascript-original.svg?raw';
 import pythonLogo from 'devicon/icons/python/python-original.svg?raw';
@@ -44,6 +45,8 @@ export interface AceLanguage {
 
 export interface PageLanguage {
   logo: Logo;
+  /** Its code is indented with tabs, not spaces (gofmt). */
+  tabs?: true;
   monaco: MonacoLanguage | null;
   codemirror: (() => Promise<Extension>) | null;
   ace: AceLanguage | null;
@@ -94,6 +97,16 @@ const LANGUAGES: Record<LanguageId, PageLanguage> = {
     },
     codemirror: async () => (await import('@codemirror/lang-java')).javaLanguage,
     ace: { mode: 'java', load: () => import('ace-builds/src-noconflict/mode-java') },
+  },
+  go: {
+    logo: { svg: goLogo, ink: [20, 3.7, 88.3, 120.1], fill: 1 },
+    tabs: true,
+    monaco: {
+      grammars: { 'source.go': 'go.tmLanguage.json' },
+      conf: () => import('monaco-editor/languages/definitions/go/go'),
+    },
+    codemirror: async () => (await import('@codemirror/lang-go')).goLanguage,
+    ace: { mode: 'golang', load: () => import('ace-builds/src-noconflict/mode-golang') },
   },
 };
 

@@ -14,6 +14,7 @@ https://github.com/microsoft/vscode/tree/1.143.0:
 | `grammars/MagicPython.tmLanguage.json`, `grammars/MagicRegExp.tmLanguage.json` | `python/syntaxes/`       | MagicStack/MagicPython              | MIT     |
 | `grammars/JavaScript.tmLanguage.json`                                          | `javascript/syntaxes/`   | microsoft/TypeScript-TmLanguage     | MIT     |
 | `grammars/java.tmLanguage.json`                                                | `java/syntaxes/`         | redhat-developer/vscode-java        | MIT     |
+| `grammars/go.tmLanguage.json`                                                  | `go/syntaxes/`           | worlpaker/go-syntax 0.8.6           | MIT     |
 
 VS Code: Copyright (c) Microsoft Corporation. Licensed under the MIT License.
 See https://github.com/microsoft/vscode/blob/main/LICENSE.txt and VS Code's ThirdPartyNotices.txt

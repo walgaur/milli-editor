@@ -113,8 +113,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## devicon
 
-The C, C++, Python, JavaScript and Java logos shown next to files, from
+The C, C++, Python, JavaScript, Java and Go logos shown next to files, from
 [devicon](https://github.com/devicons/devicon). The logos are trademarks of their owners.
+Go's gopher was designed by Renée French (https://go.dev/blog/gopher), under the Creative Commons
+Attribution 4.0 licence.
 
 ```
 The MIT License (MIT)

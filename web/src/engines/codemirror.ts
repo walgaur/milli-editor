@@ -291,7 +291,9 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
     }
 
     private colour(extension: Extension): void {
-      const effects = languageSlot.reconfigure(extension);
+      // Before the options' own indent unit: the first one counts.
+      const tabs = pageLanguage(this.languageId)?.tabs ? indentUnit.of('\t') : [];
+      const effects = languageSlot.reconfigure([tabs, extension]);
       if (shown === this) view.dispatch({ effects });
       else this.state = this.state.update({ effects }).state;
     }

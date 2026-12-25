@@ -168,5 +168,34 @@ func Definitions() []Definition {
 				Needs:       []string{"javac"},
 			},
 		},
+		{
+			ID:           "go",
+			Name:         "Go",
+			Extensions:   []string{".go"},
+			DefaultFlags: "",
+			Starter:      "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"Hello\")\n}\n",
+			// -buildmode=exe: a file that isn't `package main` is an error (otherwise it builds
+			// something that can't run). The flags are go build's (-race, -gcflags=-m).
+			Build:   [][]string{{PlaceholderTool, "build", "-buildmode=exe", PlaceholderFlags, "-o", PlaceholderOut, PlaceholderSrc}},
+			Run:     []string{PlaceholderOut},
+			Prepare: goSource,
+			Toolchain: Toolchain{
+				Usual: "go",
+				Programs: []Program{
+					{Name: `go`},
+				},
+				Dirs: []string{
+					"/usr/local/go/bin",
+					"/usr/lib/go-*/bin", // Debian and Ubuntu: golang-1.23-go
+					"~/sdk/go*/bin",     // golang.org/dl
+					"~/.local/share/mise/installs/go/*/bin",
+					"~/.asdf/installs/golang/*/go/bin",
+					"~/.goenv/versions/*/bin",
+					"~/.gvm/gos/*/bin",
+				},
+				VersionArgs:    []string{"version"},
+				VersionPattern: `^go version go(\d+(?:\.\d+)*(?:(?:rc|beta)\d+)?)`,
+			},
+		},
 	}
 }

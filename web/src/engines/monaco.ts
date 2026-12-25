@@ -17,6 +17,7 @@ import 'monaco-editor/features/multicursor/register';
 import 'monaco-editor/features/smartSelect/register';
 import 'monaco-editor/features/wordOperations/register';
 import type { EditorSettings } from '../api/types';
+import { pageLanguage } from '../languages';
 import type { EditorActionId } from '../state/keybindings';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
 import { resolvedColorTheme } from './themes';
@@ -75,6 +76,14 @@ let uriSeq = 0;
  */
 function applyBracketColors(model: monaco.editor.ITextModel): void {
   model.updateOptions({ bracketColorizationOptions: { enabled: true, independentColorPoolPerBracketType: false } });
+}
+
+/**
+ * Spaces or tabs, by language. Monaco guesses it from the text (and again when an option
+ * changes), which says nothing in a new file.
+ */
+function applyIndentation(model: monaco.editor.ITextModel): void {
+  if (pageLanguage(model.getLanguageId())?.tabs) model.updateOptions({ insertSpaces: false });
 }
 
 export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActivity, onThemeApplied }) => {
@@ -148,6 +157,7 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
       const uri = monaco.Uri.from({ scheme: 'milli', path: `/${++uriSeq}` });
       this.model = monaco.editor.createModel(content, languageId, uri);
       applyBracketColors(this.model);
+      applyIndentation(this.model);
       this.subscription = this.model.onDidChangeContent(onChange);
     }
 
@@ -164,7 +174,9 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
     }
 
     setLanguage(languageId: string): void {
-      if (this.model.getLanguageId() !== languageId) monaco.editor.setModelLanguage(this.model, languageId);
+      if (this.model.getLanguageId() === languageId) return;
+      monaco.editor.setModelLanguage(this.model, languageId);
+      applyIndentation(this.model);
     }
 
     dispose(): void {
@@ -212,6 +224,7 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
     },
     updateSettings(s) {
       editor.updateOptions(options(s));
+      for (const model of monaco.editor.getModels()) applyIndentation(model);
       applyTheme(s);
     },
     editorColors: () =>

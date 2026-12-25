@@ -4,10 +4,12 @@
 // change the same settings. Right-click it to choose which items show.
 
 import { colorThemeName } from '../engines/themes';
+import { pageLanguage } from '../languages';
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
 import { runEditorAction } from '../state/editorBridge';
 import { changeFontSize, withShortcut } from '../state/keybindings';
+import { highlightLanguageId } from '../state/languages';
 import { updateSettings } from '../state/settings';
 import { EDITOR_ENGINES, engineName, STATUS_ITEMS, TAB_SIZES } from '../state/settingsDefaults';
 import { saveActive } from '../state/tabs';
@@ -174,11 +176,16 @@ export function mountStatusbar(parent: HTMLElement): void {
     if (pos) cursor.textContent = `Ln ${pos.line}, Col ${pos.column}`;
   });
 
+  // The tab size, and whether the file is indented with tabs (Go) or spaces.
+  store.select(
+    (s) => `${s.activePath && pageLanguage(highlightLanguageId(s.activePath))?.tabs ? 'Tab size' : 'Spaces'}: ${s.settings.editor.tabSize}`,
+    (label) => fill(tabSize, label, undefined, true),
+  );
+
   // Editor settings.
   store.select(
     (s) => s.settings.editor,
     (e) => {
-      fill(tabSize, `Spaces: ${e.tabSize}`, undefined, true);
       fill(engine, engineName(e.engine), 'code', true);
       fill(colorTheme, colorThemeName(e), 'palette', true);
       fill(themeToggle, e.theme === 'dark' ? 'Dark' : 'Light', e.theme === 'dark' ? 'moon' : 'sun');
