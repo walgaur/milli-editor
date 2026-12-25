@@ -6,6 +6,7 @@ import { isWithin, replacePrefix } from '../util/paths';
 
 const texts = new Map<string, string>();
 const taken = createEmitter<void>();
+const edited = createEmitter<void>();
 
 /** A file's STDIN text ("" when none). */
 export function stdinOf(path: string | null): string {
@@ -16,6 +17,12 @@ export function stdinOf(path: string | null): string {
 export function setStdin(path: string, text: string): void {
   if (text === '') texts.delete(path);
   else texts.set(path, text);
+  edited.emit();
+}
+
+/** Calls `listener` after each edit typed in a STDIN box. */
+export function onStdinEdit(listener: () => void): void {
+  edited.on(listener);
 }
 
 /** Every file's STDIN text (for handing the session to another page). */

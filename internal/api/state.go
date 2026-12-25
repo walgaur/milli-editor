@@ -9,6 +9,12 @@ type State struct {
 	// RecentFiles are the files opened in each recent folder (by its path), most recent
 	// first, relative to it: Quick Open lists them before anything is typed.
 	RecentFiles map[string][]string `json:"recentFiles" toml:"recent_files"`
+	// ExpandedFolders are the folders shown open in Files in each recent folder (by its
+	// path), relative to it: a reload, or coming back later, shows the tree as it was.
+	ExpandedFolders map[string][]string `json:"expandedFolders" toml:"expanded_folders"`
+	// OpenFiles is what was open in each recent folder (by its path; "" for the temporary
+	// files), so a reload, a restart or coming back to the folder brings it back.
+	OpenFiles map[string]OpenFiles `json:"openFiles" toml:"open_files"`
 	// LanguageOverrides maps an absolute file path to a language id.
 	LanguageOverrides map[string]string `json:"languageOverrides" toml:"language_overrides"`
 	ExplorerWidth     int               `json:"explorerWidth" toml:"explorer_width"`
@@ -36,6 +42,27 @@ type State struct {
 	// Board is the drawing board's drop-down: open or not.
 	Board BoardLayout `json:"board" toml:"board"`
 }
+
+// OpenFiles is what's open in a folder: its files in tab order and the one shown.
+type OpenFiles struct {
+	Files  []OpenFile `json:"files" toml:"files"`
+	Active string     `json:"active" toml:"active"` // "" = none
+}
+
+// OpenFile is an open file (relative to the folder), with the test case picked in it (its
+// position, 0 = the first) and its STDIN text.
+type OpenFile struct {
+	Path  string `json:"path" toml:"path"`
+	Case  int    `json:"case,omitempty" toml:"case,omitempty"`
+	Stdin string `json:"stdin,omitempty" toml:"stdin,omitempty"`
+}
+
+// MaxOpenFiles is how many open files are remembered in a folder, and MaxSavedStdin the
+// largest STDIN text kept with one (a larger one isn't kept).
+const (
+	MaxOpenFiles  = 100
+	MaxSavedStdin = 64 << 10
+)
 
 // BoardLayout is the drawing board's drop-down (its drawing is in the open folder,
 // .milli/board.excalidraw).
@@ -113,19 +140,23 @@ type Timer struct {
 type StatePatch struct {
 	LanguageOverrides map[string]string `json:"languageOverrides,omitempty"`
 	// RecentFiles replaces the list of each folder given (an empty list removes it).
-	RecentFiles      map[string][]string `json:"recentFiles,omitempty"`
-	ExplorerWidth    *int                `json:"explorerWidth,omitempty"`
-	IOPanelWidth     *int                `json:"ioPanelWidth,omitempty"`
-	StdinHeight      *int                `json:"stdinHeight,omitempty"`
-	IOPanelCollapsed *bool               `json:"ioPanelCollapsed,omitempty"`
-	StdinCollapsed   *bool               `json:"stdinCollapsed,omitempty"`
-	OutputCollapsed  *bool               `json:"outputCollapsed,omitempty"`
-	IOMode           *string             `json:"ioMode,omitempty"`
-	TestCases        *bool               `json:"testCases,omitempty"`
-	CasesAllShown    *bool               `json:"casesAllShown,omitempty"`
-	CaseHeights      *CaseHeights        `json:"caseHeights,omitempty"`
-	CasePanel        *CasePanel          `json:"casePanel,omitempty"`
-	Timer            *Timer              `json:"timer,omitempty"`
-	Terminal         *TerminalLayout     `json:"terminal,omitempty"`
-	Board            *BoardLayout        `json:"board,omitempty"`
+	RecentFiles map[string][]string `json:"recentFiles,omitempty"`
+	// ExpandedFolders replaces the list of each folder given (an empty list removes it).
+	ExpandedFolders map[string][]string `json:"expandedFolders,omitempty"`
+	// OpenFiles replaces what's open in each folder given (no files removes it).
+	OpenFiles        map[string]OpenFiles `json:"openFiles,omitempty"`
+	ExplorerWidth    *int                 `json:"explorerWidth,omitempty"`
+	IOPanelWidth     *int                 `json:"ioPanelWidth,omitempty"`
+	StdinHeight      *int                 `json:"stdinHeight,omitempty"`
+	IOPanelCollapsed *bool                `json:"ioPanelCollapsed,omitempty"`
+	StdinCollapsed   *bool                `json:"stdinCollapsed,omitempty"`
+	OutputCollapsed  *bool                `json:"outputCollapsed,omitempty"`
+	IOMode           *string              `json:"ioMode,omitempty"`
+	TestCases        *bool                `json:"testCases,omitempty"`
+	CasesAllShown    *bool                `json:"casesAllShown,omitempty"`
+	CaseHeights      *CaseHeights         `json:"caseHeights,omitempty"`
+	CasePanel        *CasePanel           `json:"casePanel,omitempty"`
+	Timer            *Timer               `json:"timer,omitempty"`
+	Terminal         *TerminalLayout      `json:"terminal,omitempty"`
+	Board            *BoardLayout         `json:"board,omitempty"`
 }

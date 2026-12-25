@@ -390,6 +390,81 @@ func TestRecentFiles(t *testing.T) {
 	}
 }
 
+func TestExpandedFolders(t *testing.T) {
+	st := newTestStore(t)
+	if err := st.SetLastFolder("/a"); err != nil {
+		t.Fatal(err)
+	}
+	many := []string{"src", "src", "/etc", "", "src/util"}
+	for i := range 600 {
+		many = append(many, fmt.Sprintf("d%d", i))
+	}
+	got, err := st.PatchState(api.StatePatch{ExpandedFolders: map[string][]string{"/a": many, "/tmp/milli-123": {"x"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := got.ExpandedFolders["/a"]; len(list) != 500 || list[0] != "src" || list[1] != "src/util" {
+		t.Errorf("open folders of /a: %d, %v", len(list), list[:3])
+	}
+	if _, ok := got.ExpandedFolders["/tmp/milli-123"]; ok {
+		t.Error("kept the open folders of a folder that isn't a recent one")
+	}
+	if again, _ := st.State(); len(again.ExpandedFolders["/a"]) != 500 {
+		t.Error("not saved")
+	}
+	if got, _ = st.PatchState(api.StatePatch{ExpandedFolders: map[string][]string{"/a": {}}}); len(got.ExpandedFolders) != 0 {
+		t.Errorf("an empty list doesn't remove it: %v", got.ExpandedFolders)
+	}
+}
+
+func TestOpenFiles(t *testing.T) {
+	st := newTestStore(t)
+	if err := st.SetLastFolder("/a"); err != nil {
+		t.Fatal(err)
+	}
+	files := []api.OpenFile{
+		{Path: "x.cpp", Case: 2, Stdin: "1 2\n"},
+		{Path: "x.cpp"},
+		{Path: "/etc/passwd"},
+		{Path: ""},
+		{Path: "y.py", Case: 999, Stdin: strings.Repeat("a", api.MaxSavedStdin+1)},
+	}
+	for i := range api.MaxOpenFiles + 5 {
+		files = append(files, api.OpenFile{Path: fmt.Sprintf("f%d.py", i)})
+	}
+	_, err := st.PatchState(api.StatePatch{OpenFiles: map[string]api.OpenFiles{
+		"/a":             {Files: files, Active: "y.py"},
+		"":               {Files: []api.OpenFile{{Path: "scratch.py"}}, Active: "gone.py"},
+		"/tmp/milli-123": {Files: []api.OpenFile{{Path: "t.py"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.State() // read back from the file
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := got.OpenFiles["/a"]
+	if len(a.Files) != api.MaxOpenFiles || a.Active != "y.py" {
+		t.Fatalf("open files of /a: %d, active %q", len(a.Files), a.Active)
+	}
+	if a.Files[0] != (api.OpenFile{Path: "x.cpp", Case: 2, Stdin: "1 2\n"}) {
+		t.Errorf("first file: %+v", a.Files[0])
+	}
+	if y := a.Files[1]; y.Path != "y.py" || y.Case != api.MaxTestCases-1 || y.Stdin != "" {
+		t.Errorf("y.py: case %d, stdin %d bytes", y.Case, len(y.Stdin))
+	}
+	if tmp := got.OpenFiles[""]; len(tmp.Files) != 1 || tmp.Active != "" {
+		t.Errorf("temporary files: %+v", tmp)
+	}
+	if _, ok := got.OpenFiles["/tmp/milli-123"]; ok {
+		t.Error("kept the open files of a folder that isn't a recent one")
+	}
+	if got, _ = st.PatchState(api.StatePatch{OpenFiles: map[string]api.OpenFiles{"/a": {}}}); len(got.OpenFiles) != 1 {
+		t.Errorf("no files doesn't remove it: %v", got.OpenFiles)
+	}
+}
+
 func TestPatchStateTimer(t *testing.T) {
 	st := newTestStore(t)
 	got, err := st.PatchState(api.StatePatch{Timer: &api.Timer{Mode: "countdown", Duration: 30 * 60 * 1000, Elapsed: 5000, StartedAt: 1700000000000}})

@@ -53,6 +53,18 @@ export async function openFile(path: string): Promise<void> {
   await loadTab(path);
 }
 
+/**
+ * Opens files in tabs after the open ones and shows `active` (what was open before a
+ * reload). Files that can't be opened any more are left out, without a word.
+ */
+export async function reopenFiles(paths: string[], active: string | null): Promise<void> {
+  const fresh = paths.filter((p, i) => !getTab(p) && paths.indexOf(p) === i);
+  const show = active && (getTab(active) || fresh.includes(active)) ? active : null;
+  store.update((s) => ({ tabs: [...s.tabs, ...fresh.map(newTab)], activePath: show ?? s.activePath ?? fresh[0] ?? null }));
+  await Promise.all(fresh.map(loadTab));
+  for (const p of fresh) if (getTab(p)?.status === 'error') removeTab(p);
+}
+
 async function loadTab(path: string): Promise<void> {
   try {
     const file = await api.readFile(path);

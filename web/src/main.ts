@@ -22,6 +22,7 @@ import { mountToast } from './components/toast';
 import { mountTopbar } from './components/topbar';
 import { activeRun, store } from './state/appState';
 import { installKeybindings } from './state/keybindings';
+import { initReopen } from './state/reopen';
 import { runActive } from './state/run';
 import { startSession } from './state/session';
 import { applyLocalSettings } from './state/settings';
@@ -98,6 +99,7 @@ void startSession({
     buildShell(root);
     bindGlobalShortcuts();
     initQuickOpen();
+    initReopen();
   },
   openElsewhere: showOpenElsewhere,
   signIn: showSignIn,

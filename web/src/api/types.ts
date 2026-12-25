@@ -154,6 +154,10 @@ export interface State {
   recentFolders: string[] | null;
   /** Each recent folder's opened files, most recent first, relative to it (Quick Open). */
   recentFiles: Record<string, string[]> | null;
+  /** Each recent folder's folders shown open in Files, relative to it. */
+  expandedFolders: Record<string, string[]> | null;
+  /** What was open in each recent folder ("" = the temporary files). */
+  openFiles: Record<string, OpenFiles> | null;
   /** Absolute file path → language id. */
   languageOverrides: Record<string, string>;
   explorerWidth: number;
@@ -300,11 +304,28 @@ export interface Timer {
 /** Right panel tab: STDIN given up front ("io") or typed while the program runs ("console"). */
 export type IOMode = 'io' | 'console';
 
+/** What's open in a folder: its files in tab order and the one shown ('' = none). */
+export interface OpenFiles {
+  files: OpenFile[];
+  active: string;
+}
+
+/** An open file, with the test case picked in it (its position) and its STDIN text. */
+export interface OpenFile {
+  path: string;
+  case?: number;
+  stdin?: string;
+}
+
 /** Body of PATCH /state. In languageOverrides an empty string removes the override. */
 export interface StatePatch {
   languageOverrides?: Record<string, string>;
   /** Replaces the list of each folder given (an empty list removes it). */
   recentFiles?: Record<string, string[]>;
+  /** Replaces the list of each folder given (an empty list removes it). */
+  expandedFolders?: Record<string, string[]>;
+  /** Replaces what's open in each folder given (no files removes it). */
+  openFiles?: Record<string, OpenFiles>;
   explorerWidth?: number;
   ioPanelWidth?: number;
   stdinHeight?: number;

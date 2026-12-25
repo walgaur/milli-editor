@@ -1,5 +1,17 @@
 // The central application state and the single store instance.
-import type { CaseHeights, CasePanel, IOMode, Language, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
+import type {
+  CaseHeights,
+  CasePanel,
+  IOMode,
+  Language,
+  OpenFiles,
+  RunPhase,
+  RunResult,
+  Settings,
+  Timer,
+  TreeEntry,
+  Workspace,
+} from '../api/types';
 import { absPath } from '../util/paths';
 import { defaultSettings } from './settingsDefaults';
 import { Store } from './store';
@@ -105,6 +117,10 @@ export interface AppState {
   overrides: Record<string, string>;
   /** Folder → its recently opened files, most recent first (Quick Open; kept by the server). */
   recentFiles: Record<string, string[]>;
+  /** Folder → the folders shown open in Files there (kept by the server). */
+  expandedFolders: Record<string, string[]>;
+  /** Folder ("" = temporary files) → what was open there (kept by the server). */
+  openFiles: Record<string, OpenFiles>;
   layout: Layout;
   tree: TreeState;
   tabs: Tab[];
@@ -141,6 +157,8 @@ export const store = new Store<AppState>({
   settings: defaultSettings(),
   overrides: {},
   recentFiles: {},
+  expandedFolders: {},
+  openFiles: {},
   layout: { ...DEFAULT_LAYOUT },
   tree: { children: {}, expanded: {} },
   tabs: [],

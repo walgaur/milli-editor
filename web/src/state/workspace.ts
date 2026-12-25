@@ -7,11 +7,54 @@ import { getContent } from './documents';
 import { fileDeleted, fileMoved } from './files';
 import { copyLanguageOverrides, moveRootOverrides } from './overrides';
 import { askReplaceFiles } from './prompts';
+import { restoreOpenFiles, switchingFolders } from './reopen';
 import { closeAllTabs, discardTabsWithin, isUnsaved, openFile, renameTabs, saveFile } from './tabs';
 import { flushCaseSaves, resetCases } from './testcases';
 
 function setTree(fn: (tree: TreeState) => TreeState): void {
   store.update((s) => ({ tree: fn(s.tree) }));
+  rememberOpenFolders();
+}
+
+// Which folders are open in Files is remembered for each folder (by the server), so a
+// reload, or coming back to the folder later, shows the tree as it was.
+
+/** The folder whose open folders were put back: only then are changes saved. */
+let restoredFor: string | null = null;
+let savedOpen = '';
+
+function openFolders(tree: TreeState): string[] {
+  return Object.keys(tree.expanded)
+    .filter((dir) => dir !== '' && tree.expanded[dir])
+    .sort();
+}
+
+function rememberOpenFolders(): void {
+  const { workspace, tree, expandedFolders } = store.get();
+  if (!workspace || workspace.temporary || restoredFor !== workspace.root) return;
+  const open = openFolders(tree);
+  const key = open.join('\n');
+  if (key === savedOpen) return;
+  savedOpen = key;
+  store.set({ expandedFolders: { ...expandedFolders, [workspace.root]: open } });
+  void api.patchState({ expandedFolders: { [workspace.root]: open } }).catch(() => {}); // a convenience only
+}
+
+/** Opens the folders that were open, parents first; ones gone since are left out. */
+async function restoreOpenFolders(root: string, generation: number): Promise<void> {
+  const byDepth = new Map<number, string[]>();
+  for (const dir of store.get().expandedFolders[root] ?? []) {
+    const depth = dir.split('/').length;
+    byDepth.set(depth, [...(byDepth.get(depth) ?? []), dir]);
+  }
+  for (const depth of [...byDepth.keys()].sort((a, b) => a - b)) {
+    if (generation !== treeGeneration) return;
+    const { tree } = store.get();
+    const shown = (byDepth.get(depth) ?? []).filter(
+      (dir) => tree.expanded[dirname(dir)] && tree.children[dirname(dir)]?.some((e) => e.path === dir && e.type === 'dir'),
+    );
+    await Promise.all(shown.map((dir) => toggleDir(dir, true).catch(() => {})));
+  }
 }
 
 /** Removes cached children/expanded flags for every directory strictly inside `dir`, or `dir` itself too. */
@@ -34,8 +77,20 @@ export async function setWorkspace(ws: Workspace): Promise<void> {
   if (store.get().workspace?.root !== ws.root) resetCases(); // reloaded from the new root
   treeGeneration++;
   latestAsk.clear();
+  restoredFor = null;
   store.set({ workspace: ws, tree: { children: {}, expanded: { '': true } } });
-  await loadDir('');
+  const files = restoreOpenFiles(ws); // the tabs that were open, while the tree loads
+  try {
+    await loadDir('');
+  } finally {
+    await files;
+  }
+  const generation = treeGeneration;
+  await restoreOpenFolders(ws.root, generation);
+  if (generation !== treeGeneration) return; // another folder meanwhile
+  restoredFor = ws.root;
+  savedOpen = (store.get().expandedFolders[ws.root] ?? []).join('\n');
+  rememberOpenFolders(); // saves the list again if some of those folders are gone
 }
 
 /** Fetches one directory level into the tree cache. */
@@ -174,12 +229,14 @@ export async function deleteEntry(path: string): Promise<void> {
  * Switches to another folder: closes all tabs (prompting for unsaved ones), then opens it.
  * Returns false if the user cancelled.
  */
-export async function openFolder(absPath: string): Promise<boolean> {
-  if (!(await closeAllTabs())) return false;
-  await flushCaseSaves();
-  const ws = await api.openWorkspace(absPath);
-  await setWorkspace(ws);
-  return true;
+export function openFolder(absPath: string): Promise<boolean> {
+  return switchingFolders(async () => {
+    if (!(await closeAllTabs())) return false;
+    await flushCaseSaves();
+    const ws = await api.openWorkspace(absPath);
+    await setWorkspace(ws);
+    return true;
+  });
 }
 
 /**
@@ -194,10 +251,12 @@ export async function useTemporaryFiles(): Promise<boolean> {
     store.set({ workspace: ws });
     return true;
   }
-  if (!(await closeAllTabs())) return false;
-  await flushCaseSaves();
-  await setWorkspace(await api.useTemporaryWorkspace());
-  return true;
+  return switchingFolders(async () => {
+    if (!(await closeAllTabs())) return false;
+    await flushCaseSaves();
+    await setWorkspace(await api.useTemporaryWorkspace());
+    return true;
+  });
 }
 
 /**

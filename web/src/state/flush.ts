@@ -2,6 +2,7 @@
 // editor to another one both use it.
 import { flushBoardLayout, flushBoardSave } from './board';
 import { flushLayout } from './layout';
+import { flushOpenFiles } from './reopen';
 import { flushSettings } from './settings';
 import { flushTerminalLayout } from './terminal';
 import { flushCaseSaves } from './testcases';
@@ -16,6 +17,7 @@ export function flushPending(): Promise<void> {
   flushLayout();
   flushTerminalLayout();
   flushBoardLayout();
+  flushOpenFiles();
   return Promise.all([flushCaseSaves(), flushBoardSave()])
     .then(() => {})
     .catch(() => {});

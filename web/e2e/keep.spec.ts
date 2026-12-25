@@ -1,9 +1,12 @@
 // Nothing is lost or doubled: Reset All resets every tab but keeps compiler paths, a new
-// terminal from a fresh page is one terminal, and test-case edits survive a quick reload.
+// terminal from a fresh page is one terminal, test-case edits survive a quick reload, and
+// so do the folders open in Files and the open files (with their test case and STDIN).
+import fs from 'node:fs';
+import path from 'node:path';
 
-import type { Settings } from '../src/api/types';
+import type { Settings, State } from '../src/api/types';
 import { expect, extraPython, test } from './fixtures';
-import { ioMode, openFile } from './helpers';
+import { clickTree, ioMode, openFile, sel } from './helpers';
 
 test('Reset All resets every tab, terminal included, and keeps compiler paths and picked versions', async ({ api, launch }) => {
   const before = await api.call<Settings>('GET', '/api/v1/settings');
@@ -115,4 +118,64 @@ test('About Milli: who made it and how it was built, in Settings and from Ctrl+K
   await expect(block).toContainText(about.builtBy);
   await expect(block).toContainText('Gaurav Aggarwal');
   await expect(block.locator('a', { hasText: 'issues' })).toHaveAttribute('href', about.issues);
+});
+
+test('the folders open in Files stay open after a reload; a folder gone since is dropped', async ({ api, workspace: ws, launch }) => {
+  ws.put('a/b/deep.py', '');
+  ws.put('c/mid.py', '');
+  ws.put('d/shut.py', '');
+  const page = await launch();
+  const name = (n: string) => page.locator('.tree-name', { hasText: new RegExp(`^${n.replace('.', '\\.')}$`) });
+  const saved = async () => (await api.call<State>('GET', '/api/v1/state')).expandedFolders?.[ws.dir] ?? [];
+
+  for (const dir of ['a', 'b', 'c']) await clickTree(page, dir);
+  await expect(name('deep.py')).toBeVisible();
+  await expect.poll(saved).toEqual(['a', 'a/b', 'c']);
+  await page.reload();
+  await expect(name('deep.py')).toBeVisible();
+  await expect(name('mid.py')).toBeVisible();
+  await expect(name('shut.py')).toHaveCount(0);
+
+  await clickTree(page, 'c'); // closed
+  await expect.poll(saved).toEqual(['a', 'a/b']);
+  fs.rmSync(path.join(ws.dir, 'a', 'b'), { recursive: true });
+  await page.reload();
+  await expect(name('a')).toBeVisible();
+  await expect(name('b')).toHaveCount(0);
+  await expect(name('mid.py')).toHaveCount(0);
+  await expect.poll(saved).toEqual(['a']);
+});
+
+test('a reload brings back the open files, the one shown, its picked test case and STDIN', async ({ api, workspace: ws, launch }) => {
+  for (const name of ['a.py', 'b.py', 'c.py']) ws.put(name, 'print(1)\n');
+  ws.put('.milli/tests/b.py.toml', "[[case]]\ninput = '1'\n\n[[case]]\ninput = '2'\n\n[[case]]\ninput = '3'\n");
+  const page = await launch();
+  const tabNames = () => page.locator('.tab .tab-name').allTextContents();
+  const saved = async () => (await api.call<State>('GET', '/api/v1/state')).openFiles?.[ws.dir];
+
+  await openFile(page, 'a.py');
+  await ioMode(page, 'input');
+  await page.locator(sel.stdin).fill('5 7');
+  await openFile(page, 'b.py');
+  await ioMode(page, 'tests');
+  await page.locator('.case-pill', { hasText: /^3$/ }).click();
+  await openFile(page, 'c.py');
+  await page.locator('.tab', { hasText: 'b.py' }).click();
+  await expect
+    .poll(async () => JSON.stringify(await saved()))
+    .toBe(JSON.stringify({ files: [{ path: 'a.py', stdin: '5 7' }, { path: 'b.py', case: 2 }, { path: 'c.py' }], active: 'b.py' }));
+
+  await page.reload();
+  await expect.poll(tabNames).toEqual(['a.py', 'b.py', 'c.py']);
+  await expect(page.locator('.tab.active .tab-name')).toHaveText('b.py');
+  await expect(page.locator('.case-pill.active')).toHaveText('3');
+  await page.locator('.tab', { hasText: 'a.py' }).click();
+  await ioMode(page, 'input');
+  await expect(page.locator(sel.stdin)).toHaveValue('5 7');
+
+  // A file gone since isn't brought back.
+  fs.rmSync(path.join(ws.dir, 'c.py'));
+  await page.reload();
+  await expect.poll(tabNames).toEqual(['a.py', 'b.py']);
+  await expect(page.locator('.tab.active .tab-name')).toHaveText('a.py');
 });

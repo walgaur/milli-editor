@@ -123,11 +123,13 @@ async function offerReloadIfUpdated(): Promise<void> {
 
 /** Everything the page shows from the server; one failure doesn't stop the rest. */
 async function load(): Promise<void> {
+  const state = api.getState().then(applyServerState);
   const results = await Promise.allSettled([
     syncSettingsFromDisk(),
     api.getLanguages().then((languages) => store.set({ languages })),
-    api.getState().then(applyServerState),
-    api.getWorkspace().then(setWorkspace),
+    state,
+    // The tree waits for the state: it says which folders were open in Files.
+    Promise.all([api.getWorkspace(), state.catch(() => {})]).then(([ws]) => setWorkspace(ws)),
   ]);
   if (store.get().signedOut) return;
   applyLanguages(store.get().languages); // now that settings are in: a picked version that's gone

@@ -161,7 +161,8 @@ async function loadCases(path: string): Promise<FileCases> {
   entry.cases = cases;
   entry.version = saved?.version ?? '';
   entry.file = saved?.file ?? '';
-  entry.selected = cases[0].id;
+  entry.selected = cases[Math.min(wantedCase.get(path) ?? 0, cases.length - 1)].id;
+  wantedCase.delete(path);
   entry.status = 'ready';
   changed(path);
   return entry;
@@ -264,6 +265,30 @@ export function useSavedCases(path: string): void {
 function ready(path: string): FileCases | undefined {
   const entry = files.get(path);
   return entry?.status === 'ready' ? entry : undefined;
+}
+
+/** Cases to pick once their file's cases load, by position (what was picked before a reload). */
+const wantedCase = new Map<string, number>();
+
+/** Picks a file's case by its position, now or once its cases load. */
+export function pickCaseAt(path: string, position: number): void {
+  const entry = ready(path);
+  if (entry) {
+    const c = entry.cases[Math.min(position, entry.cases.length - 1)];
+    if (c) selectCase(path, c.id);
+  } else if (position > 0) {
+    wantedCase.set(path, position);
+  }
+}
+
+/** The position of the case picked in a file (0 when none is, or they aren't loaded). */
+export function pickedCaseAt(path: string): number {
+  const entry = files.get(path);
+  if (entry?.status !== 'ready') return wantedCase.get(path) ?? 0;
+  return Math.max(
+    0,
+    entry.cases.findIndex((c) => c.id === entry.selected),
+  );
 }
 
 export function selectCase(path: string, id: string): void {
@@ -441,6 +466,7 @@ export function resetCases(): void {
   reloadAfterSave.clear();
   files.clear();
   loads.clear();
+  wantedCase.clear();
 }
 
 // ---------------------------------------------------------------- runs

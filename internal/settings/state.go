@@ -13,6 +13,9 @@ const maxRecentFolders = 10
 // maxRecentFiles is how many recently opened files are remembered in each of them.
 const maxRecentFiles = 20
 
+// maxExpandedFolders is how many open folders in Files are remembered in each of them.
+const maxExpandedFolders = 500
+
 // maxPanelSize bounds the remembered panel sizes (pixels).
 const maxPanelSize = 4000
 
@@ -49,11 +52,13 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 			st.LanguageOverrides[path] = lang
 		}
 	}
-	for folder, files := range p.RecentFiles {
-		if len(files) == 0 {
-			delete(st.RecentFiles, folder)
+	patchLists(st.RecentFiles, p.RecentFiles)
+	patchLists(st.ExpandedFolders, p.ExpandedFolders)
+	for folder, open := range p.OpenFiles {
+		if len(open.Files) == 0 {
+			delete(st.OpenFiles, folder)
 		} else {
-			st.RecentFiles[folder] = files
+			st.OpenFiles[folder] = open
 		}
 	}
 	setIf(&st.ExplorerWidth, p.ExplorerWidth)
@@ -109,7 +114,9 @@ func cleanState(st api.State) api.State {
 		}
 	}
 	st.RecentFolders = recent
-	st.RecentFiles = cleanRecentFiles(st.RecentFiles, st.RecentFolders)
+	st.RecentFiles = cleanFolderLists(st.RecentFiles, st.RecentFolders, maxRecentFiles)
+	st.ExpandedFolders = cleanFolderLists(st.ExpandedFolders, st.RecentFolders, maxExpandedFolders)
+	st.OpenFiles = cleanOpenFiles(st.OpenFiles, st.RecentFolders)
 	st.ExplorerWidth = clamp(st.ExplorerWidth, 0, maxPanelSize)
 	st.IOPanelWidth = clamp(st.IOPanelWidth, 0, maxPanelSize)
 	st.StdinHeight = clamp(st.StdinHeight, 0, maxPanelSize)
@@ -125,22 +132,64 @@ func cleanState(st api.State) api.State {
 	return st
 }
 
-// cleanRecentFiles keeps the recent files of the recent folders only (the temporary files'
-// folder is a new one each time), at most maxRecentFiles each: relative paths, no
-// repeats.
-func cleanRecentFiles(files map[string][]string, folders []string) map[string][]string {
+// patchLists replaces the list of each folder in patch; an empty list removes it.
+func patchLists(lists, patch map[string][]string) {
+	for folder, list := range patch {
+		if len(list) == 0 {
+			delete(lists, folder)
+		} else {
+			lists[folder] = list
+		}
+	}
+}
+
+// cleanFolderLists keeps the lists (recent files, open folders) of the recent folders only
+// (the temporary files' folder is a new one each time), at most limit each: relative
+// paths, no repeats.
+func cleanFolderLists(lists map[string][]string, folders []string, limit int) map[string][]string {
 	out := map[string][]string{}
-	for folder, list := range files {
+	for folder, list := range lists {
 		if !slices.Contains(folders, folder) {
 			continue
 		}
 		kept := []string{}
 		for _, f := range list {
-			if f != "" && !strings.HasPrefix(f, "/") && len(f) < 4096 && !slices.Contains(kept, f) && len(kept) < maxRecentFiles {
+			if f != "" && !strings.HasPrefix(f, "/") && len(f) < 4096 && !slices.Contains(kept, f) && len(kept) < limit {
 				kept = append(kept, f)
 			}
 		}
 		if len(kept) > 0 {
+			out[folder] = kept
+		}
+	}
+	return out
+}
+
+// cleanOpenFiles keeps what's open in the recent folders and the temporary files (""):
+// relative paths, no repeats, at most api.MaxOpenFiles each; a case position in range;
+// an active file that is one of them.
+func cleanOpenFiles(all map[string]api.OpenFiles, folders []string) map[string]api.OpenFiles {
+	out := map[string]api.OpenFiles{}
+	for folder, open := range all {
+		if folder != "" && !slices.Contains(folders, folder) {
+			continue
+		}
+		kept := api.OpenFiles{Files: []api.OpenFile{}}
+		for _, f := range open.Files {
+			if f.Path == "" || strings.HasPrefix(f.Path, "/") || len(f.Path) >= 4096 || len(kept.Files) >= api.MaxOpenFiles ||
+				slices.ContainsFunc(kept.Files, func(k api.OpenFile) bool { return k.Path == f.Path }) {
+				continue
+			}
+			f.Case = clamp(f.Case, 0, api.MaxTestCases-1)
+			if len(f.Stdin) > api.MaxSavedStdin {
+				f.Stdin = ""
+			}
+			kept.Files = append(kept.Files, f)
+			if f.Path == open.Active {
+				kept.Active = f.Path
+			}
+		}
+		if len(kept.Files) > 0 {
 			out[folder] = kept
 		}
 	}
