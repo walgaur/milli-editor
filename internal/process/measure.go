@@ -31,8 +31,9 @@ const probeArg = "__milli_probe__"
 
 func init() {
 	switch {
-	case len(os.Args) > 3 && os.Args[1] == helperArg:
-		os.Exit(helperMain(os.Args[2], os.Args[3:]))
+	case len(os.Args) > 4 && os.Args[1] == helperArg:
+		stack, _ := strconv.ParseInt(os.Args[2], 10, 64)
+		os.Exit(helperMain(stack, os.Args[3], os.Args[4:]))
 	case len(os.Args) == 2 && os.Args[1] == probeArg:
 		os.Exit(0)
 	}
@@ -51,13 +52,14 @@ type report struct {
 }
 
 // helperMain runs path with args (args[0] is the program's argv[0]) and writes a report
-// to fd 3.
-func helperMain(path string, args []string) int {
+// to fd 3. A stack size above 0 becomes the program's stack limit.
+func helperMain(stack int64, path string, args []string) int {
 	out := os.NewFile(3, "report")
 	if out == nil {
 		return 127
 	}
 	syscall.CloseOnExec(3) // the program must not inherit it
+	setStack(stack)
 	cmd := &exec.Cmd{Path: path, Args: args, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 		SysProcAttr: &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}} // dies with the helper
 	shrink()
@@ -111,10 +113,29 @@ func parseReport(r io.Reader) (report, bool) {
 	return rep, true
 }
 
+// setStack sets the stack limit the program inherits: deep recursion (a DFS on 10^6
+// nodes) crashes at the usual 8 MB where judges allow far more. Never above the hard
+// limit, and never "unlimited", which gives the program another memory layout.
+func setStack(bytes int64) {
+	const unlimited = ^uint64(0) // RLIM_INFINITY
+	var lim syscall.Rlimit
+	if bytes <= 0 || syscall.Getrlimit(syscall.RLIMIT_STACK, &lim) != nil {
+		return
+	}
+	want := uint64(bytes)
+	if lim.Max != unlimited && want > lim.Max {
+		want = lim.Max
+	}
+	if want > lim.Cur {
+		lim.Cur = want
+		_ = syscall.Setrlimit(syscall.RLIMIT_STACK, &lim)
+	}
+}
+
 // helperCommand returns the command that runs args through the helper, and the pipe the
 // helper reports on (the caller closes both ends). It returns a nil command if milli's
 // own binary can't be found; the program then runs directly, without a peak.
-func helperCommand(args []string) (cmd *exec.Cmd, reportR, reportW *os.File, err error) {
+func helperCommand(args []string, stack int64) (cmd *exec.Cmd, reportR, reportW *os.File, err error) {
 	self, err := os.Executable()
 	if err != nil {
 		return nil, nil, nil, nil
@@ -127,7 +148,7 @@ func helperCommand(args []string) (cmd *exec.Cmd, reportR, reportW *os.File, err
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("create report pipe: %w", err)
 	}
-	cmd = exec.Command(self, append([]string{helperArg, path}, args...)...)
+	cmd = exec.Command(self, append([]string{helperArg, strconv.FormatInt(stack, 10), path}, args...)...)
 	cmd.ExtraFiles = []*os.File{reportW}
 	return cmd, reportR, reportW, nil
 }

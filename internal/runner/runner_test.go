@@ -449,3 +449,20 @@ func runBuffered(r *Runner, ctx context.Context, req Request) api.RunResult {
 	res.Stderr = sink.String(StreamStderr)
 	return res
 }
+
+// Deep recursion has room, as on a judge: the program's stack is 256 MB (within the memory
+// limit), not the usual 8 MB.
+func TestDeepRecursion(t *testing.T) {
+	requireToolchain(t, "cpp")
+	// About 110 MB of stack: 100000 calls with a 1 KB frame each.
+	deep := "#include <cstdio>\nint f(int n){ volatile char b[1024]; b[0] = (char)n; if (n == 0) return 0; return f(n - 1) + b[0]; }\nint main(){ std::printf(\"%d\\n\", f(100000)); }\n"
+	r := newTestRunner(t, func(s *api.Settings) { s.Limits.MemoryLimitMB = 1024 })
+	if res := runBuffered(r, context.Background(), Request{FileName: "deep.cpp", Content: deep}); res.Status != api.StatusSuccess {
+		t.Fatalf("deep recursion: %s %s %s", res.Status, res.Message, res.Stderr)
+	}
+	// Within the memory limit: with 64 MB, the stack is 64 MB, and it overflows.
+	r = newTestRunner(t, func(s *api.Settings) { s.Limits.MemoryLimitMB = 64 })
+	if res := runBuffered(r, context.Background(), Request{FileName: "deep.cpp", Content: deep}); res.Status == api.StatusSuccess {
+		t.Fatal("a 110 MB stack fit in a 64 MB memory limit")
+	}
+}

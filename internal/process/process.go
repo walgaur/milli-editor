@@ -41,6 +41,9 @@ type Spec struct {
 	Watch func(probe func() (Usage, error))
 	// MeasurePeak reports the program's peak memory in Result.PeakMemoryBytes.
 	MeasurePeak bool
+	// StackBytes raises the program's stack limit (deep recursion), within the system's
+	// hard limit; 0 leaves it as inherited. Only with MeasurePeak (the helper sets it).
+	StackBytes int64
 }
 
 // Usage is a running process tree's resource use.

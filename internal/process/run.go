@@ -24,7 +24,7 @@ func (r *Runner) Run(ctx context.Context, spec Spec) (Result, error) {
 	var reportR, reportW *os.File
 	if spec.MeasurePeak {
 		var err error
-		if cmd, reportR, reportW, err = helperCommand(spec.Args); err != nil {
+		if cmd, reportR, reportW, err = helperCommand(spec.Args, spec.StackBytes); err != nil {
 			return Result{}, fmt.Errorf("start %s: %w", spec.Args[0], err)
 		}
 	}

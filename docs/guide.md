@@ -318,5 +318,6 @@ Set in Settings → Running.
 
 - **Time limit** (default 5 seconds, wall clock; 0 means none). A program that runs longer is stopped with **Time limit exceeded**, and the next test case still runs. It counts the program only, not compiling (a compiler gets 60 seconds), and never applies in **Console**, where the program may be waiting for you to type. **Stop** kills the whole process tree at any time, even during compilation.
 - **Memory limit** (default 1024 MB) applies to the program (with every process it starts), not the compiler; a compiler is stopped at 2 GB.
+- **Stack:** 256 MB (or the memory limit, if lower), as judges allow, so deep recursion (a DFS on a million nodes) doesn't crash at the usual 8 MB.
 - **Output limit** (default 2 MB, stdout and stderr together). Hitting it stops the program and keeps the output so far.
 - stdout and stderr are separate streams, so two lines written within about a millisecond of each other may show in either order.

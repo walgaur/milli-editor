@@ -196,6 +196,7 @@ func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string
 		MemoryLimitBytes: limit,
 		Watch:            watch,
 		MeasurePeak:      true,
+		StackBytes:       stackBytes(limit),
 	})
 	if err != nil {
 		res.Status, res.Message = api.StatusInternalError, fmt.Sprintf("start program: %v", err)
@@ -304,6 +305,16 @@ func outputPath(dir, fileName string) string {
 		out = stem + "-bin"
 	}
 	return filepath.Join(dir, out)
+}
+
+// stackBytes is a program's stack limit: 256 MB, as judges often allow, but never more
+// than its memory limit (the stack's pages count towards it anyway).
+func stackBytes(memoryLimit int64) int64 {
+	const judgeStack = 256 << 20
+	if memoryLimit > 0 && memoryLimit < judgeStack {
+		return memoryLimit
+	}
+	return judgeStack
 }
 
 // timeLimit is ctx, cancelled after limit (0 = no limit); timedOut tells whether that's
