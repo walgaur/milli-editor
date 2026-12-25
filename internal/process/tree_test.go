@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,14 +27,25 @@ func runners(t *testing.T) map[string]*Runner {
 	return out
 }
 
-var cgroupRunnerOnce = sync.OnceValue(func() *Runner {
-	if r := NewRunner(Options{Cgroups: true}); r.UsesCgroups() {
-		return r
+// cgroupSetup is the cgroup runner, or why there's none (shown when a test needs it).
+var cgroupSetup = sync.OnceValues(func() (*Runner, error) {
+	root, err := setupCgroups()
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	return &Runner{cgroups: root}, nil
 })
 
-func cgroupRunner() *Runner { return cgroupRunnerOnce() }
+func cgroupRunner() *Runner {
+	r, _ := cgroupSetup()
+	return r
+}
+
+// noCgroups says why there's no cgroup runner.
+func noCgroups() string {
+	_, err := cgroupSetup()
+	return fmt.Sprintf("cgroups aren't available here (Milli must run inside a user's systemd): %v", err)
+}
 
 func needPython(t *testing.T) string {
 	t.Helper()

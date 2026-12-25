@@ -18,7 +18,7 @@ import (
 func TestRunCgroupNameTaken(t *testing.T) {
 	r := cgroupRunner()
 	if r == nil {
-		testenv.Need(t, "cgroups", "cgroups aren't available here (a user systemd is needed)")
+		testenv.Need(t, "cgroups", noCgroups())
 	}
 	next := filepath.Join(r.cgroups.dir, fmt.Sprintf("run-%d", r.cgroups.runs.Load()+1))
 	if err := os.Mkdir(next, 0o755); err != nil {
@@ -40,7 +40,7 @@ func TestRunCgroupNameTaken(t *testing.T) {
 func TestRemoveCgroupWithProcesses(t *testing.T) {
 	r := cgroupRunner()
 	if r == nil {
-		testenv.Need(t, "cgroups", "cgroups aren't available here (a user systemd is needed)")
+		testenv.Need(t, "cgroups", noCgroups())
 	}
 	dir := filepath.Join(r.cgroups.dir, fmt.Sprintf("leftover-%d", os.Getpid()))
 	if err := os.Mkdir(dir, 0o755); err != nil {

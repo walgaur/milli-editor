@@ -5,7 +5,8 @@
 #
 # A test whose compiler or tool is missing skips on a developer's machine; here it fails
 # (MILLI_TEST_REQUIRE=all, see internal/testenv), so CI can't quietly test less. One that
-# can't be had here is taken out by name: MILLI_TEST_REQUIRE=all,-name.
+# can't be had in a step is taken out by name (MILLI_TEST_REQUIRE=all,-name): cgroups are
+# tested in a step of their own, inside a user's systemd.
 name: ci
 
 on:
@@ -47,21 +48,28 @@ jobs:
       - name: Lint
         run: make lint
 
-      # The process tests run programs in cgroups, which Milli asks systemd's user manager
-      # for (over the session D-Bus): start one, as a desktop login would.
-      - name: User systemd
-        run: |
-          sudo apt-get install -y --no-install-recommends dbus-user-session
-          sudo loginctl enable-linger "$USER"
-          dir="/run/user/$(id -u)"
-          for _ in $(seq 100); do [ -S "$dir/bus" ] && break; sleep 0.1; done
-          echo "XDG_RUNTIME_DIR=$dir" >> "$GITHUB_ENV"
-          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$dir/bus" >> "$GITHUB_ENV"
-
+      # Everything but cgroups: this job runs outside any user's session, and a process can
+      # only move into a cgroup of the user's own from inside it (the next step does that).
       - name: Test
         run: make test
         env:
-          MILLI_TEST_REQUIRE: all
+          MILLI_TEST_REQUIRE: all,-cgroups
+
+      # The process tests again, with cgroups required, run as Milli runs as the service: alone
+      # in a unit of the user's systemd that delegates its cgroup. So start the user's
+      # systemd (as a desktop login would), and run the compiled tests in a unit of it.
+      - name: Cgroup tests
+        run: |
+          sudo apt-get install -y --no-install-recommends dbus-user-session
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 0.1; done
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          go test -c -o "$RUNNER_TEMP/process.test" ./internal/process
+          systemd-run --user --wait --pipe --collect --quiet -p Delegate=yes \
+            --working-directory="$PWD/internal/process" \
+            --setenv=PATH="$PATH" --setenv=MILLI_TEST_REQUIRE=cgroups \
+            "$RUNNER_TEMP/process.test" -test.count=1 -test.v
 
       # Known security holes in Go itself and the Go modules Milli uses (only those its code
       # can reach), from the Go vulnerability database.
