@@ -81,6 +81,17 @@ test('board, end to end', async ({ api, workspace: ws, launch }) => {
     await page.keyboard.press('1');
   });
 
+  await test.step("the tools menu ends at the laser: Excalidraw's Mermaid import isn't in Milli", async () => {
+    await page.locator('.board .App-toolbar__extra-tools-trigger').click();
+    const menu = page.locator('.board .App-toolbar__extra-tools-dropdown');
+    await expect(menu.locator('[data-testid="toolbar-laser"]')).toBeVisible();
+    await expect(menu.locator('.dropdown-menu-item:visible')).toHaveCount(3);
+    await expect(menu.getByText('Generate')).toBeHidden();
+    await expect(menu.getByText('Mermaid')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  });
+
   await test.step('drawing saves it into the folder, in the theme Milli had', async () => {
     await scribble(page);
     await expect.poll(() => drawn(ws.dir)).toEqual(['freedraw']);
@@ -206,4 +217,17 @@ test('while the board is open the top bar’s island steps aside, and Ctrl+Enter
   await expect(island).toBeVisible();
   expect(await island.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
   await expect(page.locator('.iopanel')).toContainText('hi from the board');
+});
+
+test('pasted text that looks like Mermaid is pasted as text (its import is left out)', async ({ api, workspace: ws, launch }) => {
+  await setBoard(api, false);
+  const page = await launch();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await boardBtn(page).click();
+  await expect(page.locator('.board .excalidraw canvas.interactive')).toBeVisible();
+  await page.locator('.board .excalidraw').focus();
+  await page.mouse.move(640, 400); // it pastes where the mouse is
+  await page.evaluate(() => navigator.clipboard.writeText('graph TD\nA --> B'));
+  await page.keyboard.press('Control+V');
+  await expect.poll(() => (scene(ws.dir)?.elements ?? []).map((e) => (e as { text?: string }).text)).toEqual(['graph TD', 'A --> B']); // a text per line, as Excalidraw does
 });

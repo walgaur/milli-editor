@@ -1,0 +1,9 @@
+{
+  "name": "@excalidraw/mermaid-to-excalidraw",
+  "version": "2.2.2",
+  "description": "Stands in for Excalidraw's Mermaid import, which Milli's board leaves out",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js"
+}

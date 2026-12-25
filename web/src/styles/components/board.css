@@ -67,6 +67,12 @@
   color: var(--muted);
 }
 
+/* Excalidraw's Mermaid import isn't in Milli (stubs/mermaid-to-excalidraw), so what its
+   tools menu has after the laser goes: the "Generate" heading and "Mermaid to Excalidraw". */
+.board .excalidraw .App-toolbar__extra-tools-dropdown [data-testid="toolbar-laser"] ~ * {
+  display: none;
+}
+
 /* Its size and hide buttons, in Excalidraw's top-right corner and in its look. */
 .milli-board-actions {
   display: flex;
