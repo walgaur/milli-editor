@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -54,10 +56,11 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	detector := toolchain.NewDetector(toolchainCacheTTL)
 	proc := process.NewRunner(process.Options{Cgroups: true, Log: log})
 	run, err := runner.New(runner.Config{
-		Languages: a.langs,
-		Detector:  detector,
-		Settings:  store,
-		Process:   proc,
+		Languages:  a.langs,
+		Detector:   detector,
+		Settings:   store,
+		Process:    proc,
+		BuildCache: buildCacheDir(),
 	})
 	if err != nil {
 		return p, err
@@ -174,4 +177,14 @@ func languageSettings(store *settings.Store) func() map[string]api.LanguageSetti
 		}
 		return st.Languages
 	}
+}
+
+// buildCacheDir is where the last builds are kept: ~/.cache/milli/builds (or
+// $XDG_CACHE_HOME/milli/builds); "" (none kept) if there's no cache folder.
+func buildCacheDir() string {
+	base, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(base, "milli", "builds")
 }

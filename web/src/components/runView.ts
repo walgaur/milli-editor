@@ -282,6 +282,7 @@ export function createRunView(mode: IOMode): RunView {
     meta.textContent = short.join(' · ');
     const full: string[] = [];
     if (r.compileTimeMs !== null) full.push(`compiled in ${formatMs(r.compileTimeMs)}`);
+    else if (r.buildReused) full.push("same build as before (the code didn't change)");
     if (r.runTimeMs !== null) full.push(`ran in ${formatMs(r.runTimeMs)}`);
     if (peak) full.push(`peak memory ${peak}`);
     if (r.exitCode !== null) full.push(`exit code ${r.exitCode}`);

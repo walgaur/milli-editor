@@ -500,6 +500,8 @@ export interface RunResult {
   stderr: string;
   exitCode: number | null;
   compileTimeMs: number | null;
+  /** The code was built before unchanged, so that build ran (no compile). */
+  buildReused: boolean;
   runTimeMs: number | null;
   /** The most memory the program held at once; null if not known (stopped, killed, didn't run). */
   peakMemoryBytes: number | null;

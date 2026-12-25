@@ -51,7 +51,7 @@ export type Shapes = [
   Match<Same<Keys<T.RunInfo>, 'cases' | 'client' | 'cpuPercent' | 'file' | 'folder' | 'id' | 'interactive' | 'memoryBytes' | 'memoryLimitBytes' | 'path' | 'phase' | 'startedAt'>>, // api.RunInfo
   Match<Same<Keys<T.RunList>, 'now' | 'runs'>>, // api.RunList
   Match<Same<Keys<T.RunRequest>, 'cases' | 'client' | 'content' | 'fileName' | 'interactive' | 'language' | 'path' | 'stdin'>>, // api.RunRequest
-  Match<Same<Keys<T.RunResult>, 'compileOutput' | 'compileTimeMs' | 'exitCode' | 'message' | 'peakMemoryAtMost' | 'peakMemoryBytes' | 'runTimeMs' | 'status' | 'stderr' | 'stdout' | 'truncated'>>, // api.RunResult
+  Match<Same<Keys<T.RunResult>, 'buildReused' | 'compileOutput' | 'compileTimeMs' | 'exitCode' | 'message' | 'peakMemoryAtMost' | 'peakMemoryBytes' | 'runTimeMs' | 'status' | 'stderr' | 'stdout' | 'truncated'>>, // api.RunResult
   Match<Same<Keys<T.RunStarted>, 'id'>>, // api.RunStarted
   Match<Same<Keys<T.SaveBoard>, 'baseVersion' | 'content' | 'folder'>>, // api.SaveBoard
   Match<Same<Keys<T.SaveFileRequest>, 'baseVersion' | 'content' | 'path'>>, // api.SaveFileRequest

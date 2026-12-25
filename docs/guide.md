@@ -290,6 +290,7 @@ Browsers allow this only on this computer (`localhost`) or over HTTPS: on anothe
 | Test cases | `.milli/tests/` in the open folder; the temporary files' in `~/.local/share/milli/cases/` | `XDG_DATA_HOME` (the data folder) |
 | Board | `.milli/board.excalidraw` in the open folder | |
 | Runs and temporary files | `/tmp/milli-runs-<your user id>/`, `/tmp/milli-temp-*/` | `TMPDIR` |
+| The last 30 C and C++ builds (so unchanged code isn't compiled again) | `~/.cache/milli/builds/` (safe to delete) | `XDG_CACHE_HOME` |
 | Log of a Milli started from the top bar icon | `~/.local/state/milli/serve.log` | `XDG_STATE_HOME` |
 
 To move runs and temporary files (useful if `/tmp` is small; on Fedora it lives in RAM):
@@ -334,6 +335,7 @@ The `.toml` files are plain text, easy to read and edit. Change settings in Sett
 
 Set in Settings → Running.
 
+- **Unchanged code isn't compiled again.** C and C++ keep their last builds: running the same code again (▶ on one case, Run after editing only an input) runs that build at once, and its warnings show again. Any change to the code, the flags or the compiler builds anew. Hover the output's time to see which it was.
 - **Time limit** (default 5 seconds, wall clock; 0 means none). A program that runs longer is stopped with **Time limit exceeded**, and the next test case still runs. It counts the program only, not compiling (a compiler gets 60 seconds), and never applies in **Console**, where the program may be waiting for you to type. **Stop** kills the whole process tree at any time, even during compilation.
 - **Memory limit** (default 1024 MB) applies to the program (with every process it starts), not the compiler; a compiler is stopped at 2 GB.
 - **Stack:** 256 MB (or the memory limit, if lower), as judges allow, so deep recursion (a DFS on a million nodes) doesn't crash at the usual 8 MB.

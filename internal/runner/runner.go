@@ -58,6 +58,8 @@ type Config struct {
 	Settings  SettingsProvider
 	Process   *process.Runner
 	TempRoot  string // "" = a private per-user folder in the OS temp folder (runsRoot)
+	// BuildCache is where the last builds are kept (buildcache.go); "" keeps none.
+	BuildCache string
 }
 
 // Runner runs requests. It is safe for concurrent use.
@@ -67,6 +69,7 @@ type Runner struct {
 	settings SettingsProvider
 	proc     *process.Runner
 	tempRoot string
+	builds   *buildCache
 
 	runs runTable       // runs started with Start
 	bg   sync.WaitGroup // their goroutines
@@ -81,6 +84,7 @@ func New(cfg Config) (*Runner, error) {
 		settings: cfg.Settings,
 		proc:     cfg.Process,
 		tempRoot: cfg.TempRoot,
+		builds:   &buildCache{dir: cfg.BuildCache},
 	}
 	if r.tempRoot == "" {
 		root, err := runsRoot()

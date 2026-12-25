@@ -90,7 +90,7 @@ func (r *Runner) execute(ctx context.Context, x execution) api.RunResult {
 		stdin = io.MultiReader(stdin, x.req.StdinStream)
 	}
 	run := r.runProgram(ctx, x, args, env, stdin)
-	run.CompileTimeMs = res.CompileTimeMs
+	run.CompileTimeMs, run.BuildReused = res.CompileTimeMs, res.BuildReused
 	return run
 }
 
@@ -101,8 +101,19 @@ func (r *Runner) compile(ctx context.Context, x execution, vars language.Vars, e
 	if err != nil {
 		return false, failure(api.StatusInternalError, fmt.Sprintf("compile command: %v", err))
 	}
+	// The same code built before (▶ on one case, Run after editing an input): use that build.
+	key := r.builds.key(x)
+	if key != "" {
+		if log, ok := r.builds.get(key, vars.Out); ok {
+			if len(log) > 0 {
+				x.obs.Output(StreamCompile, log)
+			}
+			return true, api.RunResult{BuildReused: true}
+		}
+	}
 	out := newBudget(compileOutputMax, nil)
-	cw := out.writer(x.obs, StreamCompile)
+	var log logCapture
+	cw := io.MultiWriter(out.writer(x.obs, StreamCompile), &log)
 	watch, done := r.track(x.req.id, api.PhaseCompiling, compileMemoryMax)
 	defer done()
 	compileCtx, timedOut, stopTimer := timeLimit(ctx, compileTimeMax)
@@ -138,6 +149,9 @@ func (r *Runner) compile(ctx context.Context, x execution, vars language.Vars, e
 	case pr.ExitCode != 0:
 		res.Status, res.ExitCode = api.StatusCompileError, ptr(pr.ExitCode)
 		return false, res
+	}
+	if key != "" {
+		r.builds.put(key, vars.Out, log.buf.Bytes())
 	}
 	return true, res
 }

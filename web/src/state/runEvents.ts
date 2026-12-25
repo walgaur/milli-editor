@@ -11,6 +11,7 @@ export function localResult(status: RunResult['status'], message: string): RunRe
     stderr: '',
     exitCode: null,
     compileTimeMs: null,
+    buildReused: false,
     runTimeMs: null,
     peakMemoryBytes: null,
     peakMemoryAtMost: false,

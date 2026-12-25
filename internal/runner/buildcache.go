@@ -1,0 +1,154 @@
+package runner
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The build cache keeps the last builds of compiled programs, so running again code that
+// didn't change (▶ on one test case, Run after editing only the input) starts at once
+// instead of compiling it again. A build is found by a hash of everything that makes it:
+// the language, the compiler (its path, size and date: an upgraded compiler builds anew),
+// the flags, the file's name and text, and the helper. It holds the program and what the
+// compiler printed (its warnings show again). Any trouble with the cache just means a
+// normal compile.
+
+// buildsKept is how many builds the cache keeps (the least recently used go first).
+const buildsKept = 30
+
+// compileLogMax is how much of a compiler's output is kept with a build.
+const compileLogMax = 256 << 10
+
+type buildCache struct {
+	dir string // "" = no cache
+	mu  sync.Mutex
+}
+
+// key names a build ("" when it can't be cached: no cache, or a compiler not found).
+func (c *buildCache) key(x execution) string {
+	if c == nil || c.dir == "" || len(x.tool) == 0 {
+		return ""
+	}
+	tool, err := exec.LookPath(x.tool[0])
+	if err != nil {
+		return ""
+	}
+	info, err := os.Stat(tool)
+	if err != nil {
+		return ""
+	}
+	h := sha256.New()
+	part := func(s string) { fmt.Fprintf(h, "%d:%s\n", len(s), s) }
+	part(x.def.ID)
+	part(strings.Join(x.def.Compile, "\x00"))
+	part(fmt.Sprintf("%s %d %d", tool, info.Size(), info.ModTime().UnixNano()))
+	part(strings.Join(x.tool[1:], "\x00"))
+	part(strings.Join(x.flags, "\x00"))
+	part(x.req.FileName)
+	part(x.req.Content)
+	if x.def.Helper != nil {
+		part(x.def.Helper.Name)
+		part(x.def.Helper.For(x.req.Interactive))
+	}
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+// get copies a kept build to out, and returns what its compiler printed.
+func (c *buildCache) get(key, out string) (log []byte, ok bool) {
+	dir := filepath.Join(c.dir, key)
+	if err := copyFile(filepath.Join(dir, "program"), out, 0o700); err != nil {
+		return nil, false
+	}
+	log, _ = os.ReadFile(filepath.Join(dir, "compile.log"))
+	now := time.Now()
+	_ = os.Chtimes(dir, now, now) // used: kept longer
+	return log, true
+}
+
+// put keeps the build at out, with what its compiler printed.
+func (c *buildCache) put(key, out string, log []byte) {
+	if err := os.MkdirAll(c.dir, 0o700); err != nil {
+		return
+	}
+	tmp, err := os.MkdirTemp(c.dir, ".new-")
+	if err != nil {
+		return
+	}
+	if copyFile(out, filepath.Join(tmp, "program"), 0o700) != nil ||
+		os.WriteFile(filepath.Join(tmp, "compile.log"), log, 0o600) != nil ||
+		os.Rename(tmp, filepath.Join(c.dir, key)) != nil { // there already (two runs at once): fine
+		_ = os.RemoveAll(tmp)
+		return
+	}
+	c.prune()
+}
+
+// prune removes the least recently used builds past buildsKept, and new ones left
+// unfinished (a crash) for over an hour.
+func (c *buildCache) prune() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entries, err := os.ReadDir(c.dir)
+	if err != nil {
+		return
+	}
+	type build struct {
+		name string
+		used time.Time
+	}
+	var builds []build
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !e.IsDir() {
+			continue
+		}
+		if strings.HasPrefix(e.Name(), ".new-") {
+			if time.Since(info.ModTime()) > time.Hour {
+				_ = os.RemoveAll(filepath.Join(c.dir, e.Name()))
+			}
+			continue
+		}
+		builds = append(builds, build{e.Name(), info.ModTime()})
+	}
+	slices.SortFunc(builds, func(a, b build) int { return b.used.Compare(a.used) })
+	for _, b := range builds[min(len(builds), buildsKept):] {
+		_ = os.RemoveAll(filepath.Join(c.dir, b.name))
+	}
+}
+
+func copyFile(from, to string, mode os.FileMode) error {
+	src, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		dst.Close()
+		return err
+	}
+	return dst.Close()
+}
+
+// logCapture keeps the start of what a compiler prints (up to compileLogMax).
+type logCapture struct{ buf bytes.Buffer }
+
+func (l *logCapture) Write(p []byte) (int, error) {
+	if room := compileLogMax - l.buf.Len(); room > 0 {
+		l.buf.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
+}

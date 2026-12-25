@@ -84,3 +84,21 @@ test('peak memory', async ({ app: page, workspace: ws }) => {
     for (const t of titles) expect(t).toMatch(/ MB$/);
   });
 });
+
+test('running unchanged C++ again reuses its build; a change builds anew', async ({ app: page, workspace: ws }) => {
+  const code = `#include <cstdio>\nint main(){ std::puts("built ${Date.now()}"); }\n`; // new to the cache
+  ws.put('again.cpp', code);
+  await page.reload();
+  await ioMode(page, 'input');
+  await openFile(page, 'again.cpp');
+  await run(page);
+  expect(await meta(page)).toMatch(/^Compiled in /);
+  await run(page);
+  expect(await meta(page)).toMatch(/^Same build as before \(the code didn't change\), ran in /);
+  // A change in the code: compiled again.
+  await page.locator(sel.editorArea).click({ position: { x: 300, y: 60 } });
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('// changed\n');
+  await run(page);
+  expect(await meta(page)).toMatch(/^Compiled in /);
+});

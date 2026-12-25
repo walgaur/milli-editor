@@ -117,7 +117,9 @@ type RunResult struct {
 	Stderr        string `json:"stderr"`
 	ExitCode      *int   `json:"exitCode"`
 	CompileTimeMs *int64 `json:"compileTimeMs"`
-	RunTimeMs     *int64 `json:"runTimeMs"`
+	// BuildReused: the code was built before unchanged, so that build ran (no compile).
+	BuildReused bool   `json:"buildReused"`
+	RunTimeMs   *int64 `json:"runTimeMs"`
 	// PeakMemoryBytes is the most memory the program held at once; nil when not known
 	// (the program was stopped or killed, or didn't get to run).
 	PeakMemoryBytes *int64 `json:"peakMemoryBytes"`

@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -465,5 +466,87 @@ func TestDeepRecursion(t *testing.T) {
 	r = newTestRunner(t, func(s *api.Settings) { s.Limits.MemoryLimitMB = 64 })
 	if res := runBuffered(r, context.Background(), Request{FileName: "deep.cpp", Content: deep}); res.Status == api.StatusSuccess {
 		t.Fatal("a 110 MB stack fit in a 64 MB memory limit")
+	}
+}
+
+// The same code built before runs that build (its warnings shown again); a changed
+// character, other flags or a test case run in between don't get a stale one.
+func TestBuildCache(t *testing.T) {
+	requireToolchain(t, "cpp")
+	cache := t.TempDir()
+	withCache := func(mutate func(*api.Settings)) *Runner {
+		r := newTestRunner(t, mutate)
+		r.builds = &buildCache{dir: cache}
+		return r
+	}
+	r := withCache(nil)
+	code := "#include <cstdio>\nint main(){ int unused; std::puts(\"one\"); }\n"
+	run := func(r *Runner, content string) api.RunResult {
+		return runBuffered(r, context.Background(), Request{FileName: "a.cpp", Content: content})
+	}
+
+	first := run(r, code)
+	if first.Status != api.StatusSuccess || first.BuildReused || first.CompileTimeMs == nil || !strings.Contains(first.CompileOutput, "unused") {
+		t.Fatalf("first run: %+v", first)
+	}
+	again := run(r, code)
+	if again.Status != api.StatusSuccess || !again.BuildReused || again.CompileTimeMs != nil || again.Stdout != "one\n" {
+		t.Fatalf("same code: %+v", again)
+	}
+	if !strings.Contains(again.CompileOutput, "unused") {
+		t.Errorf("the build's warnings aren't shown again: %q", again.CompileOutput)
+	}
+
+	// One character more: built anew, and it's the new program that runs.
+	changed := run(r, strings.Replace(code, "one", "two", 1))
+	if changed.BuildReused || changed.Stdout != "two\n" {
+		t.Fatalf("changed code: reused %v, %q", changed.BuildReused, changed.Stdout)
+	}
+	// Other flags: built anew.
+	other := withCache(func(s *api.Settings) {
+		cpp := s.Languages["cpp"]
+		cpp.Flags = "-O0"
+		s.Languages["cpp"] = cpp
+	})
+	if res := run(other, code); res.BuildReused {
+		t.Fatal("other flags reused the build")
+	}
+	// Test cases use the cache too.
+	res := runBuffered(r, context.Background(), Request{FileName: "a.cpp", Content: code, Cases: []string{"", ""}})
+	if res.Status != api.StatusSuccess || !res.BuildReused {
+		t.Fatalf("cases: %+v", res)
+	}
+}
+
+// The cache keeps the builds used last, buildsKept of them.
+func TestBuildCacheKeepsTheLast(t *testing.T) {
+	dir := t.TempDir()
+	c := &buildCache{dir: dir}
+	old := time.Now().Add(-time.Hour)
+	for i := range buildsKept + 5 {
+		d := filepath.Join(dir, fmt.Sprintf("old-%02d", i))
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		when := old.Add(time.Duration(i) * time.Second) // old-00 is the least recently used
+		_ = os.Chtimes(d, when, when)
+	}
+	out := filepath.Join(t.TempDir(), "program")
+	if err := os.WriteFile(out, []byte("x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c.put("new", out, []byte("warning"))
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != buildsKept {
+		t.Fatalf("%d builds kept, want %d", len(entries), buildsKept)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "new")); err != nil {
+		t.Fatal("the new build was dropped")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "old-05")); !os.IsNotExist(err) {
+		t.Fatal("old-05 should be gone: the six least recently used go")
+	}
+	if log, ok := c.get("new", filepath.Join(t.TempDir(), "p")); !ok || string(log) != "warning" {
+		t.Fatalf("get: %q %v", log, ok)
 	}
 }
