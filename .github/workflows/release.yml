@@ -1,7 +1,13 @@
 # Release: runs when a version tag is pushed (git tag v0.1.0 && git push origin v0.1.0).
-# Tests, then GoReleaser builds the binaries, .tar.gz files and .rpm/.deb packages and creates a
-# draft release on GitHub with them. Review the draft, add highlights, then click Publish.
-# Publishing it starts the Fedora COPR build (copr.yml).
+# Lints and tests (the same checks as CI, on the tagged commit itself), then GoReleaser builds
+# the binaries, .tar.gz files and .rpm/.deb packages and creates a draft release on GitHub with
+# them. Every file gets GitHub's build provenance: anyone can check a download came from this
+# repository's release workflow with `gh attestation verify <file> --repo walgaur/milli-editor`.
+# Review the draft, add highlights, then click Publish. Publishing it starts the Fedora COPR
+# build (copr.yml).
+#
+# Actions are pinned to a commit (a tag can be moved), the tools to a version; Dependabot
+# proposes updates (.github/dependabot.yml).
 name: release
 
 on:
@@ -10,28 +16,31 @@ on:
 
 permissions:
   contents: write # create the release and upload the files
+  id-token: write # sign the build provenance (Sigstore, through GitHub's OIDC)
+  attestations: write # store it with the repository
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the release notes need the history and the previous tag
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Test
+      - name: Lint and test
         run: |
           (cd web && npm ci)
+          make lint
           make test
 
       # A stable tag can sit on the same commit as its pre-releases (v0.0.6 and v0.0.6-rc.3):
@@ -46,10 +55,15 @@ jobs:
                [ -z "$prev" ] || echo "GORELEASER_PREVIOUS_TAG=$prev" >> "$GITHUB_ENV" ;;
           esac
 
-      - uses: goreleaser/goreleaser-action@v7
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
-          version: "~> v2"
+          version: v2.20.7
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Provenance for every file in checksums.txt: built here, from this tag's commit.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/checksums.txt

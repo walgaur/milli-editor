@@ -27,12 +27,14 @@ make build          # frontend + a self-contained binary at bin/milli
 
 ## Releasing
 
-Push a version tag; GitHub Actions tests, builds and creates a **draft** release with the `.rpm`, `.deb` and `.tar.gz` files and notes from the commit messages, which follow Conventional Commits (`feat(scope): …` → Features, `fix(scope): …` → Bug fixes, the rest → Other changes). Add highlights, then publish.
+Push a version tag; GitHub Actions lints, tests, builds and creates a **draft** release with the `.rpm`, `.deb` and `.tar.gz` files (each with GitHub's build provenance, checked with `gh attestation verify <file> --repo walgaur/milli-editor`) and notes from the commit messages, which follow Conventional Commits (`feat(scope): …` → Features, `fix(scope): …` → Bug fixes, the rest → Other changes). Add highlights, then publish.
 
 ```sh
 git tag -s v0.1.0 -m "Milli v0.1.0: …"
 git push origin v0.1.0
 ```
+
+The workflows' actions are pinned to commits (a tag can be moved to other code), and GoReleaser and govulncheck to versions. Dependabot opens a pull request a week for each of the actions, the Go modules and the npm packages, when there's something to update (`.github/dependabot.yml`); CI checks it, and merging it is the update.
 
 ## Layout
 

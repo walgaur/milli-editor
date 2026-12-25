@@ -1,0 +1,29 @@
+# Dependabot proposes updates as pull requests, once a week, grouped so each ecosystem is one
+# PR: the GitHub Actions (pinned to commits in .github/workflows), the Go modules and the npm
+# packages of the page. CI checks each PR; merge it like any other.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      go-modules:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      npm-packages:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
