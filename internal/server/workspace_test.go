@@ -186,7 +186,7 @@ func TestTestCasesAPI(t *testing.T) {
 		t.Fatalf(".milli left: %v", err)
 	}
 	_ = os.WriteFile(filepath.Join(root, "a.py"), nil, 0o644)
-	big := strings.Repeat("x", api.MaxTestCaseBytes+1)
+	big := strings.Repeat("x", api.MaxTestBytes+1)
 	rec = do(t, s, req{method: "PUT", path: "/api/v1/cases", body: `{"path":"a.py","cases":[{"id":"1","input":"` + big + `","expected":""}]}`})
 	if rec.Code != http.StatusRequestEntityTooLarge || errCode(t, rec) != api.CodeCaseTooLarge {
 		t.Fatalf("too large: %d %s", rec.Code, errCode(t, rec))

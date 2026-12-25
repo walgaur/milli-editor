@@ -54,7 +54,7 @@ Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a te
 Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles and runs it.
 
 - **Every file runs on its own.** Each open file has its own input, output and console. Several files can run at once (up to 7). A running file's tab shows a spinner. Closing a file's tab stops its program; closing or reloading the browser tab stops all of its programs.
-- **I/O tab** (default): what you type in STDIN is the program's entire input. Empty STDIN means end-of-input right away (`input()` raises `EOFError`).
+- **I/O tab** (default): what you type in STDIN is the program's entire input, up to 16 KB (a longer one turns red, its size shows, and it isn't saved or run until it's shorter). Empty STDIN means end-of-input right away (`input()` raises `EOFError`). Each file's STDIN is kept: a reload or a restart brings it back.
 - **Console tab:** a simple terminal. Type under the output while the program runs and press Enter; **EOF** (or <kbd>Ctrl</kbd>+<kbd>D</kbd>) ends input.
 - **Which compiler or interpreter runs:** Milli finds every one installed: on your PATH (`python3.14`, `g++-14`, `clang++`, …) and in the usual install folders (pyenv, uv, mise, nvm, fnm, Volta, SDKMAN, `/usr/lib/jvm`). It runs the newest (for C/C++, the newest GCC; Clang is listed too). The version shows next to the language in the top bar: pick another there and it stays picked until you change it; **Latest** goes back to the newest. If a picked version is removed, Milli says so and uses the latest. **↻** looks again after you install one. Milli doesn't install them: install them the usual way for your system.
 - **Settings → Languages:** each language's versions, its flags, and **Your paths**: add a program Milli didn't find (a virtualenv's Python, a JDK in `/opt`), one path each. It's listed with the rest, and replaces a found one with the same version. **Skip folders** stops Milli listing what's in a folder (say `~/.local/share/uv`), including links into it; each shows how many versions it hides. Patterns work too: `*` matches part of a name and `**` any folders, and one without a leading `/` or `~/` matches anywhere (`uv` or `*/uv/*` skips every `uv` folder; `/usr/lib/jvm/java-1*` skips Java 11 to 19; `python3.9` skips that program). Your paths are always listed. Python 2 and Java before 11 aren't listed (Java also needs `javac` next to `java`: a runtime alone can't run `.java` files).
@@ -76,7 +76,7 @@ Pick **Tests** at the top of the run panel (or Settings → Running) to give a f
 - Its result sits under the card: the verdict (**Passed**, **Wrong answer**, **Runtime error** with the signal and exit code, **Compilation error**, …) with the time and memory, then **stdout** and **stderr**, each in its own box with Copy. Nothing printed shows as an empty, hatched box.
 - **Checked like a judge:** line by line, ignoring `\r`, trailing spaces and empty lines at the end. After a wrong answer, stdout shows the lines both share once and, where they differ, the expected line (−) and then yours (+), the first difference within them underlined. An empty expected output means the program should print nothing, so any output is a wrong answer.
 - A result is the run's: editing a case afterwards (its input or expected output) doesn't change it; it's marked **Outdated** until the case runs again.
-- Up to 50 cases per file, 500 KB each. Right-click a pill (or ⋯) to run, duplicate or delete a case.
+- Up to 50 cases per file; a case's input and its expected output can be 16 KB each (a longer one turns red and isn't saved or run until it's shorter). Right-click a pill (or ⋯) to run, duplicate or delete a case.
 
 ### Where test cases are saved
 
@@ -305,7 +305,8 @@ In `~/.config/milli/`:
 | `session.toml` | The signed-in browser (Milli keeps only a hash of its cookie) |
 | `milli.lock` | Held while Milli runs; records its PID and port |
 | `settings.toml` | Every setting: editor, languages (flags, your paths, skip folders), limits, terminal, shortcuts |
-| `state.toml` | Last folder, recent folders and the files opened in them, language overrides, panel sizes, the timer, the terminal's tabs and splits, whether the board shows |
+| `state.toml` | Last folder, recent folders and the files opened in them, what's open in each (tabs, picked test case), language overrides, panel sizes, the timer, the terminal's tabs and splits, whether the board shows |
+| `stdin/` | Each open file's STDIN text, one file per recent folder |
 
 The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped.
 

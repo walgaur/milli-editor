@@ -4,9 +4,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { Settings, State } from '../src/api/types';
+import type { Settings, State, StdinTexts } from '../src/api/types';
 import { expect, extraPython, test } from './fixtures';
 import { clickTree, ioMode, openFile, sel } from './helpers';
+
+const savedStdin = async (api: { call<T>(method: string, path: string): Promise<T> }, folder: string) =>
+  (await api.call<StdinTexts>('GET', `/api/v1/stdin?folder=${encodeURIComponent(folder)}`)).texts;
 
 test('Reset All resets every tab, terminal included, and keeps compiler paths and picked versions', async ({ api, launch }) => {
   const before = await api.call<Settings>('GET', '/api/v1/settings');
@@ -163,7 +166,8 @@ test('a reload brings back the open files, the one shown, its picked test case a
   await page.locator('.tab', { hasText: 'b.py' }).click();
   await expect
     .poll(async () => JSON.stringify(await saved()))
-    .toBe(JSON.stringify({ files: [{ path: 'a.py', stdin: '5 7' }, { path: 'b.py', case: 2 }, { path: 'c.py' }], active: 'b.py' }));
+    .toBe(JSON.stringify({ files: [{ path: 'a.py' }, { path: 'b.py', case: 2 }, { path: 'c.py' }], active: 'b.py' }));
+  await expect.poll(() => savedStdin(api, ws.dir)).toEqual({ 'a.py': '5 7' });
 
   await page.reload();
   await expect.poll(tabNames).toEqual(['a.py', 'b.py', 'c.py']);
@@ -178,4 +182,63 @@ test('a reload brings back the open files, the one shown, its picked test case a
   await page.reload();
   await expect.poll(tabNames).toEqual(['a.py', 'b.py']);
   await expect(page.locator('.tab.active .tab-name')).toHaveText('a.py');
+});
+
+test('every tab keeps its STDIN, up to 16 KB each; a longer one is red, not kept and not run', async ({ api, workspace: ws, launch }) => {
+  const names = Array.from({ length: 18 }, (_, i) => `f${String(i).padStart(2, '0')}.py`);
+  for (const name of names) ws.put(name, 'print(1)\n');
+  const page = await launch();
+  // Just under 16 KB, in a few long lines (typing thousands of newlines is slow in a test, not when pasted).
+  const full = (name: string) => `${name.repeat(170)}\n`.repeat(16);
+
+  // 18 × 16 KB: each file's text is saved on its own, so all of them are kept.
+  for (const name of names) {
+    await openFile(page, name);
+    await ioMode(page, 'input');
+    await page.locator(sel.stdin).fill(full(name));
+  }
+  await expect.poll(async () => Object.keys(await savedStdin(api, ws.dir)).sort()).toEqual(names);
+  await page.locator('.tab', { hasText: 'f03.py' }).click();
+  await page.reload();
+  await expect(page.locator('.tab')).toHaveCount(18);
+  await ioMode(page, 'input');
+  await expect(page.locator(sel.stdin)).toHaveValue(full('f03.py'));
+  await expect(page.locator('.stdin-input.over-limit')).toHaveCount(0);
+
+  // Over 16 KB: red, its size shown; not saved (the last text that fit stays) and not run.
+  await page.locator(sel.stdin).fill(`${full('f03.py')}${'x'.repeat(100)}\n`);
+  await expect(page.locator('.stdin-input.over-limit')).toBeVisible();
+  await expect(page.locator('.over-limit-size')).toHaveText('16.1 KB / 16 KB');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.toast')).toContainText('over 16 KB');
+  await page.waitForTimeout(600);
+  expect((await savedStdin(api, ws.dir))['f03.py']).toBe(full('f03.py'));
+  // Shorter again: kept.
+  await page.locator(sel.stdin).fill('1 2\n');
+  await expect(page.locator('.stdin-input.over-limit')).toHaveCount(0);
+  await expect(page.locator('.over-limit-size')).toHaveText('');
+  await expect.poll(async () => (await savedStdin(api, ws.dir))['f03.py']).toBe('1 2\n');
+
+  // Closing a tab drops its text.
+  await page.locator('.tab', { hasText: 'f00.py' }).click({ button: 'right' });
+  await page.locator('.context-menu .menu-item', { hasText: /^Close$/ }).click();
+  await expect.poll(async () => 'f00.py' in (await savedStdin(api, ws.dir))).toBe(false);
+});
+
+test("a test case's input or expected output over 16 KB is red and says so", async ({ workspace: ws, launch }) => {
+  ws.put('a.py', 'print(input())\n');
+  const page = await launch();
+  await openFile(page, 'a.py');
+  await ioMode(page, 'tests');
+  const big = 'x'.repeat((16 << 10) + 1);
+  await page.locator('.case-input').fill(big);
+  await expect(page.locator('.case-input.over-limit')).toBeVisible();
+  await expect(page.locator('.case-expected.over-limit')).toHaveCount(0);
+  await expect(page.locator('.case-too-big')).toHaveText("Over 16 KB: not saved or run until it's shorter.");
+  await page.locator('.case-input').fill('1');
+  await page.locator('.case-expected').fill(big);
+  await expect(page.locator('.case-expected.over-limit')).toBeVisible();
+  await expect(page.locator('.case-input.over-limit')).toHaveCount(0);
+  await page.locator('.case-expected').fill('1');
+  await expect(page.locator('.case-too-big')).toBeHidden();
 });

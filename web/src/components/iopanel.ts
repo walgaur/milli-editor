@@ -4,6 +4,7 @@
 //   - Tests: several inputs per file, each with its own output and expected output.
 // The mode it is in when you press Run decides how the program runs. The panel folds into a thin rail
 // (horizontal), and in Input mode each section folds to its header (vertical). Layout persists.
+import { MAX_TEST_BYTES } from '../api/types';
 import { activeRun, activeTab, type Layout, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
 import { onStdinTaken, setStdin, stdinOf } from '../state/stdin';
@@ -11,6 +12,7 @@ import { fileCases, onCasesChange } from '../state/testcases';
 import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
 import { clamp, makeResizable } from '../util/resize';
+import { kilobytes, overTestLimit } from '../util/size';
 import { summaryTone } from './caseVerdicts';
 import { copyOutputButton, createRunView, runStatus } from './runView';
 import { createCasesView } from './testCasesView';
@@ -82,7 +84,12 @@ export function mountIOPanel(parent: HTMLElement): void {
     attrs: { placeholder: 'Input for the program (optional)', spellcheck: 'false', 'aria-label': 'Standard input' },
   });
   const stdinToggle = sectionToggle('Input', 'stdinCollapsed');
-  const stdinSection = h('section', { class: 'io-section stdin-section' }, [h('div', { class: 'io-header' }, [stdinToggle]), stdin]);
+  // Over the size limit: the box turns red and its size shows (it isn't kept or run until shorter).
+  const stdinSize = h('span', { class: 'over-limit-size', attrs: { role: 'status' } });
+  const stdinSection = h('section', { class: 'io-section stdin-section' }, [
+    h('div', { class: 'io-header' }, [stdinToggle, stdinSize]),
+    stdin,
+  ]);
   const splitHandle = h('div', { class: 'resize-handle resize-y', attrs: { 'aria-hidden': 'true' } });
   const ioRun = createRunView('io');
   const outputToggle = sectionToggle('Output', 'outputCollapsed');
@@ -121,13 +128,20 @@ export function mountIOPanel(parent: HTMLElement): void {
   parent.append(handle, panel);
 
   // STDIN belongs to the active file (kept while the page is open).
+  const markSize = (): void => {
+    const over = overTestLimit(stdin.value);
+    stdin.classList.toggle('over-limit', over);
+    stdinSize.textContent = over ? `${kilobytes(new TextEncoder().encode(stdin.value).length)} / ${kilobytes(MAX_TEST_BYTES)}` : '';
+  };
   stdin.addEventListener('input', () => {
     const path = store.get().activePath;
     if (path !== null) setStdin(path, stdin.value);
+    markSize();
   });
   const showStdin = (path: string | null): void => {
     stdin.value = stdinOf(path);
     stdin.disabled = path === null;
+    markSize();
   };
   store.select((s) => s.activePath, showStdin);
   onStdinTaken(() => showStdin(store.get().activePath));

@@ -43,6 +43,9 @@ type (
 		SaveSettings(api.Settings) (api.Settings, error)
 		State() (api.State, error)
 		PatchState(api.StatePatch) (api.State, error)
+		// Stdin and SetStdin keep each open file's STDIN text, per folder.
+		Stdin(folder string) map[string]string
+		SetStdin(api.SaveStdin) error
 	}
 	// RunService executes code.
 	RunService interface {

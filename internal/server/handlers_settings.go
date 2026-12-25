@@ -60,3 +60,11 @@ func (s *Server) patchState(_ *http.Request, in api.StatePatch) (int, any, error
 	st, err := s.cfg.Settings.PatchState(in)
 	return http.StatusOK, st, err
 }
+
+func (s *Server) getStdin(r *http.Request) (api.StdinTexts, error) {
+	return api.StdinTexts{Texts: s.cfg.Settings.Stdin(r.URL.Query().Get("folder"))}, nil
+}
+
+func (s *Server) putStdin(_ *http.Request, in api.SaveStdin) (int, any, error) {
+	return http.StatusNoContent, nil, s.cfg.Settings.SetStdin(in)
+}

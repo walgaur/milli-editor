@@ -81,6 +81,11 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	if _, _, err := s.write(stateFile, st); err != nil {
 		return api.State{}, err
 	}
+	for folder := range p.OpenFiles {
+		if err := s.keepStdinOf(folder, st.OpenFiles[folder]); err != nil {
+			return api.State{}, err
+		}
+	}
 	return st, nil
 }
 
@@ -97,8 +102,12 @@ func (s *Store) SetLastFolder(path string) error {
 	if path != "" {
 		st.RecentFolders = append([]string{path}, st.RecentFolders...)
 	}
-	_, _, err = s.write(stateFile, cleanState(st))
-	return err
+	st = cleanState(st)
+	if _, _, err = s.write(stateFile, st); err != nil {
+		return err
+	}
+	s.keepStdinFolders(st.RecentFolders)
+	return nil
 }
 
 // cleanState keeps the state in range, the same way whether it was read from a file
@@ -181,9 +190,6 @@ func cleanOpenFiles(all map[string]api.OpenFiles, folders []string) map[string]a
 				continue
 			}
 			f.Case = clamp(f.Case, 0, api.MaxTestCases-1)
-			if len(f.Stdin) > api.MaxSavedStdin {
-				f.Stdin = ""
-			}
 			kept.Files = append(kept.Files, f)
 			if f.Path == open.Active {
 				kept.Active = f.Path

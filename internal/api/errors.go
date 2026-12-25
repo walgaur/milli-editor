@@ -27,7 +27,7 @@ const (
 	CodeStdinClosed     = "stdin_closed"       // stdin was already closed (EOF sent) (409)
 	CodeBinaryFile      = "binary_file"        // file is not text (422)
 	CodeFileTooLarge    = "file_too_large"     // file exceeds 5 MB (422)
-	CodeCaseTooLarge    = "case_too_large"     // a test case exceeds MaxTestCaseBytes (413)
+	CodeCaseTooLarge    = "case_too_large"     // a test or STDIN text exceeds MaxTestBytes (413)
 	CodeCasesUnreadable = "cases_unreadable"   // a file's test case file can't be read: a typo, a merge conflict (422)
 	CodeTooManyRuns     = "too_many_runs"      // too many programs running (in the tab or in total) (429)
 	CodeTooMany         = "too_many"           // too many of something else, e.g. terminals (429)

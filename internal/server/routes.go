@@ -29,6 +29,8 @@ func (s *Server) routes() http.Handler {
 	route("PUT /settings", withBody(maxSmallBody, s.putSettings))
 	route("GET /state", answer(s.getState))
 	route("PATCH /state", withBody(maxSmallBody, s.patchState))
+	route("GET /stdin", answer(s.getStdin))
+	route("PUT /stdin", withBody(maxSmallBody, s.putStdin))
 
 	// Runs (handlers_run.go).
 	route("POST /run/start", withBody(maxRunBody, s.runStart))

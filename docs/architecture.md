@@ -185,7 +185,8 @@ Milli stops reading the terminal while more than 2 MiB of output is unacknowledg
 | `~/.config/milli/login.toml` | The password's hash (or `no_password`), the last "sign everyone out" mark. Written only by the CLI; Milli doesn't start without it. | `settings`, `auth` |
 | `~/.config/milli/session.toml` | The signed-in session (its id's hash), how the last one ended. Written only by the server. | `settings`, `auth` |
 | `~/.config/milli/settings.toml` | Every setting in the page's Settings. Can also be edited by hand. | `settings` |
-| `~/.config/milli/state.toml` | What Milli remembers: last folder, recent folders and their recent files (Quick Open), layout. | `settings` |
+| `~/.config/milli/state.toml` | What Milli remembers: last folder, recent folders and their recent files (Quick Open), what's open in each, layout. | `settings` |
+| `~/.config/milli/stdin/*.toml` | Each open file's STDIN text, one file per recent folder (named by a hash of its path), saved one file's text at a time. | `settings` |
 | `~/.config/milli/token` | The tray's access token, accepted only for its two requests from this machine. | `settings` |
 | `~/.config/milli/milli.lock`, `tray.lock` | One server and one tray per user. Locked with `flock`, so a lock dies with its process. | `instance` |
 | `<open folder>/.milli/tests/` | The folder's test cases, one TOML file per source file at the same path (`src/a.cpp` → `src/a.cpp.toml`). Hidden in the file tree and quick open; created by the first saved case, removed with the last. | `testcases` |

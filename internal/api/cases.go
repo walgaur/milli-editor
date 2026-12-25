@@ -2,8 +2,10 @@ package api
 
 // Test case limits (per source file).
 const (
-	MaxTestCases     = 50
-	MaxTestCaseBytes = 500 * 1024 // input + expected output of one case
+	MaxTestCases = 50
+	// MaxTestBytes is the largest test: a case's input, or its expected output, or a
+	// file's STDIN text.
+	MaxTestBytes = 16 << 10
 )
 
 // TestCase is one input, its (optional) expected output, and an (optional) note on what

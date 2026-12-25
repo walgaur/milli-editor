@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -423,11 +424,11 @@ func TestOpenFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := []api.OpenFile{
-		{Path: "x.cpp", Case: 2, Stdin: "1 2\n"},
+		{Path: "x.cpp", Case: 2},
 		{Path: "x.cpp"},
 		{Path: "/etc/passwd"},
 		{Path: ""},
-		{Path: "y.py", Case: 999, Stdin: strings.Repeat("a", api.MaxSavedStdin+1)},
+		{Path: "y.py", Case: 999},
 	}
 	for i := range api.MaxOpenFiles + 5 {
 		files = append(files, api.OpenFile{Path: fmt.Sprintf("f%d.py", i)})
@@ -448,11 +449,11 @@ func TestOpenFiles(t *testing.T) {
 	if len(a.Files) != api.MaxOpenFiles || a.Active != "y.py" {
 		t.Fatalf("open files of /a: %d, active %q", len(a.Files), a.Active)
 	}
-	if a.Files[0] != (api.OpenFile{Path: "x.cpp", Case: 2, Stdin: "1 2\n"}) {
+	if a.Files[0] != (api.OpenFile{Path: "x.cpp", Case: 2}) {
 		t.Errorf("first file: %+v", a.Files[0])
 	}
-	if y := a.Files[1]; y.Path != "y.py" || y.Case != api.MaxTestCases-1 || y.Stdin != "" {
-		t.Errorf("y.py: case %d, stdin %d bytes", y.Case, len(y.Stdin))
+	if y := a.Files[1]; y.Path != "y.py" || y.Case != api.MaxTestCases-1 {
+		t.Errorf("y.py: case %d", y.Case)
 	}
 	if tmp := got.OpenFiles[""]; len(tmp.Files) != 1 || tmp.Active != "" {
 		t.Errorf("temporary files: %+v", tmp)
@@ -685,5 +686,73 @@ func TestCasePanel(t *testing.T) {
 	got, err = st.PatchState(api.StatePatch{CasePanel: &api.CasePanel{CardHeight: 260, ResultFolded: true}})
 	if err != nil || got.CasePanel != (api.CasePanel{CardHeight: 260, ResultFolded: true}) {
 		t.Fatalf("got %+v, %v", got.CasePanel, err)
+	}
+}
+
+func TestStdin(t *testing.T) {
+	st := newTestStore(t)
+	for _, f := range []string{"/a", "/b"} {
+		if err := st.SetLastFolder(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := func(folder string, paths ...string) {
+		files := []api.OpenFile{}
+		for _, p := range paths {
+			files = append(files, api.OpenFile{Path: p})
+		}
+		if _, err := st.PatchState(api.StatePatch{OpenFiles: map[string]api.OpenFiles{folder: {Files: files}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := func(folder, path, text string) error {
+		return st.SetStdin(api.SaveStdin{Folder: folder, Path: path, Text: text})
+	}
+	open("/a", "x.cpp", "y.py")
+	big := strings.Repeat("1", api.MaxTestBytes)
+	for _, s := range []struct{ folder, path, text string }{{"/a", "x.cpp", "1 2\n"}, {"/a", "y.py", big}, {"", "t.py", "t"}, {"/b", "z.c", "z"}} {
+		if err := set(s.folder, s.path, s.text); err != nil {
+			t.Fatalf("%s %s: %v", s.folder, s.path, err)
+		}
+	}
+	if got := st.Stdin("/a"); len(got) != 2 || got["x.cpp"] != "1 2\n" || got["y.py"] != big {
+		t.Fatalf("/a: %d texts", len(got))
+	}
+	if got := st.Stdin(""); got["t.py"] != "t" {
+		t.Fatalf("temporary files: %v", got)
+	}
+
+	// Refused: too large, a path that isn't relative. Not kept: a folder that isn't recent.
+	if err := set("/a", "x.cpp", big+"1"); !errors.Is(err, ErrStdinTooLarge) {
+		t.Errorf("too large: %v", err)
+	}
+	if err := set("/a", "/etc/passwd", "x"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("absolute path: %v", err)
+	}
+	if err := set("/c", "x.py", "x"); err != nil || len(st.Stdin("/c")) != 0 {
+		t.Errorf("a folder that isn't recent: %v, %v", err, st.Stdin("/c"))
+	}
+
+	// "" removes a text; closing a tab drops its text; a folder no longer recent loses its texts.
+	if err := set("/a", "x.cpp", ""); err != nil || len(st.Stdin("/a")) != 1 {
+		t.Fatalf("removed: %v, %d left", err, len(st.Stdin("/a")))
+	}
+	open("/a", "x.cpp")
+	if got := st.Stdin("/a"); len(got) != 0 {
+		t.Fatalf("closed tab's text kept: %v", got)
+	}
+	for i := range maxRecentFolders {
+		if err := st.SetLastFolder(fmt.Sprintf("/new%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := st.Stdin("/b"); len(got) != 0 {
+		t.Fatalf("a folder gone from the recent ones kept its texts: %v", got)
+	}
+	if got := st.Stdin(""); got["t.py"] != "t" {
+		t.Fatalf("temporary files' texts went: %v", got)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(st.Dir(), stdinDir)); len(entries) != 1 {
+		t.Fatalf("stdin files left: %d", len(entries))
 	}
 }

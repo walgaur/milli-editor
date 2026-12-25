@@ -366,9 +366,9 @@ func (f *Folder) transferFile(root *os.Root, src, dst string, move bool) {
 	}
 }
 
-// maxFileBytes caps a case file read: twice what the most cases Milli keeps take, which
-// leaves room for escapes. A bigger one (in a cloned repo) isn't read into memory.
-const maxFileBytes = 2 * api.MaxTestCases * api.MaxTestCaseBytes
+// maxFileBytes caps a case file read: room for cases larger than Milli keeps (written by
+// hand, or before the limit). A bigger one (in a cloned repo) isn't read into memory.
+const maxFileBytes = 16 << 20
 
 var errFileTooLarge = fmt.Errorf("it's over %d MB", maxFileBytes>>20)
 

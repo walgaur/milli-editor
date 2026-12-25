@@ -149,7 +149,7 @@ func decodeTOML(data []byte) ([]api.TestCase, error) {
 	for i, c := range f.Case {
 		cases[i] = api.TestCase{ID: strconv.Itoa(i + 1), Input: c.Input, Expected: c.Expected, Note: c.Note}
 	}
-	if err := Validate(cases); err != nil {
+	if err := validateList(cases); err != nil {
 		return nil, err
 	}
 	return cases, nil

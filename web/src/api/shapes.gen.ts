@@ -38,7 +38,7 @@ export type Shapes = [
   Match<Same<Keys<T.LanguageVersion>, 'added' | 'addedAs' | 'id' | 'label' | 'line' | 'program'>>, // api.LanguageVersion
   Match<Same<Keys<Inner<T.SystemStats['memory']>>, 'available' | 'percent' | 'total' | 'used'>>, // api.MemoryStats
   Match<Same<Keys<T.MoveWorkspaceRequest>, 'overwrite' | 'path'>>, // api.MoveWorkspaceRequest
-  Match<Same<Keys<T.OpenFile>, 'case' | 'path' | 'stdin'>>, // api.OpenFile
+  Match<Same<Keys<T.OpenFile>, 'case' | 'path'>>, // api.OpenFile
   Match<Same<Keys<T.OpenFiles>, 'active' | 'files'>>, // api.OpenFiles
   Match<Same<Keys<T.OpenWorkspaceRequest>, 'path' | 'temporary'>>, // api.OpenWorkspaceRequest
   Match<Same<Keys<T.OrphanCases>, 'files'>>, // api.OrphanCases
@@ -54,6 +54,7 @@ export type Shapes = [
   Match<Same<Keys<T.RunStarted>, 'id'>>, // api.RunStarted
   Match<Same<Keys<T.SaveBoard>, 'baseVersion' | 'content' | 'folder'>>, // api.SaveBoard
   Match<Same<Keys<T.SaveFileRequest>, 'baseVersion' | 'content' | 'path'>>, // api.SaveFileRequest
+  Match<Same<Keys<T.SaveStdin>, 'folder' | 'path' | 'text'>>, // api.SaveStdin
   Match<Same<Keys<T.SavedTestCases>, 'version'>>, // api.SavedTestCases
   Match<Same<Keys<T.SessionEnded>, 'at' | 'ip' | 'reason'>>, // api.SessionEnded
   Match<Same<Keys<T.SessionStatus>, 'ended' | 'password' | 'signOutAfter' | 'signedIn'>>, // api.SessionStatus
@@ -62,6 +63,7 @@ export type Shapes = [
   Match<Same<Keys<T.State>, 'board' | 'caseHeights' | 'casePanel' | 'casesAllShown' | 'expandedFolders' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'lastFolder' | 'openFiles' | 'outputCollapsed' | 'recentFiles' | 'recentFolders' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.State
   Match<Same<Keys<T.StatePatch>, 'board' | 'caseHeights' | 'casePanel' | 'casesAllShown' | 'expandedFolders' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'openFiles' | 'outputCollapsed' | 'recentFiles' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.StatePatch
   Match<Same<Keys<T.StdinRequest>, 'data' | 'eof'>>, // api.StdinRequest
+  Match<Same<Keys<T.StdinTexts>, 'texts'>>, // api.StdinTexts
   Match<Same<Keys<T.SystemStats>, 'cpu' | 'folder' | 'memory' | 'time'>>, // api.SystemStats
   Match<Same<Keys<T.TakeOver>, 'ip' | 'since' | 'ticket'>>, // api.TakeOver
   Match<Same<Keys<T.TerminalInfo>, 'cwd' | 'id' | 'title'>>, // api.TerminalInfo

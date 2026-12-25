@@ -127,11 +127,12 @@ test('the tab bar lines up: "+" and the new-file box are centred on the tabs', a
     if (!box) throw new Error(`${selector} is not shown`);
     return box.y + box.height / 2;
   };
-  const tab = await middle('.tab .tab-name');
-  expect(Math.abs((await middle('.tab .tab-close')) - tab)).toBeLessThanOrEqual(1);
-  expect(Math.abs((await middle('.tab-add')) - tab)).toBeLessThanOrEqual(1);
+  // Polled: the bar may still be settling (fonts, the UI size) when first measured.
+  const offset = async (selector: string) => Math.abs((await middle(selector)) - (await middle('.tab .tab-name')));
+  await expect.poll(() => offset('.tab .tab-close')).toBeLessThanOrEqual(1);
+  await expect.poll(() => offset('.tab-add')).toBeLessThanOrEqual(1);
   await page.locator('.tab-add').click();
-  expect(Math.abs((await middle('.tab-name-input')) - tab)).toBeLessThanOrEqual(1);
+  await expect.poll(() => offset('.tab-name-input')).toBeLessThanOrEqual(1);
 });
 
 for (const [target, theme, final] of [

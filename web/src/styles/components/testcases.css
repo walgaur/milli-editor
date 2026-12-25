@@ -412,9 +412,19 @@
   cursor: default;
 }
 
+/* Over the size limit (16 KB): the box is red, and a line under the boxes says why. */
+.case-field-input.over-limit,
+.case-field-input.over-limit:focus {
+  border-color: var(--bad);
+}
+
+.case-field-input.over-limit:focus {
+  box-shadow: 0 0 0 3px var(--bad-soft);
+}
+
 .case-too-big {
   margin-top: -4px;
-  color: var(--warn);
+  color: var(--bad);
   font-size: var(--fs-sm);
 }
 

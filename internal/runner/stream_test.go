@@ -396,7 +396,8 @@ func TestRunCasesValidation(t *testing.T) {
 	for name, req := range map[string]Request{
 		"interactive": {FileName: "a.py", Cases: []string{"1"}, Interactive: true},
 		"too many":    {FileName: "a.py", Cases: make([]string, api.MaxTestCases+1)},
-		"too large":   {FileName: "a.py", Cases: []string{strings.Repeat("x", api.MaxTestCaseBytes+1)}},
+		"too large":   {FileName: "a.py", Cases: []string{strings.Repeat("x", api.MaxTestBytes+1)}},
+		"stdin large": {FileName: "a.py", Stdin: strings.Repeat("x", api.MaxTestBytes+1)},
 	} {
 		if res := runBuffered(r, context.Background(), req); res.Status != api.StatusInvalidRequest {
 			t.Errorf("%s: status = %s", name, res.Status)

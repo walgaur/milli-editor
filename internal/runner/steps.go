@@ -237,7 +237,12 @@ func writeHelper(dir string, h *language.HelperFile, interactive bool) (string, 
 	return path, nil
 }
 
-func validateCases(req Request) error {
+// validateInput checks what the program is given: STDIN and the cases' inputs, each at
+// most api.MaxTestBytes.
+func validateInput(req Request) error {
+	if len(req.Stdin) > api.MaxTestBytes {
+		return fmt.Errorf("the input is larger than %d KB", api.MaxTestBytes>>10)
+	}
 	if len(req.Cases) == 0 {
 		return nil
 	}
@@ -248,8 +253,8 @@ func validateCases(req Request) error {
 		return fmt.Errorf("at most %d test cases per run", api.MaxTestCases)
 	}
 	for i, c := range req.Cases {
-		if len(c) > api.MaxTestCaseBytes {
-			return fmt.Errorf("test case %d: input is larger than %d KB", i+1, api.MaxTestCaseBytes/1024)
+		if len(c) > api.MaxTestBytes {
+			return fmt.Errorf("test case %d: input is larger than %d KB", i+1, api.MaxTestBytes>>10)
 		}
 	}
 	return nil

@@ -18,8 +18,8 @@ const (
 
 	maxSmallBody = 1 << 20  // settings, state, paths, terminal and editor requests
 	maxLargeBody = 16 << 20 // a file's content
-	// maxRunBody fits a file plus the largest set of test cases.
-	maxRunBody = maxLargeBody + api.MaxTestCases*api.MaxTestCaseBytes
+	// maxRunBody fits a file plus the largest set of test cases (escaped).
+	maxRunBody = maxLargeBody + 2*api.MaxTestCases*2*api.MaxTestBytes
 )
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

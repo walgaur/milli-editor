@@ -6,17 +6,10 @@
 // to be saved. Run results (outputs) are kept here in memory only. Keys are
 // workspace-relative paths, like tabs.
 import * as api from '../api/client';
-import {
-  ErrorCode,
-  MAX_TEST_CASE_BYTES,
-  MAX_TEST_CASES,
-  type OutputStream,
-  type RunResult,
-  type TestCase,
-  type TestCases,
-} from '../api/types';
+import { ErrorCode, MAX_TEST_CASES, type OutputStream, type RunResult, type TestCase, type TestCases } from '../api/types';
 import { createEmitter } from '../util/emitter';
 import { isWithin, replacePrefix } from '../util/paths';
+import { overTestLimit } from '../util/size';
 import { showToast } from './appState';
 import { onFileClosed, onFileDeleted, onFileMoved } from './files';
 import { stdinOf } from './stdin';
@@ -159,6 +152,7 @@ async function loadCases(path: string): Promise<FileCases> {
     if (cases[0].input) scheduleSave(path);
   }
   entry.cases = cases;
+  flagTooLarge(entry);
   entry.version = saved?.version ?? '';
   entry.file = saved?.file ?? '';
   entry.selected = cases[Math.min(wantedCase.get(path) ?? 0, cases.length - 1)].id;
@@ -213,9 +207,9 @@ export async function reloadCases(path: string, force = false): Promise<void> {
   });
   const ids = new Set(cases.map((c) => c.id));
   for (const id of entry.outcomes.keys()) if (!ids.has(id)) entry.outcomes.delete(id);
-  entry.tooLarge.clear();
   const at = old.findIndex((c) => c.id === entry.selected);
   entry.cases = cases;
+  flagTooLarge(entry);
   entry.selected = ids.has(entry.selected) ? entry.selected : cases[Math.max(0, Math.min(at, cases.length - 1))].id;
   entry.version = saved.version;
   entry.status = 'ready';
@@ -340,7 +334,7 @@ export function updateCase(path: string, id: string, patch: Partial<Pick<TestCas
   // says the case changed since.
   Object.assign(c, patch);
   const wasTooLarge = entry.tooLarge.has(id);
-  const tooLarge = byteLength(c.input) + byteLength(c.expected) > MAX_TEST_CASE_BYTES;
+  const tooLarge = caseOverLimit(c);
   if (tooLarge) entry.tooLarge.add(id);
   else entry.tooLarge.delete(id);
   scheduleSave(path);
@@ -348,10 +342,11 @@ export function updateCase(path: string, id: string, patch: Partial<Pick<TestCas
   if (tooLarge !== wasTooLarge || 'input' in patch || 'expected' in patch || 'note' in patch) changed(path);
 }
 
-const encoder = new TextEncoder();
-function byteLength(s: string): number {
-  // Cheap upper bound first: UTF-16 length * 3 bounds the UTF-8 size.
-  return s.length * 3 <= MAX_TEST_CASE_BYTES ? s.length : encoder.encode(s).length;
+const caseOverLimit = (c: TestCase): boolean => overTestLimit(c.input) || overTestLimit(c.expected);
+
+/** Marks the cases too large to save (read from a file written by hand, or before the limit). */
+function flagTooLarge(entry: FileCases): void {
+  entry.tooLarge = new Set(entry.cases.filter(caseOverLimit).map((c) => c.id));
 }
 
 export function caseTooLarge(path: string, id: string): boolean {

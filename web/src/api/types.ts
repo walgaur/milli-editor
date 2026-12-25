@@ -310,11 +310,23 @@ export interface OpenFiles {
   active: string;
 }
 
-/** An open file, with the test case picked in it (its position) and its STDIN text. */
+/** An open file, with the test case picked in it (its position). Its STDIN text is kept on its own. */
 export interface OpenFile {
   path: string;
   case?: number;
-  stdin?: string;
+}
+
+/** Response of GET /stdin?folder=…: the STDIN text of each file open in a folder, by its relative path. */
+export interface StdinTexts {
+  texts: Record<string, string>;
+}
+
+/** Body of PUT /stdin: a file's STDIN text (at most MAX_TEST_BYTES; "" removes it). */
+export interface SaveStdin {
+  /** "" = the temporary files. */
+  folder: string;
+  path: string;
+  text: string;
 }
 
 /** Body of PATCH /state. In languageOverrides an empty string removes the override. */
@@ -396,7 +408,8 @@ export interface RunInfo {
 
 /** Test case limits (per source file). */
 export const MAX_TEST_CASES = 50;
-export const MAX_TEST_CASE_BYTES = 500 * 1024; // input + expected output of one case
+/** The largest test: a case's input, or its expected output, or a file's STDIN text. */
+export const MAX_TEST_BYTES = 16 * 1024;
 
 export interface TestCase {
   /** Chosen by the client; stable across edits. */

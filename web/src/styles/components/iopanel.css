@@ -245,3 +245,16 @@
   min-height: 0;
   overflow-y: auto; /* only when the panel is too short even for the section headers */
 }
+
+/* Over the size limit (16 KB): the box is red and its size shows in the header. */
+.stdin-input.over-limit,
+.stdin-input.over-limit:focus {
+  border-color: var(--bad);
+}
+
+.over-limit-size {
+  margin-left: auto;
+  color: var(--bad);
+  font-size: var(--fs-xs-plus);
+  font-variant-numeric: tabular-nums;
+}

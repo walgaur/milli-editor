@@ -25,12 +25,14 @@ import type {
   SaveBoard,
   SavedTestCases,
   SaveFileRequest,
+  SaveStdin,
   SessionStatus,
   Settings,
   SignInResult,
   State,
   StatePatch,
   StdinRequest,
+  StdinTexts,
   SystemStats,
   TerminalInfo,
   TerminalList,
@@ -262,6 +264,15 @@ export function getState(): Promise<State> {
 
 export function patchState(patch: StatePatch): Promise<State> {
   return request('PATCH', '/state', patch);
+}
+
+/** The STDIN texts kept for the files open in a folder ("" = the temporary files). */
+export function getStdin(folder: string): Promise<StdinTexts> {
+  return request('GET', `/stdin?folder=${encodeURIComponent(folder)}`);
+}
+
+export function saveStdin(save: SaveStdin): Promise<void> {
+  return request('PUT', '/stdin', save);
 }
 
 // ---------------------------------------------------------------- git

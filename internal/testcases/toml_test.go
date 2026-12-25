@@ -93,4 +93,9 @@ func TestTOMLErrors(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0].ID != "1" || got[1].ID != "2" || got[1].Input != "" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
+	// A case over the size limit (written by hand, or before it) is still read.
+	big := strings.Repeat("x", api.MaxTestBytes+1)
+	if got, err = decodeTOML([]byte("[[case]]\ninput = '" + big + "'\n")); err != nil || got[0].Input != big {
+		t.Fatalf("a large case: %v", err)
+	}
 }

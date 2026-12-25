@@ -13,7 +13,7 @@ import (
 // Errors returned by Put (and Folder.Attach).
 var (
 	ErrTooMany  = fmt.Errorf("at most %d test cases per file", api.MaxTestCases)
-	ErrTooLarge = fmt.Errorf("a test case can be at most %d KB (input and expected output together)", api.MaxTestCaseBytes/1024)
+	ErrTooLarge = fmt.Errorf("a test case's input and expected output can be at most %d KB each", api.MaxTestBytes>>10)
 	ErrBadID    = errors.New("test case ids must be unique and non-empty")
 	// ErrChanged: the saved cases changed since the page read them (edited outside Milli,
 	// a git pull); they aren't overwritten.
@@ -35,8 +35,23 @@ func (e *UnreadableError) Error() string {
 
 func (e *UnreadableError) Is(target error) bool { return target == ErrUnreadable }
 
-// Validate checks the case limits.
+// Validate checks the case limits (before saving).
 func Validate(cases []api.TestCase) error {
+	if err := validateList(cases); err != nil {
+		return err
+	}
+	for _, c := range cases {
+		if len(c.Input) > api.MaxTestBytes || len(c.Expected) > api.MaxTestBytes {
+			return ErrTooLarge
+		}
+	}
+	return nil
+}
+
+// validateList checks the number of cases and their ids. A file read with a larger case
+// (written by hand, or before the limit) is still read: the page shows it as too large,
+// and it's saved again once shorter.
+func validateList(cases []api.TestCase) error {
 	if len(cases) > api.MaxTestCases {
 		return ErrTooMany
 	}
@@ -46,9 +61,6 @@ func Validate(cases []api.TestCase) error {
 			return ErrBadID
 		}
 		seen[c.ID] = true
-		if len(c.Input)+len(c.Expected) > api.MaxTestCaseBytes {
-			return ErrTooLarge
-		}
 	}
 	return nil
 }

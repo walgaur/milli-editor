@@ -5,16 +5,9 @@
 // The right panel's tab decides the input: I/O sends the file's STDIN up front and closes
 // input; Console keeps input open so it can be typed while it runs.
 import * as api from '../api/client';
-import {
-  ErrorCode,
-  type IOMode,
-  MAX_RUNS_PER_TAB,
-  MAX_TEST_CASE_BYTES,
-  type RunEvent,
-  type RunRequest,
-  type RunResult,
-} from '../api/types';
+import { ErrorCode, type IOMode, MAX_RUNS_PER_TAB, MAX_TEST_BYTES, type RunEvent, type RunRequest, type RunResult } from '../api/types';
 import { basename, isWithin, replacePrefix } from '../util/paths';
+import { kilobytes, overTestLimit } from '../util/size';
 import { activeTab, runningCount, runOf, setRun, showToast, store } from './appState';
 import { getContent } from './documents';
 import { onFileClosed, onFileMoved } from './files';
@@ -147,6 +140,10 @@ export async function runActive(): Promise<void> {
   }
 
   const interactive = mode === 'console';
+  if (!interactive && overTestLimit(stdinOf(tab.path))) {
+    showToast(`The input is over ${kilobytes(MAX_TEST_BYTES)}; shorten it to run.`);
+    return;
+  }
   emitConsole({ kind: 'reset', path: tab.path, mode });
   // Output is streamed to the file's console (kept there once); the result carries the totals.
   await follow(
@@ -196,9 +193,9 @@ async function runCases(path: string, language: string, only: string[] | null): 
   if (runOf(path).running) return;
   const cases = entry.cases.filter((c) => !only || only.includes(c.id));
   if (cases.length === 0) return;
-  const big = cases.findIndex((c) => new TextEncoder().encode(c.input).length > MAX_TEST_CASE_BYTES);
+  const big = cases.findIndex((c) => overTestLimit(c.input));
   if (big >= 0) {
-    showToast(`Case ${entry.cases.indexOf(cases[big]) + 1} is larger than ${MAX_TEST_CASE_BYTES / 1024} KB; shorten it to run.`);
+    showToast(`Case ${entry.cases.indexOf(cases[big]) + 1}'s input is over ${kilobytes(MAX_TEST_BYTES)}; shorten it to run.`);
     return;
   }
   const ids = cases.map((c) => c.id);

@@ -113,7 +113,7 @@ func (r *Runner) Run(ctx context.Context, req Request, obs Observer) api.RunResu
 	if err := validateFileName(req.FileName); err != nil {
 		return failure(api.StatusInvalidRequest, err.Error())
 	}
-	if err := validateCases(req); err != nil {
+	if err := validateInput(req); err != nil {
 		return failure(api.StatusInvalidRequest, err.Error())
 	}
 	def, err := r.resolveLanguage(req)

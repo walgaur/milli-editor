@@ -50,19 +50,28 @@ type OpenFiles struct {
 }
 
 // OpenFile is an open file (relative to the folder), with the test case picked in it (its
-// position, 0 = the first) and its STDIN text.
+// position, 0 = the first). Its STDIN text is kept on its own (StdinTexts).
 type OpenFile struct {
-	Path  string `json:"path" toml:"path"`
-	Case  int    `json:"case,omitempty" toml:"case,omitempty"`
-	Stdin string `json:"stdin,omitempty" toml:"stdin,omitempty"`
+	Path string `json:"path" toml:"path"`
+	Case int    `json:"case,omitempty" toml:"case,omitempty"`
 }
 
-// MaxOpenFiles is how many open files are remembered in a folder, and MaxSavedStdin the
-// largest STDIN text kept with one (a larger one isn't kept).
-const (
-	MaxOpenFiles  = 100
-	MaxSavedStdin = 64 << 10
-)
+// MaxOpenFiles is how many open files are remembered in a folder.
+const MaxOpenFiles = 100
+
+// StdinTexts is the response of GET /stdin?folder=…: the STDIN text of each file open in a
+// folder ("" = the temporary files), by its path relative to it.
+type StdinTexts struct {
+	Texts map[string]string `json:"texts"`
+}
+
+// SaveStdin is the body of PUT /stdin: a file's STDIN text (at most MaxTestBytes; ""
+// removes it). Each file's is saved on its own, so a save stays small.
+type SaveStdin struct {
+	Folder string `json:"folder"` // "" = the temporary files
+	Path   string `json:"path"`   // relative to Folder
+	Text   string `json:"text"`
+}
 
 // BoardLayout is the drawing board's drop-down (its drawing is in the open folder,
 // .milli/board.excalidraw).

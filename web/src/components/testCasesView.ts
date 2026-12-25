@@ -7,7 +7,7 @@
 // both scrolls as a whole. The pills stay on one row that scrolls sideways, or, once their
 // count is clicked, all show at once, wrapped onto rows.
 import type { CaseHeights, CasePanel, RunResult, TestCase } from '../api/types';
-import { MAX_TEST_CASE_BYTES, MAX_TEST_CASES } from '../api/types';
+import { MAX_TEST_BYTES, MAX_TEST_CASES } from '../api/types';
 import { activeTab, runOf, store } from '../state/appState';
 import { bindingFor, formatCombo } from '../state/keybindings';
 import { resizeLayout } from '../state/layout';
@@ -34,6 +34,7 @@ import { formatMs, formatPeak } from '../util/format';
 import { type IconName, icon } from '../util/icons';
 import { basename } from '../util/paths';
 import { clamp, makeResizable } from '../util/resize';
+import { kilobytes, overTestLimit } from '../util/size';
 import { appendSegment, diffLines, lineCount, MAX_LINES_VIEW, scrollToFirst } from './caseLines';
 import { caseMark, summaryDetail, type Verdict, verdictOf } from './caseVerdicts';
 import { type MenuEntry, showMenu } from './menu';
@@ -498,6 +499,7 @@ export function createCasesView(): CasesView {
         box.dataset.case = c.id;
       }
       fitHeight(box);
+      markSize(box);
       syncCopy(box);
     };
     show(noteBox, c?.note ?? '');
@@ -506,9 +508,7 @@ export function createCasesView(): CasesView {
     show(expectedBox, c?.expected ?? '');
     const big = !!(c && path && caseTooLarge(path, c.id));
     tooBig.hidden = !big;
-    tooBig.textContent = big
-      ? `Over ${MAX_TEST_CASE_BYTES / 1024} KB (input and expected output together): not saved until it's shorter.`
-      : '';
+    tooBig.textContent = big ? `Over ${kilobytes(MAX_TEST_BYTES)}: not saved or run until it's shorter.` : '';
     const n = c ? (entry()?.cases.findIndex((x) => x.id === c.id) ?? -1) + 1 : 0;
     const note = (c?.note ?? '').split('\n')[0].trim();
     foldedTitle.replaceChildren(
@@ -600,6 +600,11 @@ export function createCasesView(): CasesView {
    * A field grows with its text, up to a few lines (the note) or a dozen (then it scrolls),
    * and is never shorter than the height it was dragged to (its grip).
    */
+  /** An input or expected output over the size limit is red (not kept or run until shorter). */
+  function markSize(box: HTMLTextAreaElement): void {
+    if (box !== noteBox) box.classList.toggle('over-limit', overTestLimit(box.value));
+  }
+
   function fitHeight(box: HTMLTextAreaElement): void {
     const key = boxKeys.get(box);
     if (!key) return;
@@ -811,6 +816,7 @@ export function createCasesView(): CasesView {
   const edit = (box: HTMLTextAreaElement, key: 'note' | 'input' | 'expected'): void => {
     box.addEventListener('input', () => {
       fitHeight(box);
+      markSize(box);
       syncCopy(box);
       if (store.get().layout.casePanel.cardHeight === 0) placeSplit();
       const c = selected();

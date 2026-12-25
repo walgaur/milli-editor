@@ -6,7 +6,8 @@ import { isWithin, replacePrefix } from '../util/paths';
 
 const texts = new Map<string, string>();
 const taken = createEmitter<void>();
-const edited = createEmitter<void>();
+/** The file whose text changed: typed, or moved by a rename. */
+const edited = createEmitter<string>();
 
 /** A file's STDIN text ("" when none). */
 export function stdinOf(path: string | null): string {
@@ -17,11 +18,11 @@ export function stdinOf(path: string | null): string {
 export function setStdin(path: string, text: string): void {
   if (text === '') texts.delete(path);
   else texts.set(path, text);
-  edited.emit();
+  edited.emit(path);
 }
 
-/** Calls `listener` after each edit typed in a STDIN box. */
-export function onStdinEdit(listener: () => void): void {
+/** Calls `listener` with the file after each edit typed in a STDIN box, and after a rename moves a text. */
+export function onStdinEdit(listener: (path: string) => void): void {
   edited.on(listener);
 }
 
@@ -47,6 +48,7 @@ export function renameStdin(from: string, to: string): void {
     if (!isWithin(p, from)) continue;
     texts.delete(p);
     texts.set(replacePrefix(p, from, to), text);
+    edited.emit(replacePrefix(p, from, to));
   }
 }
 

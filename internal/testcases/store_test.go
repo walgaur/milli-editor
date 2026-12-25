@@ -65,12 +65,15 @@ func TestPutGet(t *testing.T) {
 
 func TestLimits(t *testing.T) {
 	s := NewStore(t.TempDir())
-	big := strings.Repeat("x", api.MaxTestCaseBytes/2)
+	big := strings.Repeat("x", api.MaxTestBytes)
 	if err := put(s, "/a", []api.TestCase{tc("1", big, big)}); err != nil {
 		t.Fatalf("exactly at the limit: %v", err)
 	}
 	if err := put(s, "/a", []api.TestCase{tc("1", big, big+"x")}); err != ErrTooLarge {
-		t.Fatalf("over the limit: %v", err)
+		t.Fatalf("expected output over the limit: %v", err)
+	}
+	if err := put(s, "/a", []api.TestCase{tc("1", big+"x", "")}); err != ErrTooLarge {
+		t.Fatalf("input over the limit: %v", err)
 	}
 	if err := put(s, "/a", make([]api.TestCase, api.MaxTestCases+1)); err != ErrTooMany {
 		t.Fatalf("too many: %v", err)

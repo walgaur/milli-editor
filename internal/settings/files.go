@@ -59,7 +59,7 @@ type Store struct {
 
 	// One lock per file: writing one (with fsync, slow on a slow disk) never holds up
 	// reading another; the session check reads login.toml for every request.
-	settingsMu, configMu, loginMu, sessionMu, stateMu, tokenMu sync.Mutex
+	settingsMu, configMu, loginMu, sessionMu, stateMu, stdinMu, tokenMu sync.Mutex
 
 	settings cached[api.Settings]
 	config   cached[Config]
@@ -187,6 +187,8 @@ var headers = map[string]string{
 		"# `milli signout` signs it out.\n",
 	stateFile: "# What Milli remembers between sessions: the last folder, panel sizes, the timer.\n" +
 		"# Milli rewrites this file as you work; settings are in settings.toml.\n",
+	stdinDir: "# The Input (STDIN) text of each file open in a folder. Milli rewrites this file\n" +
+		"# as you type.\n",
 }
 
 // write saves v as a file's TOML, after the file's header, and returns what was written
@@ -196,7 +198,11 @@ func (s *Store) write(name string, v any) ([]byte, stamp, error) {
 	if err != nil {
 		return nil, stamp{}, fmt.Errorf("encode %s: %w", name, err)
 	}
-	data = append([]byte(headers[name]+"\n"), data...)
+	header := headers[name]
+	if filepath.Dir(name) == stdinDir {
+		header = headers[stdinDir]
+	}
+	data = append([]byte(header+"\n"), data...)
 	if err := fsutil.WriteFile(s.path(name), data, 0o600); err != nil {
 		return nil, stamp{}, fmt.Errorf("write %s: %w", name, err)
 	}
