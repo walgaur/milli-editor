@@ -21,15 +21,17 @@ func (d *Detector) check(ctx context.Context, tc language.Toolchain, c candidate
 	if !ok {
 		return Version{}, fmt.Sprintf("didn't answer %s", strings.Join(tc.VersionArgs, " "))
 	}
-	number, ver, ok := parseVersion(line)
+	number, ver, ok := parseVersion(tc.VersionText(line))
 	if !ok {
 		return Version{}, fmt.Sprintf("no version number in %q", line)
 	}
-	if tc.MinMajor > 0 && ver.major() < tc.MinMajor {
-		return Version{}, fmt.Sprintf("version %s is too old (needs %d or newer)", number, tc.MinMajor)
+	if _, oldest, ok := parseVersion(tc.MinVersion); ok && compareVersions(ver, oldest) < 0 {
+		return Version{}, fmt.Sprintf("version %s is too old (needs %s or newer)", number, tc.MinVersion)
 	}
-	if tc.Needs != "" && !isProgram(filepath.Join(filepath.Dir(c.real), tc.Needs)) {
-		return Version{}, fmt.Sprintf("no %s next to it (a runtime alone can't run source files)", tc.Needs)
+	for _, name := range tc.Needs {
+		if !isProgram(filepath.Join(filepath.Dir(c.real), name)) {
+			return Version{}, fmt.Sprintf("no %s next to it (a runtime alone can't run source files)", name)
+		}
 	}
 	return Version{Path: c.path, Real: c.real, Family: c.family, Number: number, Line: line, Added: c.added, AddedAs: c.addedAs, version: ver}, ""
 }

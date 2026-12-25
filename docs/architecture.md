@@ -57,7 +57,7 @@ flowchart TD
 | Domain | `runner` | A run from start to finish: work folder, compile, run, test cases, events. |
 | | `process` | Runs a program as a process tree with a memory limit (a cgroup per run, or `/proc` polling). |
 | | `toolchain` | Finds compilers and interpreters and their versions; the language list the page shows. |
-| | `language` | The language definitions (extensions, command templates). Data only. |
+| | `language` | The language definitions (extensions, how each is built and run). Touches nothing on disk. |
 | | `workspace` | The open folder: path checks, file operations, temporary files, the file watcher, the drawing board's file. |
 | | `testcases` | Each file's test cases: in the open folder (`.milli/tests/<file>.toml`), or for the temporary files in `~/.local/share/milli/cases`. |
 | | `git` | Which files changed since the last commit; a file's committed version. |
@@ -146,7 +146,7 @@ The per-page events (`run`, `taken`, `handoff`) go through `server/pages.go`. Ea
 2. **Admission** (`runner/runs.go`): at most 7 runs per tab and 20 in total.
 3. **Work folder** (`runner/workdir.go`): the file alone, in a fresh folder under `$TMPDIR/milli-runs-<uid>/`. That folder is private to the user and cleaned afterwards and at startup.
 4. **Toolchain** (`toolchain`): the compiler or interpreter the user picked, or the newest one found. Version probes are run with a timeout, and their output is capped.
-5. **Compile** (`runner/steps.go`): under a 2 GB memory cap. Compiler output is streamed, with a cut-off note after 1 MB.
+5. **Build** (`runner/steps.go`): the language's build steps, once for all the test cases (or the kept build of the same code), under a 2 GB memory cap. Compiler output is streamed, with a cut-off note after 1 MB.
 6. **Run**: once, or once per test case. It runs under the user's memory and output limits, with input from the console (`POST /run/{id}/stdin`) or from the test case.
 7. **Events**: every step reports to an `Observer` (`runner/observer.go`). `eventObserver` turns those reports into `api.RunEvent`s, and the server publishes each one to the page as a `run` event. Paths of the work folder are removed from the output.
 8. **Result**: one `result` event with the status (`success`, `compile_error`, `runtime_error`, `memory_limit_exceeded`, …), the exit code, time and peak memory.

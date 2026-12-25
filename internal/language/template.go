@@ -3,15 +3,19 @@ package language
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
 // Vars are the values substituted into a command template.
 type Vars struct {
-	Tool  []string // detected toolchain invocation
-	Flags []string // parsed user flags
-	Src   string
-	Out   string
+	Tool []string // detected toolchain invocation
+	// ToolDir is the folder the tool really is in (links followed), for {tool:NAME}.
+	ToolDir string
+	Flags   []string // parsed user flags
+	Src     string
+	Out     string
+	Entry   string
 	// Helper is the path of the language's helper source in the run's folder ("" = none).
 	Helper string
 }
@@ -29,15 +33,33 @@ func Expand(template []string, v Vars) ([]string, error) {
 			args = append(args, v.Tool...)
 		case PlaceholderFlags:
 			args = append(args, v.Flags...)
+		case PlaceholderLibs:
+			for _, f := range v.Flags {
+				if strings.HasPrefix(f, "-l") {
+					args = append(args, f)
+				}
+			}
 		case PlaceholderSrc:
 			args = append(args, v.Src)
 		case PlaceholderOut:
 			args = append(args, v.Out)
+		case PlaceholderEntry:
+			if v.Entry == "" {
+				return nil, errors.New("template uses {entry} but the source has none")
+			}
+			args = append(args, v.Entry)
 		case PlaceholderHelper:
 			if v.Helper != "" {
 				args = append(args, v.Helper)
 			}
 		default:
+			if name, ok := siblingName(t); ok {
+				if v.ToolDir == "" {
+					return nil, fmt.Errorf("template uses %s but no toolchain was resolved", t)
+				}
+				args = append(args, filepath.Join(v.ToolDir, name))
+				continue
+			}
 			if strings.Contains(t, "{") && strings.Contains(t, "}") {
 				return nil, fmt.Errorf("unknown or embedded placeholder in template argument %q", t)
 			}

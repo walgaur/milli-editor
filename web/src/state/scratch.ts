@@ -1,6 +1,6 @@
 // Scratch files: pick a language and a ready-to-run file opens at the top of the folder,
-// named scratch.py, scratch-2.py, … (Java: Main.java, Main2.java, … since the class must
-// match). Rename it later, or never.
+// named scratch.py, scratch-2.py, … (Java: Main.java, Main2.java, … after the
+// class in it). Rename it later, or never.
 import * as api from '../api/client';
 import { showToast } from './appState';
 import { findLanguage } from './languages';

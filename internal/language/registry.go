@@ -9,7 +9,8 @@ import (
 )
 
 // placeholders are the ones Expand knows (template.go).
-var placeholders = []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc, PlaceholderOut, PlaceholderHelper}
+var placeholders = []string{PlaceholderTool, PlaceholderFlags, PlaceholderLibs, PlaceholderSrc,
+	PlaceholderOut, PlaceholderEntry, PlaceholderHelper}
 
 // Registry is the only way the rest of the code obtains language information.
 type Registry struct {
@@ -19,7 +20,7 @@ type Registry struct {
 }
 
 // NewRegistry builds a registry from definitions. It rejects duplicate ids or extensions,
-// program names that aren't valid patterns, and unknown placeholders in commands, so a
+// program names and version patterns that aren't valid, and unknown placeholders in commands, so a
 // mistake in definitions.go fails at startup (and in tests), never during a run.
 func NewRegistry(defs []Definition) (*Registry, error) {
 	r := &Registry{
@@ -34,13 +35,32 @@ func NewRegistry(defs []Definition) (*Registry, error) {
 		if _, dup := r.byID[d.ID]; dup {
 			return nil, fmt.Errorf("duplicate language id %q", d.ID)
 		}
-		if len(d.Run) == 0 || (d.Compiled() && len(d.Compile) == 0) {
-			return nil, fmt.Errorf("language %q: missing command template", d.ID)
-		}
-		for _, arg := range slices.Concat(d.Compile, d.Run) {
-			if strings.HasPrefix(arg, "{") && !slices.Contains(placeholders, arg) {
-				return nil, fmt.Errorf("language %q: unknown placeholder %s", d.ID, arg)
+		for _, command := range d.commands() {
+			if len(command) == 0 {
+				return nil, fmt.Errorf("language %q: missing command template", d.ID)
 			}
+			for _, arg := range command {
+				if name, ok := siblingName(arg); ok {
+					if !slices.Contains(d.Toolchain.Needs, name) {
+						return nil, fmt.Errorf("language %q: %s is used but isn't in its toolchain's Needs", d.ID, arg)
+					}
+				} else if strings.HasPrefix(arg, "{") && !slices.Contains(placeholders, arg) {
+					return nil, fmt.Errorf("language %q: unknown placeholder %s", d.ID, arg)
+				}
+			}
+		}
+		if !d.Compiled() && slices.Contains(d.Run, PlaceholderOut) {
+			return nil, fmt.Errorf("language %q: it runs %s but has no build step", d.ID, PlaceholderOut)
+		}
+		if d.Prepare == nil && slices.Contains(slices.Concat(d.commands()...), PlaceholderEntry) {
+			return nil, fmt.Errorf("language %q: %s needs a Prepare that finds it", d.ID, PlaceholderEntry)
+		}
+		if pattern := d.Toolchain.VersionPattern; pattern != "" {
+			re, err := regexp.Compile(pattern)
+			if err != nil || re.NumSubexp() < 1 {
+				return nil, fmt.Errorf("language %q: version pattern %q needs to be valid and have a group", d.ID, pattern)
+			}
+			d.Toolchain.versionRE = re
 		}
 		d.Toolchain.Programs = slices.Clone(d.Toolchain.Programs)
 		for i, p := range d.Toolchain.Programs {

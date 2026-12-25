@@ -146,10 +146,15 @@ func (r *Runner) Run(ctx context.Context, req Request, obs Observer) api.RunResu
 	}
 	defer os.RemoveAll(dir)
 
+	env := programEnv(environ(), def.Env)
+	plan := def.Plan(req.FileName, req.Content, flags, env)
 	// Output shows the file's name, not where the run put it.
-	strip := newPathStripper(dir)
+	strip := newPathStripper(dir, plan.FileName, req.FileName)
 	res := r.execute(ctx, execution{
 		def:   def,
+		plan:  plan,
+		env:   env,
+		strip: strip,
 		tool:  tool.Command,
 		flags: flags,
 		dir:   dir,

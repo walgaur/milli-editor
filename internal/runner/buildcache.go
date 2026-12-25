@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,9 +20,9 @@ import (
 // didn't change (▶ on one test case, Run after editing only the input) starts at once
 // instead of compiling it again. A build is found by a hash of everything that makes it:
 // the language, the compiler (its path, size and date: an upgraded compiler builds anew),
-// the flags, the file's name and text, and the helper. It holds the program and what the
-// compiler printed (its warnings show again). Any trouble with the cache just means a
-// normal compile.
+// the flags, the file's name and text, and the helper. It holds what the build made (a
+// program, or a folder such as Java's classes) and what the compiler printed (its warnings
+// show again). Any trouble with the cache just means a normal compile.
 
 // buildsKept is how many builds the cache keeps (the least recently used go first).
 const buildsKept = 30
@@ -34,27 +35,31 @@ type buildCache struct {
 	mu  sync.Mutex
 }
 
-// key names a build ("" when it can't be cached: no cache, or a compiler not found).
-func (c *buildCache) key(x execution) string {
-	if c == nil || c.dir == "" || len(x.tool) == 0 {
-		return ""
-	}
-	tool, err := exec.LookPath(x.tool[0])
-	if err != nil {
-		return ""
-	}
-	info, err := os.Stat(tool)
-	if err != nil {
+// key names the build that steps make ("" when it can't be cached: no cache, or a compiler
+// not found).
+func (c *buildCache) key(x execution, steps [][]string) string {
+	if c == nil || c.dir == "" {
 		return ""
 	}
 	h := sha256.New()
 	part := func(s string) { fmt.Fprintf(h, "%d:%s\n", len(s), s) }
 	part(x.def.ID)
-	part(strings.Join(x.def.Compile, "\x00"))
-	part(fmt.Sprintf("%s %d %d", tool, info.Size(), info.ModTime().UnixNano()))
-	part(strings.Join(x.tool[1:], "\x00"))
+	for i, args := range steps {
+		tool, err := exec.LookPath(args[0])
+		if err != nil {
+			return ""
+		}
+		info, err := os.Stat(tool)
+		if err != nil {
+			return ""
+		}
+		part(fmt.Sprintf("%s %d %d", tool, info.Size(), info.ModTime().UnixNano()))
+		part(strings.Join(x.plan.Build[i], "\x00")) // not args: they have this run's folder
+	}
+	part(strings.Join(x.tool, "\x00"))
 	part(strings.Join(x.flags, "\x00"))
-	part(x.req.FileName)
+	part(x.plan.FileName)
+	part(x.req.FileName) // the compiler's messages, kept too, name it
 	part(x.req.Content)
 	if x.def.Helper != nil {
 		part(x.def.Helper.Name)
@@ -63,10 +68,11 @@ func (c *buildCache) key(x execution) string {
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
-// get copies a kept build to out, and returns what its compiler printed.
+// get copies a kept build to out (a program or a folder), and returns what its compiler printed.
 func (c *buildCache) get(key, out string) (log []byte, ok bool) {
 	dir := filepath.Join(c.dir, key)
-	if err := copyFile(filepath.Join(dir, "program"), out, 0o700); err != nil {
+	if err := copyTree(filepath.Join(dir, "program"), out); err != nil {
+		_ = os.RemoveAll(out) // half a folder
 		return nil, false
 	}
 	log, _ = os.ReadFile(filepath.Join(dir, "compile.log"))
@@ -84,7 +90,7 @@ func (c *buildCache) put(key, out string, log []byte) {
 	if err != nil {
 		return
 	}
-	if copyFile(out, filepath.Join(tmp, "program"), 0o700) != nil ||
+	if copyTree(out, filepath.Join(tmp, "program")) != nil ||
 		os.WriteFile(filepath.Join(tmp, "compile.log"), log, 0o600) != nil ||
 		os.Rename(tmp, filepath.Join(c.dir, key)) != nil { // there already (two runs at once): fine
 		_ = os.RemoveAll(tmp)
@@ -124,6 +130,27 @@ func (c *buildCache) prune() {
 	for _, b := range builds[min(len(builds), buildsKept):] {
 		_ = os.RemoveAll(filepath.Join(c.dir, b.name))
 	}
+}
+
+// copyTree copies a file or a folder of files, closed to other users.
+func copyTree(from, to string) error {
+	return filepath.WalkDir(from, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(from, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(to, rel)
+		if e.IsDir() {
+			return os.Mkdir(target, 0o700)
+		}
+		if !e.Type().IsRegular() {
+			return fmt.Errorf("%s isn't a file or a folder", path)
+		}
+		return copyFile(path, target, 0o700)
+	})
 }
 
 func copyFile(from, to string, mode os.FileMode) error {

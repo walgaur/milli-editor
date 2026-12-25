@@ -78,6 +78,20 @@ func TestExpand(t *testing.T) {
 			vars:     Vars{Tool: []string{"gcc"}, Src: "a.c", Out: "a"},
 			want:     []string{"gcc", "-x", "c", "a.c", "-o", "a"},
 		},
+		{
+			name:     "libraries again after the source",
+			template: []string{"{tool}", "{flags}", "{src}", "{libs}", "-o", "{out}"},
+			vars:     Vars{Tool: []string{"gcc"}, Flags: []string{"-O2", "-lm", "-Llib", "-l:x.a"}, Src: "a.c", Out: "a"},
+			want:     []string{"gcc", "-O2", "-lm", "-Llib", "-l:x.a", "a.c", "-lm", "-l:x.a", "-o", "a"},
+		},
+		{
+			name:     "a program next to the tool, and the entry",
+			template: []string{"{tool:javac}", "{entry}"},
+			vars:     Vars{Tool: []string{"java"}, ToolDir: "/jdk/bin", Entry: "Main"},
+			want:     []string{"/jdk/bin/javac", "Main"},
+		},
+		{name: "a program next to no tool", template: []string{"{tool:javac}"}, vars: Vars{}, wantErr: true},
+		{name: "no entry", template: []string{"{entry}"}, vars: Vars{}, wantErr: true},
 		{name: "missing tool", template: []string{"{tool}"}, vars: Vars{}, wantErr: true},
 		{name: "unknown placeholder", template: []string{"{nope}"}, vars: Vars{}, wantErr: true},
 		{name: "embedded placeholder", template: []string{"-o{out}"}, vars: Vars{Out: "x"}, wantErr: true},
@@ -139,16 +153,20 @@ func TestRegistry(t *testing.T) {
 }
 
 func TestNewRegistryRejectsInvalid(t *testing.T) {
-	base := Definition{ID: "x", Name: "X", Extensions: []string{".x"}, Kind: Interpreted, Run: []string{"{tool}"}}
+	base := Definition{ID: "x", Name: "X", Extensions: []string{".x"}, Run: []string{"{tool}"}}
 	tests := []struct {
 		name string
 		defs []Definition
 	}{
 		{"duplicate id", []Definition{base, base}},
-		{"duplicate ext", []Definition{base, {ID: "y", Extensions: []string{".X"}, Kind: Interpreted, Run: []string{"y"}}}},
+		{"duplicate ext", []Definition{base, {ID: "y", Extensions: []string{".X"}, Run: []string{"y"}}}},
 		{"empty id", []Definition{{Name: "n", Run: []string{"a"}}}},
-		{"no run", []Definition{{ID: "z", Kind: Interpreted}}},
-		{"compiled without compile", []Definition{{ID: "z", Kind: Compiled, Run: []string{"{out}"}}}},
+		{"no run", []Definition{{ID: "z"}}},
+		{"runs a build it doesn't make", []Definition{{ID: "z", Run: []string{"{out}"}}}},
+		{"empty build step", []Definition{{ID: "z", Build: [][]string{{}}, Run: []string{"{out}"}}}},
+		{"sibling not in Needs", []Definition{{ID: "z", Run: []string{"{tool:zc}"}}}},
+		{"entry without Prepare", []Definition{{ID: "z", Run: []string{"{tool}", "{entry}"}}}},
+		{"version pattern without a group", []Definition{{ID: "z", Run: []string{"{tool}"}, Toolchain: Toolchain{VersionPattern: `go\d+`}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

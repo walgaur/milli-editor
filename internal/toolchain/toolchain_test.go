@@ -28,12 +28,12 @@ func fake(t *testing.T, dir, name, line string) string {
 }
 
 // pyDef looks for python3.N and python3 on PATH and in <home>/pythons/*/bin.
-var pyDef = language.Definition{ID: "py", Name: "Python", Kind: language.Interpreted, Toolchain: language.Toolchain{
+var pyDef = language.Definition{ID: "py", Name: "Python", Toolchain: language.Toolchain{
 	Usual:       "python3",
 	Programs:    []language.Program{{Name: `python3\.\d+`}, {Name: `python3`}, {Name: `python`}, {Name: `pypy3`, Family: "PyPy"}},
 	Dirs:        []string{"~/pythons/*/bin"},
 	VersionArgs: []string{"--version"},
-	MinMajor:    3,
+	MinVersion:  "3",
 }}
 
 // isolate gives the test its own PATH and home folder.
@@ -148,7 +148,7 @@ func TestFamiliesAndNeeds(t *testing.T) {
 	bin, home := isolate(t)
 	fake(t, bin, "g++", "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)")
 	fake(t, bin, "clang++", "clang version 19.1.7 (Fedora 19.1.7-2.fc41)")
-	cpp := language.Definition{ID: "cpp", Name: "C++", Kind: language.Compiled, Toolchain: language.Toolchain{
+	cpp := language.Definition{ID: "cpp", Name: "C++", Toolchain: language.Toolchain{
 		Usual:       "g++",
 		Programs:    []language.Program{{Name: `g\+\+`, Family: "GCC"}, {Name: `clang\+\+`, Family: "Clang"}},
 		VersionArgs: []string{"--version"},
@@ -161,7 +161,7 @@ func TestFamiliesAndNeeds(t *testing.T) {
 
 	java := language.Definition{ID: "java", Name: "Java", Toolchain: language.Toolchain{
 		Usual: "java", Programs: []language.Program{{Name: `java`}}, Dirs: []string{"~/jvm/*/bin"},
-		VersionArgs: []string{"--version"}, MinMajor: 11, Needs: "javac",
+		VersionArgs: []string{"--version"}, MinVersion: "11", Needs: []string{"javac"},
 	}}
 	jdk := filepath.Join(home, "jvm", "jdk-21", "bin")
 	fake(t, jdk, "java", "openjdk 21.0.5 2024-10-15 LTS")
@@ -226,8 +226,8 @@ func TestParseAndCompareVersions(t *testing.T) {
 }
 
 func TestMissingMessage(t *testing.T) {
-	cpp := language.Definition{Name: "C++", Kind: language.Compiled}
-	java := language.Definition{Name: "Java", Kind: language.Interpreted, ToolNoun: "JDK"}
+	cpp := language.Definition{Name: "C++", Build: [][]string{{"{tool}"}}}
+	java := language.Definition{Name: "Java", ToolNoun: "JDK"}
 	if got := MissingMessage(cpp, Status{Program: "g++"}); !strings.Contains(got, "C++ compiler not found (g++)") || !strings.Contains(got, "add its path in Settings → Languages") {
 		t.Errorf("MissingMessage = %q", got)
 	}
@@ -360,5 +360,30 @@ func TestCancelledStarterDoesntSpoilTheScan(t *testing.T) {
 	// And it's kept: the next Find needs no new scan.
 	if got := labels(d.Find(context.Background(), pyDef, nil, nil)); !slices.Equal(got, []string{"3.12.4"}) {
 		t.Fatalf("after: %v", got)
+	}
+}
+
+// What the next languages print and need: a version that isn't a word of its own (Go), a
+// date after it (Rust), and an oldest version finer than a major one (Node.js running .ts).
+func TestVersionShapes(t *testing.T) {
+	bin, _ := isolate(t)
+	fake(t, bin, "go", "go version go1.26.0-X:nodwarf5 linux/amd64")
+	fake(t, bin, "rustc", "rustc 1.83.0 (90b35a623 2024-11-26)")
+	fake(t, bin, "node22", "v22.9.0")
+	fake(t, bin, "node23", "v23.6.0")
+	d := NewDetector(time.Minute)
+	find := func(tc language.Toolchain) string {
+		return strings.Join(labels(d.Find(context.Background(), language.Definition{ID: tc.Usual, Toolchain: tc}, nil, nil)), " ")
+	}
+	version := []string{"--version"}
+	for want, tc := range map[string]language.Toolchain{
+		"1.26.0": {Usual: "go", Programs: []language.Program{{Name: `go`}}, VersionArgs: []string{"version"},
+			VersionPattern: `^go version go(\d+(?:\.\d+)*(?:(?:rc|beta)\d+)?)`, MinVersion: "1.21"},
+		"1.83.0": {Usual: "rustc", Programs: []language.Program{{Name: `rustc`}}, VersionArgs: version},
+		"23.6.0": {Usual: "node", Programs: []language.Program{{Name: `node\d+`}}, VersionArgs: version, MinVersion: "22.18"},
+	} {
+		if got := find(tc); got != want {
+			t.Errorf("%s: found %q, want %q", tc.Usual, got, want)
+		}
 	}
 }

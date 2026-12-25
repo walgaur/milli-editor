@@ -226,11 +226,11 @@ func TestRunCases(t *testing.T) {
 			name: "java compile error is a compile error", lang: "java", status: api.StatusCompileError,
 			req: Request{FileName: "Bad.java", Content: "public class Bad {\n  public static void main(String[] a) {\n    int x = \"s\";\n  }\n}\n"},
 			check: func(t *testing.T, res api.RunResult) {
-				if !strings.Contains(res.Stderr, "Bad.java:3: error: incompatible types") {
-					t.Fatalf("stderr = %q", res.Stderr)
+				if !strings.Contains(res.CompileOutput, "Bad.java:3: error: incompatible types") {
+					t.Fatalf("compiler output = %q", res.CompileOutput)
 				}
-				if strings.Contains(res.Stderr, "milli-runs") {
-					t.Fatalf("temp path not stripped: %q", res.Stderr)
+				if strings.Contains(res.CompileOutput, "runs/run-") {
+					t.Fatalf("temp path not stripped: %q", res.CompileOutput)
 				}
 			},
 		},

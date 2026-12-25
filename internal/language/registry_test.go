@@ -4,7 +4,7 @@ import "testing"
 
 // Mistakes in a definition fail when the registry is built, not during a run.
 func TestRegistryChecksDefinitions(t *testing.T) {
-	ok := Definition{ID: "x", Kind: Interpreted, Run: []string{PlaceholderTool, PlaceholderSrc},
+	ok := Definition{ID: "x", Run: []string{PlaceholderTool, PlaceholderSrc},
 		Toolchain: Toolchain{Programs: []Program{{Name: `x\d+`}}}}
 	r, err := NewRegistry([]Definition{ok})
 	if err != nil {

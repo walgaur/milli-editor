@@ -50,7 +50,7 @@ func (c *Catalog) List(ctx context.Context) []api.Language {
 			Name:           d.Name,
 			Extensions:     slices.Clone(d.Extensions),
 			MonacoID:       d.MonacoID,
-			Kind:           string(d.Kind),
+			Kind:           string(d.Kind()),
 			DefaultFlags:   d.DefaultFlags,
 			Available:      st.Available,
 			Version:        st.Version,

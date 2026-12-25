@@ -42,9 +42,8 @@ func Definitions() []Definition {
 			Name:         "C",
 			Extensions:   []string{".c", ".h"},
 			MonacoID:     "c",
-			Kind:         Compiled,
 			DefaultFlags: "-std=c17 -O2 -Wall",
-			Compile:      []string{PlaceholderTool, PlaceholderFlags, "-x", "c", PlaceholderSrc, PlaceholderHelper, "-o", PlaceholderOut},
+			Build:        [][]string{{PlaceholderTool, PlaceholderFlags, "-x", "c", PlaceholderSrc, PlaceholderHelper, PlaceholderLibs, "-o", PlaceholderOut}},
 			Run:          []string{PlaceholderOut},
 			Helper:       outputHelper,
 			Toolchain: Toolchain{
@@ -63,9 +62,8 @@ func Definitions() []Definition {
 			Name:         "C++",
 			Extensions:   []string{".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx"},
 			MonacoID:     "cpp",
-			Kind:         Compiled,
 			DefaultFlags: "-std=c++17 -O2 -Wall",
-			Compile:      []string{PlaceholderTool, PlaceholderFlags, "-x", "c++", PlaceholderSrc, PlaceholderHelper, "-o", PlaceholderOut},
+			Build:        [][]string{{PlaceholderTool, PlaceholderFlags, "-x", "c++", PlaceholderSrc, PlaceholderHelper, PlaceholderLibs, "-o", PlaceholderOut}},
 			Run:          []string{PlaceholderOut},
 			Helper:       outputHelper,
 			Toolchain: Toolchain{
@@ -84,7 +82,6 @@ func Definitions() []Definition {
 			Name:         "Python",
 			Extensions:   []string{".py", ".pyw"},
 			MonacoID:     "python",
-			Kind:         Interpreted,
 			DefaultFlags: "",
 			Run:          []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
 			// Unbuffered output so a stopped or killed program still shows what it printed.
@@ -104,7 +101,7 @@ func Definitions() []Definition {
 					"~/.asdf/installs/python/*/bin",
 				},
 				VersionArgs: versionFlag,
-				MinMajor:    3,
+				MinVersion:  "3",
 			},
 		},
 		{
@@ -112,7 +109,6 @@ func Definitions() []Definition {
 			Name:         "JavaScript",
 			Extensions:   []string{".js", ".mjs", ".cjs"},
 			MonacoID:     "javascript",
-			Kind:         Interpreted,
 			DefaultFlags: "",
 			Run:          []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
 			ToolNoun:     "Node.js",
@@ -137,13 +133,23 @@ func Definitions() []Definition {
 			Name:         "Java",
 			Extensions:   []string{".java"},
 			MonacoID:     "java",
-			Kind:         Interpreted,
 			DefaultFlags: "",
-			// Single-file source mode (Java 11+): compiled in memory and run, no class files.
-			// The file name needn't match the class, and Java 25's `void main()` works.
-			Run:                 []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
-			CompileFailedMarker: "error: compilation failed",
-			ToolNoun:            "JDK", // single-file mode needs the compiler, which a bare Java runtime lacks
+			// Compiled once, then run (once per test case). The messages are the ones
+			// `java File.java` gives. The flags are for java (-Xss512m, -ea), not javac.
+			Build: [][]string{{Sibling("javac"), "-proc:none", "-Xdiags:verbose", "-Xlint:deprecation", "-Xlint:unchecked",
+				"-d", PlaceholderOut, PlaceholderSrc}},
+			Run:     []string{PlaceholderTool, PlaceholderFlags, "-cp", PlaceholderOut, PlaceholderEntry},
+			Prepare: javaSource,
+			// Single-file source mode (Java 11+), for flags that both the compiler and the
+			// program need, in different ways: java sorts them out itself.
+			Direct: &Direct{
+				Flags: []string{"-cp", "-classpath", "--class-path", "-p", "--module-path", "--upgrade-module-path", "--add-modules",
+					"--limit-modules", "--add-exports", "--patch-module", "--enable-preview", "--source"},
+				Env:                 []string{"CLASSPATH"},
+				Run:                 []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
+				CompileFailedMarker: "error: compilation failed",
+			},
+			ToolNoun: "JDK", // it needs the compiler, which a bare Java runtime lacks
 			Toolchain: Toolchain{
 				Usual: "java",
 				Programs: []Program{
@@ -158,8 +164,8 @@ func Definitions() []Definition {
 					"~/.asdf/installs/java/*/bin",
 				},
 				VersionArgs: versionFlag,
-				MinMajor:    11, // single-file source mode
-				Needs:       "javac",
+				MinVersion:  "11", // single-file source mode
+				Needs:       []string{"javac"},
 			},
 		},
 	}

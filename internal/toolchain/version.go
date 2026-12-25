@@ -14,13 +14,6 @@ type version struct {
 	stage, stageNum int
 }
 
-func (v version) major() int {
-	if len(v.parts) == 0 {
-		return 0
-	}
-	return v.parts[0]
-}
-
 // versionPattern finds a version number in a version line: "Python 3.14.0", "v24.1.0",
 // "gcc (GCC) 14.2.1 20250110", "openjdk 25 2025-09-16", "Python 3.15.0a2", "openjdk 26-ea".
 var versionPattern = regexp.MustCompile(`(?:^|[^\w.])v?(\d+(?:\.\d+)*)((?:a|b|rc)\d+|-(?:ea|alpha|beta|rc)(?:\.?\d+)?)?(?:[^\w.]|$)`)
