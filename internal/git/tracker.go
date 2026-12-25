@@ -29,8 +29,10 @@ const (
 
 // Tracker keeps the open folder's git status current and tells subscribers when it
 // changes. It looks again when files change (the folder watcher's events), when git's own
-// files change (a commit or checkout in a terminal), and every few seconds while anyone
-// listens.
+// files change (a commit or checkout in a terminal), and every few seconds, but only while
+// anyone listens (a page is open): with none, changes wait until one subscribes. However
+// changes come, git status never takes over 1/costShare of the time (a build writing files
+// all the time doesn't keep it running).
 type Tracker struct {
 	root    func() string
 	enabled func() bool
@@ -167,12 +169,12 @@ func (t *Tracker) loop() {
 		case <-t.touch:
 		case <-gitEvents:
 		case <-ticker.C:
-			t.mu.Lock()
-			listening, due := len(t.subs) > 0, lookAgain(t.took, time.Since(t.lookedAt))
-			t.mu.Unlock()
-			if !listening || !due {
+			if !t.due() {
 				continue
 			}
+		}
+		if !t.listening() {
+			continue // nobody to tell: Subscribe asks for a look
 		}
 		// Let a burst of changes finish (but not for ever).
 		timer := time.NewTimer(settle)
@@ -193,7 +195,49 @@ func (t *Tracker) loop() {
 				break settle
 			}
 		}
-		t.refresh()
+		// Not more often than its cost allows: a status that took 500 ms waits 10 s.
+		if !t.waitUntilDue() {
+			return
+		}
+		if t.listening() {
+			t.refresh()
+		}
+	}
+}
+
+// listening reports whether anyone subscribes (a page is open).
+func (t *Tracker) listening() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.subs) > 0
+}
+
+// due reports whether a look now keeps git status within its share of the time.
+func (t *Tracker) due() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return lookAgain(t.took, time.Since(t.lookedAt))
+}
+
+// waitUntilDue waits until a look is due (changes meanwhile are part of it); false if the
+// tracker was closed.
+func (t *Tracker) waitUntilDue() bool {
+	t.mu.Lock()
+	wait := t.took*costShare - time.Since(t.lookedAt)
+	t.mu.Unlock()
+	if wait <= 0 {
+		return true
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		select {
+		case <-t.done:
+			return false
+		case <-timer.C:
+			return true
+		case <-t.touch: // part of the look that's coming
+		}
 	}
 }
 

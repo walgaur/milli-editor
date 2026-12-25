@@ -332,3 +332,75 @@ func TestOriginalEdgeCases(t *testing.T) {
 		t.Error("a name with a newline was accepted")
 	}
 }
+
+// With no page open (no subscriber), file changes don't run git status: the next page to
+// subscribe gets a fresh one.
+func TestTrackerIdleWithoutPages(t *testing.T) {
+	dir := newRepo(t)
+	events := make(chan api.FSEvent)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tr := NewTracker(func() string { return dir }, func() bool { return true }, func() (<-chan api.FSEvent, func()) { return events, func() {} }, log)
+	defer tr.Close()
+	write(t, filepath.Join(dir, "main.cpp"), "edited\n")
+	for range 5 {
+		events <- api.FSEvent{Type: "change", Path: "main.cpp"}
+	}
+	time.Sleep(time.Second) // well past settle
+	tr.mu.Lock()
+	looked := !tr.lookedAt.IsZero()
+	tr.mu.Unlock()
+	if looked {
+		t.Fatal("git status ran with no page open")
+	}
+	ch, stop := tr.Subscribe()
+	defer stop()
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case st := <-ch:
+			if st.Files["main.cpp"] == Modified {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("a page subscribing didn't get a fresh status: %+v", tr.Status())
+		}
+	}
+}
+
+// Changes coming all the time (a build) don't keep git status running: it waits until its
+// share of the time allows (costShare times as long as the last one took).
+func TestTrackerKeepsItsShareDuringBursts(t *testing.T) {
+	dir := newRepo(t)
+	events := make(chan api.FSEvent, 100)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tr := NewTracker(func() string { return dir }, func() bool { return true }, func() (<-chan api.FSEvent, func()) { return events, func() {} }, log)
+	defer tr.Close()
+	ch, stop := tr.Subscribe()
+	defer stop()
+	<-ch
+	tr.Refresh()
+	// As if the last look had taken 150 ms just now: the next is due in 3 s.
+	tr.mu.Lock()
+	tr.took, tr.lookedAt = 150*time.Millisecond, time.Now()
+	before := tr.lookedAt
+	tr.mu.Unlock()
+	lookedAt := func() time.Time {
+		tr.mu.Lock()
+		defer tr.mu.Unlock()
+		return tr.lookedAt
+	}
+	for range 15 { // a build writing for 1.5 s
+		events <- api.FSEvent{Type: "change", Path: "main.cpp"}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !lookedAt().Equal(before) {
+		t.Fatal("git status ran before its share of the time allowed")
+	}
+	deadline := time.Now().Add(6 * time.Second)
+	for lookedAt().Equal(before) {
+		if time.Now().After(deadline) {
+			t.Fatal("git status never ran after the burst")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
