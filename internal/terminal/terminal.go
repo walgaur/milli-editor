@@ -119,6 +119,24 @@ func (m *Manager) List() []api.TerminalInfo {
 	return out
 }
 
+// Busy counts the terminals with a program running in the foreground: restarting as a new
+// version waits for them, since it would end them.
+func (m *Manager) Busy() int {
+	m.mu.Lock()
+	sessions := make([]*Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		sessions = append(sessions, s)
+	}
+	m.mu.Unlock()
+	n := 0
+	for _, s := range sessions {
+		if s.Busy() {
+			n++
+		}
+	}
+	return n
+}
+
 // Close ends a terminal: its shell and the programs in its foreground get SIGHUP.
 func (m *Manager) Close(id string) bool {
 	s, ok := m.Get(id)

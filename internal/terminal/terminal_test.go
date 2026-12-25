@@ -366,3 +366,25 @@ func TestShellDirEnv(t *testing.T) {
 		t.Errorf("Env = %s", env)
 	}
 }
+
+// A terminal is busy while a program runs in its foreground, not while its shell waits.
+func TestBusy(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	p := connect(t, s, "page-1", true)
+	busy := func(want int) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for m.Busy() != want {
+			if time.Now().After(deadline) {
+				t.Fatalf("busy = %d, want %d", m.Busy(), want)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	busy(0)
+	p.send("sleep 30\r")
+	busy(1)
+	p.send("\x03") // Ctrl+C
+	busy(0)
+}

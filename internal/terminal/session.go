@@ -265,6 +265,18 @@ func (s *Session) updateInfo() {
 	}
 }
 
+// Busy reports whether a program runs in the terminal's foreground (a build, a dev server,
+// `sudo dnf upgrade`): not just the shell waiting for a command.
+func (s *Session) Busy() bool {
+	select {
+	case <-s.exited:
+		return false
+	default:
+	}
+	pgrp, err := foreground(s.pty)
+	return err == nil && pgrp > 0 && pgrp != s.cmd.Process.Pid
+}
+
 // lookInfo reads the foreground program's name and the shell's folder from /proc.
 func (s *Session) lookInfo() (title, cwd string) {
 	pid := s.cmd.Process.Pid

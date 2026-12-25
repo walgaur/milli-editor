@@ -108,7 +108,7 @@ func restartWhenReady(ctx context.Context, cancel context.CancelCauseFunc, repla
 		}
 	}
 	if idle != nil && !idle() {
-		log.Info("milli was updated: restarting as the new version once no program is running", "exe", exe)
+		log.Info("milli was updated: restarting as the new version once no program is running (in a run or a terminal)", "exe", exe)
 		tick := time.NewTicker(idleEvery)
 		defer tick.Stop()
 		for !idle() {

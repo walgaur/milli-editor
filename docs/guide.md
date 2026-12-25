@@ -167,7 +167,7 @@ Left: save state, cursor position (click to go to a line) and tab size. Right: e
 | `milli version` | Print the version |
 | `milli about` | Who made Milli, its license, and how this copy was built (GitHub release, Fedora COPR or from source) |
 
-**Upgrades.** After an upgrade (`dnf upgrade`, a new `.rpm` or `.deb`, a new download), a running Milli restarts as the new version by itself, once no program of yours is running; the top bar icon does too. Terminals come back with a new shell in the same folder, temporary files are kept, and the editor offers to reload the page.
+**Upgrades.** After an upgrade (`dnf upgrade`, a new `.rpm` or `.deb`, a new download), a running Milli restarts as the new version by itself, once no program of yours is running: no run, and nothing running in a terminal (a build, a dev server, the `dnf upgrade` itself), so nothing is cut off. The top bar icon restarts too. Terminals come back with a new shell in the same folder, temporary files are kept, and the page reloads itself as the new version, with everything you had open. With an edit not saved yet it doesn't: it offers the reload instead.
 
 **One Milli per user.** Starting a second one prints the running one's link and stops. Milli never changes port by itself: if another program has the port, it says so and suggests a free one. Use `milli serve --port N` once, or `milli config set port N` for good.
 

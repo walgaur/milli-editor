@@ -12,6 +12,7 @@ import { applyLanguages } from './languages';
 import { applyServerState } from './layout';
 import { claimEditor, collectHandoffs, leaveEditor, leftEditor } from './oneEditor';
 import { startPageEvents } from './pageEvents';
+import { catchUpIfUpdated, rememberPage } from './pageVersion';
 import { syncSettingsFromDisk } from './settings';
 import { hasUnsavedTabs } from './tabs';
 import { setWorkspace } from './workspace';
@@ -76,49 +77,17 @@ export async function startSession(ui: SessionUI): Promise<void> {
   initAutoSave();
   watchPageExit();
   const loaded = load();
-  void rememberVersion();
+  void rememberPage();
   startPageEvents({
     taken: leave,
     // The other page saved its settings as it left: read them again before taking its tabs.
     handoff: () => void loaded.then(() => Promise.all([syncSettingsFromDisk().catch(() => {}), collectHandoffs()])),
-    reconnected: () => void offerReloadIfUpdated(),
+    reconnected: () => void catchUpIfUpdated(),
   });
   await loaded;
   if (store.get().signedOut) return;
   watchGit();
   void collectHandoffs(); // opened with "Use here": the session left by the other page
-}
-
-/** The version of the Milli this page was loaded from. */
-let loadedVersion: string | null = null;
-
-async function rememberVersion(): Promise<void> {
-  try {
-    loadedVersion = (await api.getAbout()).version;
-  } catch {
-    // An older Milli: no reload offered after an update.
-  }
-}
-
-/**
- * Milli came back after its stream dropped: if it's a new version now (it restarted itself
- * after an upgrade), this page still runs the old one. It offers a reload rather than doing
- * it, so nothing typed is lost.
- */
-async function offerReloadIfUpdated(): Promise<void> {
-  if (loadedVersion === null) return;
-  let version: string;
-  try {
-    version = (await api.getAbout()).version;
-  } catch {
-    return;
-  }
-  if (version === loadedVersion) return;
-  loadedVersion = version; // offered once
-  showToast(`Milli was updated to ${version}. Reload the page to use the new version.`, 'info', {
-    label: 'Reload',
-    run: () => location.reload(),
-  });
 }
 
 /** Everything the page shows from the server; one failure doesn't stop the rest. */

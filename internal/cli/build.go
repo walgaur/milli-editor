@@ -31,7 +31,8 @@ const toolchainCacheTTL = 15 * time.Second
 type parts struct {
 	server  *server.Server
 	closers []func()
-	// idle reports that no program is running (an update waits for that to restart).
+	// idle reports that no program is running, in a run or in a terminal's foreground (an
+	// update waits for that to restart).
 	idle func() bool
 	// keepTemporary leaves the temporary files for the new version (restarting in place).
 	keepTemporary func()
@@ -112,6 +113,7 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	go sessions.Run(ctx)
 	p.closers = append(p.closers, func() { stop(); sessions.Close() })
 
+	terminals := terminal.NewManager()
 	p.server = server.New(server.Config{
 		PublicURL: at.Public,
 		Token:     store.CurrentToken,
@@ -121,7 +123,7 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 		Runner:    run,
 		System:    sysinfo.NewSampler(ws.Root, ws.Events),
 		Runs:      run.Feed(),
-		Terminals: terminal.NewManager(),
+		Terminals: terminals,
 		Git:       tracker,
 		Workspace: ws,
 		Fonts:     fonts.NewCatalog(),
@@ -129,7 +131,8 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 		Log:       log,
 		About:     a.about,
 	})
-	p.idle = func() bool { return run.Running() == 0 }
+	// A build or `dnf upgrade` running in a terminal would end with Milli: wait for it too.
+	p.idle = func() bool { return run.Running() == 0 && terminals.Busy() == 0 }
 	return p, nil
 }
 
