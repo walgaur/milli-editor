@@ -202,13 +202,25 @@
 
 /* ---------- Toast ---------- */
 
-/* Bottom right, above the status bar: away from the code. Click to dismiss. */
-.toast {
+/* Bottom right, above the status bar: away from the code. Several stack, the newest at the
+   bottom. Click one to dismiss it. */
+.toasts {
   position: fixed;
   z-index: var(--z-toast);
   right: 18px;
   bottom: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
   max-width: min(420px, calc(100vw - 36px));
+  pointer-events: none; /* only the notes take clicks, not the space between them */
+}
+
+.toast {
+  position: relative;
+  max-width: 100%;
+  pointer-events: auto;
   padding: 10px 14px 10px 30px;
   border-radius: 10px;
   background: var(--raised);

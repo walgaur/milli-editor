@@ -128,7 +128,8 @@ export interface AppState {
   /** Per file (workspace-relative path): its current or last run. */
   runs: Record<string, RunState>;
   modal: ModalKind;
-  toast: Toast | null;
+  /** The notes showing at the bottom right, oldest first (toast.ts). */
+  toasts: Toast[];
   /** The top bar's stopwatch or countdown. */
   timer: Timer;
 }
@@ -165,7 +166,7 @@ export const store = new Store<AppState>({
   activePath: null,
   runs: {},
   modal: null,
-  toast: null,
+  toasts: [],
   timer: { ...DEFAULT_TIMER },
 });
 
@@ -236,6 +237,27 @@ export function setLayout(patch: Partial<Layout>): void {
 
 let toastSeq = 0;
 
+/** At most this many notes show at once. */
+const MAX_TOASTS = 4;
+
+/**
+ * Shows a note at the bottom right, under the ones already there (none is replaced). The
+ * same note again only starts over (as a new one, at the bottom). Past MAX_TOASTS, the
+ * oldest without a button goes.
+ */
 export function showToast(message: string, kind: Toast['kind'] = 'error', action?: ToastAction): void {
-  store.set({ toast: { id: ++toastSeq, message, kind, ...(action ? { action } : {}) } });
+  store.update((s) => {
+    const toasts = s.toasts.filter((t) => t.message !== message || t.kind !== kind);
+    toasts.push({ id: ++toastSeq, message, kind, ...(action ? { action } : {}) });
+    while (toasts.length > MAX_TOASTS) {
+      const i = toasts.findIndex((t) => !t.action);
+      toasts.splice(Math.max(i, 0), 1); // all have buttons: the oldest
+    }
+    return { toasts };
+  });
+}
+
+/** Takes a note away (clicked, used, or its time is up). */
+export function dismissToast(id: number): void {
+  store.update((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
 }

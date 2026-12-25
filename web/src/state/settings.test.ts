@@ -52,7 +52,7 @@ describe('saving settings', () => {
     server.version = 1;
     server.saved = [];
     server.waiting = [];
-    store.set({ settings: { ...store.get().settings, version: '1' }, toast: null });
+    store.set({ settings: { ...store.get().settings, version: '1' }, toasts: [] });
   });
 
   it('sends one save at a time, each with the version the last one got back', async () => {
@@ -75,7 +75,7 @@ describe('saving settings', () => {
       [15, tabSize],
       [15, 2],
     ]);
-    expect(store.get().toast).toBeNull(); // no false "changed on disk"
+    expect(store.get().toasts).toEqual([]); // no false "changed on disk"
     expect(store.get().settings.version).toBe(String(server.version));
   });
 
@@ -105,7 +105,7 @@ describe('saving settings', () => {
     });
     await finishSaves();
     expect(server.saved.at(-1)?.editor.fontSize).toBe(18);
-    expect(store.get().toast?.kind).toBe('info');
+    expect(store.get().toasts.at(-1)?.kind).toBe('info');
     expect(store.get().settings.version).toBe(String(server.version));
   });
 
