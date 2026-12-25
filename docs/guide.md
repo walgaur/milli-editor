@@ -283,7 +283,8 @@ Browsers allow this only on this computer (`localhost`) or over HTTPS: on anothe
 
 | What | Where | Moved by |
 |---|---|---|
-| Settings, token, state | `~/.config/milli/` | `XDG_CONFIG_HOME` |
+| Settings, token, sign-in | `~/.config/milli/` | `XDG_CONFIG_HOME` |
+| What Milli remembers: open files, layout, STDIN, the signed-in browser | `~/.local/state/milli/` | `XDG_STATE_HOME` |
 | Test cases | `.milli/tests/` in the open folder; the temporary files' in `~/.local/share/milli/cases/` | `XDG_DATA_HOME` (the data folder) |
 | Board | `.milli/board.excalidraw` in the open folder | |
 | Runs and temporary files | `/tmp/milli-runs-<your user id>/`, `/tmp/milli-temp-*/` | `TMPDIR` |
@@ -304,13 +305,21 @@ In `~/.config/milli/`:
 | `config.toml` | Port, host and public URL (change them with `milli setup` or `milli config`) |
 | `token` | The top bar icon's access token, used only from this machine (mode `0600`) |
 | `login.toml` | The password's hash, or that there is none (change it with `milli setup` or `milli password set`; mode `0600`) |
-| `session.toml` | The signed-in browser (Milli keeps only a hash of its cookie) |
 | `milli.lock` | Held while Milli runs; records its PID and port |
 | `settings.toml` | Every setting: editor, languages (flags, your paths, skip folders), limits, terminal, shortcuts |
-| `state.toml` | Last folder, recent folders and the files opened in them, what's open in each (tabs, picked test case), language overrides, panel sizes, the timer, the terminal's tabs and splits, whether the board shows |
-| `stdin/` | Each open file's STDIN text, one file per recent folder |
 
-The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). A value Milli can't read (a word where a number goes) is left at its default and named at the top of Settings; Milli doesn't save over the file until it's fixed. `settings.toml` and `state.toml` start with `format = 1`: one written by a newer Milli is read as far as it can be but never saved over, so going back to an older version loses nothing. Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped.
+These are what you'd copy to another computer, or keep with your dotfiles. What Milli only remembers is in `~/.local/state/milli/` instead:
+
+| File | Contents |
+|---|---|
+| `state.toml` | Last folder, the 30 recent folders, language overrides, panel sizes, the timer, the terminal's tabs and splits, whether the board shows |
+| `folders/` | One file per recent folder: its recent files, the folders open in Files, the files open in tabs (with each one's picked test case) and their STDIN texts. A folder that falls off the recent list loses its file. |
+| `session.toml` | The signed-in browser (Milli keeps only a hash of its cookie) |
+| `serve.log` | The log of a Milli started from the top bar icon |
+
+A Milli from before kept `state.toml` and `session.toml` in `~/.config/milli/`: they're moved here the first time a newer one starts.
+
+The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). A value Milli can't read (a word where a number goes) is left at its default and named at the top of Settings; Milli doesn't save over the file until it's fixed. `settings.toml` and `state.toml` start with a `format` number: one written by a newer Milli is read as far as it can be but never saved over, so going back to an older version loses nothing. Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped.
 
 ## Limits
 

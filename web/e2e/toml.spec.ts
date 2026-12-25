@@ -7,8 +7,10 @@ import type { Settings } from '../src/api/types';
 import { expect, test } from './fixtures';
 
 const cfg = () => path.join(process.env.MILLI_E2E_HOME ?? '', '.config', 'milli');
+/** What Milli remembers is in the state folder, not with the settings. */
+const stateDir = () => path.join(process.env.MILLI_E2E_HOME ?? '', '.local', 'state', 'milli');
 const read = (name: string) => {
-  const p = path.join(cfg(), name);
+  const p = path.join(name === 'state.toml' ? stateDir() : cfg(), name);
   return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : ''; // written on the first save
 };
 /** The editor's font size in settings.toml (the terminal has a font_size of its own). */
@@ -90,6 +92,8 @@ test('settings.toml', async ({ app: page, api }) => {
   await test.step('state.toml reads well too', async () => {
     expect(read('state.toml')).toMatch(/^# What Milli remembers/);
     expect(read('state.toml')).toMatch(/explorer_width = \d+/);
+    // In the state folder, not with the settings (which may be synced with dotfiles).
+    expect(fs.existsSync(path.join(cfg(), 'state.toml'))).toBe(false);
   });
 });
 

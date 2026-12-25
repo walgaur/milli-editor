@@ -1,4 +1,4 @@
-format 1
+format 2
 board table
 board.open bool
 case_heights table
@@ -10,7 +10,6 @@ case_panel.card_folded bool
 case_panel.card_height int
 case_panel.result_folded bool
 cases_all_shown bool
-expanded_folders map[string][]string
 explorer_hidden bool
 explorer_width int
 io_mode string
@@ -18,13 +17,7 @@ io_panel_collapsed bool
 io_panel_width int
 language_overrides map[string]string
 last_folder string
-open_files map[string]table
-open_files.*.active string
-open_files.*.files []table
-open_files.*.files.case int
-open_files.*.files.path string
 output_collapsed bool
-recent_files map[string][]string
 recent_folders []string
 stdin_collapsed bool
 stdin_height int

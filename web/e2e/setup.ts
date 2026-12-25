@@ -15,7 +15,7 @@ export default async function setup(): Promise<() => Promise<void>> {
   const port = process.env.MILLI_E2E_PORT ?? '17399';
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'milli-e2e-'));
   const home = path.join(dir, 'home');
-  for (const d of ['home/.config', 'home/.local/share', 'home/.cache', 'run', 'tmp', 'work'])
+  for (const d of ['home/.config', 'home/.local/share', 'home/.local/state', 'home/.cache', 'run', 'tmp', 'work'])
     fs.mkdirSync(path.join(dir, d), { recursive: true });
   fs.chmodSync(path.join(dir, 'run'), 0o700);
 
@@ -27,6 +27,7 @@ export default async function setup(): Promise<() => Promise<void>> {
     HOME: home,
     XDG_CONFIG_HOME: path.join(home, '.config'),
     XDG_DATA_HOME: path.join(home, '.local/share'),
+    XDG_STATE_HOME: path.join(home, '.local/state'),
     XDG_CACHE_HOME: path.join(home, '.cache'),
     XDG_RUNTIME_DIR: path.join(dir, 'run'),
     TMPDIR: path.join(dir, 'tmp'),

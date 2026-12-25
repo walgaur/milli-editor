@@ -86,6 +86,7 @@ test.beforeAll(async () => {
     XDG_CONFIG_HOME: path.join(dir, 'config'),
     XDG_CACHE_HOME: path.join(dir, 'cache'),
     XDG_DATA_HOME: path.join(dir, 'data'),
+    XDG_STATE_HOME: path.join(dir, 'state'),
     TMPDIR: os.tmpdir(),
   };
   const webDir = process.env.MILLI_E2E_WEB_DIR ?? path.join(root, 'web', 'dist');

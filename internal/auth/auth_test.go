@@ -77,7 +77,7 @@ func discard() *slog.Logger          { return slog.New(slog.NewTextHandler(io.Di
 func thirtyMinutes() time.Duration   { return 30 * time.Minute }
 func storeIn(t *testing.T) *settings.Store {
 	t.Helper()
-	s, err := settings.NewStore(t.TempDir(), nil)
+	s, err := settings.NewStore(t.TempDir(), t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

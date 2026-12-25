@@ -53,14 +53,31 @@ func DefaultDir() (string, error) {
 	return filepath.Join(base, "milli"), nil
 }
 
-// Store reads and writes the files in the config folder. It is safe for concurrent use.
+// DefaultStateDir returns the folder of what Milli remembers (not settings, so not for
+// syncing with dotfiles): ~/.local/state/milli (or $XDG_STATE_HOME/milli).
+func DefaultStateDir() (string, error) {
+	base := os.Getenv("XDG_STATE_HOME")
+	if !filepath.IsAbs(base) { // unset or relative: the XDG default
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("find the state folder: %w", err)
+		}
+		base = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(base, "milli"), nil
+}
+
+// Store reads and writes the files in the config folder (settings and setup) and the
+// state folder (what Milli remembers: state.toml, session.toml, folders/). It is safe for
+// concurrent use.
 type Store struct {
 	dir          string
+	stateDir     string
 	langDefaults map[string]string // language id → default flags, for missing settings
 
 	// One lock per file: writing one (with fsync, slow on a slow disk) never holds up
 	// reading another; the session check reads login.toml for every request.
-	settingsMu, configMu, loginMu, sessionMu, stateMu, stdinMu, tokenMu sync.Mutex
+	settingsMu, configMu, loginMu, sessionMu, stateMu, tokenMu sync.Mutex
 
 	settings cached[api.Settings]
 	config   cached[Config]
@@ -71,19 +88,38 @@ type Store struct {
 	tokStamp stamp
 }
 
-// NewStore opens the config folder dir, creating it if needed. langDefaults maps language
-// ids to their default flags and fills in missing language settings.
-func NewStore(dir string, langDefaults map[string]string) (*Store, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("create config dir %s: %w", dir, err)
+// NewStore opens the config folder dir and the state folder stateDir, creating them if
+// needed, and moves what an older Milli kept in the config folder to the state folder.
+// langDefaults maps language ids to their default flags and fills in missing language
+// settings.
+func NewStore(dir, stateDir string, langDefaults map[string]string) (*Store, error) {
+	for _, d := range []string{dir, stateDir} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return nil, fmt.Errorf("create %s: %w", d, err)
+		}
 	}
-	return &Store{dir: dir, langDefaults: langDefaults}, nil
+	s := &Store{dir: dir, stateDir: stateDir, langDefaults: langDefaults}
+	s.moveLegacy()
+	return s, nil
 }
 
 // Dir returns the config folder.
 func (s *Store) Dir() string { return s.dir }
 
-func (s *Store) path(name string) string { return filepath.Join(s.dir, name) }
+// StateDir returns the state folder.
+func (s *Store) StateDir() string { return s.stateDir }
+
+// inStateDir: the files of what Milli remembers live in the state folder.
+func inStateDir(name string) bool {
+	return name == stateFile || name == sessionFile || name == foldersDir || filepath.Dir(name) == foldersDir
+}
+
+func (s *Store) path(name string) string {
+	if inStateDir(name) {
+		return filepath.Join(s.stateDir, name)
+	}
+	return filepath.Join(s.dir, name)
+}
 
 // stamp identifies a version of a file on disk: a file replaced or edited gets a new one.
 type stamp struct {
@@ -150,10 +186,23 @@ func (s *Store) statFile(name string) (stamp, bool) {
 
 // formats are the format numbers of the files that carry one (tomldoc): what this Milli
 // writes. Bump one for any key added, renamed or changed in type (TestFormatKeys says so).
-var formats = map[string]int{settingsFile: 1, stateFile: 1}
+// (A folder's file, folders/<hash>.toml, is under foldersDir.)
+var formats = map[string]int{settingsFile: 1, stateFile: 2, foldersDir: 1}
 
-// migrations upgrade a file by one format each (none yet: every file is at format 1).
-var migrations = map[string][]tomldoc.Migration{}
+// migrations upgrade a file by one format each.
+var migrations = map[string][]tomldoc.Migration{
+	// state.toml 1 → 2: the folders' parts (recent files, open folders and files) moved to
+	// folders/; moveLegacy took them from the format 1 file, which was in the config folder.
+	stateFile: {func(map[string]any) {}},
+}
+
+// formatOf is the format a file is written at (0: none).
+func formatOf(name string) int {
+	if filepath.Dir(name) == foldersDir {
+		return formats[foldersDir]
+	}
+	return formats[name]
+}
 
 // decode parses TOML over v. A mistake is reported with the file, line and column.
 func (s *Store) decode(name string, data []byte, v any) error {
@@ -165,7 +214,7 @@ func (s *Store) decode(name string, data []byte, v any) error {
 func (s *Store) readDoc(name string, v any) (tomldoc.Doc, error) {
 	data, _, exists, err := s.readFile(name)
 	if err != nil || !exists {
-		return tomldoc.Doc{Format: formats[name]}, err
+		return tomldoc.Doc{Format: formatOf(name)}, err
 	}
 	doc, err := tomldoc.Read(data, v, migrations[name])
 	return doc, s.decodeError(name, data, err)
@@ -210,8 +259,8 @@ var headers = map[string]string{
 		"# `milli signout` signs it out.\n",
 	stateFile: "# What Milli remembers between sessions: the last folder, panel sizes, the timer.\n" +
 		"# Milli rewrites this file as you work; settings are in settings.toml.\n",
-	stdinDir: "# The Input (STDIN) text of each file open in a folder. Milli rewrites this file\n" +
-		"# as you type.\n",
+	foldersDir: "# What Milli remembers of one folder: its recent files, the folders open in Files,\n" +
+		"# the files open in tabs and each one's Input (STDIN) text. Milli rewrites this file.\n",
 }
 
 // write saves v as a file's TOML, after the file's header, and returns what was written
@@ -222,11 +271,11 @@ func (s *Store) write(name string, v any) ([]byte, stamp, error) {
 		return nil, stamp{}, fmt.Errorf("encode %s: %w", name, err)
 	}
 	header := headers[name]
-	if filepath.Dir(name) == stdinDir {
-		header = headers[stdinDir]
+	if filepath.Dir(name) == foldersDir {
+		header = headers[foldersDir]
 	}
 	header += "\n"
-	if n, ok := formats[name]; ok {
+	if n := formatOf(name); n > 0 {
 		header += tomldoc.FormatLine(n) + "\n"
 	}
 	data = append([]byte(header), data...)

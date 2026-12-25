@@ -85,6 +85,7 @@ Every shortcut can be changed in Settings → Keyboard.
 | What | Where |
 |---|---|
 | Settings | `~/.config/milli/` |
+| What Milli remembers (open files, layout, STDIN) | `~/.local/state/milli/` |
 | Test cases | `.milli/tests/` in the open folder, so they go into git |
 | Runs and temporary files | `/tmp` (deleted automatically) |
 

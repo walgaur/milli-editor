@@ -8,8 +8,9 @@ import (
 	"milli/internal/tomldoc"
 )
 
-// maxRecentFolders is how many recently opened folders are remembered.
-const maxRecentFolders = 10
+// maxRecentFolders is how many recently opened folders are remembered (with their recent
+// files, open folders and files, and STDIN texts: a file each).
+const maxRecentFolders = 30
 
 // maxRecentFiles is how many recently opened files are remembered in each of them.
 const maxRecentFiles = 20
@@ -23,19 +24,19 @@ const maxPanelSize = 4000
 // maxTimer bounds the timer's times (100 hours, in milliseconds).
 const maxTimer = 100 * 60 * 60 * 1000
 
-// State returns state.toml, put right by cleanState.
+// State returns what Milli remembers: state.toml, put right by cleanState, with the
+// folders' parts from their files.
 func (s *Store) State() (api.State, error) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
-	return s.stateLocked()
-}
-
-func (s *Store) stateLocked() (api.State, error) {
 	st, _, err := s.stateDocLocked()
-	return st, err
+	if err != nil {
+		return api.State{}, err
+	}
+	return s.withFolders(st), nil
 }
 
-// stateDocLocked reads state.toml leniently: a bad value is left at its default (Milli's
+// stateDocLocked reads state.toml (not the folders' parts) leniently: a bad value is left at its default (Milli's
 // own file: the next save puts it right). Doc.Newer: written by a newer Milli, so it isn't
 // saved over (this Milli then remembers nothing new until it's updated).
 func (s *Store) stateDocLocked() (api.State, tomldoc.Doc, error) {
@@ -64,20 +65,17 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	if err != nil {
 		return api.State{}, err
 	}
+	if err := s.patchFolders(p, st.RecentFolders); err != nil {
+		return api.State{}, err
+	}
+	if !patchesGlobal(p) {
+		return s.withFolders(st), nil // a folder's change writes only its file
+	}
 	for path, lang := range p.LanguageOverrides {
 		if lang == "" {
 			delete(st.LanguageOverrides, path) // back to detecting it
 		} else {
 			st.LanguageOverrides[path] = lang
-		}
-	}
-	patchLists(st.RecentFiles, p.RecentFiles)
-	patchLists(st.ExpandedFolders, p.ExpandedFolders)
-	for folder, open := range p.OpenFiles {
-		if len(open.Files) == 0 {
-			delete(st.OpenFiles, folder)
-		} else {
-			st.OpenFiles[folder] = open
 		}
 	}
 	setIf(&st.ExplorerWidth, p.ExplorerWidth)
@@ -101,12 +99,15 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	if err := s.writeState(st, doc); err != nil {
 		return api.State{}, err
 	}
-	for folder := range p.OpenFiles {
-		if err := s.keepStdinOf(folder, st.OpenFiles[folder]); err != nil {
-			return api.State{}, err
-		}
-	}
-	return st, nil
+	return s.withFolders(st), nil
+}
+
+// patchesGlobal reports whether a patch changes state.toml (not only folders' files).
+func patchesGlobal(p api.StatePatch) bool {
+	return len(p.LanguageOverrides) > 0 || p.ExplorerWidth != nil || p.ExplorerHidden != nil || p.IOPanelWidth != nil ||
+		p.StdinHeight != nil || p.IOPanelCollapsed != nil || p.StdinCollapsed != nil || p.OutputCollapsed != nil ||
+		p.IOMode != nil || p.TestCases != nil || p.CasesAllShown != nil || p.CaseHeights != nil || p.CasePanel != nil ||
+		p.Timer != nil || p.Terminal != nil || p.Board != nil
 }
 
 // SetLastFolder records the folder to reopen at startup ("" = none: temporary files) and
@@ -126,7 +127,7 @@ func (s *Store) SetLastFolder(path string) error {
 	if err = s.writeState(st, doc); err != nil {
 		return err
 	}
-	s.keepStdinFolders(st.RecentFolders)
+	s.keepFolders(st.RecentFolders)
 	return nil
 }
 
@@ -143,9 +144,6 @@ func cleanState(st api.State) api.State {
 		}
 	}
 	st.RecentFolders = recent
-	st.RecentFiles = cleanFolderLists(st.RecentFiles, st.RecentFolders, maxRecentFiles)
-	st.ExpandedFolders = cleanFolderLists(st.ExpandedFolders, st.RecentFolders, maxExpandedFolders)
-	st.OpenFiles = cleanOpenFiles(st.OpenFiles, st.RecentFolders)
 	st.ExplorerWidth = clamp(st.ExplorerWidth, 0, maxPanelSize)
 	st.IOPanelWidth = clamp(st.IOPanelWidth, 0, maxPanelSize)
 	st.StdinHeight = clamp(st.StdinHeight, 0, maxPanelSize)
@@ -159,67 +157,6 @@ func cleanState(st api.State) api.State {
 	st.Timer = cleanTimer(st.Timer)
 	st.Terminal = cleanTerminalLayout(st.Terminal)
 	return st
-}
-
-// patchLists replaces the list of each folder in patch; an empty list removes it.
-func patchLists(lists, patch map[string][]string) {
-	for folder, list := range patch {
-		if len(list) == 0 {
-			delete(lists, folder)
-		} else {
-			lists[folder] = list
-		}
-	}
-}
-
-// cleanFolderLists keeps the lists (recent files, open folders) of the recent folders only
-// (the temporary files' folder is a new one each time), at most limit each: relative
-// paths, no repeats.
-func cleanFolderLists(lists map[string][]string, folders []string, limit int) map[string][]string {
-	out := map[string][]string{}
-	for folder, list := range lists {
-		if !slices.Contains(folders, folder) {
-			continue
-		}
-		kept := []string{}
-		for _, f := range list {
-			if f != "" && !strings.HasPrefix(f, "/") && len(f) < 4096 && !slices.Contains(kept, f) && len(kept) < limit {
-				kept = append(kept, f)
-			}
-		}
-		if len(kept) > 0 {
-			out[folder] = kept
-		}
-	}
-	return out
-}
-
-// cleanOpenFiles keeps what's open in the recent folders and the temporary files (""):
-// relative paths, no repeats, at most api.MaxOpenFiles each; a case position in range;
-// an active file that is one of them.
-func cleanOpenFiles(all map[string]api.OpenFiles, folders []string) map[string]api.OpenFiles {
-	out := map[string]api.OpenFiles{}
-	for folder, open := range all {
-		if folder != "" && !slices.Contains(folders, folder) {
-			continue
-		}
-		kept := api.OpenFiles{Files: []api.OpenFile{}}
-		for _, f := range open.Files {
-			if f.Path == "" || strings.HasPrefix(f.Path, "/") || len(f.Path) >= 4096 || len(kept.Files) >= api.MaxOpenFiles ||
-				slices.ContainsFunc(kept.Files, func(k api.OpenFile) bool { return k.Path == f.Path }) {
-				continue
-			}
-			f.Case = clamp(f.Case, 0, api.MaxTestCases-1)
-			kept.Files = append(kept.Files, f)
-			if f.Path == open.Active {
-				kept.Active = f.Path
-			}
-		}
-		if len(kept.Files) > 0 {
-			out[folder] = kept
-		}
-	}
-	return out
 }
 
 // cleanTimer keeps a timer's values in range.

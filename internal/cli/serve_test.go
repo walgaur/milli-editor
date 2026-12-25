@@ -11,7 +11,7 @@ import (
 )
 
 func TestListenAddress(t *testing.T) {
-	store, err := settings.NewStore(t.TempDir(), nil)
+	store, err := settings.NewStore(t.TempDir(), t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

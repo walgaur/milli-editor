@@ -29,12 +29,13 @@ func newStoreWith(t *testing.T, files map[string]string) (*Store, error) {
 			t.Fatal(err)
 		}
 	}
-	return NewStore(dir, testLangs)
+	return NewStore(dir, filepath.Join(dir, "state"), testLangs)
 }
 
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := NewStore(filepath.Join(t.TempDir(), "milli"), testLangs)
+	dir := t.TempDir()
+	s, err := NewStore(filepath.Join(dir, "milli"), filepath.Join(dir, "state"), testLangs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -752,7 +753,7 @@ func TestStdin(t *testing.T) {
 	if got := st.Stdin(""); got["t.py"] != "t" {
 		t.Fatalf("temporary files' texts went: %v", got)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(st.Dir(), stdinDir)); len(entries) != 1 {
+	if entries, _ := os.ReadDir(filepath.Join(st.StateDir(), foldersDir)); len(entries) != 1 {
 		t.Fatalf("stdin files left: %d", len(entries))
 	}
 }

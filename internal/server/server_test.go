@@ -107,7 +107,7 @@ func sessionCookieOf(s *Server) *http.Cookie {
 // is signed in (sessionOf).
 func newTestServerWith(t *testing.T, change func(*Config, *settings.Store)) (*Server, string) {
 	t.Helper()
-	store, err := settings.NewStore(filepath.Join(t.TempDir(), "cfg"), map[string]string{"c": "-O2"})
+	store, err := settings.NewStore(filepath.Join(t.TempDir(), "cfg"), filepath.Join(t.TempDir(), "state"), map[string]string{"c": "-O2"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +16,11 @@ import (
 // Each file's keys are kept for its format: adding, renaming or retyping a key without
 // bumping the format fails here (an older Milli would save over the new keys).
 func TestFormatKeys(t *testing.T) {
-	for name, typ := range map[string]reflect.Type{settingsFile: reflect.TypeFor[api.Settings](), stateFile: reflect.TypeFor[api.State]()} {
+	for name, typ := range map[string]reflect.Type{
+		settingsFile: reflect.TypeFor[api.Settings](),
+		stateFile:    reflect.TypeFor[api.State](),
+		foldersDir:   reflect.TypeFor[folderFile](), // folders/<hash>.toml
+	} {
 		path := filepath.Join("testdata", strings.TrimSuffix(name, ".toml")+".keys")
 		if *update {
 			if err := os.WriteFile(path, []byte(tomldoc.KeysFile(formats[name], typ)), 0o644); err != nil {
@@ -83,7 +88,7 @@ func TestSettingsFormat(t *testing.T) {
 
 func TestStateFormat(t *testing.T) {
 	st := newTestStore(t)
-	path := filepath.Join(st.Dir(), stateFile)
+	path := filepath.Join(st.StateDir(), stateFile)
 	put := func(text string) {
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
@@ -99,12 +104,12 @@ func TestStateFormat(t *testing.T) {
 	if _, err := st.PatchState(api.StatePatch{ExplorerWidth: &w}); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "format = 1\n") || !strings.Contains(string(data), "explorer_width = 250") {
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "format = 2\n") || !strings.Contains(string(data), "explorer_width = 250") {
 		t.Fatalf("saved:\n%s", data)
 	}
 
 	// Written by a newer Milli: read, never saved over.
-	newer := "format = 2\nexplorer_width = 300\nsomething_new = 'kept'\n"
+	newer := "format = 3\nexplorer_width = 300\nsomething_new = 'kept'\n"
 	put(newer)
 	if got, err = st.State(); err != nil || got.ExplorerWidth != 300 {
 		t.Fatalf("newer: %d, %v", got.ExplorerWidth, err)
@@ -117,5 +122,128 @@ func TestStateFormat(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); string(data) != newer {
 		t.Fatalf("a newer state.toml was saved over:\n%s", data)
+	}
+}
+
+// An older Milli kept state.toml (with every folder's parts), stdin/ and session.toml in
+// the config folder: the first start moves them to the state folder, losing nothing.
+func TestMoveLegacy(t *testing.T) {
+	base := t.TempDir()
+	cfg, stateDir := filepath.Join(base, "config"), filepath.Join(base, "state")
+	write := func(name, text string) {
+		p := filepath.Join(cfg, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(stateFile, `format = 1
+last_folder = '/a'
+recent_folders = ['/a', '/b']
+explorer_width = 280
+[recent_files]
+'/a' = ['x.cpp', 'y.py']
+'/gone' = ['z.c']
+[expanded_folders]
+'/a' = ['src']
+[open_files.'/a']
+active = 'y.py'
+files = [{path = 'x.cpp', case = 2}, {path = 'y.py'}]
+[open_files.'']
+files = [{path = 't.py'}]
+`)
+	write("stdin/0123.toml", "folder = '/a'\n[texts]\n'x.cpp' = \"1 2\\n\"\n")
+	write("stdin/4567.toml", "folder = ''\n[texts]\n't.py' = 't'\n")
+	write(sessionFile, "[current]\nid_hash = 'abc'\n")
+
+	st, err := NewStore(cfg, stateDir, testLangs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.LastFolder != "/a" || got.ExplorerWidth != 280 || !slices.Equal(got.RecentFolders, []string{"/a", "/b"}) {
+		t.Fatalf("global part: %+v", got)
+	}
+	if !slices.Equal(got.RecentFiles["/a"], []string{"x.cpp", "y.py"}) || got.RecentFiles["/gone"] != nil ||
+		!slices.Equal(got.ExpandedFolders["/a"], []string{"src"}) {
+		t.Fatalf("recent files %v, expanded %v", got.RecentFiles, got.ExpandedFolders)
+	}
+	if a := got.OpenFiles["/a"]; a.Active != "y.py" || len(a.Files) != 2 || a.Files[0].Case != 2 || len(got.OpenFiles[""].Files) != 1 {
+		t.Fatalf("open files: %+v", got.OpenFiles)
+	}
+	if st.Stdin("/a")["x.cpp"] != "1 2\n" || st.Stdin("")["t.py"] != "t" {
+		t.Fatalf("stdin: %v %v", st.Stdin("/a"), st.Stdin(""))
+	}
+	if sess, err := st.Session(); err != nil || sess.Current == nil || sess.Current.IDHash != "abc" {
+		t.Fatalf("session: %+v %v", sess, err)
+	}
+	// The old files are gone; the new ones are in the state folder.
+	for _, old := range []string{stateFile, "stdin", sessionFile} {
+		if _, err := os.Stat(filepath.Join(cfg, old)); !os.IsNotExist(err) {
+			t.Errorf("%s left in the config folder", old)
+		}
+	}
+	if data, _ := os.ReadFile(filepath.Join(stateDir, stateFile)); !strings.Contains(string(data), "format = 2\n") || strings.Contains(string(data), "recent_files") {
+		t.Fatalf("state.toml:\n%s", data)
+	}
+	// A second start finds nothing to move.
+	if _, err := NewStore(cfg, stateDir, testLangs); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := st.State(); !reflect.DeepEqual(again, got) {
+		t.Fatal("changed by a second start")
+	}
+}
+
+// A folder's change (a tab opened, STDIN typed) writes only that folder's file.
+func TestFolderChangeWritesOnlyItsFile(t *testing.T) {
+	st := newTestStore(t)
+	if err := st.SetLastFolder("/a"); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(st.StateDir(), stateFile)
+	before, _ := os.Stat(state)
+	open := map[string]api.OpenFiles{"/a": {Files: []api.OpenFile{{Path: "x.cpp"}}}}
+	if _, err := st.PatchState(api.StatePatch{OpenFiles: open, RecentFiles: map[string][]string{"/a": {"x.cpp"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetStdin(api.SaveStdin{Folder: "/a", Path: "x.cpp", Text: "5"}); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.Stat(state); !after.ModTime().Equal(before.ModTime()) {
+		t.Error("state.toml was rewritten for a folder's change")
+	}
+	if got, _ := st.State(); len(got.OpenFiles["/a"].Files) != 1 || got.RecentFiles["/a"][0] != "x.cpp" {
+		t.Fatalf("not kept: %+v", got)
+	}
+}
+
+// Every StatePatch field but the folders' parts changes state.toml: a new field must be
+// added to patchesGlobal, or its change would never be saved.
+func TestPatchesGlobalCoversEveryField(t *testing.T) {
+	folders := map[string]bool{"RecentFiles": true, "ExpandedFolders": true, "OpenFiles": true}
+	typ := reflect.TypeFor[api.StatePatch]()
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		var p api.StatePatch
+		v := reflect.ValueOf(&p).Elem().Field(i)
+		switch f.Type.Kind() {
+		case reflect.Pointer:
+			v.Set(reflect.New(f.Type.Elem()))
+		case reflect.Map:
+			m := reflect.MakeMap(f.Type)
+			m.SetMapIndex(reflect.New(f.Type.Key()).Elem(), reflect.New(f.Type.Elem()).Elem())
+			v.Set(m)
+		default:
+			t.Fatalf("%s: a %s field", f.Name, f.Type.Kind())
+		}
+		if got := patchesGlobal(p); got == folders[f.Name] {
+			t.Errorf("%s: patchesGlobal = %v", f.Name, got)
+		}
 	}
 }

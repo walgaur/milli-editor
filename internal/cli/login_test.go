@@ -24,7 +24,7 @@ func answering(answers ...string) (*prompter, *bytes.Buffer) {
 
 func testStore(t *testing.T) *settings.Store {
 	t.Helper()
-	s, err := settings.NewStore(t.TempDir(), nil)
+	s, err := settings.NewStore(t.TempDir(), t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestSetupDefaults(t *testing.T) {
 	if _, err := runCLI(t, "serve"); err != errNotSetUp {
 		t.Fatalf("serve before setup: %v", err)
 	}
-	store, _ := settings.NewStore(dir+"/milli", nil)
+	store, _ := settings.NewStore(dir+"/milli", dir+"/state", nil)
 	// A domain in config.toml needs a password: --defaults (no password) refuses.
 	_ = store.UpdateConfig(func(c *settings.Config) error {
 		c.Port, c.Host, c.PublicURL = 8080, "0.0.0.0", "https://milli.example.com"

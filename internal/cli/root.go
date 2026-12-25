@@ -38,7 +38,11 @@ func (a *app) store() (*settings.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return settings.NewStore(dir, a.langs.DefaultFlags())
+	stateDir, err := settings.DefaultStateDir()
+	if err != nil {
+		return nil, err
+	}
+	return settings.NewStore(dir, stateDir, a.langs.DefaultFlags())
 }
 
 // Execute runs the CLI and returns the process exit code.

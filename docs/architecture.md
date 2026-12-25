@@ -16,7 +16,7 @@ Milli is one Go program, `milli`, and one web page written in TypeScript (`web/`
 - **`milli serve`** (also plain `milli`) is the server. There is one per user. It listens on `127.0.0.1:7070` by default, serves the page and the API, runs programs, and owns the terminals. It can run in a terminal or as a systemd user service (`milli service install`).
 - **The page** is the editor. It loads its data over the API, gets everything that happens (run output, file changes, git status, system usage) on a single event stream, and talks to each terminal over a WebSocket.
 - **`milli tray`** is optional. It puts an icon in the desktop's top bar. It finds the server through its lock file and talks to it over the same API.
-- **Other commands** (`setup`, `url`, `config`, `password`, `signout`, `lang`, `service`) read the same files in `~/.config/milli` and never need the server to be running. `setup` and `config set` restart a running server when where it listens changes (SIGUSR1).
+- **Other commands** (`setup`, `url`, `config`, `password`, `signout`, `lang`, `service`) read the same files in `~/.config/milli` (and `~/.local/state/milli`) and never need the server to be running. `setup` and `config set` restart a running server when where it listens changes (SIGUSR1).
 
 Milli is Linux-only.
 
@@ -62,7 +62,7 @@ flowchart TD
 | | `testcases` | Each file's test cases: in the open folder (`.milli/tests/<file>.toml`), or for the temporary files in `~/.local/share/milli/cases`. |
 | | `git` | Which files changed since the last commit; a file's committed version. |
 | | `terminal` | Shells on pseudo-terminals, and their WebSocket protocol. |
-| | `settings` | The files in `~/.config/milli`: config, token, settings, state, the login and the session. Also the settings rules. |
+| | `settings` | The files in `~/.config/milli` (config, token, settings, the login) and `~/.local/state/milli` (state, each folder's file, the session). Also the settings rules. |
 | | `sysinfo` | CPU, memory and folder-size samples for the status bar. |
 | | `fonts` | The installed fonts, for the font pickers. |
 | Foundations | `api` | The contract with the page: request, response and event types. No logic. |
@@ -184,10 +184,11 @@ Milli stops reading the terminal while more than 2 MiB of output is unacknowledg
 |---|---|---|
 | `~/.config/milli/config.toml` | Port, host, public URL. Edited with `milli setup` or `milli config`. | `settings` |
 | `~/.config/milli/login.toml` | The password's hash (or `no_password`), the last "sign everyone out" mark. Written only by the CLI; Milli doesn't start without it. | `settings`, `auth` |
-| `~/.config/milli/session.toml` | The signed-in session (its id's hash), how the last one ended. Written only by the server. | `settings`, `auth` |
 | `~/.config/milli/settings.toml` | Every setting in the page's Settings. Can also be edited by hand. | `settings` |
-| `~/.config/milli/state.toml` | What Milli remembers: last folder, recent folders and their recent files (Quick Open), what's open in each, layout. | `settings` |
-| `~/.config/milli/stdin/*.toml` | Each open file's STDIN text, one file per recent folder (named by a hash of its path), saved one file's text at a time. | `settings` |
+| `~/.local/state/milli/state.toml` | What Milli remembers, but the folders' parts: last folder, recent folders, layout, the timer, the terminal. Not rewritten by a folder's change. | `settings` |
+| `~/.local/state/milli/folders/*.toml` | One per recent folder (named by a hash of its path; one for the temporary files): its recent files (Quick Open), open folders in Files, open files and their STDIN texts. A change in a folder writes only its file. | `settings` |
+| `~/.local/state/milli/session.toml` | The signed-in session (its id's hash), how the last one ended. Written only by the server. | `settings`, `auth` |
+| (older versions) | `state.toml`, `stdin/` and `session.toml` were in `~/.config/milli`; `settings.NewStore` moves them once (`legacy.go`). | `settings` |
 | `~/.config/milli/token` | The tray's access token, accepted only for its two requests from this machine. | `settings` |
 | `~/.config/milli/milli.lock`, `tray.lock` | One server and one tray per user. Locked with `flock`, so a lock dies with its process. | `instance` |
 | `<open folder>/.milli/tests/` | The folder's test cases, one TOML file per source file at the same path (`src/a.cpp` → `src/a.cpp.toml`). Hidden in the file tree and quick open; created by the first saved case, removed with the last. | `testcases` |

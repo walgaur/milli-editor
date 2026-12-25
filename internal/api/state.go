@@ -1,20 +1,22 @@
 package api
 
-// State is what Milli remembers between sessions: GET and PATCH /state, and the file
-// state.toml.
+// State is what Milli remembers between sessions: GET and PATCH /state. It's kept in the
+// state folder (~/.local/state/milli): state.toml, and a file per folder (folders/) for the
+// folders' parts (RecentFiles, ExpandedFolders, OpenFiles), so a change in one folder
+// writes only that folder's file.
 type State struct {
 	LastFolder string `json:"lastFolder" toml:"last_folder"` // "" = temporary files
 	// RecentFolders are opened folders, most recent first.
 	RecentFolders []string `json:"recentFolders" toml:"recent_folders"`
 	// RecentFiles are the files opened in each recent folder (by its path), most recent
 	// first, relative to it: Quick Open lists them before anything is typed.
-	RecentFiles map[string][]string `json:"recentFiles" toml:"recent_files"`
+	RecentFiles map[string][]string `json:"recentFiles" toml:"-"`
 	// ExpandedFolders are the folders shown open in Files in each recent folder (by its
 	// path), relative to it: a reload, or coming back later, shows the tree as it was.
-	ExpandedFolders map[string][]string `json:"expandedFolders" toml:"expanded_folders"`
+	ExpandedFolders map[string][]string `json:"expandedFolders" toml:"-"`
 	// OpenFiles is what was open in each recent folder (by its path; "" for the temporary
 	// files), so a reload, a restart or coming back to the folder brings it back.
-	OpenFiles map[string]OpenFiles `json:"openFiles" toml:"open_files"`
+	OpenFiles map[string]OpenFiles `json:"openFiles" toml:"-"`
 	// LanguageOverrides maps an absolute file path to a language id.
 	LanguageOverrides map[string]string `json:"languageOverrides" toml:"language_overrides"`
 	ExplorerWidth     int               `json:"explorerWidth" toml:"explorer_width"`

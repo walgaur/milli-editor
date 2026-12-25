@@ -115,7 +115,7 @@ func TestTokenCreatedOnce(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "milli")
 	var stores []*Store
 	for range 8 {
-		st, err := NewStore(dir, nil)
+		st, err := NewStore(dir, filepath.Join(dir, "state"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

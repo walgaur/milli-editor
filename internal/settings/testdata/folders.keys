@@ -1,0 +1,10 @@
+format 1
+expanded_folders []string
+folder string
+open table
+open.active string
+open.files []table
+open.files.case int
+open.files.path string
+recent_files []string
+stdin map[string]string
