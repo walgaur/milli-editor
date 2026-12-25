@@ -14,7 +14,7 @@ make build          # frontend + a self-contained binary at bin/milli
 | Command | What it does |
 |---|---|
 | `make dev` | Go API on :7070 (rebuilt on `.go` changes) + Vite on :5173 (hot reload). Open the link the Go server prints once (it sets the cookie), then use `http://localhost:5173` |
-| `make test` | `go test -race ./...`, the frontend typecheck and unit tests. Runner tests skip languages whose compiler is missing |
+| `make test` | `go test -race ./...`, the frontend typecheck and unit tests (needs gcc, for the race detector). A test whose compiler or tool is missing (a language, git, cgroups) skips; `MILLI_TEST_REQUIRE=all make test` fails it instead, as CI does (`all,-cgroups` takes one out; see `internal/testenv`) |
 | `make test-short` | The quick check while working: `go test -short ./...` (no race detector; real programs aren't compiled and run) |
 | `make e2e` | Builds, then drives the real `milli` in Chrome with Playwright (`web/e2e`) |
 | `make lint` | `gofmt`, `go vet`, staticcheck, `golangci-lint` if installed, and for the frontend Biome and knip (unused files, exports and dependencies) |
@@ -54,6 +54,7 @@ internal/terminal/    shells on pseudo-terminals and their WebSocket protocol
 internal/settings/    ~/.config/milli (config, token, settings + rules, login) and ~/.local/state/milli (state, folders, session)
 internal/auth/        signing in: the password's hash, the one session, taking it over
 internal/tomldoc/     format numbers of the saved TOML files; reading them key by key
+internal/testenv/     tests: skip what isn't installed, or fail where MILLI_TEST_REQUIRE requires it
 internal/sysinfo/     CPU, memory and folder-size samples for the status bar
 internal/fonts/       installed fonts, for the font pickers
 internal/instance/    one Milli per user (lock file) and where it listens

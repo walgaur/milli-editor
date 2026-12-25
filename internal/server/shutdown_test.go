@@ -19,6 +19,7 @@ import (
 	"milli/internal/runner"
 	"milli/internal/settings"
 	"milli/internal/terminal"
+	"milli/internal/testenv"
 	"milli/internal/toolchain"
 )
 
@@ -26,7 +27,7 @@ import (
 // terminal's shell are both gone once Serve returns (with the real runner and terminals).
 func TestShutdownStopsProgramsAndTerminals(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 not installed")
+		testenv.Need(t, "python3", "python3 not installed")
 	}
 	dir := t.TempDir()
 	s, _ := newTestServerWith(t, func(cfg *Config, store *settings.Store) {

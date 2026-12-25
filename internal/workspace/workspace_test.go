@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"milli/internal/api"
+	"milli/internal/testenv"
 )
 
 func newRoot(t *testing.T) string {
@@ -61,7 +62,7 @@ func TestResolve(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.needLink && !symlinks {
-				t.Skip("symlinks not supported")
+				testenv.Need(t, "symlinks", "symlinks not supported")
 			}
 			got, err := Resolve(root, tt.rel)
 			if tt.wantErr != nil {
@@ -189,7 +190,7 @@ func TestNamedPipeIsRefused(t *testing.T) {
 	root := newRoot(t)
 	f := Files{root: root}
 	if err := syscall.Mkfifo(filepath.Join(root, "main.cpp"), 0o644); err != nil {
-		t.Skip("no named pipes here:", err)
+		testenv.Need(t, "fifo", "no named pipes here: "+err.Error())
 	}
 	must(t, os.Link(filepath.Join(root, "main.cpp"), filepath.Join(root, "same.cpp"))) // written in place
 	for name, op := range map[string]func() error{

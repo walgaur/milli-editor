@@ -11,11 +11,12 @@ import (
 
 	"milli/internal/api"
 	"milli/internal/git"
+	"milli/internal/testenv"
 )
 
 func TestGitEndpoints(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
+		testenv.Need(t, "git", "git not installed")
 	}
 	base, root := newTestServer(t)
 	gitDo := func(args ...string) {

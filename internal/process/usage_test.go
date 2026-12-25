@@ -8,12 +8,14 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"milli/internal/testenv"
 )
 
 func TestUsageProbe(t *testing.T) {
 	py, err := exec.LookPath("python3")
 	if err != nil {
-		t.Skip("python3 not installed")
+		testenv.Need(t, "python3", "python3 not installed")
 	}
 	// ~60 MB resident and half a second of CPU, then it waits for its input to end.
 	script := "import sys, time\nx = bytearray(60_000_000)\nfor i in range(0, len(x), 4096): x[i] = 1\n" +

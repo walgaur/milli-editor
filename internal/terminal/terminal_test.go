@@ -18,13 +18,15 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"milli/internal/testenv"
 )
 
 func shell(t *testing.T) []string {
 	t.Helper()
 	sh, err := exec.LookPath("bash")
 	if err != nil {
-		t.Skip("bash not installed")
+		testenv.Need(t, "bash", "bash not installed")
 	}
 	// No rc files: a plain, predictable prompt.
 	return []string{sh, "--norc", "--noprofile"}
@@ -306,7 +308,7 @@ func TestShellThatEndsAtOnce(t *testing.T) {
 	m := NewManager()
 	sh, err := exec.LookPath("true")
 	if err != nil {
-		t.Skip("no true")
+		testenv.Need(t, "true", "no true")
 	}
 	for range 20 { // it must end before Start returns, which takes a few tries at most
 		if _, err := m.Start(Spec{Shell: []string{sh}, Dir: t.TempDir(), Cols: 80, Rows: 24}); err != nil {

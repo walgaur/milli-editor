@@ -15,6 +15,7 @@ import (
 	"milli/internal/language"
 	"milli/internal/process"
 	"milli/internal/settings"
+	"milli/internal/testenv"
 	"milli/internal/toolchain"
 )
 
@@ -52,7 +53,7 @@ func requireToolchain(t *testing.T, id string) {
 	}
 	def, _ := language.MustDefault().Get(id)
 	if !toolchain.NewDetector(time.Minute).Resolve(context.Background(), def, api.LanguageSettings{}).Available {
-		t.Skipf("%s toolchain not installed", id)
+		testenv.Need(t, id, id+" toolchain not installed")
 	}
 }
 
@@ -388,7 +389,7 @@ func TestRunUsesTheVersionPickedInSettings(t *testing.T) {
 	requireToolchain(t, "python")
 	python, err := exec.LookPath("python3")
 	if err != nil {
-		t.Skip("python3 not on PATH")
+		testenv.Need(t, "python3", "python3 not on PATH")
 	}
 	// A wrapper that marks its output, so the test can tell it ran instead of python3.
 	dir := t.TempDir()

@@ -15,12 +15,13 @@ import (
 	"milli/internal/address"
 	"milli/internal/api"
 	"milli/internal/terminal"
+	"milli/internal/testenv"
 )
 
 func TestTerminals(t *testing.T) {
 	sh, err := exec.LookPath("bash")
 	if err != nil {
-		t.Skip("bash not installed")
+		testenv.Need(t, "bash", "bash not installed")
 	}
 	t.Setenv("SHELL", sh)
 	base, _ := newTestServer(t)
@@ -137,7 +138,7 @@ func TestTerminals(t *testing.T) {
 // machine it works either way.
 func TestTerminalsOverRemoteAccess(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("no sh")
+		testenv.Need(t, "sh", "no sh")
 	}
 	t.Setenv("SHELL", "/bin/sh")
 	exposed := newServerWith(t, "")
@@ -175,7 +176,7 @@ func TestTerminalsOverRemoteAccess(t *testing.T) {
 // the terminals open here alone.
 func TestSavingSettingsKeepsTerminals(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("no sh")
+		testenv.Need(t, "sh", "no sh")
 	}
 	t.Setenv("SHELL", "/bin/sh")
 	s := newServerWith(t, "")
@@ -223,7 +224,7 @@ func TestSavingSettingsKeepsTerminals(t *testing.T) {
 // proxy_pass): the browser's Host or Origin still shows it isn't on this machine.
 func TestTerminalsThroughABareProxy(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("no sh")
+		testenv.Need(t, "sh", "no sh")
 	}
 	t.Setenv("SHELL", "/bin/sh")
 	s := newPasswordServer(t)

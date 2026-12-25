@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"milli/internal/api"
+	"milli/internal/testenv"
 )
 
 // testFolder is an open folder with the given (empty) source files, and its store.
@@ -362,7 +363,7 @@ func TestFolderNamedPipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := syscall.Mkfifo(filepath.Join(root, ".milli", "tests", "x.cpp.toml"), 0o644); err != nil {
-		t.Skip("no named pipes here:", err)
+		testenv.Need(t, "fifo", "no named pipes here: "+err.Error())
 	}
 	done := make(chan error, 1)
 	go func() {

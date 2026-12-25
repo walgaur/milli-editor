@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"milli/internal/testenv"
 )
 
 // A version program that leaves a child holding its output (a wrapper script that starts
@@ -32,7 +34,7 @@ func TestVersionChildHoldingOutput(t *testing.T) {
 func TestVersionTimeoutIsntKept(t *testing.T) {
 	sleep, err := exec.LookPath("sleep")
 	if err != nil {
-		t.Skip("no sleep")
+		testenv.Need(t, "sleep", "no sleep")
 	}
 	bin, home := isolate(t)
 	marker := filepath.Join(home, "slow-once")

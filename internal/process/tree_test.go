@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"milli/internal/testenv"
 )
 
 // runners are the two kinds of process tree. The cgroup one is skipped where cgroups
@@ -39,7 +41,7 @@ func needPython(t *testing.T) string {
 	t.Helper()
 	py, err := exec.LookPath("python3")
 	if err != nil {
-		t.Skip("python3 not installed")
+		testenv.Need(t, "python3", "python3 not installed")
 	}
 	return py
 }
@@ -75,7 +77,7 @@ func TestMemoryLimit(t *testing.T) {
 // run's process group).
 func TestStopKillsChildInItsOwnSession(t *testing.T) {
 	if _, err := exec.LookPath("setsid"); err != nil {
-		t.Skip("setsid not installed")
+		testenv.Need(t, "setsid", "setsid not installed")
 	}
 	for name, r := range runners(t) {
 		t.Run(name, func(t *testing.T) {
@@ -148,7 +150,7 @@ func TestTreeUsageAndCleanup(t *testing.T) {
 func TestRunCgroupNameTaken(t *testing.T) {
 	r := cgroupRunner()
 	if r == nil {
-		t.Skip("cgroups aren't available here")
+		testenv.Need(t, "cgroups", "cgroups aren't available here (a user systemd is needed)")
 	}
 	next := filepath.Join(r.cgroups.dir, fmt.Sprintf("run-%d", r.cgroups.runs.Load()+1))
 	if err := os.Mkdir(next, 0o755); err != nil {
@@ -170,7 +172,7 @@ func TestRunCgroupNameTaken(t *testing.T) {
 func TestRemoveCgroupWithProcesses(t *testing.T) {
 	r := cgroupRunner()
 	if r == nil {
-		t.Skip("cgroups aren't available here")
+		testenv.Need(t, "cgroups", "cgroups aren't available here (a user systemd is needed)")
 	}
 	dir := filepath.Join(r.cgroups.dir, fmt.Sprintf("leftover-%d", os.Getpid()))
 	if err := os.Mkdir(dir, 0o755); err != nil {

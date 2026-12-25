@@ -12,12 +12,13 @@ import (
 	"time"
 
 	"milli/internal/api"
+	"milli/internal/testenv"
 )
 
 func needGit(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
+		testenv.Need(t, "git", "git not installed")
 	}
 }
 

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"milli/internal/testenv"
 )
 
 const mib = 1 << 20
@@ -38,7 +40,7 @@ func TestPeakMemoryIsTheProgramsOwn(t *testing.T) {
 func TestPeakMemoryOfABigProgram(t *testing.T) {
 	py, err := exec.LookPath("python3")
 	if err != nil {
-		t.Skip("python3 not installed")
+		testenv.Need(t, "python3", "python3 not installed")
 	}
 	// 80 MB held briefly, then freed: the peak still counts it.
 	res, out := runMeasured(t, py, "-c", "x = bytearray(80_000_000)\nfor i in range(0, len(x), 4096): x[i] = 1\ndel x\nprint('ok')")

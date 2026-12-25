@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf16"
+
+	"milli/internal/testenv"
 )
 
 // nameRecord is one entry of a synthetic 'name' table.
@@ -193,11 +195,11 @@ func TestScanDedupesAndSkipsHidden(t *testing.T) {
 // On machines with fontconfig, the monospace families it reports should be found too.
 func TestScanMatchesFontconfig(t *testing.T) {
 	if _, err := exec.LookPath("fc-list"); err != nil {
-		t.Skip("fontconfig not installed")
+		testenv.Need(t, "fontconfig", "fontconfig not installed")
 	}
 	out, err := exec.Command("fc-list", ":spacing=mono", "family").Output()
 	if err != nil {
-		t.Skip("fc-list failed")
+		testenv.Need(t, "fontconfig", "fc-list failed")
 	}
 	found := map[string]bool{}
 	for _, f := range NewCatalog().List(true) {
