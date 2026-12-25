@@ -101,6 +101,7 @@ const (
 	StatusRuntimeError        = "runtime_error"
 	StatusStopped             = "stopped"
 	StatusMemoryLimitExceeded = "memory_limit_exceeded"
+	StatusTimeLimitExceeded   = "time_limit_exceeded"
 	StatusOutputLimitExceeded = "output_limit_exceeded"
 	StatusToolchainMissing    = "toolchain_missing"
 	StatusInvalidRequest      = "invalid_request"

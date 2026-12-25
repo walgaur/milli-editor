@@ -45,6 +45,10 @@ export const RULES = {
     "min": 16,
     "max": 1048576
   },
+  "timeLimitSec": {
+    "min": 0,
+    "max": 3600
+  },
   "outputLimitMB": {
     "min": 1,
     "max": 1024
@@ -109,6 +113,7 @@ export const DEFAULT_SETTINGS: Settings = {
   "languages": {},
   "limits": {
     "memoryLimitMB": 1024,
+    "timeLimitSec": 5,
     "outputLimitMB": 2
   },
   "terminal": {
@@ -253,8 +258,8 @@ export interface Field {
 }
 
 /** Where each setting is in the document; and those that are numbers, and on/off switches. */
-export type SettingPath = 'editor.fontSize' | 'editor.theme' | 'editor.colorThemes' | 'editor.wordWrap' | 'editor.tabSize' | 'editor.engine' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.fontFamily' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'editor.accent' | 'editor.statusBarHidden' | 'editor.uiFont' | 'editor.uiFontSize' | 'editor.autoSave' | 'editor.autoSaveDelay' | 'languages' | 'limits.memoryLimitMB' | 'limits.outputLimitMB' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.mode' | 'terminal.shell' | 'terminal.fontFamily' | 'terminal.fontSize' | 'terminal.colorTheme' | 'terminal.cursorStyle' | 'terminal.cursorBlink' | 'terminal.copyOnSelect' | 'terminal.scrollback' | 'access.signOutAfter' | 'keybindings';
-export type NumberPath = 'editor.fontSize' | 'editor.uiFontSize' | 'editor.autoSaveDelay' | 'limits.memoryLimitMB' | 'limits.outputLimitMB' | 'terminal.fontSize' | 'terminal.scrollback' | 'access.signOutAfter';
+export type SettingPath = 'editor.fontSize' | 'editor.theme' | 'editor.colorThemes' | 'editor.wordWrap' | 'editor.tabSize' | 'editor.engine' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.fontFamily' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'editor.accent' | 'editor.statusBarHidden' | 'editor.uiFont' | 'editor.uiFontSize' | 'editor.autoSave' | 'editor.autoSaveDelay' | 'languages' | 'limits.memoryLimitMB' | 'limits.timeLimitSec' | 'limits.outputLimitMB' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.mode' | 'terminal.shell' | 'terminal.fontFamily' | 'terminal.fontSize' | 'terminal.colorTheme' | 'terminal.cursorStyle' | 'terminal.cursorBlink' | 'terminal.copyOnSelect' | 'terminal.scrollback' | 'access.signOutAfter' | 'keybindings';
+export type NumberPath = 'editor.fontSize' | 'editor.uiFontSize' | 'editor.autoSaveDelay' | 'limits.memoryLimitMB' | 'limits.timeLimitSec' | 'limits.outputLimitMB' | 'terminal.fontSize' | 'terminal.scrollback' | 'access.signOutAfter';
 export type TogglePath = 'editor.wordWrap' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.cursorBlink' | 'terminal.copyOnSelect';
 
 /** Every setting, in the order of the server's rules (a Go test checks none is missing). */
@@ -365,6 +370,12 @@ export const FIELDS: readonly Field[] = [
     "kind": "number",
     "min": 16,
     "max": 1048576
+  },
+  {
+    "path": "limits.timeLimitSec",
+    "kind": "number",
+    "min": 0,
+    "max": 3600
   },
   {
     "path": "limits.outputLimitMB",
@@ -479,6 +490,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -526,6 +538,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -573,6 +586,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -616,6 +630,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -669,6 +684,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -714,6 +730,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -759,6 +776,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1073741824,
+        "timeLimitSec": 0,
         "outputLimitMB": -1
       },
       "terminal": {
@@ -802,6 +820,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1048576,
+        "timeLimitSec": 0,
         "outputLimitMB": 1
       },
       "terminal": {
@@ -847,6 +866,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -890,6 +910,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -966,6 +987,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       },
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -1040,6 +1062,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       },
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -1085,6 +1108,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -1128,6 +1152,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -1173,6 +1198,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {
@@ -1216,6 +1242,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "languages": {},
       "limits": {
         "memoryLimitMB": 1024,
+        "timeLimitSec": 5,
         "outputLimitMB": 2
       },
       "terminal": {

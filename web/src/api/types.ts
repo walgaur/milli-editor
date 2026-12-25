@@ -487,6 +487,7 @@ export type RunStatus =
   | 'runtime_error'
   | 'stopped'
   | 'memory_limit_exceeded'
+  | 'time_limit_exceeded'
   | 'output_limit_exceeded'
   | 'toolchain_missing'
   | 'invalid_request'

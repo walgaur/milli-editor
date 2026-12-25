@@ -21,6 +21,7 @@ const STATUS_LABELS: Record<RunStatus, { label: string; tone: Tone }> = {
   runtime_error: { label: 'Runtime error', tone: 'error' },
   stopped: { label: 'Stopped', tone: 'muted' },
   memory_limit_exceeded: { label: 'Memory limit exceeded', tone: 'error' },
+  time_limit_exceeded: { label: 'Time limit exceeded', tone: 'error' },
   output_limit_exceeded: { label: 'Output limit exceeded', tone: 'warn' },
   toolchain_missing: { label: 'Not found', tone: 'warn' },
   invalid_request: { label: 'Cannot run', tone: 'warn' },

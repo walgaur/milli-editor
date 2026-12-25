@@ -187,6 +187,13 @@ export const SETTINGS = {
     hint: 'A file renamed, moved or deleted outside Milli (in a terminal, with git) leaves its test cases behind. Give them to a file, or delete them.',
     keywords: 'orphans lost missing renamed moved deleted test cases tests .milli',
   }),
+  timeLimit: number('limits.timeLimitSec', 's', {
+    tab: 'running',
+    label: 'Time limit (seconds)',
+    quickLabel: 'Time limit',
+    hint: 'Stops a program that runs longer, in Input and Tests; not in Console, where it may be waiting for you. 0: no limit.',
+    keywords: 'timeout tle time limit exceeded infinite loop slow limits',
+  }),
   memoryLimit: number('limits.memoryLimitMB', 'MB', {
     tab: 'running',
     label: 'Memory limit (MB)',

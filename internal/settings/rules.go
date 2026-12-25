@@ -35,6 +35,7 @@ type RuleSet struct {
 	StatusItemID  string   `json:"statusItemId"`  // pattern of a status bar item id
 	MaxStatusHide int      `json:"maxStatusHidden"`
 	MemoryLimitMB Range    `json:"memoryLimitMB"`
+	TimeLimitSec  Range    `json:"timeLimitSec"` // 0 = none
 	OutputLimitMB Range    `json:"outputLimitMB"`
 	SignOutAfter  Range    `json:"signOutAfter"` // minutes without use (with a password)
 
@@ -70,6 +71,7 @@ var Rules = RuleSet{
 	StatusItemID:  `^[a-z][a-z-]{0,31}$`,
 	MaxStatusHide: 32,
 	MemoryLimitMB: Range{16, 1 << 20},
+	TimeLimitSec:  Range{0, 3600},
 	OutputLimitMB: Range{1, 1024},
 	SignOutAfter:  Range{5, 1440},
 
@@ -97,12 +99,13 @@ var (
 
 // Defaults of settings that aren't simply the zero value.
 const (
-	defaultFontSize   = 14        // the editor's and the terminal's
-	defaultUIFontSize = 13        // the app's own text: what the UI is drawn at
-	defaultAccent     = "#7c8cff" // a soft periwinkle
-	defaultMemoryMB   = 1024
-	defaultOutputMB   = 2
-	defaultScrollback = 5000
+	defaultFontSize     = 14        // the editor's and the terminal's
+	defaultUIFontSize   = 13        // the app's own text: what the UI is drawn at
+	defaultAccent       = "#7c8cff" // a soft periwinkle
+	defaultMemoryMB     = 1024
+	defaultOutputMB     = 2
+	defaultTimeLimitSec = 5 // seconds: a stuck program stops, a slow Python one still finishes
+	defaultScrollback   = 5000
 	// DefaultAutoSaveDelay is how long after the last change a file is saved (milliseconds).
 	DefaultAutoSaveDelay = 1000
 	// DefaultSignOutAfter is how many minutes without use sign a browser out (with a password).
@@ -148,7 +151,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			AutoSaveDelay:   DefaultAutoSaveDelay,
 		},
 		Languages: langs,
-		Limits:    api.LimitSettings{MemoryLimitMB: defaultMemoryMB, OutputLimitMB: defaultOutputMB},
+		Limits:    api.LimitSettings{MemoryLimitMB: defaultMemoryMB, TimeLimitSec: defaultTimeLimitSec, OutputLimitMB: defaultOutputMB},
 		Terminal:  DefaultTerminal(),
 		Access:    api.AccessSettings{SignOutAfter: DefaultSignOutAfter},
 		// Keybindings holds only the shortcuts the user changed; the defaults live with the
@@ -272,6 +275,7 @@ var rules = []rule{
 	number("editor.autoSaveDelay", Rules.AutoSaveDelay, func(s *api.Settings) *int { return &s.Editor.AutoSaveDelay }),
 	languagesRule,
 	number("limits.memoryLimitMB", Rules.MemoryLimitMB, func(s *api.Settings) *int { return &s.Limits.MemoryLimitMB }),
+	number("limits.timeLimitSec", Rules.TimeLimitSec, func(s *api.Settings) *int { return &s.Limits.TimeLimitSec }),
 	number("limits.outputLimitMB", Rules.OutputLimitMB, func(s *api.Settings) *int { return &s.Limits.OutputLimitMB }),
 	toggle("terminal.enabled"),
 	toggle("terminal.allowRemote"),

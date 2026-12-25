@@ -117,6 +117,7 @@ export class SettingsView {
     ]);
     this.addPane('running', [
       this.setting(SETTINGS.testCases, this.c.testCasesToggle()),
+      this.setting(SETTINGS.timeLimit),
       this.setting(SETTINGS.memoryLimit),
       this.setting(SETTINGS.outputLimit),
       orphanCasesBlock(),

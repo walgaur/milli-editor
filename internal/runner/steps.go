@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"milli/internal/api"
 	"milli/internal/language"
@@ -24,6 +26,9 @@ const (
 	// the memory there is). Not the run's own limit: a judge-like 256 MB would be too little
 	// for compiling, say, bits/stdc++.h.
 	compileMemoryMax = 2 << 30
+	// compileTimeMax stops a compiler that never finishes (the run's own time limit is for
+	// the program).
+	compileTimeMax = 60 * time.Second
 )
 
 // execution is one run's resolved inputs.
@@ -100,7 +105,9 @@ func (r *Runner) compile(ctx context.Context, x execution, vars language.Vars, e
 	cw := out.writer(x.obs, StreamCompile)
 	watch, done := r.track(x.req.id, api.PhaseCompiling, compileMemoryMax)
 	defer done()
-	pr, err := r.proc.Run(ctx, process.Spec{
+	compileCtx, timedOut, stopTimer := timeLimit(ctx, compileTimeMax)
+	defer stopTimer()
+	pr, err := r.proc.Run(compileCtx, process.Spec{
 		Args:             args,
 		Dir:              x.dir,
 		Env:              env,
@@ -117,6 +124,10 @@ func (r *Runner) compile(ctx context.Context, x execution, vars language.Vars, e
 	}
 	res := api.RunResult{CompileTimeMs: ptr(pr.Duration.Milliseconds())}
 	switch {
+	case pr.Killed && timedOut.Load():
+		res.Status = api.StatusTimeLimitExceeded
+		res.Message = fmt.Sprintf("The compiler ran for more than %d seconds and was stopped.", int(compileTimeMax.Seconds()))
+		return false, res
 	case pr.Killed:
 		res.Status, res.Message = api.StatusStopped, "Stopped during compilation."
 		return false, res
@@ -154,7 +165,14 @@ func (r *Runner) runCases(ctx context.Context, x execution, args, env []string, 
 
 // runProgram runs the program once under the run's limits.
 func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string, stdin io.Reader) api.RunResult {
-	runCtx, cancel := context.WithCancel(ctx)
+	// The time limit, but not in the console: there the program may be waiting for you.
+	limitTime := time.Duration(0)
+	if !x.req.Interactive {
+		limitTime = time.Duration(x.lim.TimeLimitSec) * time.Second
+	}
+	timedCtx, timedOut, stopTimer := timeLimit(ctx, limitTime)
+	defer stopTimer()
+	runCtx, cancel := context.WithCancel(timedCtx)
 	defer cancel()
 	out := newBudget(int64(x.lim.OutputLimitMB)*mb, cancel) // too much output stops it
 
@@ -197,6 +215,9 @@ func (r *Runner) runProgram(ctx context.Context, x execution, args, env []string
 	case res.Truncated:
 		res.Status = api.StatusOutputLimitExceeded
 		res.Message = fmt.Sprintf("Output limit of %d MB reached; the program was stopped.", x.lim.OutputLimitMB)
+	case pr.Killed && timedOut.Load(): // killed by the timer, not a program ending as it fired
+		res.Status = api.StatusTimeLimitExceeded
+		res.Message = fmt.Sprintf("Time limit of %d s exceeded; the program was stopped.", x.lim.TimeLimitSec)
 	case pr.Killed:
 		res.Status = api.StatusStopped
 	case pr.ExitCode != 0 && tail != nil && tail.endsWith(x.def.CompileFailedMarker):
@@ -283,4 +304,22 @@ func outputPath(dir, fileName string) string {
 		out = stem + "-bin"
 	}
 	return filepath.Join(dir, out)
+}
+
+// timeLimit is ctx, cancelled after limit (0 = no limit); timedOut tells whether that's
+// why it ended (not a Stop). Call stop when done.
+func timeLimit(ctx context.Context, limit time.Duration) (_ context.Context, timedOut *atomic.Bool, stop func()) {
+	timedOut = new(atomic.Bool)
+	if limit <= 0 {
+		return ctx, timedOut, func() {}
+	}
+	limited, cancel := context.WithCancel(ctx)
+	timer := time.AfterFunc(limit, func() {
+		timedOut.Store(true)
+		cancel()
+	})
+	return limited, timedOut, func() {
+		timer.Stop()
+		cancel()
+	}
 }

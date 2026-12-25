@@ -27,8 +27,12 @@ describe("the server's rules", () => {
   });
 
   it('clamp numbers into range, like the server', () => {
-    const s = normalizeSettings({ limits: { memoryLimitMB: 5_000_000, outputLimitMB: 0 }, editor: { fontSize: 99 } });
-    expect(s.limits).toEqual({ memoryLimitMB: MEMORY_LIMIT_MAX_MB, outputLimitMB: RULES.outputLimitMB.min });
+    const s = normalizeSettings({ limits: { memoryLimitMB: 5_000_000, timeLimitSec: 99_999, outputLimitMB: 0 }, editor: { fontSize: 99 } });
+    expect(s.limits).toEqual({
+      memoryLimitMB: MEMORY_LIMIT_MAX_MB,
+      timeLimitSec: RULES.timeLimitSec.max,
+      outputLimitMB: RULES.outputLimitMB.min,
+    });
     expect(s.editor.fontSize).toBe(RULES.fontSize.max);
   });
 

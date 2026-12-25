@@ -404,3 +404,46 @@ func TestRunCasesValidation(t *testing.T) {
 		}
 	}
 }
+
+// The time limit stops a program that runs too long (and the next case still runs); the
+// console has none, as the program may be waiting for input there.
+func TestTimeLimit(t *testing.T) {
+	requireToolchain(t, "python")
+	r := newTestRunner(t, func(s *api.Settings) { s.Limits.TimeLimitSec = 3 }) // room for a slow start on a busy machine
+	loop := "import sys\nif sys.stdin.read().strip() == 'loop':\n    while True:\n        pass\nprint('ok')\n"
+
+	res := runBuffered(r, context.Background(), Request{FileName: "loop.py", Content: loop, Stdin: "loop"})
+	if res.Status != api.StatusTimeLimitExceeded || res.RunTimeMs == nil || *res.RunTimeMs < 3000 || *res.RunTimeMs > 8000 {
+		t.Fatalf("plain run: %s after %v ms (%s)", res.Status, res.RunTimeMs, res.Message)
+	}
+	if res.Message != "Time limit of 3 s exceeded; the program was stopped." {
+		t.Errorf("message = %q", res.Message)
+	}
+
+	rec, done := startStream(t, r, context.Background(), Request{FileName: "loop.py", Content: loop, Cases: []string{"loop", "quick"}})
+	<-done
+	results := map[int]*api.RunResult{}
+	for _, e := range rec.events {
+		if e.Type == api.RunEventCaseResult {
+			results[*e.Case] = e.Result
+		}
+	}
+	if results[0] == nil || results[0].Status != api.StatusTimeLimitExceeded || results[1] == nil || results[1].Status != api.StatusSuccess {
+		t.Fatalf("cases: %+v, %+v", results[0], results[1])
+	}
+	if res := rec.result(); res == nil || res.Status != api.StatusSuccess {
+		t.Fatalf("overall: %+v", res)
+	}
+
+	// In the console a slow program isn't stopped, nor with no limit set.
+	slow := "import time\ntime.sleep(3.5)\nprint('done')\n"
+	rec, done = startStream(t, r, context.Background(), Request{FileName: "slow.py", Content: slow, Interactive: true})
+	<-done
+	if res := rec.result(); res == nil || res.Status != api.StatusSuccess {
+		t.Fatalf("console: %+v", res)
+	}
+	r = newTestRunner(t, func(s *api.Settings) { s.Limits.TimeLimitSec = 0 })
+	if res := runBuffered(r, context.Background(), Request{FileName: "slow.py", Content: slow}); res.Status != api.StatusSuccess {
+		t.Fatalf("no limit: %s", res.Status)
+	}
+}

@@ -106,5 +106,8 @@ type AccessSettings struct {
 // LimitSettings hold run limits.
 type LimitSettings struct {
 	MemoryLimitMB int `json:"memoryLimitMB" toml:"memory_limit_mb" comment:"16 to 1048576"`
+	// TimeLimitSec stops a program that runs longer (wall clock, not compiling), in the
+	// I/O tab and with test cases; never in the console, where it may wait for you.
+	TimeLimitSec  int `json:"timeLimitSec" toml:"time_limit_sec" comment:"seconds, 0 (none) to 3600; not in the console"`
 	OutputLimitMB int `json:"outputLimitMB" toml:"output_limit_mb" comment:"stdout and stderr together, 1 to 1024"`
 }

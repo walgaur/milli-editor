@@ -116,6 +116,11 @@ export interface LanguageSettings {
 /** LimitSettings hold run limits. */
 export interface LimitSettings {
   memoryLimitMB: number;
+  /**
+   * TimeLimitSec stops a program that runs longer (wall clock, not compiling), in the
+   * I/O tab and with test cases; never in the console, where it may wait for you.
+   */
+  timeLimitSec: number;
   outputLimitMB: number;
 }
 

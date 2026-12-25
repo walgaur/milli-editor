@@ -433,3 +433,23 @@ test('in a short Tests panel, a run brings its verdict into view', async ({ work
     await expect(page.locator(input)).toBeInViewport();
   }
 });
+
+test('a case that runs past the time limit is stopped as "Time limit exceeded"; the next one still runs', async ({
+  api,
+  workspace,
+  launch,
+}) => {
+  await api.settings((s) => {
+    s.limits.timeLimitSec = 1;
+  });
+  workspace.put('loop.py', "import sys\nif sys.stdin.read().strip() == 'loop':\n    while True:\n        pass\nprint('ok')\n");
+  workspace.put('.milli/tests/loop.py.toml', "[[case]]\ninput = 'loop'\n\n[[case]]\ninput = 'quick'\nexpected = 'ok'\n");
+  const page = await launch();
+  await openFile(page, 'loop.py');
+  await ioMode(page, 'tests');
+  await page.keyboard.press('Control+Enter');
+  await expect(pill(page, 1)).toHaveAttribute('data-verdict', 'error', { timeout: 15_000 });
+  await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'pass');
+  await pill(page, 1).click();
+  await expect(page.locator('.case-verdict')).toContainText('Time limit exceeded');
+});

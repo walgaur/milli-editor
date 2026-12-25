@@ -278,6 +278,11 @@ export const ITEMS: Item[] = [
   ),
   {
     kind: 'number',
+    ...texts(SETTINGS.timeLimit),
+    ...numberOf(SETTINGS.timeLimit),
+  },
+  {
+    kind: 'number',
     ...texts(SETTINGS.memoryLimit),
     ...numberOf(SETTINGS.memoryLimit),
   },
