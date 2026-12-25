@@ -1,4 +1,8 @@
 // Explorer panel: folder header actions, lazy file tree, inline create/rename, context menu, resize.
+//
+// The tree is a virtual list: the rows it would show are worked out as data (items), and only
+// the ones on screen (and a few around) are drawn, so a folder with 50,000 files scrolls as
+// smoothly as one with 5. Every row is the same height.
 import * as api from '../api/client';
 import { ErrorCode, type TreeEntry } from '../api/types';
 import { absolutePath, showToast, store } from '../state/appState';
@@ -32,6 +36,14 @@ import { workspaceInfo } from './workspaceHeader';
 const MIN_WIDTH = 160;
 const MAX_WIDTH = 640;
 const INDENT_PX = 12;
+/** Rows drawn above and below the ones on screen, so a quick scroll doesn't show blanks. */
+const OVERSCAN = 12;
+
+/** A row of the tree, before it's drawn. */
+type Item =
+  | { kind: 'entry'; entry: TreeEntry; depth: number }
+  | { kind: 'input'; depth: number; type: 'newFile' | 'newFolder' }
+  | { kind: 'loading'; depth: number };
 
 /** What the inline name input is doing, if anything. */
 type InlineEdit = { kind: 'newFile' | 'newFolder'; dir: string } | { kind: 'rename'; path: string; type: TreeEntry['type'] };
@@ -52,6 +64,11 @@ export function mountExplorer(parent: HTMLElement): void {
     ]),
   ]);
   const tree = h('div', { class: 'tree', attrs: { role: 'tree', tabindex: '-1' } });
+  // The list's full height (so the scrollbar is right), and the rows drawn, moved to where
+  // they belong in it.
+  const listBody = h('div', { class: 'tree-body' });
+  const listWindow = h('div', { class: 'tree-window' });
+  listBody.append(listWindow);
   const panel = h('aside', { class: 'explorer card' }, [header, info, tree]);
   const handle = h('div', { class: 'resize-handle resize-x', attrs: { 'aria-hidden': 'true' } });
   parent.append(panel, handle);
@@ -64,6 +81,14 @@ export function mountExplorer(parent: HTMLElement): void {
   let rendering = false;
   /** Directory selected by the last click (target of header "New File/Folder"). */
   let selectedDir = '';
+
+  /** The rows the tree shows (all of them, on screen or not), and how tall one is. */
+  let items: Item[] = [];
+  let rowHeight = 28;
+  /** The row last focused (a click), focused again when it's drawn again. */
+  let focusedPath: string | null = null;
+  /** The frame a scroll asked to draw in. */
+  let painting = 0;
 
   function targetDir(): string {
     return selectedDir;
@@ -109,22 +134,15 @@ export function mountExplorer(parent: HTMLElement): void {
       edit = null;
     },
   );
-  /** The file rows on screen, and the one marked as the active file. */
-  const fileRows = new Map<string, HTMLElement>();
-  let marked: string | null = null;
   store.select(
     (s) => [s.tree, s.languages, s.overrides] as const,
     () => render(),
     (a, b) => a.every((v, i) => v === b[i]),
   );
-  // Switching tabs only moves the highlight: no need to build the tree again.
+  // Switching tabs moves the highlight: only the rows on screen are drawn again.
   store.select(
     (s) => s.activePath,
-    (path) => {
-      if (marked !== null) fileRows.get(marked)?.classList.remove('active');
-      if (path !== null) fileRows.get(path)?.classList.add('active');
-      marked = path;
-    },
+    () => paint(),
   );
   // Changes since the last commit (git): coloured names, a letter, a dot on folders.
   gitStore.select(
@@ -145,37 +163,91 @@ export function mountExplorer(parent: HTMLElement): void {
     },
   );
 
+  /** Works out the rows again (the tree changed), and draws the ones on screen. */
   function render(): void {
-    const hadFocus = document.activeElement === input;
-    rendering = true;
     const { tree: state, workspace } = store.get();
-    clearChildren(tree);
-    fileRows.clear();
-    marked = store.get().activePath;
-    if (!workspace) {
-      rendering = false;
+    items = [];
+    if (workspace) {
+      if (edit && edit.kind !== 'rename' && edit.dir === '') items.push({ kind: 'input', depth: 0, type: edit.kind });
+      const rootEntries = state.children[''];
+      if (rootEntries) for (const entry of rootEntries) addEntry(entry, 0);
+      else items.push({ kind: 'loading', depth: 0 });
+    }
+    const empty = !!workspace && state.children['']?.length === 0 && !edit;
+    if (empty) {
+      tree.replaceChildren(h('div', { class: 'tree-empty', text: 'This folder is empty. Use New File to start.' }));
       return;
     }
-    if (edit && edit.kind !== 'rename' && edit.dir === '') tree.append(inputRow(0, edit.kind));
-    const rootEntries = state.children[''];
-    if (rootEntries) {
-      for (const entry of rootEntries) appendEntry(entry, 0);
-      if (rootEntries.length === 0 && !edit) {
-        tree.append(h('div', { class: 'tree-empty', text: 'This folder is empty. Use New File to start.' }));
-      }
-    } else {
-      tree.append(h('div', { class: 'tree-empty', text: 'Loading…' }));
-    }
-    if (hadFocus) input.focus();
-    rendering = false;
+    if (listBody.parentNode !== tree) tree.replaceChildren(listBody);
+    paint();
   }
 
-  function appendEntry(entry: TreeEntry, depth: number): void {
+  function addEntry(entry: TreeEntry, depth: number): void {
+    const state = store.get().tree;
+    items.push({ kind: 'entry', entry, depth });
+    if (entry.type !== 'dir' || state.expanded[entry.path] !== true) return;
+    if (edit && edit.kind !== 'rename' && edit.dir === entry.path) items.push({ kind: 'input', depth: depth + 1, type: edit.kind });
+    const children = state.children[entry.path];
+    if (children) for (const child of children) addEntry(child, depth + 1);
+    else items.push({ kind: 'loading', depth: depth + 1 });
+  }
+
+  /** Draws the rows on screen (and OVERSCAN around them), where they belong in the list. */
+  function paint(): void {
+    if (listBody.parentNode !== tree) return;
+    const hadFocus = document.activeElement === input;
+    const focusedRow = tree.contains(document.activeElement) && document.activeElement !== input;
+    rendering = true;
+    const top = Math.max(0, tree.scrollTop - listBody.offsetTop);
+    const start = Math.max(0, Math.floor(top / rowHeight) - OVERSCAN);
+    const end = Math.min(items.length, Math.ceil((top + tree.clientHeight) / rowHeight) + OVERSCAN);
+    listBody.style.height = `${items.length * rowHeight}px`;
+    listWindow.style.transform = `translateY(${start * rowHeight}px)`;
+    clearChildren(listWindow);
+    for (let i = start; i < end; i++) listWindow.append(drawItem(items[i]));
+    if (hadFocus) input.focus();
+    else if (focusedRow && focusedPath !== null) listWindow.querySelector<HTMLElement>(`[data-path="${CSS.escape(focusedPath)}"]`)?.focus();
+    rendering = false;
+    // The rows' height follows the UI size: measured from a drawn row, and drawn again if it
+    // wasn't what the list was laid out with.
+    const drawn = listWindow.firstElementChild;
+    const measured = drawn instanceof HTMLElement ? drawn.offsetHeight : 0;
+    if (measured > 0 && measured !== rowHeight) {
+      rowHeight = measured;
+      paint();
+    }
+  }
+
+  tree.addEventListener('scroll', () => {
+    cancelAnimationFrame(painting);
+    painting = requestAnimationFrame(paint);
+  });
+  new ResizeObserver(() => paint()).observe(tree);
+
+  /** Scrolls so that the item at index is on screen (a new file's or rename's box). */
+  function scrollToItem(index: number): void {
+    if (index < 0) return;
+    const rowTop = listBody.offsetTop + index * rowHeight;
+    if (rowTop < tree.scrollTop) tree.scrollTop = rowTop;
+    else if (rowTop + rowHeight > tree.scrollTop + tree.clientHeight) tree.scrollTop = rowTop + rowHeight - tree.clientHeight;
+    paint();
+  }
+
+  function drawItem(item: Item): HTMLElement {
+    if (item.kind === 'input') return inputRow(item.depth, item.type);
+    if (item.kind === 'loading') {
+      const row = h('div', { class: 'tree-empty nested tree-loading', text: 'Loading…' });
+      row.style.paddingLeft = `${36 + (item.depth - 1) * INDENT_PX}px`;
+      return row;
+    }
+    return entryRow(item.entry, item.depth);
+  }
+
+  function entryRow(entry: TreeEntry, depth: number): HTMLElement {
     const { tree: state, activePath } = store.get();
     const isDir = entry.type === 'dir';
     const expanded = isDir && state.expanded[entry.path] === true;
     const renaming = edit?.kind === 'rename' && edit.path === entry.path;
-
     // Git: a file's letter, or a dot on a folder with changes inside.
     const showGit = store.get().settings.editor.gitChanges && gitStore.get().repo;
     const gitFolderNew = isDir && showGit && gitCode(`${entry.path}/`) === 'U';
@@ -219,10 +291,13 @@ export function mountExplorer(parent: HTMLElement): void {
       ],
     );
     row.style.paddingLeft = `${8 + depth * INDENT_PX}px`;
-    if (!isDir) fileRows.set(entry.path, row);
+    row.dataset.path = entry.path;
 
     if (!renaming) {
       if (name) marqueeOnHover(row, name);
+      row.addEventListener('focus', () => {
+        focusedPath = entry.path;
+      });
       row.addEventListener('click', () => {
         if (isDir) {
           selectedDir = entry.path;
@@ -244,14 +319,7 @@ export function mountExplorer(parent: HTMLElement): void {
         else if (e.key === 'Enter') row.click();
       });
     }
-    tree.append(row);
-
-    if (expanded) {
-      if (edit && edit.kind !== 'rename' && edit.dir === entry.path) tree.append(inputRow(depth + 1, edit.kind));
-      const children = state.children[entry.path];
-      if (children) for (const child of children) appendEntry(child, depth + 1);
-      else tree.append(h('div', { class: 'tree-empty nested', text: 'Loading…' }));
-    }
+    return row;
   }
 
   function inputWithError(): HTMLElement {
@@ -289,6 +357,10 @@ export function mountExplorer(parent: HTMLElement): void {
     input.title = next.kind === 'rename' ? '' : `Creates it in ${fileLocation(next.dir)}`;
     setInputError(null);
     render();
+    // The box may be off screen (a folder far down): scroll to it, so it's drawn and focused.
+    scrollToItem(
+      items.findIndex((it) => (next.kind === 'rename' ? it.kind === 'entry' && it.entry.path === next.path : it.kind === 'input')),
+    );
     input.focus();
     if (next.kind === 'rename') {
       // Select the name without its extension, like most editors.

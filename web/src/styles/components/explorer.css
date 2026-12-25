@@ -78,10 +78,32 @@
 }
 
 .tree {
+  position: relative; /* the list is measured from it */
   flex: 1;
   overflow: auto;
   padding: 2px 8px 24px;
   outline: none;
+}
+
+/* A virtual list (explorer.ts): the body is as tall as every row would be, and holds only
+   the rows on screen, moved to where they belong. */
+.tree-body {
+  position: relative;
+}
+
+.tree-window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+/* A folder still loading: a row like the others (every row is the same height). */
+.tree-loading {
+  display: flex;
+  align-items: center;
+  height: calc(28px + var(--ui-grow));
+  padding-block: 0;
 }
 
 .tree-row {
