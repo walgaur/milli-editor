@@ -525,6 +525,11 @@ export interface About {
   issues: string;
 }
 
+/** GET /diagnostics: what Copy diagnostics puts on the clipboard for a bug report. */
+export interface Diagnostics {
+  text: string;
+}
+
 export interface Workspace {
   root: string;
   name: string;

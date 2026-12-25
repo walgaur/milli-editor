@@ -130,6 +130,8 @@ type Config struct {
 	Log    *slog.Logger
 	// About is what GET /about answers: the version, how it was built, who made it.
 	About api.About
+	// Diagnostics is what GET /diagnostics answers (Copy diagnostics); nil: little.
+	Diagnostics func(ctx context.Context) string
 }
 
 // Server is milli's HTTP server.

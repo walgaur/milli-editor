@@ -121,6 +121,15 @@ test('About Milli: who made it and how it was built, in Settings and from Ctrl+K
   await expect(block).toContainText(about.builtBy);
   await expect(block).toContainText('Gaurav Aggarwal');
   await expect(block.locator('a', { hasText: 'issues' })).toHaveAttribute('href', about.issues);
+
+  // Copy diagnostics: what a bug report needs, on the clipboard.
+  await app.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await block.getByRole('button', { name: 'Copy diagnostics' }).click();
+  await expect(app.locator('.toast')).toContainText('Diagnostics copied');
+  const copied = await app.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain(`Milli ${about.version}`);
+  expect(copied).toMatch(/\nSystem: .*, kernel /);
+  expect(copied).toMatch(/\nLanguages:\n {2}\w+: /);
 });
 
 test('the folders open in Files stay open after a reload; a folder gone since is dropped', async ({ api, workspace: ws, launch }) => {

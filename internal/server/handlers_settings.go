@@ -12,6 +12,13 @@ func (s *Server) about(*http.Request) (api.About, error) {
 	return s.cfg.About, nil
 }
 
+func (s *Server) diagnostics(r *http.Request) (api.Diagnostics, error) {
+	if s.cfg.Diagnostics == nil {
+		return api.Diagnostics{Text: "Milli " + s.cfg.About.Version + "\n"}, nil
+	}
+	return api.Diagnostics{Text: s.cfg.Diagnostics(r.Context())}, nil
+}
+
 // languages lists the languages with their compilers or interpreters; ?refresh=1 looks
 // for them again (the refresh button by the version).
 func (s *Server) languages(r *http.Request) ([]api.Language, error) {

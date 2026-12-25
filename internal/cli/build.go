@@ -15,6 +15,7 @@ import (
 	"milli/internal/process"
 	"milli/internal/runner"
 	"milli/internal/server"
+	"milli/internal/service"
 	"milli/internal/settings"
 	"milli/internal/sysinfo"
 	"milli/internal/terminal"
@@ -47,15 +48,16 @@ func (p *parts) close() {
 
 // build makes every part of Milli and wires them together (see docs/architecture.md).
 // On an error, what was built so far is still closed by parts.close.
-func (a *app) build(store *settings.Store, at instance.Address, webDir string, log *slog.Logger) (*parts, error) {
+func (a *app) build(store *settings.Store, at instance.Address, webDir string, log *slog.Logger, recent *recentLog) (*parts, error) {
 	p := &parts{}
 
 	detector := toolchain.NewDetector(toolchainCacheTTL)
+	proc := process.NewRunner(process.Options{Cgroups: true, Log: log})
 	run, err := runner.New(runner.Config{
 		Languages: a.langs,
 		Detector:  detector,
 		Settings:  store,
-		Process:   process.NewRunner(process.Options{Cgroups: true, Log: log}),
+		Process:   proc,
 	})
 	if err != nil {
 		return p, err
@@ -114,22 +116,38 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	p.closers = append(p.closers, func() { stop(); sessions.Close() })
 
 	terminals := terminal.NewManager()
+	languages := toolchain.NewCatalog(a.langs, detector, languageSettings(store))
+	diag := diagnostics{
+		about:     a.about,
+		inService: service.InService(),
+		cgroups:   proc.UsesCgroups,
+		languages: languages.List,
+		problem: func() string {
+			st, err := store.Settings()
+			if err != nil {
+				return err.Error()
+			}
+			return st.Problem
+		},
+		recent: recent,
+	}
 	p.server = server.New(server.Config{
-		PublicURL: at.Public,
-		Token:     store.CurrentToken,
-		Auth:      sessions,
-		Languages: toolchain.NewCatalog(a.langs, detector, languageSettings(store)),
-		Settings:  store,
-		Runner:    run,
-		System:    sysinfo.NewSampler(ws.Root, ws.Events),
-		Runs:      run.Feed(),
-		Terminals: terminals,
-		Git:       tracker,
-		Workspace: ws,
-		Fonts:     fonts.NewCatalog(),
-		WebUI:     ui,
-		Log:       log,
-		About:     a.about,
+		PublicURL:   at.Public,
+		Token:       store.CurrentToken,
+		Auth:        sessions,
+		Languages:   languages,
+		Settings:    store,
+		Runner:      run,
+		System:      sysinfo.NewSampler(ws.Root, ws.Events),
+		Runs:        run.Feed(),
+		Terminals:   terminals,
+		Git:         tracker,
+		Workspace:   ws,
+		Fonts:       fonts.NewCatalog(),
+		WebUI:       ui,
+		Log:         log,
+		About:       a.about,
+		Diagnostics: diag.text,
 	})
 	// A build or `dnf upgrade` running in a terminal would end with Milli: wait for it too.
 	p.idle = func() bool { return run.Running() == 0 && terminals.Busy() == 0 }

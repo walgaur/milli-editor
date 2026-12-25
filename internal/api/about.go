@@ -18,6 +18,12 @@ type About struct {
 	Issues   string `json:"issues"`
 }
 
+// Diagnostics is GET /diagnostics: what Copy diagnostics (About) puts on the clipboard for a
+// bug report: the build, the system, the languages found, the latest warnings and errors.
+type Diagnostics struct {
+	Text string `json:"text"`
+}
+
 // BuildLine says how this copy was built: "Fedora COPR, from commit 1a2b3c4 (2026-12-09)".
 func (a About) BuildLine() string {
 	s := a.BuiltBy

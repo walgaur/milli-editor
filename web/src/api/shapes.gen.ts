@@ -23,6 +23,7 @@ export type Shapes = [
   Match<Same<Keys<Inner<T.SystemStats['cpu']>>, 'cores' | 'load1' | 'percent'>>, // api.CPUStats
   Match<Same<Keys<T.CaseHeights>, 'expected' | 'input' | 'note'>>, // api.CaseHeights
   Match<Same<Keys<T.CasePanel>, 'cardFolded' | 'cardHeight' | 'resultFolded'>>, // api.CasePanel
+  Match<Same<Keys<T.Diagnostics>, 'text'>>, // api.Diagnostics
   Match<Same<Keys<T.ErrorBody>, 'error'>>, // api.ErrorBody
   Match<Same<Keys<T.ErrorDetail>, 'code' | 'message' | 'paths'>>, // api.ErrorDetail
   Match<Same<Keys<T.FSEvent>, 'path' | 'type'>>, // api.FSEvent

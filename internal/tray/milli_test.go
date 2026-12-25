@@ -131,3 +131,19 @@ func TestReapIfMine(t *testing.T) {
 		}
 	}
 }
+
+// Starting again keeps the last run's log as serve.log.1 (it may say why that one stopped).
+func TestKeepLastLog(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "serve.log")
+	keepLastLog(log) // none yet
+	if err := os.WriteFile(log, []byte("panic: the last run\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keepLastLog(log)
+	if data, _ := os.ReadFile(log + ".1"); string(data) != "panic: the last run\n" {
+		t.Fatalf("serve.log.1 = %q", data)
+	}
+	if _, err := os.Stat(log); !os.IsNotExist(err) {
+		t.Fatal("serve.log is still there")
+	}
+}

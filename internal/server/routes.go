@@ -23,6 +23,7 @@ func (s *Server) routes() http.Handler {
 
 	// About, languages, fonts, settings and what Milli remembers (handlers_settings.go).
 	route("GET /about", answer(s.about))
+	route("GET /diagnostics", answer(s.diagnostics))
 	route("GET /languages", answer(s.languages))
 	route("GET /fonts", answer(s.fonts))
 	route("GET /settings", answer(s.getSettings))
@@ -103,7 +104,7 @@ func (s *Server) routes() http.Handler {
 	// Every request: without a password, only this machine's user who runs Milli gets in
 	// from this machine, and the Host can't be another site's name (DNS rebinding); a
 	// cross-origin request is refused; browsers get the security headers.
-	return s.securityHeaders(s.onlyMe(s.checkHost(s.checkOrigin(root))))
+	return s.logRequests(s.securityHeaders(s.onlyMe(s.checkHost(s.checkOrigin(root)))))
 }
 
 // allowedMethods lists the methods that have a route for r's path (GET brings HEAD).

@@ -4,6 +4,7 @@ import type {
   Board,
   BoardVersion,
   BrowseResult,
+  Diagnostics,
   ErrorBody,
   FileContent,
   FileList,
@@ -168,6 +169,10 @@ function query(params: Record<string, string>): string {
 /** What Milli is, its version and build, who made it. */
 export function getAbout(): Promise<About> {
   return request('GET', '/about');
+}
+
+export function getDiagnostics(): Promise<Diagnostics> {
+  return request('GET', '/diagnostics');
 }
 
 /** What signing in needs, and whether this browser is signed in. */

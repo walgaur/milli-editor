@@ -165,6 +165,7 @@ func (m *Milli) Start() error {
 	if err != nil {
 		return err
 	}
+	keepLastLog(logPath)
 	logFile, err := os.OpenFile(logPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
@@ -212,6 +213,14 @@ func (m *Milli) Stop() error {
 		return fmt.Errorf("stop milli (pid %d): %w", info.PID, err)
 	}
 	return nil
+}
+
+// keepLastLog moves the last run's log aside (serve.log.1, replacing an older one): it may
+// say why that run stopped. An empty one isn't kept.
+func keepLastLog(path string) {
+	if info, err := os.Stat(path); err == nil && info.Size() > 0 {
+		_ = os.Rename(path, path+".1")
+	}
 }
 
 // serveLogPath is where a Milli started by the tray writes its log:

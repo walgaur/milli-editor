@@ -173,6 +173,8 @@ Left: save state, cursor position (click to go to a line) and tab size. Right: e
 
 The service is a normal systemd user unit, so `systemctl --user status milli` and `journalctl --user -u milli -f` (logs) work too.
 
+**Logs and reporting a problem.** Milli logs what goes wrong, every failed request included: to the terminal it runs in, the journal (as the service), or `~/.local/state/milli/serve.log` (started from the top bar icon; the run before is kept as `serve.log.1`). For more, start it with `MILLI_LOG=debug` (every request is logged); `warn` or `error` for less. To report a problem, Settings → General → About Milli → **Copy diagnostics** copies what's useful to paste into an issue: the version and build, the system, the languages Milli found, and its latest warnings and errors. It goes only to your clipboard.
+
 ## Remote access
 
 Milli has no modes: where it listens and whether it has a password are your choices, made in `milli setup`.
@@ -322,7 +324,7 @@ These are what you'd copy to another computer, or keep with your dotfiles. What 
 | `state.toml` | Last folder, the 30 recent folders, language overrides, panel sizes, the timer, the terminal's tabs and splits, whether the board shows |
 | `folders/` | One file per recent folder: its recent files, the folders open in Files, the files open in tabs (with each one's picked test case) and their STDIN texts. A folder that falls off the recent list loses its file. |
 | `session.toml` | The signed-in browser (Milli keeps only a hash of its cookie) |
-| `serve.log` | The log of a Milli started from the top bar icon |
+| `serve.log` | The log of a Milli started from the top bar icon (`serve.log.1`: the run before) |
 
 A Milli from before kept `state.toml` and `session.toml` in `~/.config/milli/`: they're moved here the first time a newer one starts.
 

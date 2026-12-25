@@ -57,7 +57,7 @@ func (a *app) serveCmd() *cobra.Command {
 // settings (restartSignal), at once; it returns a restartError and starts again in its
 // place (restart.go).
 func (a *app) serve(ctx context.Context, opts serveOptions) error {
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	log, recent := newLogger(os.Stderr)
 	if refreshServiceUnit(log) {
 		return nil // systemd starts Milli again, with the new unit
 	}
@@ -92,7 +92,7 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 	defer lock.Release()
 	defer ln.Close()
 
-	parts, err := a.build(store, at, opts.webDir, log)
+	parts, err := a.build(store, at, opts.webDir, log, recent)
 	defer parts.close()
 	if err != nil {
 		return err

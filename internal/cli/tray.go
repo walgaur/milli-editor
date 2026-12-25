@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/exec"
 	"syscall"
@@ -119,7 +118,7 @@ func (a *app) runTray(cmd *cobra.Command, fromAutostart bool) error {
 	if !fromAutostart {
 		fmt.Fprintln(cmd.OutOrStdout(), "Milli is in your top bar. Ctrl+C removes it.")
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	log, _ := newLogger(os.Stderr)
 	// An upgrade replaces the program: the tray restarts as the new version at once.
 	ctx, cancel := context.WithCancelCause(cmd.Context())
 	defer cancel(nil)

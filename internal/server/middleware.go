@@ -1,8 +1,12 @@
 package server
 
 import (
+	"bufio"
+	"bytes"
+	"cmp"
 	"context"
 	"crypto/subtle"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -13,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"milli/internal/address"
 	"milli/internal/api"
@@ -317,3 +322,62 @@ func (s *Server) validToken(tok string) bool {
 func overHTTPS(r *http.Request) bool {
 	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
+
+// logRequests logs every request at debug level (MILLI_LOG=debug), and every server error
+// (5xx) as an error with what it answered, so a failure the page shows is in the log too.
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w}
+		next.ServeHTTP(rec, r)
+		status := cmp.Or(rec.status, http.StatusOK)
+		switch {
+		case status >= 500:
+			s.cfg.Log.Error("request failed", "method", r.Method, "path", r.URL.Path, "status", status,
+				"answer", strings.TrimSpace(rec.body.String()))
+		case s.cfg.Log.Enabled(r.Context(), slog.LevelDebug):
+			s.cfg.Log.Debug("request", "method", r.Method, "path", r.URL.Path, "status", status, "took", time.Since(start).Round(time.Millisecond))
+		}
+	})
+}
+
+// statusRecorder notes a response's status, and the start of a server error's body. The
+// event stream and terminals need its Flush, Hijack and Unwrap (http.ResponseController).
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	body   bytes.Buffer
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	if r.status == 0 {
+		r.status = status
+	}
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *statusRecorder) Write(p []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	if r.status >= 500 && r.body.Len() < 1024 {
+		r.body.Write(p[:min(len(p), 1024-r.body.Len())])
+	}
+	return r.ResponseWriter.Write(p)
+}
+
+func (r *statusRecorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (r *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h, ok := r.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, http.ErrNotSupported
+	}
+	return h.Hijack()
+}
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
