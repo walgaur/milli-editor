@@ -18,6 +18,7 @@ type State struct {
 	// LanguageOverrides maps an absolute file path to a language id.
 	LanguageOverrides map[string]string `json:"languageOverrides" toml:"language_overrides"`
 	ExplorerWidth     int               `json:"explorerWidth" toml:"explorer_width"`
+	ExplorerHidden    bool              `json:"explorerHidden" toml:"explorer_hidden"` // Files hidden (Ctrl+B)
 	IOPanelWidth      int               `json:"ioPanelWidth" toml:"io_panel_width"`
 	StdinHeight       int               `json:"stdinHeight" toml:"stdin_height"`
 	IOPanelCollapsed  bool              `json:"ioPanelCollapsed" toml:"io_panel_collapsed"` // right panel folded to a rail
@@ -155,6 +156,7 @@ type StatePatch struct {
 	// OpenFiles replaces what's open in each folder given (no files removes it).
 	OpenFiles        map[string]OpenFiles `json:"openFiles,omitempty"`
 	ExplorerWidth    *int                 `json:"explorerWidth,omitempty"`
+	ExplorerHidden   *bool                `json:"explorerHidden,omitempty"`
 	IOPanelWidth     *int                 `json:"ioPanelWidth,omitempty"`
 	StdinHeight      *int                 `json:"stdinHeight,omitempty"`
 	IOPanelCollapsed *bool                `json:"ioPanelCollapsed,omitempty"`

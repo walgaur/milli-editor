@@ -15,6 +15,7 @@ import { fileIcon, type IconName, icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
 import { type MenuEntry, togglePicker } from './menu';
+import { openSettings } from './settings';
 import { logOut } from './signIn';
 import { timerButton } from './timer';
 import { workspaceSwitcher } from './workspaceHeader';
@@ -58,7 +59,8 @@ export function mountTopbar(parent: HTMLElement): void {
   // --- Right ---
   const termBtn = iconBtn('terminal', 'Terminal', showOrHideTerminal);
   const boardBtn = iconBtn('board', 'Board', toggleBoard);
-  const settingsBtn = iconBtn('settings', 'Settings', () => store.set({ modal: 'settings' }));
+  // As Ctrl+, does: it checks for compilers installed since.
+  const settingsBtn = iconBtn('settings', 'Settings', () => openSettings());
   const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, boardBtn, settingsBtn]);
   // One click to log out (on a computer that isn’t yours, say).
   right.append(iconBtn('logout', 'Log out', () => void logOut()));

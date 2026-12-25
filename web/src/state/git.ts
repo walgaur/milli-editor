@@ -50,8 +50,9 @@ export function gitFolderChanged(path: string): boolean {
   return gitStore.get().folders.has(path);
 }
 
-/** Changes can be shown for files that are in the tree and changed. */
+/** Changes can be shown for files that are in the tree and changed, while git changes are on. */
 export function canShowChanges(path: string): boolean {
+  if (!store.get().settings.editor.gitChanges) return false;
   const code = gitCode(path);
   return code !== '' && code !== 'D';
 }

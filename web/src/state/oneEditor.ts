@@ -13,13 +13,14 @@ import { flushPending } from './flush';
 import { stopPageEvents } from './pageEvents';
 import { allStdin, takeStdin } from './stdin';
 import { activateTab, closeTab, isUnsaved, openFile, openWithEdits } from './tabs';
+import { pickCaseAt, pickedCaseAt } from './testcases';
 
 /** What a page that lost the editor leaves for the one that took it. */
 interface Handoff {
   /** The folder the paths are in. */
   root: string;
-  /** Open files in tab order; `edits` for the unsaved ones. */
-  tabs: { path: string; edits?: { content: string; baseVersion: string } }[];
+  /** Open files in tab order: the test case picked in each (its position), and `edits` for the unsaved ones. */
+  tabs: { path: string; case?: number; edits?: { content: string; baseVersion: string } }[];
   active: string | null;
   /** STDIN text per file. */
   stdin: Record<string, string>;
@@ -90,11 +91,11 @@ export async function leaveEditor(): Promise<string | null> {
       root: s.workspace.root,
       tabs: s.tabs
         .filter((t) => t.status === 'ready')
-        .map((t) =>
-          isUnsaved(t)
-            ? { path: t.path, edits: { content: getContent(t.path) ?? '', baseVersion: t.deletedOnDisk ? '' : t.diskVersion } }
-            : { path: t.path },
-        ),
+        .map((t) => ({
+          path: t.path,
+          case: pickedCaseAt(t.path),
+          ...(isUnsaved(t) ? { edits: { content: getContent(t.path) ?? '', baseVersion: t.deletedOnDisk ? '' : t.diskVersion } } : {}),
+        })),
       active: s.activePath,
       stdin: allStdin(),
     };
@@ -131,6 +132,7 @@ async function apply(data: Handoff): Promise<void> {
   takeStdin(data.stdin);
   const lost: string[] = [];
   for (const tab of data.tabs) {
+    if (tab.case) pickCaseAt(tab.path, tab.case);
     if (tab.edits) {
       if (!(await openWithEdits(tab.path, tab.edits.content, tab.edits.baseVersion))) lost.push(basename(tab.path));
     } else if (!getTab(tab.path)) {

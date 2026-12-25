@@ -364,9 +364,7 @@ export function mountExplorer(parent: HTMLElement): void {
       { label: 'Delete', danger: true, run: () => void confirmDelete(entry) },
     ];
     const changes: MenuEntry[] =
-      entry.type !== 'dir' && store.get().settings.editor.gitChanges && canShowChanges(entry.path)
-        ? [{ label: 'Show Changes', run: () => showChanges(entry.path) }, null]
-        : [];
+      entry.type !== 'dir' && canShowChanges(entry.path) ? [{ label: 'Show Changes', run: () => showChanges(entry.path) }, null] : [];
     if (entry.type !== 'dir') return [...changes, ...where, null, ...common];
     return [
       { label: 'New File', run: () => void startEdit({ kind: 'newFile', dir: entry.path }) },

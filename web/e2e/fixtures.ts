@@ -46,6 +46,7 @@ interface Fixtures {
 const PATCHABLE = [
   'languageOverrides',
   'explorerWidth',
+  'explorerHidden',
   'ioPanelWidth',
   'stdinHeight',
   'ioPanelCollapsed',

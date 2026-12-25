@@ -65,7 +65,7 @@ Install them the usual way for your system. Milli finds every version you have (
 - **Three editors:** Monaco (VS Code's), CodeMirror or Ace
 - **Dozens of themes and any installed font,** previewed live as you arrow through them
 - **Memory and output limits,** and a Stop button that kills the whole program
-- **Private:** listens on localhost only and needs a secret link to open
+- **Private:** listens on this machine only by default, where only your own user can use it; a password if you open it to your network
 
 ## Shortcuts
 

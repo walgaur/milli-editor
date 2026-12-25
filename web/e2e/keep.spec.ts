@@ -242,3 +242,18 @@ test("a test case's input or expected output over 16 KB is red and says so", asy
   await page.locator('.case-expected').fill('1');
   await expect(page.locator('.case-too-big')).toBeHidden();
 });
+
+test('Files shown or hidden stays that way after a reload', async ({ app: page }) => {
+  const files = page.locator('.explorer');
+  await expect(files).toBeVisible();
+  await page.locator('.top-btn[aria-label="Files"]').click();
+  await expect(files).toBeHidden();
+  await page.reload();
+  await expect(page.locator(sel.editorUp)).toBeVisible();
+  await expect(files).toBeHidden();
+  await page.locator('.top-btn[aria-label="Files"]').click();
+  await expect(files).toBeVisible();
+  await page.reload();
+  await expect(page.locator(sel.editorUp)).toBeVisible();
+  await expect(files).toBeVisible();
+});

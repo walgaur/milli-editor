@@ -62,6 +62,7 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 		}
 	}
 	setIf(&st.ExplorerWidth, p.ExplorerWidth)
+	setIf(&st.ExplorerHidden, p.ExplorerHidden)
 	setIf(&st.IOPanelWidth, p.IOPanelWidth)
 	setIf(&st.StdinHeight, p.StdinHeight)
 	setIf(&st.IOPanelCollapsed, p.IOPanelCollapsed)

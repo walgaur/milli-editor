@@ -8,11 +8,14 @@ test('one editor at a time, and "Use here" moves the session', async ({ app: A, 
   workspace.put('a.cpp', 'int main() {}\n');
   workspace.put('b.py', 'print(1)\n');
   workspace.put('c.txt', 'notes\n');
+  workspace.put('.milli/tests/b.py.toml', "[[case]]\ninput = '1'\n\n[[case]]\ninput = '2'\n");
   await A.reload();
   await expect(A.locator(sel.editorUp)).toBeVisible();
 
   await openFile(A, 'a.cpp');
   await openFile(A, 'b.py');
+  await ioMode(A, 'tests');
+  await A.locator('.case-pill', { hasText: /^2$/ }).click();
   await openFile(A, 'a.cpp');
   await editorEnd(A);
   await A.keyboard.type('\n// typed in A');
@@ -52,7 +55,8 @@ test('one editor at a time, and "Use here" moves the session', async ({ app: A, 
   expect(status).toBe(409);
   expect(workspace.read('c.txt')).toBe('notes\n');
 
-  // Use here: the session moves, with open files, the unsaved edit, the active file and STDIN.
+  // Use here: the session moves, with open files, the unsaved edit, the active file, STDIN
+  // and each file's picked test case.
   await B.locator(`${sel.elsewhere} .btn`).click();
   await expect(B.locator(sel.editorUp)).toBeVisible();
   await expect(A.locator(sel.elsewhere)).toBeVisible();
@@ -61,6 +65,11 @@ test('one editor at a time, and "Use here" moves the session', async ({ app: A, 
   await expect(B.locator('.tab.active .tab-name')).toHaveText('a.cpp');
   await expect(B.locator(sel.stdin)).toHaveValue('5\n1 2 3 4 5');
   expect(B.url()).not.toContain('here');
+  await B.locator('.tab', { hasText: 'b.py' }).click();
+  await ioMode(B, 'tests');
+  await expect(B.locator('.case-pill.active')).toHaveText('2');
+  await B.locator('.tab', { hasText: 'a.cpp' }).click();
+  await ioMode(B, 'input');
 
   // The moved edit is real: saving writes it.
   await B.keyboard.press('Control+s');

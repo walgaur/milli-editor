@@ -161,6 +161,8 @@ export interface State {
   /** Absolute file path → language id. */
   languageOverrides: Record<string, string>;
   explorerWidth: number;
+  /** Files hidden (Ctrl+B). */
+  explorerHidden: boolean;
   ioPanelWidth: number;
   stdinHeight: number;
   ioPanelCollapsed: boolean;
@@ -339,6 +341,7 @@ export interface StatePatch {
   /** Replaces what's open in each folder given (no files removes it). */
   openFiles?: Record<string, OpenFiles>;
   explorerWidth?: number;
+  explorerHidden?: boolean;
   ioPanelWidth?: number;
   stdinHeight?: number;
   ioPanelCollapsed?: boolean;

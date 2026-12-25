@@ -223,7 +223,7 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
 - Paths from the page are relative to the open folder. Absolute paths, `..`, and symlinks that lead outside the folder are rejected. Test case files are read and written only through an `os.Root` opened on `.milli` (which must be a real folder, not a link), so links in a cloned repo's `.milli` can't lead Milli to write or delete anywhere else. Milli reads and writes only regular files, in the folder and in `.milli` alike: opening a named pipe would wait for ever for its other end.
 - Opening a folder never makes git run commands from it: git's `fsmonitor` is turned off, and repository-defined filters are disabled.
 - Run work folders are private to the user. So are the temporary files' folders; after a restart in place, Milli takes its folder back only if it's a real folder owned by the user and closed to others (process ids are public, so another user could plant one).
-- Milli never runs as root. The only password it handles is its own sign-in's, kept as a hash.
+- Milli never runs as root: every command but `version` and `about` refuses to start as root (`cli/root.go`). The only password it handles is its own sign-in's, kept as a hash.
 
 ## How to add…
 

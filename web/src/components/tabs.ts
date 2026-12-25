@@ -124,8 +124,7 @@ export function mountTabs(parent: HTMLElement): void {
     const right = paths.slice(paths.indexOf(path) + 1);
     const status = store.get().tabs.find((t) => t.path === path)?.status;
     const canRename = status !== undefined && status !== 'loading' && status !== 'error';
-    const changes: MenuEntry[] =
-      store.get().settings.editor.gitChanges && canShowChanges(path) ? [{ label: 'Show Changes', run: () => showChanges(path) }] : [];
+    const changes: MenuEntry[] = canShowChanges(path) ? [{ label: 'Show Changes', run: () => showChanges(path) }] : [];
     return [
       { label: 'Close', run: () => void closeTab(path) },
       ...(others.length ? [{ label: 'Close Others', run: () => void closeTabs(others) }] : []),

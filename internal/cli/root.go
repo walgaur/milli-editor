@@ -66,6 +66,15 @@ func Execute(build about.Build) int {
 	return 0
 }
 
+// errRoot: Milli runs whatever the page asks for as whoever started it, so not as root.
+var errRoot = errors.New("refusing to run as root: start Milli as your own user, without sudo")
+
+// euid is the effective user id (a variable for tests).
+var euid = os.Geteuid
+
+// rootFree are the commands that only print, so root may run them.
+var rootFree = map[string]bool{"version": true, "about": true, "help": true}
+
 func (a *app) rootCmd() *cobra.Command {
 	var opts serveOptions
 	root := &cobra.Command{
@@ -75,6 +84,12 @@ func (a *app) rootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if euid() == 0 && !rootFree[cmd.Name()] {
+				return errRoot
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return a.serve(cmd.Context(), opts)
 		},

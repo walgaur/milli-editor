@@ -11,6 +11,7 @@ const persist = debounce((layout: Layout) => {
   api
     .patchState({
       explorerWidth: layout.explorerWidth,
+      explorerHidden: !layout.explorerVisible,
       ioPanelWidth: layout.ioPanelWidth,
       stdinHeight: layout.stdinHeight,
       ioPanelCollapsed: layout.ioPanelCollapsed,
@@ -51,7 +52,7 @@ export function toggleExplorer(): void {
     setFilesDrawer(!drawerOpen);
     return;
   }
-  setLayout({ explorerVisible: !store.get().layout.explorerVisible });
+  resizeLayout({ explorerVisible: !store.get().layout.explorerVisible });
 }
 
 /** Opens or closes the Files drawer (phone widths only; it closes after a file is picked). */
@@ -71,6 +72,7 @@ export function onFilesDrawer(listener: (open: boolean) => void): () => void {
 export function applyServerState(state: State): void {
   setLayout({
     explorerWidth: state.explorerWidth > 0 ? state.explorerWidth : DEFAULT_LAYOUT.explorerWidth,
+    explorerVisible: state.explorerHidden !== true,
     ioPanelWidth: state.ioPanelWidth > 0 ? state.ioPanelWidth : DEFAULT_LAYOUT.ioPanelWidth,
     stdinHeight: state.stdinHeight > 0 ? state.stdinHeight : DEFAULT_LAYOUT.stdinHeight,
     ioPanelCollapsed: state.ioPanelCollapsed === true,
