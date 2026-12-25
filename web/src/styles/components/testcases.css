@@ -228,21 +228,67 @@
   gap: 12px;
 }
 
-/* Folded: one line, its number and note, then ⋯ and Run. */
+/* The case's own row, on top: fold, its number, ⋯ and Run. Folded, the card is this row
+   (with the note after the number). */
+.case-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px -2px 0 -4px;
+}
+
 .case-card.folded {
-  padding-block: 6px;
+  padding-block: 8px;
+}
+
+.case-card.folded .case-card-head {
+  margin-block: 0;
 }
 
 .case-folded-title {
-  display: none;
+  display: flex;
   gap: 8px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
 }
 
-.case-card.folded .case-folded-title {
-  display: flex;
+.case-folded-note {
+  display: none;
+}
+
+.case-card.folded .case-folded-note {
+  display: inline;
+}
+
+/* No note: a small dashed "+ Note", like the dashed + that adds a case. */
+.case-add-note {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  height: calc(26px + var(--ui-grow));
+  padding: 0 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition:
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.case-field[hidden],
+.case-add-note[hidden] {
+  display: none;
+}
+
+.case-add-note:hover {
+  border-color: var(--accent-ring);
+  color: var(--text);
 }
 
 .case-folded-number {
@@ -370,13 +416,6 @@
   margin-top: -4px;
   color: var(--warn);
   font-size: var(--fs-sm);
-}
-
-.case-card-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
 }
 
 .case-run {

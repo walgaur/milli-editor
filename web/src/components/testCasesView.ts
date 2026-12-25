@@ -167,10 +167,28 @@ export function createCasesView(): CasesView {
     [icon('more', 14)],
   );
   const tooBig = h('div', { class: 'case-too-big', attrs: { role: 'status' } });
+  // A note only when the case has one: otherwise a small "+ Note" at the end of the card.
+  const noteField = field('Note', noteBox);
+  const addNote = h(
+    'button',
+    {
+      class: 'case-add-note',
+      attrs: { type: 'button', 'aria-label': 'Add a note' },
+      on: {
+        click: () => {
+          noteOpenFor = selected()?.id ?? null;
+          syncNote();
+          noteBox.focus();
+        },
+      },
+    },
+    [icon('plus', 12), h('span', { text: 'Note' })],
+  );
   const fields = h('div', { class: 'case-fields' }, [
-    field('Note', noteBox),
     field('Input', inputBox),
     field('Expected output', expectedBox),
+    noteField,
+    addNote,
     tooBig,
   ]);
   const cardFold = h('button', {
@@ -178,11 +196,11 @@ export function createCasesView(): CasesView {
     attrs: { type: 'button' },
     on: { click: () => setPanel({ cardFolded: !store.get().layout.casePanel.cardFolded }) },
   });
-  // Folded, the card is its footer: the case's number and note, then ⋯ and Run.
+  // The case's own row, on top: fold, its number (and, folded, its note), ⋯ and Run.
   const foldedTitle = h('span', { class: 'case-folded-title' });
   const card = h('div', { class: 'case-card' }, [
+    h('div', { class: 'case-card-head' }, [cardFold, foldedTitle, h('span', { class: 'case-card-gap' }), moreBtn, runBtn]),
     fields,
-    h('div', { class: 'case-card-actions' }, [cardFold, foldedTitle, h('span', { class: 'case-card-gap' }), moreBtn, runBtn]),
   ]);
 
   // --- Its last result, under the card ---
@@ -215,6 +233,8 @@ export function createCasesView(): CasesView {
 
   let path: string | null = null;
   let resultKey = '';
+  /** The case whose empty note was opened with "+ Note" (it shows until left empty). */
+  let noteOpenFor: string | null = null;
   /** Where the selected case's live output goes while it runs. */
   let livePre: HTMLElement | null = null;
   let liveHatch: HTMLElement | null = null;
@@ -481,6 +501,7 @@ export function createCasesView(): CasesView {
       syncCopy(box);
     };
     show(noteBox, c?.note ?? '');
+    syncNote();
     show(inputBox, c?.input ?? '');
     show(expectedBox, c?.expected ?? '');
     const big = !!(c && path && caseTooLarge(path, c.id));
@@ -495,6 +516,16 @@ export function createCasesView(): CasesView {
       ...(note ? [h('span', { class: 'case-folded-note', text: note })] : []),
     );
     placeSplit();
+  }
+
+  /** The note's box when the case has a note (or one is being written); else "+ Note". */
+  function syncNote(): void {
+    const c = selected();
+    const shown = !!c && ((c.note ?? '') !== '' || noteOpenFor === c.id || document.activeElement === noteBox);
+    const was = !noteField.hidden;
+    noteField.hidden = !shown;
+    addNote.hidden = !c || shown;
+    if (shown && !was) fitHeight(noteBox);
   }
 
   // --- How the card and the result share the panel ---
@@ -787,6 +818,13 @@ export function createCasesView(): CasesView {
     });
   };
   edit(noteBox, 'note');
+  // Left empty: back to "+ Note".
+  noteBox.addEventListener('blur', () => {
+    if (noteBox.value !== '') return;
+    noteOpenFor = null;
+    syncNote();
+    placeSplit();
+  });
   edit(inputBox, 'input');
   edit(expectedBox, 'expected');
 

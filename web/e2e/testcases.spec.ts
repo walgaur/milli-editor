@@ -98,6 +98,14 @@ test('a note says what a case checks: saved with the case, shown on its tab', as
   await openFile(page, 'sum.py');
   await ioMode(page, 'tests');
   const note = page.locator('.case-note-input');
+  const addNote = page.getByRole('button', { name: 'Add a note' });
+  // No note: no box, just "+ Note" after the input and expected output.
+  await expect(note).toBeHidden();
+  await expect(addNote).toBeVisible();
+  const order = await page.locator('.case-fields .case-field-label').allTextContents();
+  expect(order.slice(0, 2)).toEqual(['Input', 'Expected output']);
+  await addNote.click();
+  await expect(note).toBeFocused();
   await expect(note).toHaveAttribute('aria-label', 'Note');
   await note.fill('ties keep\nthe input order');
   await expect
@@ -111,7 +119,12 @@ test('a note says what a case checks: saved with the case, shown on its tab', as
   await ioMode(page, 'tests');
   await expect(page.locator('.case-note-input')).toHaveValue('ties keep\nthe input order');
   await page.locator('.case-add').click();
-  await expect(page.locator('.case-note-input')).toHaveValue('');
+  await expect(page.locator('.case-note-input')).toBeHidden();
+  await expect(addNote).toBeVisible();
+  // Opened and left empty: back to "+ Note".
+  await addNote.click();
+  await page.locator('textarea.case-input').click();
+  await expect(page.locator('.case-note-input')).toBeHidden();
 });
 
 test('a case’s input and expected output take the editor’s line shortcuts', async ({ workspace, launch }) => {
@@ -354,6 +367,7 @@ test('Copy copies the output as shown', async ({ workspace, launch }) => {
   // The case's own fields have Copy too; an empty one's is off.
   await page.getByRole('button', { name: 'Copy the input' }).click();
   await expect.poll(clipboard).toBe('case one');
+  await page.getByRole('button', { name: 'Add a note' }).click();
   await expect(page.getByRole('button', { name: 'Copy the note' })).toBeDisabled();
   await page.locator('.case-note-input').fill('why');
   await page.getByRole('button', { name: 'Copy the note' }).click();
