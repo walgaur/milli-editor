@@ -25,6 +25,7 @@ type Session struct {
 
 	mu      sync.Mutex
 	history []byte // recent output (up to twice historyBytes; see remember)
+	modes   *modes // the terminal modes the output has set (modes.go)
 	att     *attachment
 	title   string
 	cwd     string
@@ -62,6 +63,7 @@ func start(spec Spec, onExit func(*Session)) (*Session, error) {
 		return nil, fmt.Errorf("start %s: %w", spec.Shell[0], err)
 	}
 	s := &Session{
+		modes:  newModes(),
 		ID:     newID(),
 		shell:  filepath.Base(spec.Shell[0]),
 		cmd:    cmd,
@@ -161,6 +163,28 @@ func (s *Session) write(p []byte) error {
 // resize sets the terminal's size; the program in it gets SIGWINCH.
 func (s *Session) resize(cols, rows int) error { return setSize(s.pty, cols, rows) }
 
+// fullScreen reports whether a program is on the alternate screen (vim, htop, less).
+func (s *Session) fullScreen() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.modes.alt
+}
+
+// redrawDelay is how long the program gets to draw at the smaller size before the right
+// one comes back.
+const redrawDelay = 60 * time.Millisecond
+
+// redraw makes a full-screen program draw itself again, at cols × rows: setting the same
+// size again tells it nothing, so the terminal is made one row shorter, then put back.
+func (s *Session) redraw(cols, rows int) {
+	if rows < 3 {
+		return
+	}
+	_ = s.resize(cols, rows-1)
+	time.Sleep(redrawDelay)
+	_ = s.resize(cols, rows)
+}
+
 func (s *Session) readLoop() {
 	buf := make([]byte, readSize)
 	for {
@@ -169,6 +193,7 @@ func (s *Session) readLoop() {
 			data := append([]byte(nil), buf[:n]...)
 			s.mu.Lock()
 			s.remember(data)
+			s.modes.scan(data)
 			att := s.att
 			s.mu.Unlock()
 			s.lastOutput.Store(time.Now().UnixNano())

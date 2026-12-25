@@ -111,7 +111,8 @@ func (s *Session) attach(client string) (*attachment, []byte) {
 	}
 	a := newAttachment(client)
 	s.att = a
-	return a, s.replay()
+	// After the output, the modes as they are now: the switches may be older than it.
+	return a, append(s.replay(), s.modes.now()...)
 }
 
 func (s *Session) release(a *attachment) {
@@ -217,6 +218,7 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 	}()
 
 	// Reader: keystrokes, size, acks.
+	redrawn := false
 	for {
 		typ, data, err := conn.Read(ctx)
 		if err != nil {
@@ -233,6 +235,14 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 		switch msg.Type {
 		case "resize":
 			_ = s.resize(msg.Cols, msg.Rows)
+			// The page's first size after it attached: a full-screen program draws itself
+			// again, cleanly (what the replay shows of it may be in pieces).
+			if !redrawn {
+				redrawn = true
+				if s.fullScreen() {
+					go s.redraw(msg.Cols, msg.Rows)
+				}
+			}
 		case "ack":
 			a.ack(msg.Bytes)
 		}

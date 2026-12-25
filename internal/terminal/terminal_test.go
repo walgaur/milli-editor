@@ -407,3 +407,30 @@ func TestEnv(t *testing.T) {
 		}
 	}
 }
+
+// A page that attaches after the output that set the modes left the replay (a reload while
+// htop runs) still gets them, and its size makes the full-screen program draw itself again.
+func TestReattachRestoresModes(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	p := connect(t, s, "page-1", true)
+	p.send("sh -c 'trap \"echo REDRAWN\" WINCH; printf \"\\033[?1049h\\033[?1000h\"; yes | head -c 2500000; echo FLOODED; while :; do sleep 0.05; done'\r")
+	// On a line of its own: the shell's echo of the command has the word too.
+	p.waitFor("the flood", func(out string, _ []map[string]any) bool { return strings.Contains(out, "\nFLOODED\r") })
+	if strings.Contains(string(s.replay()), "\x1b[?1049h") {
+		t.Fatal("the switch is still in the replay: the flood was too small")
+	}
+
+	again := connect(t, s, "page-2", true)
+	again.waitFor("the modes after the replay", func(out string, _ []map[string]any) bool {
+		end := out[max(0, len(out)-300):]
+		return strings.Contains(end, "\x1b[?1049h") && strings.Contains(end, "\x1b[?1000h")
+	})
+	resize, _ := json.Marshal(map[string]any{"type": "resize", "cols": 80, "rows": 24})
+	if err := again.conn.Write(context.Background(), websocket.MessageText, resize); err != nil {
+		t.Fatal(err)
+	}
+	again.waitFor("the program to draw again", func(out string, _ []map[string]any) bool {
+		return strings.Count(out, "REDRAWN") >= 1
+	})
+}
