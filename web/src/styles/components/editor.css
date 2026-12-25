@@ -167,6 +167,13 @@
   outline: none;
 }
 
+/* Renaming a tab: the box takes the name's place, inside the tab. */
+.tab-rename-input {
+  width: 130px;
+  min-width: 0;
+  cursor: text;
+}
+
 .tab-name-input.invalid {
   border-color: var(--bad);
 }

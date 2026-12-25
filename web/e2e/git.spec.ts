@@ -116,6 +116,15 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     await expect(visibleDiff(page)).toHaveCount(0);
   });
 
+  await test.step("a changed file's tab offers Show Changes too", async () => {
+    await page.locator('.tab', { hasText: 'main.cpp' }).click({ button: 'right' });
+    await page.locator('.context-menu .menu-item', { hasText: /^Show Changes$/ }).click();
+    await expect(visibleDiff(page).locator('.diff-grid')).toBeVisible();
+    await expect(page.locator('.diff-body')).toBeFocused(); // loaded: Esc is the diff's
+    await page.keyboard.press('Escape');
+    await expect(visibleDiff(page)).toHaveCount(0);
+  });
+
   await test.step('a new file is all added', async () => {
     await showChanges(page, 'new.py');
     await expect(page.locator('.diff-text.add')).toHaveCount(2);

@@ -1,5 +1,7 @@
-// Editing a file in each engine, a file changed on disk while it's edited, and a program
-// stopped when its tab closes.
+// Editing a file in each engine, a file changed on disk while it's edited, a program
+// stopped when its tab closes, and a tab's menu.
+import fs from 'node:fs';
+import path from 'node:path';
 import type { RunList } from '../src/api/types';
 import { expect, test } from './fixtures';
 import { openFile } from './helpers';
@@ -60,6 +62,60 @@ test('closing a tab stops its program', async ({ api, workspace: ws, launch }) =
   await expect.poll(running).toBe(1);
   await page.locator('.tab', { hasText: 'spin.py' }).locator('.tab-close').click();
   await expect.poll(running).toBe(0);
+});
+
+test("a tab's right-click menu is Milli's: rename; close others, to the right, all", async ({ workspace: ws, launch }) => {
+  for (const name of ['a.py', 'b.py', 'c.py']) ws.put(name, 'print(1)\n');
+  const page = await launch();
+  for (const name of ['a.py', 'b.py', 'c.py']) await openFile(page, name);
+  const tabNames = () => page.locator('.tab .tab-name').allTextContents();
+  const pick = async (tab: string, item: string) => {
+    await page.locator('.tab', { hasText: tab }).click({ button: 'right' });
+    await page.locator('.context-menu .menu-item', { hasText: new RegExp(`^${item}$`) }).click();
+  };
+
+  // The last tab has nothing to its right.
+  await page.locator('.tab', { hasText: 'c.py' }).click({ button: 'right' });
+  await expect(page.locator('.context-menu .menu-item')).toHaveText([
+    'Close',
+    'Close Others',
+    'Close All',
+    'Copy Path',
+    'Copy Relative Path',
+    'Open in File Manager',
+    'Rename',
+  ]);
+  await page.keyboard.press('Escape');
+
+  // Rename in place: Esc keeps the name; Enter renames the file (on disk too).
+  await pick('c.py', 'Rename');
+  const box = page.locator('.tab .tab-rename-input');
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('c.py');
+  await page.keyboard.type('nope');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect.poll(tabNames).toEqual(['a.py', 'b.py', 'c.py']);
+  await pick('c.py', 'Rename');
+  await page.keyboard.type('renamed'); // over the selected name, the extension kept
+  await page.keyboard.press('Enter');
+  await expect.poll(tabNames).toEqual(['a.py', 'b.py', 'renamed.py']);
+  expect(fs.existsSync(path.join(ws.dir, 'renamed.py')) && !fs.existsSync(path.join(ws.dir, 'c.py'))).toBe(true);
+  // A name already taken: the box stays, marked.
+  await pick('renamed.py', 'Rename');
+  await page.keyboard.type('a');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tab-rename-input.invalid')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect.poll(tabNames).toEqual(['a.py', 'b.py', 'renamed.py']);
+
+  await pick('a.py', 'Close to the Right');
+  await expect.poll(tabNames).toEqual(['a.py']);
+  for (const name of ['b.py', 'renamed.py']) await openFile(page, name);
+  await pick('b.py', 'Close Others');
+  await expect.poll(tabNames).toEqual(['b.py']);
+  await pick('b.py', 'Close All');
+  await expect.poll(tabNames).toEqual([]);
 });
 
 for (const [target, theme, final] of [

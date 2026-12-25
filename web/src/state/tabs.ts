@@ -159,9 +159,14 @@ export async function closeTab(path: string): Promise<boolean> {
 }
 
 /** Closes every tab, prompting for unsaved ones. Returns false if the user cancelled. */
-export async function closeAllTabs(): Promise<boolean> {
-  for (const tab of [...store.get().tabs]) {
-    if (!(await closeTab(tab.path))) return false;
+export function closeAllTabs(): Promise<boolean> {
+  return closeTabs(store.get().tabs.map((t) => t.path));
+}
+
+/** Closes these tabs one by one, prompting for unsaved ones; a Cancel stops there (false). */
+export async function closeTabs(paths: string[]): Promise<boolean> {
+  for (const path of paths) {
+    if (!(await closeTab(path))) return false;
   }
   return true;
 }

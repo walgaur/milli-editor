@@ -1,13 +1,17 @@
-// Tab bar: one tab per open file (unsaved dot, close button) and "+" to create a file in the root.
+// Tab bar: one tab per open file (unsaved dot, close button, a right-click menu) and "+" to
+// create a file in the root.
 import * as api from '../api/client';
 import { ErrorCode } from '../api/types';
-import { runOf, store, type Tab } from '../state/appState';
+import { absolutePath, runOf, showToast, store, type Tab } from '../state/appState';
+import { canShowChanges } from '../state/git';
 import { effectiveLanguage } from '../state/languages';
-import { activateTab, closeTab, isUnsaved } from '../state/tabs';
-import { createFile, fileLocation } from '../state/workspace';
+import { activateTab, closeAllTabs, closeTab, closeTabs, isUnsaved } from '../state/tabs';
+import { copyText, createFile, fileLocation, renameEntry, revealInFileManager } from '../state/workspace';
 import { clearChildren, h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
 import { basename, dirname, validateName } from '../util/paths';
+import { showChanges } from './diffView';
+import { type MenuEntry, showMenu } from './menu';
 
 export function mountTabs(parent: HTMLElement): void {
   // One row that scrolls sideways (thin scrollbar under it, a mouse wheel moves it) when
@@ -30,6 +34,15 @@ export function mountTabs(parent: HTMLElement): void {
   const bar = h('div', { class: 'tabbar' }, [list, inputWrap, addBtn]);
   parent.append(bar);
 
+  // Rename in place: the tab's name becomes a box (Enter renames, Esc or clicking away doesn't).
+  let renaming: string | null = null;
+  let rendering = false;
+  let renameBusy = false;
+  const renameInput = h('input', {
+    class: 'tab-name-input tab-rename-input',
+    attrs: { type: 'text', spellcheck: 'false', 'aria-label': 'New name' },
+  });
+
   // Re-render when anything visible on a tab changes.
   store.select(
     (s) => {
@@ -45,12 +58,16 @@ export function mountTabs(parent: HTMLElement): void {
 
   function render(): void {
     const s = store.get();
+    if (renaming !== null && !s.tabs.some((t) => t.path === renaming)) renaming = null; // its tab was closed
+    rendering = true; // taking the rename box out of the page blurs it: that's no cancel
     clearChildren(list);
     const nameCounts = new Map<string, number>();
     for (const t of s.tabs) nameCounts.set(basename(t.path), (nameCounts.get(basename(t.path)) ?? 0) + 1);
     for (const tab of s.tabs) {
       list.append(renderTab(tab, tab.path === s.activePath, (nameCounts.get(basename(tab.path)) ?? 0) > 1));
     }
+    rendering = false;
+    if (renaming && renameInput.isConnected && document.activeElement !== renameInput) renameInput.focus();
     const active = list.querySelector<HTMLElement>('.tab.active');
     if (active) queueMicrotask(() => scrollIntoRow(list, active));
   }
@@ -80,7 +97,7 @@ export function mountTabs(parent: HTMLElement): void {
       [
         fileIcon(effectiveLanguage(tab.path)?.id),
         running ? h('span', { class: 'tab-running', attrs: { 'aria-label': 'Running' } }) : null,
-        h('span', { class: 'tab-name', text: basename(tab.path) }),
+        tab.path === renaming ? renameInput : h('span', { class: 'tab-name', text: basename(tab.path) }),
         showDir && dir ? h('span', { class: 'tab-dir', text: dir }) : null,
         h('span', { class: 'tab-dot', attrs: { 'aria-hidden': 'true' } }),
         closeBtn,
@@ -93,8 +110,107 @@ export function mountTabs(parent: HTMLElement): void {
       if (e.button === 1) void closeTab(tab.path);
     });
     el.addEventListener('click', () => activateTab(tab.path));
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      showMenu(tabMenu(tab.path), e.clientX, e.clientY);
+    });
     return el;
   }
+
+  /** A tab's right-click menu: closing tabs, then the file's own actions (as in Files). */
+  function tabMenu(path: string): MenuEntry[] {
+    const paths = store.get().tabs.map((t) => t.path);
+    const others = paths.filter((p) => p !== path);
+    const right = paths.slice(paths.indexOf(path) + 1);
+    const status = store.get().tabs.find((t) => t.path === path)?.status;
+    const canRename = status !== undefined && status !== 'loading' && status !== 'error';
+    const changes: MenuEntry[] =
+      store.get().settings.editor.gitChanges && canShowChanges(path) ? [{ label: 'Show Changes', run: () => showChanges(path) }] : [];
+    return [
+      { label: 'Close', run: () => void closeTab(path) },
+      ...(others.length ? [{ label: 'Close Others', run: () => void closeTabs(others) }] : []),
+      ...(right.length ? [{ label: 'Close to the Right', run: () => void closeTabs(right) }] : []),
+      { label: 'Close All', run: () => void closeAllTabs() },
+      null,
+      ...changes,
+      { label: 'Copy Path', run: () => void copyText(absolutePath(path) ?? path, 'Path') },
+      { label: 'Copy Relative Path', run: () => void copyText(path, 'Relative path') },
+      { label: 'Open in File Manager', run: () => void revealInFileManager(path) },
+      ...(canRename ? [null, { label: 'Rename', run: () => startRename(path) }] : []),
+    ];
+  }
+
+  function startRename(path: string): void {
+    activateTab(path);
+    renaming = path;
+    renameInput.value = basename(path);
+    setRenameError(null);
+    render();
+    renameInput.focus();
+    // The name without its extension is selected, as in Files.
+    const dot = renameInput.value.lastIndexOf('.');
+    renameInput.setSelectionRange(0, dot > 0 ? dot : renameInput.value.length);
+  }
+
+  function endRename(): void {
+    if (renaming === null) return;
+    renaming = null;
+    setRenameError(null);
+    render();
+  }
+
+  function setRenameError(message: string | null): void {
+    renameInput.classList.toggle('invalid', message !== null);
+    renameInput.title = message ?? '';
+    if (message) showToast(message);
+  }
+
+  async function commitRename(): Promise<void> {
+    const path = renaming;
+    if (path === null || renameBusy) return;
+    const name = renameInput.value.trim();
+    if (name === '' || name === basename(path)) {
+      endRename();
+      return;
+    }
+    const invalid = validateName(name);
+    if (invalid) {
+      setRenameError(invalid);
+      return;
+    }
+    renameBusy = true;
+    try {
+      await renameEntry(path, name);
+      renameBusy = false;
+      endRename();
+    } catch (err) {
+      renameBusy = false;
+      setRenameError(
+        api.isApiError(err, ErrorCode.Exists) ? `"${name}" already exists here.` : `Couldn't rename: ${api.errorMessage(err)}`,
+      );
+      renameInput.focus();
+    }
+  }
+
+  renameInput.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // typing a name runs no shortcuts
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void commitRename();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      endRename();
+    }
+  });
+  renameInput.addEventListener('input', () => {
+    renameInput.classList.remove('invalid');
+    renameInput.title = '';
+  });
+  renameInput.addEventListener('click', (e) => e.stopPropagation());
+  renameInput.addEventListener('contextmenu', (e) => e.stopPropagation()); // the box's own menu (paste)
+  renameInput.addEventListener('blur', () => {
+    if (!rendering && !renameBusy) endRename();
+  });
 
   // Inline "new file in root" prompt.
   let committing = false;
