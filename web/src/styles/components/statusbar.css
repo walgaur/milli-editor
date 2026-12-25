@@ -350,11 +350,6 @@ button.runs-file:hover {
   font-size: var(--fs-xs);
 }
 
-.runs-badge.own {
-  background: var(--accent-soft);
-  color: var(--accent-fg);
-}
-
 .runs-elapsed {
   margin-left: auto;
   color: var(--muted);

@@ -109,7 +109,9 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
         views = m;
         renderBody();
       })
-      .catch((err: unknown) => showToast(`Couldn't load the terminal: ${String(err)}`));
+      .catch((err: unknown) => {
+        showToast(`Couldn't load the terminal: ${String(err)}`);
+      });
   }
 
   function settings(): TerminalSettings {

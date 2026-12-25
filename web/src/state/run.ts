@@ -1,21 +1,21 @@
 // Running files: starting, stopping and following each file's run (its events: runEvents;
-// its output: runOutput; its STDIN: stdin). Every file has its own run, output and STDIN, and up to
-// MAX_RUNS_PER_TAB files can run at once from this page. Stop asks the server to stop it
+// its output: runOutput; its STDIN: stdin). Every file has its own output and STDIN, but one
+// program runs at a time: running another file offers to stop it. Stop asks the server to stop it
 // (it ends the whole process tree); closing a file's tab or reloading the page stops its run.
 // The right panel's tab decides the input: I/O sends the file's STDIN up front and closes
 // input; Console keeps input open so it can be typed while it runs.
 import * as api from '../api/client';
-import { ErrorCode, type IOMode, MAX_RUNS_PER_TAB, MAX_TEST_BYTES, type RunEvent, type RunRequest, type RunResult } from '../api/types';
+import { ErrorCode, type IOMode, MAX_TEST_BYTES, type RunEvent, type RunRequest, type RunResult } from '../api/types';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { kilobytes, overTestLimit } from '../util/size';
-import { activeTab, runningCount, runOf, setRun, showToast, store } from './appState';
+import { activeTab, dismissToast, getTab, runningPath, runOf, setRun, showToast, store } from './appState';
 import { getContent } from './documents';
 import { onFileClosed, onFileMoved } from './files';
 import { effectiveLanguage, refreshLanguages } from './languages';
 import { localResult, streamRun } from './runEvents';
 import { emitConsole, forgetOutput, outputOf, renameOutput } from './runOutput';
 import { forgetStdin, renameStdin, stdinOf } from './stdin';
-import { isUnsaved, saveFile } from './tabs';
+import { activateTab, isUnsaved, saveFile } from './tabs';
 import { caseCompileOutput, caseFinished, caseOutput, caseRunFinished, caseRunStarted, caseStarted, ensureCases } from './testcases';
 
 /**
@@ -28,14 +28,35 @@ interface InFlight {
 }
 const inFlight = new Map<string, InFlight>();
 
-/** Starting another run would exceed the per-page limit: says so and returns true. */
-function atLimit(): boolean {
-  if (runningCount() < MAX_RUNS_PER_TAB) return false;
-  showToast(`${MAX_RUNS_PER_TAB} programs are already running in this tab. Stop one to run another.`);
+/** The note offering to stop the program that's running; it goes when that one ends. */
+let busyNote: number | null = null;
+
+function clearBusyNote(): void {
+  if (busyNote !== null) dismissToast(busyNote);
+  busyNote = null;
+}
+
+/**
+ * Another file's program is running, and one runs at a time: says which, with a button that
+ * stops it and runs the file at `path` after all (`run`). Returns true when it did.
+ */
+function otherRunning(path: string, run: () => void): boolean {
+  const other = runningPath();
+  if (other === null) return false;
+  busyNote = showToast(`${basename(other)} is still running.`, 'info', {
+    label: 'Stop it and run',
+    run: () => {
+      stopRun(runningPath());
+      if (!getTab(path)) return; // closed meanwhile
+      activateTab(path);
+      run();
+    },
+  });
   return true;
 }
 
 function begin(path: string): InFlight {
+  clearBusyNote();
   const run: InFlight = { ctrl: new AbortController(), ref: { path } };
   inFlight.set(path, run);
   return run;
@@ -48,6 +69,7 @@ function current(run: InFlight): boolean {
 
 function end(run: InFlight): void {
   if (current(run)) inFlight.delete(run.ref.path);
+  if (inFlight.size === 0) clearBusyNote();
 }
 
 /** A rejected start (too many programs running) reads as "Cannot run" with the reason. */
@@ -133,7 +155,7 @@ export async function runActive(): Promise<void> {
     setRun(tab.path, { needsLanguage: true, result: null, mode, cases: testCases });
     return;
   }
-  if (atLimit()) return;
+  if (otherRunning(tab.path, () => void runActive())) return;
   if (testCases) {
     await runCases(tab.path, language.id, null);
     return;
@@ -180,7 +202,7 @@ export async function runOneCase(id: string): Promise<void> {
     setRun(tab.path, { needsLanguage: true, result: null, mode: 'io', cases: true });
     return;
   }
-  if (atLimit()) return;
+  if (otherRunning(tab.path, () => void runOneCase(id))) return;
   await runCases(tab.path, language.id, [id]);
 }
 

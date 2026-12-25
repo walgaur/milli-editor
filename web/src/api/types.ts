@@ -379,9 +379,6 @@ export interface RunStarted {
 /** A "run" event on the page's event stream: a run event plus its run id. */
 export type PageRunEvent = RunEvent & { run: string };
 
-/** Programs one page (browser tab) can run at once; the server also caps all tabs together. */
-export const MAX_RUNS_PER_TAB = 7;
-
 /** GET /runs and each "runs" event of GET /events: runs in progress from every browser tab. */
 export interface RunList {
   /** Server time, Unix ms. */

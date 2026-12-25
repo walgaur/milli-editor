@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"time"
 
 	"milli/internal/api"
 	"testing"
@@ -42,6 +43,23 @@ func TestRunLimits(t *testing.T) {
 	}
 	if len(table.runs) != 0 || len(table.byClient) != 0 {
 		t.Fatalf("leaked: runs=%d byClient=%v", len(table.runs), table.byClient)
+	}
+}
+
+// Stop and then Run at once: the new run waits for the stopped one to be gone, instead of
+// being refused. One that isn't stopped still refuses it.
+func TestStartWaitsForAStoppedRun(t *testing.T) {
+	var table runTable
+	one := func(id string) *run { return &run{info: RunInfo{ID: id, Client: "a"}, cancel: func() {}} }
+	if err := table.add(one("first")); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(100*time.Millisecond, func() { table.remove("first") })
+	if err := table.addWhenFree(context.Background(), one("second"), 10*time.Second); err != nil {
+		t.Fatalf("the first ended meanwhile: %v", err)
+	}
+	if err := table.addWhenFree(context.Background(), one("third"), 50*time.Millisecond); !errors.Is(err, ErrTooManyClientRuns) {
+		t.Fatalf("the second is still running: %v", err)
 	}
 }
 

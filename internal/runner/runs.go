@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -13,15 +14,21 @@ import (
 	"milli/internal/process"
 )
 
-// Run limits: per browser tab (client), and for the whole server.
+// Run limits: per browser tab (client), and for the whole server. A tab runs one program
+// at a time. The server's limit is only a backstop: one page at a time has the editor, but
+// runs of a page that's gone may still be ending.
 const (
-	MaxRunsPerClient = 7
+	MaxRunsPerClient = 1
 	MaxRuns          = 20
 )
 
+// slotWait is how long Start waits for a tab's stopped program to be gone: Stop and then
+// Run at once are two requests, and the old program's processes take a moment to end.
+const slotWait = 3 * time.Second
+
 // Errors returned by Start.
 var (
-	ErrTooManyClientRuns = fmt.Errorf("%d programs are already running in this tab. Stop one to run another", MaxRunsPerClient)
+	ErrTooManyClientRuns = errors.New("another program is still running. Stop it to run this one")
 	ErrTooManyRuns       = fmt.Errorf("%d programs are already running on this machine. Stop one to run another", MaxRuns)
 )
 
@@ -62,6 +69,7 @@ type runTable struct {
 	runs     map[string]*run
 	byClient map[string]int
 	changed  chan struct{} // signalled (coalesced) when a run starts or ends
+	freed    chan struct{} // closed when a run ends (then a new one is made)
 }
 
 // Start admits and registers a run and starts it in the background; ctx bounds it (and
@@ -90,7 +98,7 @@ func (r *Runner) Start(ctx context.Context, req Request, emit func(api.RunEvent)
 		req.StdinStream = rn.input
 	}
 	req.id = id
-	if err := r.runs.add(rn); err != nil {
+	if err := r.runs.addWhenFree(ctx, rn, slotWait); err != nil {
 		cancel()
 		return "", err
 	}
@@ -210,6 +218,36 @@ func (t *runTable) add(rn *run) error {
 	return nil
 }
 
+// addWhenFree is add, waiting up to wait for a run to end when there's no room.
+func (t *runTable) addWhenFree(ctx context.Context, rn *run, wait time.Duration) error {
+	timeout := time.NewTimer(wait)
+	defer timeout.Stop()
+	for {
+		freed := t.nextFreed() // before trying: a run ending in between isn't missed
+		err := t.add(rn)
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-freed:
+		case <-timeout.C:
+			return err
+		case <-ctx.Done():
+			return err
+		}
+	}
+}
+
+// nextFreed returns a channel closed when the next run ends.
+func (t *runTable) nextFreed() <-chan struct{} {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.freed == nil {
+		t.freed = make(chan struct{})
+	}
+	return t.freed
+}
+
 func (t *runTable) remove(id string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -220,6 +258,10 @@ func (t *runTable) remove(id string) {
 	delete(t.runs, id)
 	if t.byClient[rn.info.Client]--; t.byClient[rn.info.Client] <= 0 {
 		delete(t.byClient, rn.info.Client)
+	}
+	if t.freed != nil {
+		close(t.freed)
+		t.freed = nil
 	}
 	t.notifyLocked()
 }

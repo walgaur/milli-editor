@@ -226,9 +226,9 @@ export function setRun(path: string, patch: Partial<RunState>): void {
   store.update((s) => ({ runs: { ...s.runs, [path]: { ...(s.runs[path] ?? idleRun(path)), ...patch, path } } }));
 }
 
-/** Programs running from this page. */
-export function runningCount(): number {
-  return Object.values(store.get().runs).filter((r) => r.running).length;
+/** The file whose program is running (one runs at a time), or null. */
+export function runningPath(): string | null {
+  return Object.values(store.get().runs).find((r) => r.running)?.path ?? null;
 }
 
 export function setLayout(patch: Partial<Layout>): void {
@@ -243,18 +243,20 @@ const MAX_TOASTS = 4;
 /**
  * Shows a note at the bottom right, under the ones already there (none is replaced). The
  * same note again only starts over (as a new one, at the bottom). Past MAX_TOASTS, the
- * oldest without a button goes.
+ * oldest without a button goes. Returns its id (dismissToast).
  */
-export function showToast(message: string, kind: Toast['kind'] = 'error', action?: ToastAction): void {
+export function showToast(message: string, kind: Toast['kind'] = 'error', action?: ToastAction): number {
+  const id = ++toastSeq;
   store.update((s) => {
     const toasts = s.toasts.filter((t) => t.message !== message || t.kind !== kind);
-    toasts.push({ id: ++toastSeq, message, kind, ...(action ? { action } : {}) });
+    toasts.push({ id, message, kind, ...(action ? { action } : {}) });
     while (toasts.length > MAX_TOASTS) {
       const i = toasts.findIndex((t) => !t.action);
       toasts.splice(Math.max(i, 0), 1); // all have buttons: the oldest
     }
     return { toasts };
   });
+  return id;
 }
 
 /** Takes a note away (clicked, used, or its time is up). */

@@ -10,7 +10,7 @@ type RunRequest struct {
 	// with POST /run/{id}/stdin while it runs.
 	Interactive bool `json:"interactive"`
 	// Path is the file's workspace-relative path and Client the browser tab's id; both are
-	// shown in the list of running programs. A tab can run MaxRunsPerClient programs at once.
+	// shown in the list of running programs. A tab runs one program at a time.
 	Path   string `json:"path,omitempty"`
 	Client string `json:"client,omitempty"`
 	// Cases runs the program once per input (compiled once), instead of once with Stdin.

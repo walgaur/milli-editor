@@ -2,7 +2,7 @@
 // running"). Click for the list: file, where it is, which tab started it, how long it has
 // been running, its CPU and memory, and a Stop button.
 import * as api from '../api/client';
-import { MAX_RUNS_PER_TAB, type RunInfo } from '../api/types';
+import type { RunInfo } from '../api/types';
 import { getTab, runOf, showToast, store } from '../state/appState';
 import { stopRun } from '../state/run';
 import { elapsedMs, onRuns, type RunsState } from '../state/runsFeed';
@@ -95,13 +95,7 @@ export function runsStatus(): HTMLElement {
   function renderPanel(): void {
     if (!panel) return;
     const runs = last.runs;
-    const here = runs.filter(mine).length;
-    panel.replaceChildren(
-      h('div', { class: 'sys-panel-head' }, [
-        h('strong', { text: 'Running programs' }),
-        h('span', { class: 'sys-panel-sub', text: `${here} of ${MAX_RUNS_PER_TAB} in this tab · ${runs.length} in all tabs` }),
-      ]),
-    );
+    panel.replaceChildren(h('div', { class: 'sys-panel-head' }, [h('strong', { text: 'Running programs' })]));
     if (runs.length === 0) {
       panel.append(h('div', { class: 'sys-panel-empty', text: 'Nothing is running.' }));
     }
@@ -131,7 +125,7 @@ export function runsStatus(): HTMLElement {
           h('div', { class: 'runs-row-main' }, [
             h('span', { class: 'runs-spinner', attrs: { 'aria-hidden': 'true' } }),
             name,
-            h('span', { class: `runs-badge${own ? ' own' : ''}`, text: own ? 'this tab' : 'another tab' }),
+            own ? null : h('span', { class: 'runs-badge', text: 'another tab' }),
             h('span', { class: 'runs-elapsed', dataset: { started: String(run.startedAt) }, text: formatClock(elapsedMs(run, last)) }),
             h('button', {
               class: 'btn btn-small runs-stop',
@@ -156,7 +150,6 @@ export function runsStatus(): HTMLElement {
     const runs = last.runs;
     button.hidden = runs.length === 0;
     if (runs.length === 0) return;
-    const here = runs.filter(mine).length;
     if (runs.length === 1) {
       label.textContent = runs[0].file;
       time.textContent = formatClock(elapsedMs(runs[0], last));
@@ -167,7 +160,7 @@ export function runsStatus(): HTMLElement {
     }
     button.title =
       runs.map((r) => `${r.file} · ${formatClock(elapsedMs(r, last))}${mine(r) ? '' : ' (another tab)'}`).join('\n') +
-      `\n${here} of ${MAX_RUNS_PER_TAB} in this tab · click for details`;
+      '\nClick for details';
   }
 
   /** Run times tick every second while something runs. */
