@@ -53,6 +53,7 @@ Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a te
 
 Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles and runs it.
 
+- **The same environment every time.** A program gets Milli's environment, made steady whatever terminal or service Milli was started from: no colour forced on (Console shows plain text, not escape codes), `NO_COLOR=1`, `TERM=dumb`, a UTF-8 locale when none is set, and none of systemd's variables.
 - **Every file runs on its own.** Each open file has its own input, output and console. Several files can run at once (up to 7). A running file's tab shows a spinner. Closing a file's tab stops its program; closing or reloading the browser tab stops all of its programs.
 - **I/O tab** (default): what you type in STDIN is the program's entire input, up to 16 KB (a longer one turns red, its size shows, and it isn't saved or run until it's shorter). Empty STDIN means end-of-input right away (`input()` raises `EOFError`). Each file's STDIN is kept: a reload or a restart brings it back.
 - **Console tab:** a simple terminal. Type under the output while the program runs and press Enter; **EOF** (or <kbd>Ctrl</kbd>+<kbd>D</kbd>) ends input.

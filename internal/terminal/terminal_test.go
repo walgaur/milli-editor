@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -389,4 +390,20 @@ func TestBusy(t *testing.T) {
 	busy(1)
 	p.send("\x03") // Ctrl+C
 	busy(0)
+}
+
+// A shell gets Milli's environment for a terminal: without systemd's or Milli's own
+// variables (as the service), keeping the user's own.
+func TestEnv(t *testing.T) {
+	got := Env([]string{"PATH=/usr/bin", "JOURNAL_STREAM=8:1", "INVOCATION_ID=x", "MILLI_LOG=debug", "TERM=dumb", "FORCE_COLOR=1"})
+	for _, gone := range []string{"JOURNAL_STREAM=8:1", "INVOCATION_ID=x", "MILLI_LOG=debug", "TERM=dumb"} {
+		if slices.Contains(got, gone) {
+			t.Errorf("%s kept", gone)
+		}
+	}
+	for _, kept := range []string{"PATH=/usr/bin", "FORCE_COLOR=1", "TERM=xterm-256color"} {
+		if !slices.Contains(got, kept) {
+			t.Errorf("%s missing: %v", kept, got)
+		}
+	}
 }

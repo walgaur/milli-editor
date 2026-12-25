@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"milli/internal/process"
 )
 
 // Shell is the shell a terminal runs: the setting (a program and its arguments), else
@@ -49,13 +51,14 @@ func Dir(cwd, root string) string {
 }
 
 // Env is env (Milli's environment) for a shell: it says what kind of terminal it's in,
-// without a size or program name meant for another terminal.
+// without a size or program name meant for another terminal, and without systemd's and
+// Milli's own variables (process.ServiceVar).
 func Env(env []string) []string {
 	set := map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "milli"}
 	out := make([]string, 0, len(env)+len(set))
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
-		if _, ours := set[name]; ours || name == "TERM_PROGRAM_VERSION" || name == "COLUMNS" || name == "LINES" {
+		if _, ours := set[name]; ours || name == "TERM_PROGRAM_VERSION" || name == "COLUMNS" || name == "LINES" || process.ServiceVar(name) {
 			continue
 		}
 		out = append(out, kv)

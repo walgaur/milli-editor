@@ -64,7 +64,7 @@ func (r *Runner) execute(ctx context.Context, x execution) api.RunResult {
 			return failure(api.StatusInternalError, err.Error())
 		}
 	}
-	env := append(os.Environ(), x.def.Env...)
+	env := programEnv(environ(), x.def.Env)
 
 	var res api.RunResult
 	if x.def.Compiled() {

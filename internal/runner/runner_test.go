@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -548,5 +549,28 @@ func TestBuildCacheKeepsTheLast(t *testing.T) {
 	}
 	if log, ok := c.get("new", filepath.Join(t.TempDir(), "p")); !ok || string(log) != "warning" {
 		t.Fatalf("get: %q %v", log, ok)
+	}
+}
+
+// A program's environment is the same whatever Milli was started from: no forced colour, a
+// TERM that says its output isn't a terminal, none of systemd's or Milli's variables, and
+// a UTF-8 locale when there's none.
+func TestProgramEnvironment(t *testing.T) {
+	requireToolchain(t, "python")
+	defer func(old func() []string) { environ = old }(environ)
+	environ = func() []string {
+		return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "FORCE_COLOR=1", "TERM=xterm-kitty",
+			"COLORTERM=truecolor", "JOURNAL_STREAM=8:1234", "INVOCATION_ID=abc", "MILLI_LOG=debug", "KEEP_ME=yes"}
+	}
+	r := newTestRunner(t, nil)
+	show := "import os\nfor k in ['FORCE_COLOR','TERM','COLORTERM','JOURNAL_STREAM','INVOCATION_ID','MILLI_LOG','NO_COLOR','LANG','KEEP_ME']:\n    print(k, os.environ.get(k, '-'))\n"
+	res := runBuffered(r, context.Background(), Request{FileName: "env.py", Content: show})
+	want := "FORCE_COLOR -\nTERM dumb\nCOLORTERM -\nJOURNAL_STREAM -\nINVOCATION_ID -\nMILLI_LOG -\nNO_COLOR 1\nLANG C.UTF-8\nKEEP_ME yes\n"
+	if res.Status != api.StatusSuccess || res.Stdout != want {
+		t.Fatalf("environment:\n%s(%s %s)", res.Stdout, res.Status, res.Stderr)
+	}
+	// A locale that's set is kept.
+	if got := programEnv([]string{"LANG=de_DE.UTF-8"}, nil); slices.Contains(got, "LANG=C.UTF-8") || !slices.Contains(got, "LANG=de_DE.UTF-8") {
+		t.Fatalf("a set locale: %v", got)
 	}
 }
