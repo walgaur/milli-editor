@@ -125,6 +125,8 @@ func contentType(name string) string {
 	switch ext := path.Ext(name); ext {
 	case ".md":
 		return "text/markdown; charset=utf-8"
+	case ".webmanifest": // not in every system's MIME list
+		return "application/manifest+json"
 	default:
 		if t := mime.TypeByExtension(ext); t != "" {
 			return t

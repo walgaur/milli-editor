@@ -37,6 +37,9 @@ export function applyAppearance<S extends AppearanceSource>(store: Store<S>): vo
     (s) => s.settings.editor.theme,
     (theme) => {
       root.dataset.theme = theme;
+      // An installed app's title bar takes the page's colour (the top bar's).
+      const canvas = getComputedStyle(root).getPropertyValue('--canvas').trim();
+      if (canvas) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas);
     },
   );
   store.select(

@@ -106,10 +106,11 @@ func TestServesGzippedFiles(t *testing.T) {
 		return b.Bytes()
 	}
 	h := &handler{fsys: fstest.MapFS{
-		"index.html":             {Data: []byte("<p>page</p>")},
-		"assets/app-1234.js.gz":  {Data: gz("console.log(1)")},
-		"assets/onig-99.wasm.gz": {Data: gz("\x00asm")},
-		"LICENSES.md.gz":         {Data: gz("# Licenses")},
+		"index.html":              {Data: []byte("<p>page</p>")},
+		"assets/app-1234.js.gz":   {Data: gz("console.log(1)")},
+		"assets/onig-99.wasm.gz":  {Data: gz("\x00asm")},
+		"LICENSES.md.gz":          {Data: gz("# Licenses")},
+		"manifest.webmanifest.gz": {Data: gz(`{"name":"Milli"}`)},
 	}}
 
 	rec := get(t, h, "GET", "/assets/app-1234.js", map[string]string{"Accept-Encoding": "gzip, deflate, br"})
@@ -136,6 +137,10 @@ func TestServesGzippedFiles(t *testing.T) {
 	}
 	if rec := get(t, h, "GET", "/LICENSES.md", nil); rec.Body.String() != "# Licenses" || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/markdown") {
 		t.Errorf("markdown: %v %q", rec.Header(), rec.Body.String())
+	}
+	// The manifest that makes the page installable as an app: browsers want its own type.
+	if ct := get(t, h, "GET", "/manifest.webmanifest", nil).Header().Get("Content-Type"); ct != "application/manifest+json" {
+		t.Errorf("manifest type: %q", ct)
 	}
 	if rec := get(t, h, "GET", "/assets/missing.js", map[string]string{"Accept-Encoding": "gzip"}); rec.Code != 404 {
 		t.Errorf("missing: %d", rec.Code)

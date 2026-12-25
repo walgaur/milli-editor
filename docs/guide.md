@@ -13,6 +13,7 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 - [Commands](#commands)
 - [Remote access](#remote-access)
 - [Top bar icon](#top-bar-icon)
+- [Install as an app](#install-as-an-app)
 - [Where files live](#where-files-live)
 - [Limits](#limits)
 
@@ -269,6 +270,12 @@ The icon is a separate small process; Milli itself doesn't need it, and on a ser
 sudo dnf install gnome-shell-extension-appindicator
 gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com   # then log out and in
 ```
+
+## Install as an app
+
+In Chrome, Edge or another Chromium browser, the install button in the address bar (or the menu → **Install Milli**) makes Milli an app: its own window without the browser's tabs and bars, in your application launcher and taskbar, with Milli's icon. It's the same Milli, at the same address, so Milli must be running (the background service or the top bar icon keeps it so).
+
+Browsers allow this only on this computer (`localhost`) or over HTTPS: on another machine through a plain `http://` address there's no install button (see [remote access](#remote-access) for HTTPS through a reverse proxy).
 
 ## Where files live
 
