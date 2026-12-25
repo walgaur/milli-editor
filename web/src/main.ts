@@ -46,7 +46,7 @@ function buildShell(root: HTMLElement): void {
   main.append(center);
   mountTabs(editorArea);
   mountEditor(editorArea);
-  mountDiffView(editorRow, editorArea);
+  mountDiffView(editorArea);
 
   mountIOPanel(main);
   mountTerminal(main, center);

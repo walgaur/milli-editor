@@ -35,7 +35,7 @@ export function showChanges(path: string): void {
   show(path);
 }
 
-export function mountDiffView(row: HTMLElement, editorArea: HTMLElement): void {
+export function mountDiffView(editorArea: HTMLElement): void {
   const title = h('span', { class: 'diff-title' });
   const stats = h('span', { class: 'diff-stats' });
   const layoutBtns = (['split', 'inline'] as const).map((l) =>
@@ -61,7 +61,7 @@ export function mountDiffView(row: HTMLElement, editorArea: HTMLElement): void {
   const body = h('div', { class: 'diff-body', attrs: { tabindex: '-1' } });
   const view = h('section', { class: 'diff-view card', attrs: { 'aria-label': 'Changes' } }, [header, body]);
   view.hidden = true;
-  row.insertBefore(view, editorArea);
+  editorArea.after(view); // to the right of the editor: the code stays where it was
 
   let path: string | null = null;
   let original: GitOriginal | null = null;

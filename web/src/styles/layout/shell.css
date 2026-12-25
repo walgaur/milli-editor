@@ -25,7 +25,7 @@
   min-height: 0;
 }
 
-/* The editor's row: Show Changes (when open) beside the editor, as equals. */
+/* The editor's row: Show Changes (when open) to the right of the editor, as equals. */
 .editor-row {
   display: flex;
   gap: 8px;

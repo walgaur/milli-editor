@@ -81,6 +81,10 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     await page.setViewportSize({ width: 1920, height: 900 });
     await showChanges(page, 'main.cpp');
     await expect(page.locator('.diff-grid.split')).toBeVisible();
+    // To the right of the editor: the code stays where it was.
+    const editorBox = await page.locator('.editor-area').boundingBox();
+    const diffBox = await visibleDiff(page).boundingBox();
+    expect(diffBox && editorBox && diffBox.x > editorBox.x).toBe(true);
     await expect(page.locator('.diff-stats')).toHaveText('+2−1');
     await expect(page.locator('.diff-text.del')).toHaveText(['  puts("hi");']);
     await expect(page.locator('.diff-text.add')).toHaveText(['  puts("hello");', '  int x = 42;']);
