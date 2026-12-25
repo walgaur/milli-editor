@@ -2,11 +2,19 @@
 # Runs the Go server for `make dev` and rebuilds + restarts it whenever a .go file changes,
 # so the backend never lags behind the (hot-reloaded) frontend. Polls once a second; no
 # extra tools needed. A failed build keeps the previous server running.
+#
+# Its config, state, data and cache are in .dev/ (gitignored), not your real ones: work in
+# progress can't rewrite your settings.toml, and an installed Milli can keep running (its
+# lock and port are its own). The first run sets it up (no password: this machine only).
 set -u
-PORT="${1:-7070}"
+PORT="${1:-7071}"
 BIN="bin/milli-dev"
 STAMP="bin/.dev-build-stamp"
 mkdir -p bin
+
+DEV="$PWD/.dev"
+export XDG_CONFIG_HOME="$DEV/config" XDG_STATE_HOME="$DEV/state" XDG_DATA_HOME="$DEV/data" XDG_CACHE_HOME="$DEV/cache"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
 
 changed() {
   find cmd internal web/embed.go go.mod -name '*.go' -newer "$STAMP" -print -quit 2>/dev/null
@@ -33,6 +41,10 @@ stop() {
 trap 'stop; exit 0' INT TERM
 
 build || exit 1
+if [ ! -f "$XDG_CONFIG_HOME/milli/login.toml" ]; then
+  echo "dev: first run: setting up .dev/ (no password, this machine only)"
+  "$BIN" setup --defaults >/dev/null || exit 1
+fi
 start
 while sleep 1; do
   if [ -n "$(changed)" ]; then

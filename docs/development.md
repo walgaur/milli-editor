@@ -13,7 +13,7 @@ make build          # frontend + a self-contained binary at bin/milli
 
 | Command | What it does |
 |---|---|
-| `make dev` | Go API on :7070 (rebuilt on `.go` changes) + Vite on :5173 (hot reload). Open the link the Go server prints once (it sets the cookie), then use `http://localhost:5173` |
+| `make dev` | Go API on :7071 (rebuilt on `.go` changes) + Vite on :5173 (hot reload, proxying to it). Open the link the Go server prints once (it sets the cookie), then use `http://localhost:5173`. Its config, state and data are its own, in `.dev/` (set up on the first run, no password), so your installed Milli on :7070 keeps running and your real `~/.config/milli` is never touched. `make dev PORT=…` picks another port; `rm -rf .dev` starts over |
 | `make test` | `go test -race ./...`, the frontend typecheck and unit tests (needs gcc, for the race detector). A test whose compiler or tool is missing (a language, git, cgroups) skips; `MILLI_TEST_REQUIRE=all make test` fails it instead, as CI does (`all,-cgroups` takes one out; see `internal/testenv`) |
 | `make test-short` | The quick check while working: `go test -short ./...` (no race detector; real programs aren't compiled and run) |
 | `make e2e` | Builds, then drives the real `milli` in Chrome with Playwright (`web/e2e`) |

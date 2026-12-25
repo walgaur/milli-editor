@@ -12,6 +12,7 @@ web/dist/*
 npm-debug.log*
 
 # Local-only files
+/.dev/
 .env
 .env.*
 *.local

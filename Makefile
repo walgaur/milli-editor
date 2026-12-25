@@ -1,7 +1,8 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 BIN     := bin/milli
-PORT    ?= 7070
+# make dev's server: not 7070, where an installed Milli listens
+PORT    ?= 7071
 # goreleaser from PATH, else where `go install` puts it
 GORELEASER ?= $(or $(shell command -v goreleaser),$(shell go env GOPATH)/bin/goreleaser)
 
@@ -31,13 +32,14 @@ go:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/milli
 
 ## dev: Go API on :$(PORT) (rebuilt + restarted when .go files change) + Vite dev server on
-## :5173 (hot reload, proxying /api). Open the link printed by the Go server once (sets the
-## cookie), then use http://localhost:5173
+## :5173 (hot reload, proxying /api to :$(PORT)). Open the link printed by the Go server once
+## (sets the cookie), then use http://localhost:5173. Its settings, state and data are its
+## own, in .dev/ (never your real ~/.config/milli), so an installed Milli runs beside it.
 dev:
 	@$(MAKE) --no-print-directory web/node_modules/.package-lock.json
 	@trap 'kill 0' INT TERM EXIT; \
 	scripts/dev-server.sh $(PORT) & \
-	cd web && npm run dev
+	cd web && MILLI_DEV_PORT=$(PORT) npm run dev
 
 ## test: all Go tests (runner integration tests skip missing toolchains), frontend typecheck
 ## and unit tests

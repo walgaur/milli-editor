@@ -35,10 +35,11 @@ function excalidrawFonts(): Plugin {
   };
 }
 
-// The Go server listens on 127.0.0.1:7070 and rejects requests whose Origin
-// is not its own, so proxied requests get their Origin rewritten.
-const apiTarget = 'http://127.0.0.1:7070';
-const apiOrigin = 'http://localhost:7070';
+// make dev's Go server (MILLI_DEV_PORT, 7071 by default: not an installed Milli's 7070)
+// rejects requests whose Origin is not its own, so proxied requests get theirs rewritten.
+const devPort = process.env.MILLI_DEV_PORT || '7071';
+const apiTarget = `http://127.0.0.1:${devPort}`;
+const apiOrigin = `http://localhost:${devPort}`;
 
 export default defineConfig({
   base: '/',
