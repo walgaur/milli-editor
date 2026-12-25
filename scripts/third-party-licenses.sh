@@ -30,12 +30,27 @@ if [ -z "$go_license" ]; then
 	exit 1
 fi
 
+# The board's fonts are copied outside the bundler, so Vite doesn't list them: each one
+# shipped needs its notice in web/src/board/FONTS-NOTICE.md.
+for dir in web/dist/excalidraw/fonts/*/; do
+	case $(basename "$dir") in
+	Assistant | Cascadia | ComicShanns | Excalifont | Liberation | Lilita | Nunito | Virgil) ;;
+	*)
+		echo "the board ships the font $(basename "$dir") without a notice: add it to web/src/board/FONTS-NOTICE.md (and here)" >&2
+		exit 1
+		;;
+	esac
+done
+
 {
 	printf '\n## Inside monaco-editor\n\nMonaco bundles these; its notices, as it ships them:\n'
 	fence web/node_modules/monaco-editor/ThirdPartyNotices.txt
 
 	printf '\n## VS Code grammars and themes\n\n'
 	sed -e '1d' -e '/^To update:/d' web/src/engines/vscode/NOTICE.md
+
+	printf '\n## The drawing board'"'"'s fonts\n\n'
+	sed -e '1d' web/src/board/FONTS-NOTICE.md
 
 	printf '\n# Go\n\nThe binary is built with Go and these Go modules.\n'
 	printf '\n## Go - %s (BSD-3-Clause)\n' "$(go env GOVERSION | cut -d- -f1)"

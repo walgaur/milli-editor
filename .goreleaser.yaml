@@ -34,6 +34,9 @@ archives:
       - README.md
       - LICENSE
       - THIRD_PARTY.md
+      # The full guide, for this version (the README is the short one).
+      - src: docs/guide.md
+        strip_parent: true
       # Every bundled package's licence (made by `make web`).
       - src: web/dist/THIRD_PARTY_LICENSES.md
         strip_parent: true
@@ -74,6 +77,13 @@ nfpms:
         packager: rpm
       - src: README.md
         dst: /usr/share/doc/milli-editor/README.md
+        packager: deb
+      - src: docs/guide.md
+        dst: /usr/share/doc/milli-editor/guide.md
+        type: doc
+        packager: rpm
+      - src: docs/guide.md
+        dst: /usr/share/doc/milli-editor/guide.md
         packager: deb
       - src: LICENSE
         dst: /usr/share/licenses/milli-editor/LICENSE

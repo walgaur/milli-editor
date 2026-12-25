@@ -3,19 +3,30 @@ package cli
 import (
 	"fmt"
 	"net"
+	"regexp"
 	"strconv"
 
 	"milli/internal/address"
 	"milli/internal/instance"
 )
 
-// guideRemote is the guide's section on using Milli from other machines.
-const guideRemote = "https://github.com/walgaur/milli-editor/blob/mainline/docs/guide.md#remote-access"
+// releaseTag is a release's version ("v0.0.8", "v0.0.8-rc.1"), as tagged in the repository.
+var releaseTag = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
+
+// guideURL links a section of the guide as it is for the version running: a release's own
+// tag (so it describes what this Milli does), or mainline for a build from source.
+func guideURL(version, section string) string {
+	ref := "mainline"
+	if releaseTag.MatchString(version) {
+		ref = version
+	}
+	return "https://github.com/walgaur/milli-editor/blob/" + ref + "/docs/guide.md#" + section
+}
 
 // printStartup prints the link(s) to open, and what to know when Milli can be reached from
 // other machines: a warning without a password, and that plain HTTP can be read on the
 // network.
-func printStartup(at instance.Address, hasPassword bool) {
+func printStartup(at instance.Address, hasPassword bool, version string) {
 	links := at.Links()
 	fmt.Printf("milli running at %s\n", links[0])
 	for _, l := range links[1:] {
@@ -39,7 +50,7 @@ func printStartup(at instance.Address, hasPassword bool) {
 	}
 	if at.Public == nil || at.Public.Scheme != "https" {
 		fmt.Println("Over plain HTTP, what you type (the password too) can be read on the network. For HTTPS,")
-		fmt.Println("put a reverse proxy in front: " + guideRemote)
+		fmt.Println("put a reverse proxy in front: " + guideURL(version, "remote-access"))
 	}
 }
 

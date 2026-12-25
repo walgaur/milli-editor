@@ -50,7 +50,7 @@ flowchart TD
 | | `webui` | Serves the built page (embedded, or from `--web-dir`), its files stored gzipped and sent that way. |
 | | `tray` | The top-bar icon and the controller that drives Milli for it. |
 | | `instance` | One Milli per user: `milli.lock` and where the running one listens. |
-| | `service` | The systemd user unit. |
+| | `service` | The systemd user unit. As the service starts, it brings the unit up to date with this version (and restarts once if it changed), moving lines of the user's own to a drop-in. |
 | | `update` | Notices when the milli program file is replaced (an upgrade), so the server and the tray restart as the new version. |
 | | `about` | What Milli is, who made it and how this copy was built (`milli about`, `GET /about`). |
 | | `auth` | Signing in: the password's hash, the one signed-in session and taking it over. |

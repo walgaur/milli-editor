@@ -86,7 +86,7 @@ install -Dpm 0755 milli %{buildroot}%{_bindir}/milli
 
 %files
 %license LICENSE THIRD_PARTY.md web/dist/THIRD_PARTY_LICENSES.md
-%doc README.md
+%doc README.md docs/guide.md
 %{_bindir}/milli
 
 %changelog

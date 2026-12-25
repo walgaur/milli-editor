@@ -23,7 +23,7 @@ make build          # frontend + a self-contained binary at bin/milli
 
 `milli serve --web-dir web/dist` (or `MILLI_WEB_DIR`) serves the frontend from a folder instead of the embedded copy.
 
-`make web` also writes `web/dist/THIRD_PARTY_LICENSES.md`, the licence of every bundled package: Vite writes the npm packages' part, and `scripts/third-party-licenses.sh` adds the libraries inside Monaco, the VS Code grammars and themes, Go and the Go modules. It's embedded in the binary and shipped in the archives and packages. Adding a dependency needs nothing more: it's listed by itself. Last, `scripts/compress-page.sh` stores the page's files gzipped (`name.gz`), which keeps the binary about 6 MB smaller; Milli sends them compressed (`internal/webui`).
+`make web` also writes `web/dist/THIRD_PARTY_LICENSES.md`, the licence of every bundled package: Vite writes the npm packages' part, and `scripts/third-party-licenses.sh` adds the libraries inside Monaco, the VS Code grammars and themes, the board's fonts (`web/src/board/FONTS-NOTICE.md`; a font Excalidraw adds without a notice there fails the build), Go and the Go modules. It's embedded in the binary and shipped in the archives and packages. Adding a dependency needs nothing more: it's listed by itself. Last, `scripts/compress-page.sh` stores the page's files gzipped (`name.gz`), which keeps the binary about 6 MB smaller; Milli sends them compressed (`internal/webui`).
 
 ## Releasing
 
@@ -39,6 +39,8 @@ git push origin v0.1.0
 ```
 cmd/milli/            main: calls cli.Execute
 internal/cli/         cobra commands; serve.go starts Milli, build.go wires the parts
+internal/about/       what Milli is and how it was built (version, commit, source), for About and `milli about`
+internal/update/      restarting in place when the binary is replaced by an upgrade
 internal/server/      HTTP API and the page: routes, middleware, thin handlers, the event stream
 internal/api/         JSON request/response/event shapes (mirrored in web/src/api/types.ts)
 internal/runner/      a run from start to finish: work folder, compile, run, test cases, events
@@ -49,7 +51,8 @@ internal/workspace/   the open folder: path checks, file operations, temporary f
 internal/testcases/   per-file test cases (.milli/tests in the folder; data folder for temporary files)
 internal/git/         changed files and committed versions (runs git, never changes the repo)
 internal/terminal/    shells on pseudo-terminals and their WebSocket protocol
-internal/settings/    ~/.config/milli: config, token, settings (+ rules), state
+internal/settings/    ~/.config/milli (config, token, settings + rules, login) and ~/.local/state/milli (state, folders, session)
+internal/auth/        signing in: the password's hash, the one session, taking it over
 internal/tomldoc/     format numbers of the saved TOML files; reading them key by key
 internal/sysinfo/     CPU, memory and folder-size samples for the status bar
 internal/fonts/       installed fonts, for the font pickers

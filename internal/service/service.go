@@ -121,6 +121,14 @@ func install() error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
 	}
+	// Installed before: lines of your own in it go to a drop-in, not lost.
+	if old, err := os.ReadFile(path); err == nil {
+		if _, kept := refreshed(string(old), exe); len(kept) > 0 {
+			if err := keep(path, kept); err != nil {
+				return err
+			}
+		}
+	}
 	if err := os.WriteFile(path, []byte(Unit(exe, os.Getenv("PATH"))), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}

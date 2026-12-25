@@ -296,7 +296,14 @@ To move runs and temporary files (useful if `/tmp` is small; on Fedora it lives 
 mkdir -p ~/milli-tmp && TMPDIR=~/milli-tmp milli
 ```
 
-For the background service, add `Environment=TMPDIR=/home/you/milli-tmp` under `[Service]` in `~/.config/systemd/user/milli.service`, then run `systemctl --user daemon-reload` and `milli service restart`. Running `milli service install` again rewrites that file.
+For the background service, run `systemctl --user edit milli`, add these two lines, save, and run `milli service restart`:
+
+```ini
+[Service]
+Environment=TMPDIR=/home/you/milli-tmp
+```
+
+That keeps your settings in a file of their own (`~/.config/systemd/user/milli.service.d/`), which Milli never changes. Milli keeps `milli.service` itself up to date: when a newer version needs something new in it, the service rewrites it as it starts (and restarts once). Lines you added to `milli.service` directly are moved to `milli.service.d/50-kept-from-unit.conf` first, so they still apply.
 
 In `~/.config/milli/`:
 

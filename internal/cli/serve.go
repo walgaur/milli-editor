@@ -58,6 +58,9 @@ func (a *app) serveCmd() *cobra.Command {
 // place (restart.go).
 func (a *app) serve(ctx context.Context, opts serveOptions) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	if refreshServiceUnit(log) {
+		return nil // systemd starts Milli again, with the new unit
+	}
 	restartSignals, stopListening := listenForRestart()
 	defer stopListening()
 
@@ -112,7 +115,7 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 			}
 		}()
 	}
-	err = parts.server.Serve(ctx, ln, func() { printStartup(at, login.Password != nil) })
+	err = parts.server.Serve(ctx, ln, func() { printStartup(at, login.Password != nil, a.about.Version) })
 	err = restartIfAsked(ctx, exe, err)
 	if _, ok := errors.AsType[*restartError](err); ok {
 		parts.keepTemporary() // not a stop: the new version takes the temporary files over
@@ -181,4 +184,27 @@ func claim(dir string, at instance.Address, log *slog.Logger) (*instance.Lock, n
 		log.Warn("couldn't record the address in the lock file", "err", err)
 	}
 	return lock, ln, nil
+}
+
+// refreshServiceUnit brings the service's unit up to date when Milli runs as the service
+// (a newer Milli may need new settings in it). A changed unit applies only from a start,
+// so it asks systemd for one and reports true: nothing runs yet, so nothing is lost.
+func refreshServiceUnit(log *slog.Logger) bool {
+	if !service.InService() {
+		return false
+	}
+	changed, err := service.Refresh()
+	if err != nil {
+		log.Warn("couldn't update the service's unit", "err", err)
+		return false
+	}
+	if !changed {
+		return false
+	}
+	if err := service.RestartLater(); err != nil {
+		log.Warn("updated the service's unit; it applies from the next restart", "err", err)
+		return false
+	}
+	log.Info("updated the service's unit; restarting with it")
+	return true
 }
