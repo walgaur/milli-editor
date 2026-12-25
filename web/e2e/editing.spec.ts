@@ -118,6 +118,22 @@ test("a tab's right-click menu is Milli's: rename; close others, to the right, a
   await expect.poll(tabNames).toEqual([]);
 });
 
+test('the tab bar lines up: "+" and the new-file box are centred on the tabs', async ({ workspace: ws, launch }) => {
+  ws.put('a.py', 'print(1)\n');
+  const page = await launch();
+  await openFile(page, 'a.py');
+  const middle = async (selector: string) => {
+    const box = await page.locator(selector).first().boundingBox();
+    if (!box) throw new Error(`${selector} is not shown`);
+    return box.y + box.height / 2;
+  };
+  const tab = await middle('.tab .tab-name');
+  expect(Math.abs((await middle('.tab .tab-close')) - tab)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await middle('.tab-add')) - tab)).toBeLessThanOrEqual(1);
+  await page.locator('.tab-add').click();
+  expect(Math.abs((await middle('.tab-name-input')) - tab)).toBeLessThanOrEqual(1);
+});
+
 for (const [target, theme, final] of [
   ['ace', 'default', 'rgb(40, 44, 52)'], // One Dark
   ['codemirror', 'monokai', 'rgb(39, 40, 34)'],

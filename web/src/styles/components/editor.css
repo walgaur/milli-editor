@@ -144,15 +144,18 @@
   display: inline-flex;
 }
 
+/* "+" and the new-file box line up with the tabs' contents: the tabs sit at the bottom of
+   the bar, so both are centred on a tab's height there, not on the whole bar. */
 .tab-add {
-  align-self: center;
-  margin: 0 4px;
+  align-self: flex-end;
+  margin: 0 4px calc((32px + var(--ui-grow) - 28px) / 2);
   flex: none;
 }
 
 .tab-input-wrap {
   display: flex;
   align-items: center;
+  height: calc(32px + var(--ui-grow));
   padding: 0 6px;
   flex: none;
 }
