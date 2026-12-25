@@ -36,6 +36,12 @@
   padding: 18px 16px 6px 32px;
 }
 
+/* settings.toml can't be saved: why, lined up with the settings under it. */
+.settings-problem {
+  margin-top: 8px;
+  padding-inline: 32px;
+}
+
 .settings-heading {
   margin: 0;
   font-size: var(--fs-xl);

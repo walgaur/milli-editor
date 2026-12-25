@@ -35,6 +35,12 @@ export interface Settings {
    * part of the file.
    */
   version?: string;
+  /**
+   * Problem says why settings.toml can't be saved now ("" when it can): it was written
+   * by a newer Milli, or has values Milli can't read (the defaults are used for those).
+   * Not part of the file.
+   */
+  problem?: string;
 }
 
 /** EditorSettings configure the editor (whichever engine) and the app's look. */

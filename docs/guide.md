@@ -83,6 +83,8 @@ Pick **Tests** at the top of the run panel (or Settings → Running) to give a f
 A file's test cases are saved **in the open folder**, next to your code: `src/sum.cpp`'s are in `.milli/tests/src/sum.cpp.toml`. So they go into git with the code, and a clone on another machine has them too. Files doesn't show `.milli`, like `.git`; a case's ⋯ menu says where its file is, and opens it. If you don't want them in git, add `.milli/` to `.gitignore`.
 
 ```toml
+format = 1
+
 [[case]]
 input = '''
 3
@@ -96,7 +98,7 @@ bob 50
 - The file is plain TOML, saved exactly as typed, so it can be read in a diff or edited by hand. `.milli` appears only once a case is saved, and goes away when the last one is deleted.
 - Renaming, moving, duplicating or deleting a file **in Milli** takes its test cases along.
 - When the test cases change on disk (a `git pull`, a branch switch, an edit by hand), the panel shows the new ones. If you were editing them at that moment, Milli doesn't save over the change: it asks whether to keep yours or load the ones on disk.
-- A test case file that can't be read (a typo, or a merge conflict left in it) is reported in the panel with **Open It**, and never overwritten. Fix it, then **Try Again**.
+- A test case file that can't be read (a typo, or a merge conflict left in it) is reported in the panel with **Open It**, and never overwritten. Fix it, then **Try Again**. One written by a newer Milli (a higher `format`) is left alone the same way: update Milli to use it, so a teammate's newer version doesn't lose what it added.
 - A file renamed, moved or deleted **outside Milli** (in a terminal, with `git mv`) leaves its test cases behind, since Milli can't tell what happened. Settings → Running → *Test cases whose file is gone* (also in the command bar) lists them: give them to a file (added after its own cases) or delete them.
 - The temporary files (no folder open) keep their test cases in Milli's data folder, and they're deleted with the temporary files.
 - Test cases saved by an earlier Milli (in its data folder) move into the folder the first time their file is opened.
@@ -308,7 +310,7 @@ In `~/.config/milli/`:
 | `state.toml` | Last folder, recent folders and the files opened in them, what's open in each (tabs, picked test case), language overrides, panel sizes, the timer, the terminal's tabs and splits, whether the board shows |
 | `stdin/` | Each open file's STDIN text, one file per recent folder |
 
-The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped.
+The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). A value Milli can't read (a word where a number goes) is left at its default and named at the top of Settings; Milli doesn't save over the file until it's fixed. `settings.toml` and `state.toml` start with `format = 1`: one written by a newer Milli is read as far as it can be but never saved over, so going back to an older version loses nothing. Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped.
 
 ## Limits
 

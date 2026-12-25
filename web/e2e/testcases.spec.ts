@@ -18,7 +18,7 @@ test('saved in the folder, in .milli/tests, which Files doesn’t show', async (
   await page.locator(input).fill('1 2\n');
   await expect
     .poll(() => fs.existsSync(path.join(workspace.dir, casesFile)) && workspace.read(casesFile))
-    .toBe("[[case]]\ninput = '''\n1 2\n'''\n");
+    .toBe("format = 1\n\n[[case]]\ninput = '''\n1 2\n'''\n");
   // Where they're kept is in the case's ⋯ menu, with a way to open the file.
   await page.locator('.case-more').click();
   await expect(page.locator('.context-menu')).toContainText('Saved in .milli/tests/sum.py.toml');
@@ -110,7 +110,7 @@ test('a note says what a case checks: saved with the case, shown on its tab', as
   await note.fill('ties keep\nthe input order');
   await expect
     .poll(() => fs.existsSync(path.join(workspace.dir, casesFile)) && workspace.read(casesFile))
-    .toBe("[[case]]\nnote = '''\nties keep\nthe input order'''\n");
+    .toBe("format = 1\n\n[[case]]\nnote = '''\nties keep\nthe input order'''\n");
   await expect(page.locator('.case-pill.active')).toHaveAttribute('title', /ties keep\nthe input order$/);
 
   // Read back after a reload; a new case starts without one.

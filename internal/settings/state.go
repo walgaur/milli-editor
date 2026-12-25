@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"milli/internal/api"
+	"milli/internal/tomldoc"
 )
 
 // maxRecentFolders is how many recently opened folders are remembered.
@@ -30,18 +31,36 @@ func (s *Store) State() (api.State, error) {
 }
 
 func (s *Store) stateLocked() (api.State, error) {
+	st, _, err := s.stateDocLocked()
+	return st, err
+}
+
+// stateDocLocked reads state.toml leniently: a bad value is left at its default (Milli's
+// own file: the next save puts it right). Doc.Newer: written by a newer Milli, so it isn't
+// saved over (this Milli then remembers nothing new until it's updated).
+func (s *Store) stateDocLocked() (api.State, tomldoc.Doc, error) {
 	st := api.State{}
-	if _, err := s.read(stateFile, &st); err != nil {
-		return api.State{}, err
+	doc, err := s.readDoc(stateFile, &st)
+	if err != nil {
+		return api.State{}, doc, err
 	}
-	return cleanState(st), nil
+	return cleanState(st), doc, nil
+}
+
+// writeState saves state.toml, unless a newer Milli wrote it.
+func (s *Store) writeState(st api.State, doc tomldoc.Doc) error {
+	if doc.Newer {
+		return nil
+	}
+	_, _, err := s.write(stateFile, st)
+	return err
 }
 
 // PatchState applies a partial update and returns the resulting state.
 func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
-	st, err := s.stateLocked()
+	st, doc, err := s.stateDocLocked()
 	if err != nil {
 		return api.State{}, err
 	}
@@ -79,7 +98,7 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	setIf(&st.Terminal, p.Terminal)
 	setIf(&st.Board, p.Board)
 	st = cleanState(st)
-	if _, _, err := s.write(stateFile, st); err != nil {
+	if err := s.writeState(st, doc); err != nil {
 		return api.State{}, err
 	}
 	for folder := range p.OpenFiles {
@@ -95,7 +114,7 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 func (s *Store) SetLastFolder(path string) error {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
-	st, err := s.stateLocked()
+	st, doc, err := s.stateDocLocked()
 	if err != nil {
 		return err
 	}
@@ -104,7 +123,7 @@ func (s *Store) SetLastFolder(path string) error {
 		st.RecentFolders = append([]string{path}, st.RecentFolders...)
 	}
 	st = cleanState(st)
-	if _, _, err = s.write(stateFile, st); err != nil {
+	if err = s.writeState(st, doc); err != nil {
 		return err
 	}
 	s.keepStdinFolders(st.RecentFolders)

@@ -17,6 +17,10 @@ type Settings struct {
 	// the page can re-apply its change on top instead of overwriting the other one. Not
 	// part of the file.
 	Version string `json:"version,omitempty" toml:"-"`
+	// Problem says why settings.toml can't be saved now ("" when it can): it was written
+	// by a newer Milli, or has values Milli can't read (the defaults are used for those).
+	// Not part of the file.
+	Problem string `json:"problem,omitempty" toml:"-"`
 }
 
 // EditorSettings configure the editor (whichever engine) and the app's look.

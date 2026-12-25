@@ -2,6 +2,7 @@
 // box that finds settings across every section, and each section's settings. Changes apply
 // at once. The controls are built by controls.ts; the Languages pane by languages.ts.
 import { hasPassword } from '../../state/access';
+import { store } from '../../state/appState';
 import { bindingFor, formatCombo, isCapturingShortcut } from '../../state/keybindings';
 import { AUTO_SAVES, TAB_SIZES } from '../../state/settingsDefaults';
 import { h } from '../../util/dom';
@@ -192,11 +193,22 @@ export class SettingsView {
       on: { click: () => void this.confirmResetTab() },
     });
 
+    // settings.toml can't be saved (written by a newer Milli, or a value Milli can't read):
+    // why, over every tab, so a change that won't be kept is never a surprise.
+    const problemText = h('span');
+    const problem = h('div', { class: 'notice-bar settings-problem', attrs: { role: 'status' } }, [icon('warning', 14), problemText]);
+    this.syncers.push(() => {
+      const text = store.get().settings.problem ?? '';
+      problemText.textContent = text;
+      problem.hidden = text === '';
+    });
+
     // Left: search and the sections. Right: the section's title, its settings, Reset and Done.
     this.modal = h('div', { class: 'modal settings-modal', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Settings' } }, [
       h('nav', { class: 'settings-nav', attrs: { 'aria-label': 'Settings' } }, [searchBox, this.tabBar]),
       h('div', { class: 'settings-main' }, [
         h('div', { class: 'settings-header' }, [this.heading, this.results, this.c.iconButton('close', 'Close', close)]),
+        problem,
         this.body,
         h('div', { class: 'modal-footer' }, [
           this.resetTabBtn,

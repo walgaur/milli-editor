@@ -35,9 +35,9 @@ flowchart TD
   toolchain --> language
   sysinfo --> pubsub
   workspace --> fsutil
-  settings --> fsutil
+  settings --> fsutil & tomldoc
   git --> fsutil
-  testcases --> fsutil
+  testcases --> fsutil & tomldoc
 ```
 
 `api` (the JSON shapes) is imported almost everywhere and imports nothing.
@@ -67,6 +67,7 @@ flowchart TD
 | | `fonts` | The installed fonts, for the font pickers. |
 | Foundations | `api` | The contract with the page: request, response and event types. No logic. |
 | | `pubsub` | `Latest[T]`: the latest value to every subscriber; the producer runs only while someone listens. |
+| | `tomldoc` | The format number of `settings.toml`, `state.toml` and the test case files, reading them value by value (a bad one keeps its default), and the test that a key change bumps the format. |
 | | `fsutil` | Atomic file writes, copies, binary-file detection. |
 | | `address` | Listening, local-address checks, the links printed for the user. |
 

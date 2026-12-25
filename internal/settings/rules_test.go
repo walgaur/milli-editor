@@ -245,8 +245,8 @@ func settingPaths(t reflect.Type, prefix string) []string {
 	var out []string
 	for f := range t.Fields() {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if name == "version" {
-			continue
+		if f.Tag.Get("toml") == "-" {
+			continue // not a setting: version, problem
 		}
 		if f.Type.Kind() == reflect.Struct {
 			out = append(out, settingPaths(f.Type, prefix+name+".")...)

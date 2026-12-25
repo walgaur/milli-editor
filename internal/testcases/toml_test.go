@@ -1,11 +1,16 @@
 package testcases
 
 import (
+	"flag"
 	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"milli/internal/api"
+	"milli/internal/tomldoc"
 )
 
 func TestTOMLLayout(t *testing.T) {
@@ -17,7 +22,9 @@ func TestTOMLLayout(t *testing.T) {
 		tc("z", "", "it's\r\n"),
 		{ID: "n", Note: "only a note"},
 	}))
-	want := `[[case]]
+	want := `format = 1
+
+[[case]]
 note = '''
 ties keep
 the input order'''
@@ -83,6 +90,8 @@ func TestTOMLErrors(t *testing.T) {
 		"merge conflict":  "[[case]]\n<<<<<<< HEAD\ninput = 'a'\n=======\ninput = 'b'\n>>>>>>> main\n",
 		"too many cases":  strings.Repeat("[[case]]\ninput = 'x'\n", api.MaxTestCases+1),
 		"not a case list": "case = 'x'\n",
+		"a newer format":  "format = 2\n[[case]]\ninput = 'x'\n",
+		"format zero":     "format = 0\n",
 	} {
 		if _, err := decodeTOML([]byte(file)); err == nil {
 			t.Errorf("%s: read without an error", name)
@@ -99,3 +108,26 @@ func TestTOMLErrors(t *testing.T) {
 		t.Fatalf("a large case: %v", err)
 	}
 }
+
+// The file's keys are kept for its format: adding, renaming or retyping one without bumping
+// fileFormat fails here (an older Milli would drop the new keys from the repo).
+func TestFormatKeys(t *testing.T) {
+	path := filepath.Join("testdata", "tests.keys")
+	typ := reflect.TypeFor[tomlFile]()
+	if *update {
+		if err := os.WriteFile(path, []byte(tomldoc.KeysFile(fileFormat, typ)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	kept, _ := os.ReadFile(path)
+	if msg := tomldoc.CheckKeys(".milli/tests/*.toml", fileFormat, typ, string(kept)); msg != "" {
+		t.Error(msg)
+	}
+	// Format 1 without the line (written before format numbers) reads as format 1.
+	if got, err := decodeTOML([]byte("[[case]]\ninput = 'a'\n")); err != nil || len(got) != 1 {
+		t.Fatalf("no format line: %v", err)
+	}
+}
+
+var update = flag.Bool("update", false, "rewrite testdata/tests.keys")

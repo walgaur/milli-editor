@@ -56,7 +56,7 @@ func TestFolderKeepsCasesInTheFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(root, ".milli", "tests", "src", "a.cpp.toml")
-	if got := readFile(t, file); got != "[[case]]\ninput = '''\n2\n'''\nexpected = '''\n4\n'''\n" {
+	if got := readFile(t, file); got != "format = 1\n\n[[case]]\ninput = '''\n2\n'''\nexpected = '''\n4\n'''\n" {
 		t.Fatalf("file:\n%s", got)
 	}
 	if got := get(t, f, src); len(got) != 1 || got[0].Input != "2\n" || got[0].Expected != "4\n" {

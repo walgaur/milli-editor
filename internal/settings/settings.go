@@ -7,12 +7,17 @@ import (
 	"slices"
 
 	"milli/internal/api"
+	"milli/internal/tomldoc"
 )
 
 // ErrChanged is returned by SaveSettings when settings.toml changed on disk (edited by
 // hand, or saved from another page) since the settings being saved were read. The page
 // then reads them again and re-applies its change, so the other change isn't lost.
 var ErrChanged = errors.New("settings.toml changed since the page read it")
+
+// ErrNotSaved: settings.toml isn't saved over while it was written by a newer Milli, or
+// has values Milli can't read (Settings.Problem says which); saving would lose them.
+var ErrNotSaved = errors.New("settings not saved")
 
 // Settings returns the settings: settings.toml over the defaults, put right by Normalize.
 // Version names the file's content, for SaveSettings.
@@ -35,13 +40,15 @@ func (s *Store) settingsLocked() (api.Settings, error) {
 		return api.Settings{}, err
 	}
 	settings := Defaults(s.langDefaults)
+	var doc tomldoc.Doc
 	if exists {
-		if err := s.decode(settingsFile, data, &settings); err != nil {
-			return api.Settings{}, err
+		if doc, err = tomldoc.Read(data, &settings, migrations[settingsFile]); err != nil {
+			return api.Settings{}, s.decodeError(settingsFile, data, err)
 		}
 	}
 	settings = Normalize(settings, s.langDefaults)
 	settings.Version = fileVersion(data, exists)
+	settings.Problem = doc.Problem(s.shownPath(settingsFile))
 	if exists {
 		s.settings.set(st, cloneSettings(settings))
 	}
@@ -63,9 +70,13 @@ func (s *Store) SaveSettings(in api.Settings) (api.Settings, error) {
 	if err != nil {
 		return api.Settings{}, fmt.Errorf("fix it first: %w", err)
 	}
+	if current.Problem != "" {
+		return api.Settings{}, fmt.Errorf("%w: %s", ErrNotSaved, current.Problem)
+	}
 	if in.Version != "" && in.Version != current.Version {
 		return api.Settings{}, ErrChanged
 	}
+	in.Problem = ""
 	data, st, err := s.write(settingsFile, in)
 	if err != nil {
 		return api.Settings{}, err

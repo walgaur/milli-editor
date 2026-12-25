@@ -294,5 +294,6 @@ export function normalizeSettings(raw: unknown): Settings {
     putSetting(settings, f.path, normalizeField(f, settingAt(raw, f.path), settingAt(d, f.path)));
   }
   if (isObject(raw) && typeof raw.version === 'string') settings.version = raw.version;
+  if (isObject(raw) && typeof raw.problem === 'string' && raw.problem) settings.problem = raw.problem;
   return settings;
 }

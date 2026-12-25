@@ -34,6 +34,7 @@ import (
 
 	"milli/internal/api"
 	"milli/internal/fsutil"
+	"milli/internal/tomldoc"
 )
 
 const (
@@ -147,9 +148,31 @@ func (s *Store) statFile(name string) (stamp, bool) {
 	return stampOf(info), true
 }
 
+// formats are the format numbers of the files that carry one (tomldoc): what this Milli
+// writes. Bump one for any key added, renamed or changed in type (TestFormatKeys says so).
+var formats = map[string]int{settingsFile: 1, stateFile: 1}
+
+// migrations upgrade a file by one format each (none yet: every file is at format 1).
+var migrations = map[string][]tomldoc.Migration{}
+
 // decode parses TOML over v. A mistake is reported with the file, line and column.
 func (s *Store) decode(name string, data []byte, v any) error {
-	err := toml.Unmarshal(data, v)
+	return s.decodeError(name, data, toml.Unmarshal(data, v))
+}
+
+// readDoc parses a file that has a format number over v (holding the defaults), leniently:
+// a bad value keeps its default (named in the Doc). Only a syntax error fails it.
+func (s *Store) readDoc(name string, v any) (tomldoc.Doc, error) {
+	data, _, exists, err := s.readFile(name)
+	if err != nil || !exists {
+		return tomldoc.Doc{Format: formats[name]}, err
+	}
+	doc, err := tomldoc.Read(data, v, migrations[name])
+	return doc, s.decodeError(name, data, err)
+}
+
+// decodeError reports a parse mistake with the file, line and column.
+func (s *Store) decodeError(name string, data []byte, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -202,7 +225,11 @@ func (s *Store) write(name string, v any) ([]byte, stamp, error) {
 	if filepath.Dir(name) == stdinDir {
 		header = headers[stdinDir]
 	}
-	data = append([]byte(header+"\n"), data...)
+	header += "\n"
+	if n, ok := formats[name]; ok {
+		header += tomldoc.FormatLine(n) + "\n"
+	}
+	data = append([]byte(header), data...)
 	if err := fsutil.WriteFile(s.path(name), data, 0o600); err != nil {
 		return nil, stamp{}, fmt.Errorf("write %s: %w", name, err)
 	}

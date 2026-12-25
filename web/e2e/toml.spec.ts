@@ -51,9 +51,37 @@ test('settings.toml', async ({ app: page, api }) => {
     expect(read('settings.toml')).toMatch(/theme = \w+\n/);
   });
 
+  await test.step("a value Milli can't read: its default is used, Settings says why nothing is saved", async () => {
+    expect(good).toMatch(/\nformat = 1\n/);
+    write('settings.toml', good.replace(/(\[editor\]\n(?:(?!\[).*\n)*?)font_size = \d+/, "$1font_size = 'big'"));
+    await page.reload();
+    await expect(page.locator('.statusbar')).toContainText('14 px'); // the default
+    await page.keyboard.press('Control+Comma');
+    await expect(page.locator('.settings-problem')).toContainText("values Milli can't read (editor.font_size)");
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Equal');
+    await expect(toasts(page).filter({ hasText: "Couldn't save settings: settings not saved" })).toHaveCount(1);
+    expect(read('settings.toml')).toContain("font_size = 'big'");
+  });
+
+  await test.step('written by a newer Milli: read, and never saved over', async () => {
+    write('settings.toml', good.replace(/\nformat = 1\n/, '\nformat = 99\nsomething_new = true\n'));
+    await page.reload();
+    await expect(page.locator('.statusbar')).toContainText('21 px');
+    await page.keyboard.press('Control+Comma');
+    await expect(page.locator('.settings-problem')).toContainText('written by a newer Milli (format 99)');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Equal');
+    await expect(toasts(page).filter({ hasText: 'newer Milli' })).toHaveCount(1);
+    expect(read('settings.toml')).toContain('something_new = true');
+  });
+
   await test.step('fixed: saving works again, and drops comments of your own', async () => {
     write('settings.toml', good);
     await page.reload();
+    await page.keyboard.press('Control+Comma');
+    await expect(page.locator('.settings-problem')).toBeHidden();
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Control+Digit0');
     await expect.poll(editorSize).toBe('14');
     expect(read('settings.toml')).not.toContain('# mine');

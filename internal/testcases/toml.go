@@ -11,10 +11,13 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"milli/internal/api"
+	"milli/internal/tomldoc"
 )
 
 // The test case files in a folder (.milli/tests/<file>.toml) are TOML, written so they read
 // well in a diff:
+//
+//	format = 1
 //
 //	[[case]]
 //	note = 'ties keep the input order'
@@ -30,8 +33,14 @@ import (
 // carriage return, other control characters) is written as an escaped "…" string instead.
 // An empty note, input or expected output is left out.
 
+// fileFormat is the format of the test case files this Milli writes (tomldoc). Bump it for
+// any key added, renamed or changed in type (TestFormatKeys says so): the files go into
+// git, and an older Milli then leaves a newer file alone instead of dropping its new keys.
+const fileFormat = 1
+
 type tomlFile struct {
-	Case []tomlCase `toml:"case"`
+	Format int        `toml:"format"`
+	Case   []tomlCase `toml:"case"`
 }
 
 type tomlCase struct {
@@ -43,11 +52,9 @@ type tomlCase struct {
 // encodeTOML writes cases in the format above.
 func encodeTOML(cases []api.TestCase) []byte {
 	var b bytes.Buffer
-	for i, c := range cases {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
-		b.WriteString("[[case]]\n")
+	b.WriteString(tomldoc.FormatLine(fileFormat))
+	for _, c := range cases {
+		b.WriteString("\n[[case]]\n")
 		writeKey(&b, "note", c.Note)
 		writeKey(&b, "input", c.Input)
 		writeKey(&b, "expected", c.Expected)
@@ -136,7 +143,7 @@ func decodeTOML(data []byte) ([]api.TestCase, error) {
 	if hasConflictMarkers(data) {
 		return nil, errConflictMarkers
 	}
-	var f tomlFile
+	f := tomlFile{Format: 1} // a file from before format numbers
 	if err := toml.Unmarshal(data, &f); err != nil {
 		var de *toml.DecodeError
 		if errors.As(err, &de) {
@@ -144,6 +151,12 @@ func decodeTOML(data []byte) ([]api.TestCase, error) {
 			return nil, fmt.Errorf("line %d column %d: %s", line, col, strings.TrimPrefix(de.Error(), "toml: "))
 		}
 		return nil, errors.New(strings.TrimPrefix(err.Error(), "toml: "))
+	}
+	switch {
+	case f.Format < 1:
+		return nil, errors.New("format must be a whole number from 1")
+	case f.Format > fileFormat:
+		return nil, fmt.Errorf("it was written by a newer Milli (format %d): update Milli to use it", f.Format)
 	}
 	cases := make([]api.TestCase, len(f.Case))
 	for i, c := range f.Case {

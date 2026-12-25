@@ -50,6 +50,7 @@ internal/testcases/   per-file test cases (.milli/tests in the folder; data fold
 internal/git/         changed files and committed versions (runs git, never changes the repo)
 internal/terminal/    shells on pseudo-terminals and their WebSocket protocol
 internal/settings/    ~/.config/milli: config, token, settings (+ rules), state
+internal/tomldoc/     format numbers of the saved TOML files; reading them key by key
 internal/sysinfo/     CPU, memory and folder-size samples for the status bar
 internal/fonts/       installed fonts, for the font pickers
 internal/instance/    one Milli per user (lock file) and where it listens
