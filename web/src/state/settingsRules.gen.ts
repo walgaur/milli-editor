@@ -51,7 +51,7 @@ export const RULES = {
   },
   "outputLimitMB": {
     "min": 1,
-    "max": 1024
+    "max": 16
   },
   "signOutAfter": {
     "min": 5,
@@ -381,7 +381,7 @@ export const FIELDS: readonly Field[] = [
     "path": "limits.outputLimitMB",
     "kind": "number",
     "min": 1,
-    "max": 1024
+    "max": 16
   },
   {
     "path": "terminal.enabled",

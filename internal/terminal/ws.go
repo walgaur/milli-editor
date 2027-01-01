@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"sync"
@@ -15,6 +16,9 @@ import (
 //	page → milli: {"type":"resize","cols":120,"rows":30}  {"type":"ack","bytes":65536}
 //	milli → page: {"type":"info","title":"vim","cwd":"/home/a"}  {"type":"exit","code":0}
 //
+// The first message is an info, then the recent output. Its "again" says that a page was sent
+// that output before: this one doesn't answer the questions programs asked in it once more.
+//
 // The page acks output once it has shown it; milli stops reading the terminal while more
 // than highWater bytes are unacked, so a flood (`yes`) can't swamp the page.
 
@@ -28,6 +32,7 @@ type (
 		Type  string `json:"type"` // "info"
 		Title string `json:"title"`
 		Cwd   string `json:"cwd"`
+		Again bool   `json:"again,omitempty"`
 	}
 	// exitMessage tells the page the shell ended, and how.
 	exitMessage struct {
@@ -102,17 +107,22 @@ func (a *attachment) ack(n int64) {
 	}
 }
 
-// attach connects a page, replacing any other, and returns the output to replay.
-func (s *Session) attach(client string) (*attachment, []byte) {
+// attach connects a page, replacing any other, and returns the output to replay; again is
+// true when a page was attached before.
+func (s *Session) attach(client string) (a *attachment, replay []byte, again bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.att != nil {
 		s.att.detach()
 	}
-	a := newAttachment(client)
+	a = newAttachment(client)
 	s.att = a
-	// After the output, the modes as they are now: the switches may be older than it.
-	return a, append(s.replay(), s.modes.now()...)
+	again, s.attached = s.attached, true
+	// After the output, the modes as they are now: the switches may be older than it. An
+	// escape sequence it ends in the middle of comes last, next to its rest.
+	cut := s.modes.pending
+	replay = append(bytes.TrimSuffix(s.replay(), cut), s.modes.now()...)
+	return a, append(replay, cut...), again
 }
 
 func (s *Session) release(a *attachment) {
@@ -139,7 +149,7 @@ const maxFrame = 256 << 10
 // Serve connects a page to the terminal until either goes away.
 func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string) {
 	conn.SetReadLimit(1 << 20)
-	a, history := s.attach(client)
+	a, history, again := s.attach(client)
 	defer s.release(a)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -157,7 +167,7 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 			return err == nil && write(websocket.MessageText, b)
 		}
 		title, cwd := s.Info()
-		if !writeJSON(infoMessage{Type: "info", Title: title, Cwd: cwd}) {
+		if !writeJSON(infoMessage{Type: "info", Title: title, Cwd: cwd, Again: again}) {
 			return
 		}
 		if len(history) > 0 {
@@ -240,7 +250,7 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 			if !redrawn {
 				redrawn = true
 				if s.fullScreen() {
-					go s.redraw(msg.Cols, msg.Rows)
+					go s.redraw()
 				}
 			}
 		case "ack":

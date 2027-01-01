@@ -146,8 +146,11 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
           shown.get(id)?.dispose();
           shown.delete(id);
           // null: not an exit, the terminal is gone (Milli restarted): a new one comes in its place.
-          if (code === null) terminalLost();
-          else terminalEnded(id);
+          // (Or only the connection was lost: its pane is built again, though the layout is the same.)
+          if (code === null) {
+            bodyKey = '';
+            terminalLost();
+          } else terminalEnded(id);
         },
         onFocus: () => focusPane(id),
         onOpenPath: (path, line, column) => void openPath(id, path, line, column),

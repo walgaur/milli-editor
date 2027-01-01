@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"strings"
 	"syscall"
@@ -60,6 +61,10 @@ func helperMain(stack int64, path string, args []string) int {
 	}
 	syscall.CloseOnExec(3) // the program must not inherit it
 	setStack(stack)
+	noCoreDump()
+	// A program may signal its whole process group, which this helper is in: it must live on
+	// to report. (A signal that's caught is back at its default in the program.)
+	signal.Notify(make(chan os.Signal, 1))
 	cmd := &exec.Cmd{Path: path, Args: args, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 		SysProcAttr: helperAttr()} // dies with the helper, where the system allows
 	shrink()
@@ -73,15 +78,15 @@ func helperMain(stack int64, path string, args []string) int {
 	floor := ownPeak()
 	_ = cmd.Wait()
 	duration := time.Since(start)
-	code, signal := exitStatus(cmd.ProcessState)
+	code, killedBy := exitStatus(cmd.ProcessState)
 	var peak int64
 	if ru, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
 		peak = ru.Maxrss * maxrssUnit
 	}
-	if signal == "" {
-		signal = "-"
+	if killedBy == "" {
+		killedBy = "-"
 	}
-	fmt.Fprintf(out, "done %d %s %d %d %d\n", code, strings.ReplaceAll(signal, " ", "_"), duration.Nanoseconds(), peak, floor)
+	fmt.Fprintf(out, "done %d %s %d %d %d\n", code, strings.ReplaceAll(killedBy, " ", "_"), duration.Nanoseconds(), peak, floor)
 	return 0
 }
 
@@ -132,11 +137,24 @@ func setStack(bytes int64) {
 	}
 }
 
+// noCoreDump keeps a program that crashes from writing a core dump, which takes several times
+// as long as the crash and counts as its run time. The limit is 1 byte, not 0: where dumps go
+// to a program (systemd-coredump), Linux still starts that at 0 but not at 1, and 1 is too
+// small for a dump file too.
+func noCoreDump() {
+	var lim syscall.Rlimit
+	if syscall.Getrlimit(syscall.RLIMIT_CORE, &lim) != nil {
+		return
+	}
+	lim.Cur = min(1, lim.Max)
+	_ = syscall.Setrlimit(syscall.RLIMIT_CORE, &lim)
+}
+
 // helperCommand returns the command that runs args through the helper, and the pipe the
 // helper reports on (the caller closes both ends). It returns a nil command if milli's
 // own binary can't be found; the program then runs directly, without a peak.
 func helperCommand(args []string, stack int64) (cmd *exec.Cmd, reportR, reportW *os.File, err error) {
-	self, err := os.Executable()
+	self, err := ownProgram()
 	if err != nil {
 		return nil, nil, nil, nil
 	}
@@ -149,6 +167,7 @@ func helperCommand(args []string, stack int64) (cmd *exec.Cmd, reportR, reportW 
 		return nil, nil, nil, fmt.Errorf("create report pipe: %w", err)
 	}
 	cmd = exec.Command(self, append([]string{helperArg, strconv.FormatInt(stack, 10), path}, args...)...)
+	cmd.Args[0] = "milli" // what ps shows
 	cmd.ExtraFiles = []*os.File{reportW}
 	return cmd, reportR, reportW, nil
 }

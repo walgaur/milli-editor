@@ -3,6 +3,7 @@
 package process
 
 import (
+	"os"
 	"runtime"
 	"syscall"
 )
@@ -15,6 +16,8 @@ func init() {
 		maxrssUnit = 1
 	}
 }
+
+func ownProgram() (string, error) { return os.Executable() }
 
 func helperAttr() *syscall.SysProcAttr { return &syscall.SysProcAttr{} }
 

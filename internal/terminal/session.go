@@ -27,8 +27,11 @@ type Session struct {
 	history []byte // recent output (up to twice historyBytes; see remember)
 	modes   *modes // the terminal modes the output has set (modes.go)
 	att     *attachment
-	title   string
-	cwd     string
+	// attached: a page has been connected, so it was sent the output so far.
+	attached   bool
+	cols, rows int // the size the page asked for last
+	title      string
+	cwd        string
 
 	lastOutput atomic.Int64  // when there was output (UnixNano)
 	wake       chan struct{} // output arrived: look at the title and folder
@@ -72,6 +75,8 @@ func start(spec Spec, onExit func(*Session)) (*Session, error) {
 		exited: make(chan struct{}),
 		done:   make(chan struct{}),
 		cwd:    spec.Dir,
+		cols:   spec.Cols,
+		rows:   spec.Rows,
 	}
 	s.title = s.shell
 	readDone := make(chan struct{})
@@ -161,7 +166,12 @@ func (s *Session) write(p []byte) error {
 }
 
 // resize sets the terminal's size; the program in it gets SIGWINCH.
-func (s *Session) resize(cols, rows int) error { return setSize(s.pty, cols, rows) }
+func (s *Session) resize(cols, rows int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cols, s.rows = cols, rows
+	return setSize(s.pty, cols, rows)
+}
 
 // fullScreen reports whether a program is on the alternate screen (vim, htop, less).
 func (s *Session) fullScreen() bool {
@@ -174,15 +184,20 @@ func (s *Session) fullScreen() bool {
 // one comes back.
 const redrawDelay = 60 * time.Millisecond
 
-// redraw makes a full-screen program draw itself again, at cols × rows: setting the same
-// size again tells it nothing, so the terminal is made one row shorter, then put back.
-func (s *Session) redraw(cols, rows int) {
-	if rows < 3 {
-		return
+// redraw makes a full-screen program draw itself again: setting the same size again tells it
+// nothing, so the terminal is made one row shorter, then given the size it should have (the
+// page may have asked for another meanwhile).
+func (s *Session) redraw() {
+	set := func(shorter int) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.rows >= 3 {
+			_ = setSize(s.pty, s.cols, s.rows-shorter)
+		}
 	}
-	_ = s.resize(cols, rows-1)
+	set(1)
 	time.Sleep(redrawDelay)
-	_ = s.resize(cols, rows)
+	set(0)
 }
 
 func (s *Session) readLoop() {

@@ -146,6 +146,34 @@ export function createRunView(mode: IOMode): RunView {
     }
   });
 
+  // A program that starts takes the keyboard, and gives it back when it ends. Not from
+  // someone who typed on after pressing Run (while it compiled): that would go to the program.
+  let typedAt = 0;
+  let focusBefore: HTMLElement | null = null;
+  if (mode === 'console') {
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        const typing = e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Tab';
+        if (typing && !e.ctrlKey && !e.metaKey && !e.altKey) typedAt = performance.now();
+      },
+      true,
+    );
+  }
+
+  function showInput(run: RunState, on: boolean): void {
+    if (on !== inputRow.hidden) return; // as it is already
+    const hadFocus = inputRow.contains(document.activeElement);
+    inputRow.hidden = !on;
+    if (on) {
+      focusBefore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (typedAt <= run.startedAt) inputField.focus({ preventScroll: true });
+    } else if (hadFocus && inputField.value === '') {
+      // (Half a line typed: more may be coming, which mustn't land in the code.)
+      focusBefore?.focus({ preventScroll: true });
+    }
+  }
+
   // Like a terminal: clicking anywhere in the console types into the program (unless the
   // user is selecting text to copy).
   body.addEventListener('mouseup', () => {
@@ -238,9 +266,7 @@ export function createRunView(mode: IOMode): RunView {
     status.className = `run-status ${s.tone}`;
 
     const acceptsInput = run.running && run.interactive && run.stdinOpen && run.phase === 'running';
-    const wasHidden = inputRow.hidden;
-    inputRow.hidden = !acceptsInput;
-    if (acceptsInput && wasHidden) inputField.focus({ preventScroll: true });
+    showInput(run, acceptsInput);
     consolePre.hidden = consoleEmpty && !acceptsInput;
 
     if (run.running) {

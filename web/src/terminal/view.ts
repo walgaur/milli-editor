@@ -148,6 +148,10 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
   let ackTimer: ReturnType<typeof setTimeout> | undefined;
   let retries = 0;
   let ended = false;
+  // Output some page was already sent comes again (a reload): the questions programs asked in
+  // it (where is the cursor, which colours) were answered then. The shell would take a second
+  // answer for typing, so nothing is sent until that output, the next to come, is through.
+  let repeat: 'no' | 'next' | 'writing' = 'no';
 
   const send = (data: string | Uint8Array<ArrayBuffer>): void => {
     if (ws?.readyState === WebSocket.OPEN) ws.send(data);
@@ -170,27 +174,33 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
       opened = true;
       retries = 0;
       unacked = 0;
+      repeat = 'no';
       // What it shows is replayed from the server: start clean.
       term.reset();
       sendSize();
     };
     socket.onmessage = (e) => {
       if (typeof e.data === 'string') {
-        let msg: { type?: string; title?: string; cwd?: string; code?: number };
+        let msg: { type?: string; title?: string; cwd?: string; again?: boolean; code?: number };
         try {
           msg = JSON.parse(e.data);
         } catch {
           return;
         }
-        if (msg.type === 'info') events.onInfo(msg.title ?? '', msg.cwd ?? '');
-        else if (msg.type === 'exit') {
+        if (msg.type === 'info') {
+          if (msg.again) repeat = 'next';
+          events.onInfo(msg.title ?? '', msg.cwd ?? '');
+        } else if (msg.type === 'exit') {
           ended = true;
           events.onExit(msg.code ?? 0);
         }
         return;
       }
       const data = new Uint8Array(e.data as ArrayBuffer);
+      const repeated = repeat === 'next';
+      if (repeated) repeat = 'writing';
       term.write(data, () => {
+        if (repeated) repeat = 'no';
         unacked += data.length;
         if (unacked >= ACK_BYTES) flushAck();
         else ackTimer ??= setTimeout(flushAck, ACK_DELAY_MS);
@@ -210,7 +220,9 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
     };
   }
 
-  term.onData((d) => send(encoder.encode(d)));
+  term.onData((d) => {
+    if (repeat === 'no') send(encoder.encode(d));
+  });
   term.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
   term.onResize(() => sendSize());
   connect();

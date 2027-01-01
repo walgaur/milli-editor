@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/creack/pty"
 
 	"milli/internal/testenv"
 )
@@ -433,4 +434,62 @@ func TestReattachRestoresModes(t *testing.T) {
 	again.waitFor("the program to draw again", func(out string, _ []map[string]any) bool {
 		return strings.Count(out, "REDRAWN") >= 1
 	})
+}
+
+// Only a page that gets output some page was already sent is told so ("again"): it doesn't
+// answer the questions in it once more (cursor position, colours), which the shell would
+// take for typing. The first page must answer: a shell may ask as it starts.
+func TestReattachSaysAgain(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	again := func(p *page) (said bool) {
+		p.waitFor("the first info and the replay", func(out string, ctrl []map[string]any) bool {
+			if len(ctrl) > 0 {
+				said, _ = ctrl[0]["again"].(bool)
+			}
+			return len(ctrl) > 0 && out != ""
+		})
+		return said
+	}
+	if again(connect(t, s, "page-1", true)) {
+		t.Error("the first page is told it's a repeat")
+	}
+	for range 2 {
+		if !again(connect(t, s, "page-1", true)) {
+			t.Error("a page that attached again isn't told")
+		}
+	}
+}
+
+// Output that ends inside an escape sequence: the rest of the sequence comes right after
+// its start, not after the modes.
+func TestReattachInsideASequence(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	s.mu.Lock()
+	for _, b := range []string{"abc\x1b[1mdef", "\x1b[38;2;10"} {
+		s.remember([]byte(b))
+		s.modes.scan([]byte(b))
+	}
+	s.mu.Unlock()
+	a, replay, _ := s.attach("page-1")
+	defer s.release(a)
+	if got := string(replay); !strings.HasSuffix(got, "\x1b[38;2;10") || strings.Count(got, "\x1b[38;2;10") != 1 || !strings.Contains(got, "def\x1b[?1l") {
+		t.Errorf("replay = %q", got)
+	}
+}
+
+// A new size that comes while a full-screen program is made to draw itself again stays.
+func TestRedrawKeepsTheLatestSize(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	go s.redraw()
+	time.Sleep(redrawDelay / 3)
+	if err := s.resize(160, 48); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * redrawDelay)
+	if rows, cols, err := pty.Getsize(s.pty); err != nil || rows != 48 || cols != 160 {
+		t.Errorf("size = %d rows, %d columns, %v; want 48, 160", rows, cols, err)
+	}
 }

@@ -518,8 +518,8 @@ export function caseFinished(path: string, id: string, result: RunResult): void 
 export function caseRunFinished(path: string, result: RunResult): void {
   const entry = files.get(path);
   if (!entry) return;
-  const ranNothing = [...entry.outcomes.values()].every((o) => o.state === 'queued');
-  if (entry.compile && result.status !== 'success' && result.status !== 'stopped' && ranNothing) {
+  // Another status than these two means that no case ran (runner/steps.go).
+  if (entry.compile && result.status !== 'success' && result.status !== 'stopped') {
     entry.compile.failure = result;
   }
   for (const [id, o] of entry.outcomes) {

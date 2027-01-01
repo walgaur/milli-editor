@@ -72,7 +72,7 @@ var Rules = RuleSet{
 	MaxStatusHide: 32,
 	MemoryLimitMB: Range{16, 1 << 20},
 	TimeLimitSec:  Range{0, 3600},
-	OutputLimitMB: Range{1, 1024},
+	OutputLimitMB: Range{1, 16}, // more freezes the page for seconds, or is too much for it
 	SignOutAfter:  Range{5, 1440},
 
 	TerminalModes:   []string{"dropdown", "panel"},

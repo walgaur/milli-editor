@@ -453,3 +453,22 @@ test('a case that runs past the time limit is stopped as "Time limit exceeded"; 
   await pill(page, 1).click();
   await expect(page.locator('.case-verdict')).toContainText('Time limit exceeded');
 });
+
+test('a compile error shows when one case is run again', async ({ workspace, launch }) => {
+  workspace.put('hi.cpp', '#include <cstdio>\nint main() {\n  puts("hi");\n}\n');
+  workspace.put('.milli/tests/hi.cpp.toml', "[[case]]\ninput = 'a'\nexpected = 'hi'\n\n[[case]]\ninput = 'b'\nexpected = 'hi'\n");
+  const page = await launch();
+  await openFile(page, 'hi.cpp');
+  await ioMode(page, 'tests');
+  await page.keyboard.press('Control+Enter');
+  await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'pass');
+
+  await page.locator(sel.editorArea).click({ position: { x: 300, y: 60 } });
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('oops');
+  await pill(page, 2).click();
+  await page.locator('.case-run').click();
+  await expect(page.locator('.case-verdict')).toContainText('Compilation error');
+  await expect(page.locator('.case-box.compiler')).toContainText('oops');
+  await expect(pill(page, 1)).toHaveAttribute('data-verdict', 'pass'); // from before
+});
