@@ -1,9 +1,10 @@
 #!/bin/sh
 # Completes web/dist/THIRD_PARTY_LICENSES.md, the licence notices of everything Milli
-# bundles. Vite writes the npm packages' part as it builds the page; this adds the
-# libraries inside monaco-editor, the VS Code grammars and themes, Go, and the Go modules
-# the binary is built from. The file is embedded in the binary (it's in web/dist) and
-# shipped in the archives and packages. Run after `npm run build`, from anywhere.
+# bundles. Vite writes the npm packages' part as it builds the page; this adds the notices
+# of npm packages that come without one, the libraries inside monaco-editor, the VS Code
+# grammars and themes, Go, and the Go modules the binary is built from. The file is embedded
+# in the binary (it's in web/dist) and shipped in the archives and packages. Run after
+# `npm run build`, from anywhere.
 set -eu
 cd "$(dirname "$0")/.."
 out=web/dist/THIRD_PARTY_LICENSES.md
@@ -42,9 +43,30 @@ for dir in web/dist/excalidraw/fonts/*/; do
 	esac
 done
 
+# An npm package published without its licence's text has a heading with nothing under it:
+# its notice must be in web/NPM-NOTICES.md, which lists them by name or scope (`@scope/*`).
+bare=$(awk '
+	/^## / { if (name) print name; name = /\(MIT\)$/ ? $2 : $2 " (not MIT)"; next }
+	NF { name = "" }
+	END { if (name) print name }' "$out")
+missing=$(printf '%s\n' "$bare" | while read -r name rest; do
+	[ -n "$name" ] || continue
+	if [ -n "$rest" ] || ! grep -qF -e "| \`$name\`" -e "| \`${name%%/*}/*\`" web/NPM-NOTICES.md; then
+		echo "  $name $rest"
+	fi
+done)
+if [ -n "$missing" ]; then
+	echo "these npm packages come without their licence's text: add their notices to web/NPM-NOTICES.md" >&2
+	echo "$missing" >&2
+	exit 1
+fi
+
 {
 	printf '\n## Inside monaco-editor\n\nMonaco bundles these; its notices, as it ships them:\n'
 	fence web/node_modules/monaco-editor/ThirdPartyNotices.txt
+
+	printf '\n## npm packages without a licence file\n\n'
+	sed -e '1d' web/NPM-NOTICES.md
 
 	printf '\n## VS Code grammars and themes\n\n'
 	sed -e '1d' -e '/^To update:/d' web/src/engines/vscode/NOTICE.md
