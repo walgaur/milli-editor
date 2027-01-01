@@ -34,6 +34,7 @@ function newTab(path: string): Tab {
     message: '',
     dirty: false,
     lineEnding: 'LF',
+    indentation: { tabs: false, size: store.get().settings.editor.tabSize },
     saving: false,
     diskVersion: '',
     deletedOnDisk: false,

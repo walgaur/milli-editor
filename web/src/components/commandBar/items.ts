@@ -2,7 +2,7 @@
 // new scratch files, the terminal, Files, Show Changes) and the open folder's files.
 import type { EditorEngineId, Settings } from '../../api/types';
 import { colorThemeName } from '../../engines/themes';
-import { activeRun, store } from '../../state/appState';
+import { activeRun, activeTab, store } from '../../state/appState';
 import { toggleBoard } from '../../state/board';
 import { installedFonts } from '../../state/fonts';
 import { canShowChanges } from '../../state/git';
@@ -11,7 +11,8 @@ import { resizeLayout, toggleExplorer } from '../../state/layout';
 import { runActive, toggleRun } from '../../state/run';
 import { newScratch } from '../../state/scratch';
 import { previewSettings, updateSettings } from '../../state/settings';
-import { AUTO_SAVES, EDITOR_ENGINES, engineName, TAB_SIZES, TERMINAL_THEMES } from '../../state/settingsDefaults';
+import { AUTO_SAVES, EDITOR_ENGINES, engineName, TERMINAL_THEMES } from '../../state/settingsDefaults';
+import { tabSizeChoices } from '../../state/tabSize';
 import { openFile } from '../../state/tabs';
 import { newTab, showOrHideTerminal } from '../../state/terminal';
 import { basename, dirname } from '../../util/paths';
@@ -242,13 +243,8 @@ export const ITEMS: Item[] = [
   {
     kind: 'choice',
     ...texts(SETTINGS.tabSize),
-    value: () => String(s().editor.tabSize),
-    options: () =>
-      TAB_SIZES.map((n) => ({
-        label: `${n} spaces`,
-        checked: s().editor.tabSize === n,
-        apply: () => updateSettings((d) => (d.editor.tabSize = n)),
-      })),
+    value: () => String(activeTab()?.indentation.size ?? s().editor.tabSize),
+    options: () => tabSizeChoices().map(({ label, checked, pick }) => ({ label, checked, apply: pick })),
   },
   toggleOf(SETTINGS.wordWrap),
   toggleOf(SETTINGS.minimap),

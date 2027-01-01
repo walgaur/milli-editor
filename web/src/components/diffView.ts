@@ -293,11 +293,11 @@ export function mountDiffView(editorArea: HTMLElement): void {
   );
   // The editor's font size and tab width.
   store.select(
-    (s) => `${s.settings.editor.fontSize}|${s.settings.editor.tabSize}`,
-    () => {
-      const { fontSize, tabSize } = store.get().settings.editor;
+    (s) => `${s.settings.editor.fontSize}|${activeTab()?.indentation.size ?? s.settings.editor.tabSize}`,
+    (sizes) => {
+      const [fontSize, tabSize] = sizes.split('|');
       view.style.setProperty('--editor-font-size', `${fontSize}px`);
-      view.style.setProperty('--editor-tab-size', String(tabSize));
+      view.style.setProperty('--editor-tab-size', tabSize);
     },
   );
   view.addEventListener('keydown', (e) => {

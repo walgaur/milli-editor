@@ -10,6 +10,7 @@ import 'ace-builds/src-noconflict/ext-prompt';
 import type { EditorSettings } from '../api/types';
 import { pageLanguage } from '../languages';
 import type { EditorActionId } from '../state/keybindings';
+import type { Indentation } from '../util/indentation';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
 import { resolvedColorTheme } from './themes';
 
@@ -53,8 +54,8 @@ async function loadTheme(name: string): Promise<string> {
 }
 
 /** Options stored per session in Ace (re-applied when a session is shown). */
-function sessionOptions(s: EditorSettings, languageId: string): Partial<ace.Ace.EditSessionOptions> {
-  return { tabSize: s.tabSize, useSoftTabs: !pageLanguage(languageId)?.tabs, wrap: s.wordWrap };
+function sessionOptions(s: EditorSettings): Partial<ace.Ace.EditSessionOptions> {
+  return { wrap: s.wordWrap };
 }
 
 /** milli actions → Ace's built-in command names. */
@@ -142,13 +143,14 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
     languageId = '';
     private disposed = false;
 
-    constructor(content: string, languageId: string, onChange: () => void) {
+    constructor(content: string, languageId: string, indentation: Indentation, onChange: () => void) {
       this.session = ace.createEditSession(content);
       this.session.setNewLineMode('unix'); // not what the first pasted text has
       // No background syntax checker (Ace's JavaScript mode would start one): milli doesn't
       // lint, and must be off before the mode is set, or the worker starts at once.
       this.session.setUseWorker(false);
       this.setLanguage(languageId);
+      this.setIndentation(indentation);
       this.session.setUndoManager(new ace.UndoManager());
       this.session.on('change', onChange);
     }
@@ -171,7 +173,6 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
     setLanguage(languageId: string): void {
       if (languageId === this.languageId) return;
       this.languageId = languageId;
-      this.session.setUseSoftTabs(!pageLanguage(languageId)?.tabs);
       this.session.setMode(modeNow(languageId));
       if (loadedModes.has(languageId)) return;
       loadMode(languageId).then(
@@ -182,6 +183,10 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
       );
     }
 
+    setIndentation({ tabs, size }: Indentation): void {
+      this.session.setOptions({ tabSize: size, useSoftTabs: !tabs });
+    }
+
     dispose(): void {
       if (shown === this) engine.show(null);
       this.disposed = true;
@@ -190,7 +195,7 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
   }
 
   const engine: EditorEngine = {
-    createSession: (content, languageId, onChange) => new AceSession(content, languageId, onChange),
+    createSession: (...of) => new AceSession(...of),
     show(session) {
       const next = session as AceSession | null;
       shown = next;
@@ -199,7 +204,7 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
         return;
       }
       if (next.stamp !== configStamp) {
-        next.session.setOptions(sessionOptions(settings, next.languageId));
+        next.session.setOptions(sessionOptions(settings));
         next.stamp = configStamp;
       }
       editor.setSession(next.session);
@@ -254,7 +259,7 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
       applyTheme(s);
       applySmoothCaret(s);
       if (shown) {
-        shown.session.setOptions(sessionOptions(s, shown.languageId));
+        shown.session.setOptions(sessionOptions(s));
         shown.stamp = configStamp;
       }
     },

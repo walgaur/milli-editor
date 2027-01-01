@@ -1,11 +1,16 @@
 // Open documents, independent of the editor engine. Each document has its on-disk content
 // (for the dirty check) and, once an engine is loaded, an engine session holding the live
 // text, undo history and view state. Switching engines moves every document's text across.
+// How a file is indented is decided here too: as its text is, else as its language and the
+// setting say, with the size picked for it over both.
 // The engines' text has "\n" only; the file's own line endings are kept here (lineEndings.ts).
 import type { EditorEngine, EditorSession } from '../engines/engine';
+import { pageLanguage } from '../languages';
 import { createEmitter } from '../util/emitter';
+import { detectIndentation, type Indentation } from '../util/indentation';
 import { joinContent, type LineEnding, splitContent } from '../util/lineEndings';
-import { getTab, updateTab } from './appState';
+import { getTab, store, updateTab } from './appState';
+import { pickedTabSize, setPickedTabSize } from './pickedTabSizes';
 
 interface Doc {
   path: string;
@@ -17,6 +22,8 @@ interface Doc {
   /** How its lines end when it's saved, and whether it starts with a byte order mark. */
   ending: LineEnding;
   mark: boolean;
+  /** How the text it was loaded with is indented. */
+  found: ReturnType<typeof detectIndentation>;
   /** Live text while no engine session exists (before the engine loads, or mid-switch). */
   text: string;
   session: EditorSession | null;
@@ -71,6 +78,34 @@ function syncTab(doc: Doc): void {
   if (tab && (tab.dirty !== dirty || tab.lineEnding !== doc.ending)) updateTab(doc.path, { dirty, lineEnding: doc.ending });
 }
 
+function indentationOf(doc: Doc): Indentation {
+  return {
+    tabs: doc.found?.tabs ?? pageLanguage(doc.languageId)?.tabs ?? false,
+    size: pickedTabSize(doc.path) ?? doc.found?.size ?? store.get().settings.editor.tabSize,
+  };
+}
+
+/** Gives the editor and the tab the document's indentation. */
+function syncIndentation(doc: Doc): void {
+  const indentation = indentationOf(doc);
+  doc.session?.setIndentation(indentation);
+  const shown = getTab(doc.path)?.indentation;
+  if (shown && (shown.tabs !== indentation.tabs || shown.size !== indentation.size)) updateTab(doc.path, { indentation });
+}
+
+/** The tab size setting changed: files whose own isn't known follow it. */
+export function tabSizeChanged(): void {
+  for (const doc of docs.values()) syncIndentation(doc);
+}
+
+/** Sets an open file's tab size. Its text stays as it is: this is about what's typed next. */
+export function setTabSize(path: string, size: number): void {
+  const doc = docs.get(path);
+  if (!doc) return;
+  setPickedTabSize(path, size);
+  syncIndentation(doc);
+}
+
 /**
  * Called on every edit, so it must stay cheap. An edit to a clean document marks it dirty at
  * once (no text read; a close or folder switch can never slip through unprompted). Whether
@@ -89,7 +124,7 @@ function onEdit(doc: Doc): void {
 }
 
 function openSession(doc: Doc): void {
-  if (engine) doc.session = engine.createSession(doc.text, doc.languageId, () => onEdit(doc));
+  if (engine) doc.session = engine.createSession(doc.text, doc.languageId, indentationOf(doc), () => onEdit(doc));
 }
 
 function closeSession(doc: Doc): void {
@@ -123,6 +158,7 @@ export function createDocument(path: string, content: string, languageId: string
     savedEnding: own,
     ending: own,
     mark,
+    found: detectIndentation(text),
     text,
     session: null,
     cleanCheck: undefined,
@@ -130,6 +166,7 @@ export function createDocument(path: string, content: string, languageId: string
   docs.set(path, doc);
   openSession(doc);
   syncTab(doc);
+  syncIndentation(doc);
 }
 
 /** The engine session for a document, if the engine has loaded. */
@@ -160,6 +197,8 @@ export function replaceContent(path: string, content: string): void {
   setText(doc, text);
   setSaved(doc, content);
   syncTab(doc);
+  doc.found = detectIndentation(text) ?? doc.found;
+  syncIndentation(doc);
 }
 
 /** Sets the live text as an unsaved edit; what's on disk stays the saved content. */
@@ -171,6 +210,8 @@ export function setEditedContent(path: string, content: string): void {
   doc.mark ||= mark;
   setText(doc, text);
   syncTab(doc);
+  doc.found = detectIndentation(text) ?? doc.found;
+  syncIndentation(doc);
 }
 
 /** Changes how the file's lines end, as an unsaved edit. */
@@ -187,6 +228,7 @@ export function setDocumentLanguage(path: string, languageId: string): void {
   if (!doc || doc.languageId === languageId) return;
   doc.languageId = languageId;
   doc.session?.setLanguage(languageId);
+  syncIndentation(doc);
 }
 
 /** Moves a document to a new path (after a rename on disk). */
@@ -195,6 +237,8 @@ export function renameDocument(from: string, to: string): void {
   if (!doc) return;
   docs.delete(from);
   doc.path = to;
+  setPickedTabSize(to, pickedTabSize(from));
+  setPickedTabSize(from, undefined);
   docs.set(to, doc);
 }
 
@@ -202,6 +246,7 @@ export function disposeDocument(path: string): void {
   const doc = docs.get(path);
   if (!doc) return;
   clearTimeout(doc.cleanCheck);
+  setPickedTabSize(path, undefined);
   doc.session?.dispose();
   docs.delete(path);
 }

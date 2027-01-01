@@ -12,6 +12,7 @@ import type {
   TreeEntry,
   Workspace,
 } from '../api/types';
+import type { Indentation } from '../util/indentation';
 import type { LineEnding } from '../util/lineEndings';
 import { absPath } from '../util/paths';
 import { defaultSettings } from './settingsDefaults';
@@ -35,6 +36,8 @@ export interface Tab {
   dirty: boolean;
   /** How its lines end (documents.ts; set once it's ready). */
   lineEnding: LineEnding;
+  /** How it's indented (documents.ts). */
+  indentation: Indentation;
   saving: boolean;
   /** Version token of the disk content the editor is based on. */
   diskVersion: string;

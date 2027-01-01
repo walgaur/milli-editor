@@ -40,6 +40,7 @@ import {
 import type { EditorSettings } from '../api/types';
 import { pageLanguage } from '../languages';
 import type { EditorActionId } from '../state/keybindings';
+import type { Indentation } from '../util/indentation';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
 import { CODEMIRROR_EXPORTS, colorThemeId, DEFAULT_COLOR_THEME } from './themes';
 
@@ -130,13 +131,11 @@ function fontTheme(size: number, family: string): Extension {
 }
 
 function optionsExtension(s: EditorSettings): Extension {
-  return [
-    fontTheme(s.fontSize, editorFontFamily(s)),
-    s.smoothCaret ? smoothCaret : [],
-    s.wordWrap ? EditorView.lineWrapping : [],
-    EditorState.tabSize.of(s.tabSize),
-    indentUnit.of(' '.repeat(s.tabSize)),
-  ];
+  return [fontTheme(s.fontSize, editorFontFamily(s)), s.smoothCaret ? smoothCaret : [], s.wordWrap ? EditorView.lineWrapping : []];
+}
+
+function indentationExtension({ tabs, size }: Indentation): Extension {
+  return [EditorState.tabSize.of(size), indentUnit.of(tabs ? '\t' : ' '.repeat(size))];
 }
 
 /** milli actions → CodeMirror commands (the search panel includes replace). */
@@ -167,6 +166,7 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
   const languageSlot = new Compartment();
   const themeSlot = new Compartment();
   const optionsSlot = new Compartment();
+  const indentationSlot = new Compartment();
 
   let shown: CodeMirrorSession | null = null;
 
@@ -249,11 +249,18 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
     constructor(
       content: string,
       languageId: string,
+      indentation: Indentation,
       readonly onChange: () => void,
     ) {
       this.state = EditorState.create({
         doc: content,
-        extensions: [base, languageSlot.of([]), themeSlot.of(theme), optionsSlot.of(optionsExtension(settings))],
+        extensions: [
+          base,
+          languageSlot.of([]),
+          indentationSlot.of(indentationExtension(indentation)),
+          themeSlot.of(theme),
+          optionsSlot.of(optionsExtension(settings)),
+        ],
       });
       this.setLanguage(languageId);
     }
@@ -295,9 +302,14 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
     }
 
     private colour(extension: Extension): void {
-      // Before the options' own indent unit: the first one counts.
-      const tabs = pageLanguage(this.languageId)?.tabs ? indentUnit.of('\t') : [];
-      const effects = languageSlot.reconfigure([tabs, extension]);
+      this.apply(languageSlot.reconfigure(extension));
+    }
+
+    setIndentation(indentation: Indentation): void {
+      this.apply(indentationSlot.reconfigure(indentationExtension(indentation)));
+    }
+
+    private apply(effects: StateEffect<unknown>): void {
       if (shown === this) view.dispatch({ effects });
       else this.state = this.state.update({ effects }).state;
     }
@@ -308,7 +320,7 @@ export const createCodeMirrorEngine: EngineFactory = ({ host, settings: initial,
   }
 
   const engine: EditorEngine = {
-    createSession: (content, languageId, onChange) => new CodeMirrorSession(content, languageId, onChange),
+    createSession: (...of) => new CodeMirrorSession(...of),
     show(session) {
       if (shown) {
         shown.state = view.state;

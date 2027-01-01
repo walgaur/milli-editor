@@ -11,9 +11,9 @@ vi.mock('../api/client', async (importOriginal) => {
 });
 
 const { getTab, store } = await import('./appState');
-const { getContent, setEditedContent, setLineEnding } = await import('./documents');
+const { getContent, setEditedContent, setLineEnding, setTabSize } = await import('./documents');
 const { handleFSEvent } = await import('./events');
-const { openFile, overwriteDisk, saveFile } = await import('./tabs');
+const { closeTab, openFile, overwriteDisk, saveFile } = await import('./tabs');
 
 const path = 'src/a.py';
 const disk = () => server.fake.files.get(path);
@@ -141,5 +141,32 @@ describe('line endings', () => {
     edit('a\r\nb\r\nc2\n');
     await saveFile(path);
     expect(disk()).toBe('a\r\nb\r\nc2\r\n');
+  });
+});
+
+describe('indentation', () => {
+  const start = async (content: string) => {
+    store.set({ tabs: [], activePath: null });
+    server.fake.files.set(path, content);
+    await openFile(path);
+  };
+  const shown = () => getTab(path)?.indentation;
+
+  it('is as the file is, else as the setting says', async () => {
+    await start('if x:\n  y\n');
+    expect(shown()).toEqual({ tabs: false, size: 2 });
+    await start('if x:\n\ty\n');
+    expect(shown()).toEqual({ tabs: true, size: 4 });
+    await start('x\n');
+    expect(shown()).toEqual({ tabs: false, size: 4 });
+  });
+
+  it('is the size picked for the file, until it is closed', async () => {
+    await start('if x:\n  y\n');
+    setTabSize(path, 8);
+    expect(shown()).toEqual({ tabs: false, size: 8 });
+    await closeTab(path);
+    await start('if x:\n  y\n');
+    expect(shown()?.size).toBe(2);
   });
 });

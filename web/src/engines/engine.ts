@@ -3,6 +3,7 @@
 import type { EditorSettings } from '../api/types';
 import type { CursorPosition } from '../state/cursor';
 import type { EditorActionId } from '../state/keybindings';
+import type { Indentation } from '../util/indentation';
 
 /** One open document inside an engine, with its own undo history, cursor and scroll. */
 export interface EditorSession {
@@ -12,13 +13,15 @@ export interface EditorSession {
   replaceAll(text: string): void;
   /** Sets the highlighting language (a language's id, e.g. "cpp", or "plaintext"; its colours are in languages.ts). */
   setLanguage(languageId: string): void;
+  /** What Tab and a new line insert, and how wide a tab shows (documents.ts decides; engines don't guess). */
+  setIndentation(indentation: Indentation): void;
   dispose(): void;
 }
 
 /** A mounted editor view that can show one session at a time. */
 export interface EditorEngine {
   /** Creates a session; onChange fires after every content change. */
-  createSession(content: string, languageId: string, onChange: () => void): EditorSession;
+  createSession(content: string, languageId: string, indentation: Indentation, onChange: () => void): EditorSession;
   /** Shows a session (null = none), restoring its cursor and scroll. */
   show(session: EditorSession | null): void;
   focus(): void;

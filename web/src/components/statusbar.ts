@@ -4,15 +4,14 @@
 // change the same settings. Right-click it to choose which items show.
 
 import { colorThemeName } from '../engines/themes';
-import { pageLanguage } from '../languages';
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
 import { setLineEnding } from '../state/documents';
 import { runEditorAction } from '../state/editorBridge';
 import { changeFontSize, withShortcut } from '../state/keybindings';
-import { highlightLanguageId } from '../state/languages';
 import { updateSettings } from '../state/settings';
-import { EDITOR_ENGINES, engineName, STATUS_ITEMS, TAB_SIZES } from '../state/settingsDefaults';
+import { EDITOR_ENGINES, engineName, STATUS_ITEMS } from '../state/settingsDefaults';
+import { tabSizeChoices } from '../state/tabSize';
 import { saveActive } from '../state/tabs';
 import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
@@ -66,11 +65,7 @@ export function mountStatusbar(parent: HTMLElement): void {
     togglePicker(
       el,
       'Tab size',
-      TAB_SIZES.map((n) => ({
-        label: `${n} spaces`,
-        checked: store.get().settings.editor.tabSize === n,
-        run: () => updateSettings((d) => (d.editor.tabSize = n)),
-      })),
+      tabSizeChoices().map(({ label, checked, pick }) => ({ label, checked, run: pick })),
     ),
   );
   const lineEnding = item('status-eol', 'Line endings', (el) => {
@@ -207,9 +202,12 @@ export function mountStatusbar(parent: HTMLElement): void {
     if (pos) cursor.textContent = `Ln ${pos.line}, Col ${pos.column}`;
   });
 
-  // The tab size, and whether the file is indented with tabs (Go) or spaces.
+  // How the file is indented: with tabs (and how wide they show) or spaces.
   store.select(
-    (s) => `${s.activePath && pageLanguage(highlightLanguageId(s.activePath))?.tabs ? 'Tab size' : 'Spaces'}: ${s.settings.editor.tabSize}`,
+    (s) => {
+      const { tabs, size } = activeTab()?.indentation ?? { tabs: false, size: s.settings.editor.tabSize };
+      return `${tabs ? 'Tab size' : 'Spaces'}: ${size}`;
+    },
     (label) => fill(tabSize, label, undefined, true),
   );
 

@@ -5,7 +5,7 @@ import { cleanFamily, type EditorEngine, editorFontFamily } from '../engines/eng
 import { loadEngine } from '../engines/load';
 import { activeTab, showToast, store, type Tab } from '../state/appState';
 import { publishCursor } from '../state/cursor';
-import { attachEngine, getContent, getSession, onDocumentEdit, setDocumentLanguage } from '../state/documents';
+import { attachEngine, getContent, getSession, onDocumentEdit, setDocumentLanguage, tabSizeChanged } from '../state/documents';
 import { connectEditor } from '../state/editorBridge';
 import { setEditorColors } from '../state/editorColors';
 import { changeFontSize } from '../state/keybindings';
@@ -164,6 +164,12 @@ export function mountEditor(parent: HTMLElement): void {
     () => showActive(),
   );
 
+  store.select((s) => s.settings.editor.tabSize, tabSizeChanged);
+  store.select(
+    (s) => activeTab()?.indentation.size ?? s.settings.editor.tabSize,
+    (size) => minimap.setTabSize(size),
+  );
+
   // Settings → editor options and theme.
   store.select(
     (s) => s.settings.editor,
@@ -223,7 +229,6 @@ export function mountEditor(parent: HTMLElement): void {
     const shared = !!engine && !engine.nativeMinimap && settings.minimap;
     minimap.element.hidden = !shared;
     if (mount) mount.style.right = shared ? `${MINIMAP_WIDTH}px` : '';
-    minimap.setTabSize(settings.tabSize);
     minimap.setEngine(shared ? engine : null);
   }
 

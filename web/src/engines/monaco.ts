@@ -17,8 +17,8 @@ import 'monaco-editor/features/multicursor/register';
 import 'monaco-editor/features/smartSelect/register';
 import 'monaco-editor/features/wordOperations/register';
 import type { EditorSettings } from '../api/types';
-import { pageLanguage } from '../languages';
 import type { EditorActionId } from '../state/keybindings';
+import type { Indentation } from '../util/indentation';
 import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
 import { resolvedColorTheme } from './themes';
 import { applyVSCodeTheme, type LoadedTheme, registerTextMateLanguages } from './vscode/textmate';
@@ -43,7 +43,6 @@ function options(s: EditorSettings): monaco.editor.IEditorOptions & monaco.edito
     fontSize: s.fontSize,
     fontFamily: editorFontFamily(s),
     wordWrap: s.wordWrap ? 'on' : 'off',
-    tabSize: s.tabSize,
     // VS Code's "smooth caret": the cursor glides between positions and fades as it blinks.
     cursorSmoothCaretAnimation: s.smoothCaret ? 'on' : 'off',
     cursorBlinking: s.smoothCaret ? 'smooth' : 'blink',
@@ -78,14 +77,6 @@ function applyBracketColors(model: monaco.editor.ITextModel): void {
   model.updateOptions({ bracketColorizationOptions: { enabled: true, independentColorPoolPerBracketType: false } });
 }
 
-/**
- * Spaces or tabs, by language. Monaco guesses it from the text (and again when an option
- * changes), which says nothing in a new file.
- */
-function applyIndentation(model: monaco.editor.ITextModel): void {
-  if (pageLanguage(model.getLanguageId())?.tabs) model.updateOptions({ insertSpaces: false });
-}
-
 export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActivity, onThemeApplied }) => {
   setupEnvironment();
   const editor = monaco.editor.create(host, {
@@ -93,6 +84,7 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
     // Until the VS Code theme has loaded (a moment), Monaco's built-in theme of the same kind.
     theme: settings.theme === 'dark' ? 'vs-dark' : 'vs',
     ...options(settings),
+    detectIndentation: false, // documents.ts does, the same way for every engine
     // Highlighting only: no completion, hints, hovers or lightbulbs.
     quickSuggestions: false,
     suggestOnTriggerCharacters: false,
@@ -152,13 +144,13 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
     viewState: monaco.editor.ICodeEditorViewState | null = null;
     private readonly subscription: monaco.IDisposable;
 
-    constructor(content: string, languageId: string, onChange: () => void) {
+    constructor(content: string, languageId: string, indentation: Indentation, onChange: () => void) {
       // Opaque unique URIs: renames never collide with existing models.
       const uri = monaco.Uri.from({ scheme: 'milli', path: `/${++uriSeq}` });
       this.model = monaco.editor.createModel(content, languageId, uri);
       this.model.setEOL(monaco.editor.EndOfLineSequence.LF); // a single line would get the browser's system's
       applyBracketColors(this.model);
-      applyIndentation(this.model);
+      this.setIndentation(indentation);
       this.subscription = this.model.onDidChangeContent(onChange);
     }
 
@@ -177,7 +169,10 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
     setLanguage(languageId: string): void {
       if (this.model.getLanguageId() === languageId) return;
       monaco.editor.setModelLanguage(this.model, languageId);
-      applyIndentation(this.model);
+    }
+
+    setIndentation({ tabs, size }: Indentation): void {
+      this.model.updateOptions({ insertSpaces: !tabs, tabSize: size, indentSize: size });
     }
 
     dispose(): void {
@@ -188,7 +183,7 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
   }
 
   const engine: EditorEngine = {
-    createSession: (content, languageId, onChange) => new MonacoSession(content, languageId, onChange),
+    createSession: (...of) => new MonacoSession(...of),
     show(session) {
       if (shown) shown.viewState = editor.saveViewState();
       const next = session as MonacoSession | null;
@@ -225,7 +220,6 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
     },
     updateSettings(s) {
       editor.updateOptions(options(s));
-      for (const model of monaco.editor.getModels()) applyIndentation(model);
       applyTheme(s);
     },
     editorColors: () =>

@@ -20,6 +20,10 @@ describe('scratchName', () => {
 
 describe('starterCode', () => {
   it('puts the file name in', () => {
-    expect(starterCode(java, 'Main2.java')).toBe('public class Main2 {\n    // Main2\n}\n');
+    expect(starterCode(java, 'Main2.java', 4)).toBe('public class Main2 {\n    // Main2\n}\n');
+  });
+
+  it('is indented by the tab size', () => {
+    expect(starterCode('a {\n    b {\n        c    d\n\te', 'x', 2)).toBe('a {\n  b {\n    c    d\n\te');
   });
 });
