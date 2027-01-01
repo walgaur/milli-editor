@@ -10,17 +10,17 @@ vi.mock('../api/client', async (importOriginal) => {
   return server.fake.client(await importOriginal<typeof import('../api/client')>());
 });
 
-const { getTab, store } = await import('./appState');
+const { fileAt, store } = await import('./appState');
 const { getContent, setEditedContent, setLineEnding, setTabSize } = await import('./documents');
 const { handleFSEvent } = await import('./events');
-const { closeTab, openFile, overwriteDisk, saveFile } = await import('./tabs');
+const { closeFile, openFile, overwriteDisk, saveFile } = await import('./codeFiles');
 
 const path = 'src/a.py';
 const disk = () => server.fake.files.get(path);
 const edit = (text: string) => setEditedContent(path, text);
 
 beforeEach(async () => {
-  store.set({ tabs: [], activePath: null });
+  store.set({ files: [], activePath: null });
   server.fake.files = new Map([[path, 'v1']]);
   await openFile(path);
 });
@@ -29,7 +29,7 @@ describe('a folder deleted and made again (a git checkout)', () => {
   const away = () => {
     server.fake.files.delete(path);
     handleFSEvent({ type: 'deleted', path: 'src' });
-    expect(getTab(path)?.deletedOnDisk).toBe(true);
+    expect(fileAt(path)?.deletedOnDisk).toBe(true);
   };
   const back = (text: string) => {
     server.fake.files.set(path, text);
@@ -40,18 +40,18 @@ describe('a folder deleted and made again (a git checkout)', () => {
     away();
     back('newer');
     await vi.waitFor(() => expect(getContent(path)).toBe('newer'));
-    expect(getTab(path)).toMatchObject({ deletedOnDisk: false, notice: null, dirty: false });
+    expect(fileAt(path)).toMatchObject({ deletedOnDisk: false, notice: null, dirty: false });
   });
 
   it('keeps unsaved edits, says so, and refuses to save over the newer file', async () => {
     edit('mine');
     away();
     back('newer');
-    await vi.waitFor(() => expect(getTab(path)?.notice).toBe('external'));
+    await vi.waitFor(() => expect(fileAt(path)?.notice).toBe('external'));
     expect(getContent(path)).toBe('mine');
     expect(await saveFile(path)).toBe(false);
     expect(disk()).toBe('newer');
-    expect(getTab(path)?.notice).toBe('conflict');
+    expect(fileAt(path)?.notice).toBe('conflict');
     overwriteDisk(path);
     await vi.waitFor(() => expect(disk()).toBe('mine'));
   });
@@ -63,7 +63,7 @@ describe('a folder deleted and made again (a git checkout)', () => {
     handleFSEvent({ type: 'deleted', path: 'src' });
     release();
     await new Promise((r) => setTimeout(r));
-    expect(getTab(path)?.deletedOnDisk).toBe(true);
+    expect(fileAt(path)?.deletedOnDisk).toBe(true);
     expect(getContent(path)).toBe('v1');
   });
 });
@@ -78,7 +78,7 @@ describe('a file shown as deleted that is back without Milli having noticed', ()
     expect(await saveFile(path)).toBe(false);
     await vi.waitFor(() => expect(getContent(path)).toBe('newer'));
     expect(disk()).toBe('newer');
-    expect(getTab(path)).toMatchObject({ deletedOnDisk: false, notice: null });
+    expect(fileAt(path)).toMatchObject({ deletedOnDisk: false, notice: null });
   });
 
   it('asks when it was edited here', async () => {
@@ -86,7 +86,7 @@ describe('a file shown as deleted that is back without Milli having noticed', ()
     expect(await saveFile(path)).toBe(false);
     expect(disk()).toBe('newer');
     expect(getContent(path)).toBe('mine');
-    expect(getTab(path)?.notice).toBe('conflict');
+    expect(fileAt(path)?.notice).toBe('conflict');
   });
 });
 
@@ -95,19 +95,19 @@ it('a deleted file is made again by Save', async () => {
   handleFSEvent({ type: 'deleted', path });
   expect(await saveFile(path)).toBe(true);
   expect(disk()).toBe('v1');
-  expect(getTab(path)?.deletedOnDisk).toBe(false);
+  expect(fileAt(path)?.deletedOnDisk).toBe(false);
 });
 
 describe('line endings', () => {
   const start = async (content: string) => {
-    store.set({ tabs: [], activePath: null });
+    store.set({ files: [], activePath: null });
     server.fake.files.set(path, content);
     await openFile(path);
   };
 
   it('a Windows file stays one when it is edited', async () => {
     await start('\uFEFFa\r\nb\r\n');
-    expect(getTab(path)).toMatchObject({ lineEnding: 'CRLF', dirty: false });
+    expect(fileAt(path)).toMatchObject({ lineEnding: 'CRLF', dirty: false });
     edit('a\r\nb2\r\n');
     await saveFile(path);
     expect(disk()).toBe('\uFEFFa\r\nb2\r\n');
@@ -117,25 +117,25 @@ describe('line endings', () => {
     await start('a\r\nb\r\n');
     server.fake.files.set(path, 'a\nb\n');
     handleFSEvent({ type: 'changed', path });
-    await vi.waitFor(() => expect(getTab(path)).toMatchObject({ lineEnding: 'LF', dirty: false }));
+    await vi.waitFor(() => expect(fileAt(path)).toMatchObject({ lineEnding: 'LF', dirty: false }));
     expect(getContent(path)).toBe('a\nb\n');
   });
 
   it('converting here is an edit until it is saved, or picked back', async () => {
     await start('a\nb\n');
     setLineEnding(path, 'CRLF');
-    expect(getTab(path)).toMatchObject({ lineEnding: 'CRLF', dirty: true });
+    expect(fileAt(path)).toMatchObject({ lineEnding: 'CRLF', dirty: true });
     setLineEnding(path, 'LF');
-    expect(getTab(path)?.dirty).toBe(false);
+    expect(fileAt(path)?.dirty).toBe(false);
     setLineEnding(path, 'CRLF');
     await saveFile(path);
     expect(disk()).toBe('a\r\nb\r\n');
-    expect(getTab(path)?.dirty).toBe(false);
+    expect(fileAt(path)?.dirty).toBe(false);
   });
 
   it('a file with both kinds is as it was until it is edited', async () => {
     await start('a\r\nb\r\nc\n');
-    expect(getTab(path)).toMatchObject({ lineEnding: 'CRLF', dirty: false });
+    expect(fileAt(path)).toMatchObject({ lineEnding: 'CRLF', dirty: false });
     await saveFile(path);
     expect(disk()).toBe('a\r\nb\r\nc\n');
     edit('a\r\nb\r\nc2\n');
@@ -146,11 +146,11 @@ describe('line endings', () => {
 
 describe('indentation', () => {
   const start = async (content: string) => {
-    store.set({ tabs: [], activePath: null });
+    store.set({ files: [], activePath: null });
     server.fake.files.set(path, content);
     await openFile(path);
   };
-  const shown = () => getTab(path)?.indentation;
+  const shown = () => fileAt(path)?.indentation;
 
   it('is as the file is, else as the setting says', async () => {
     await start('if x:\n  y\n');
@@ -165,7 +165,7 @@ describe('indentation', () => {
     await start('if x:\n  y\n');
     setTabSize(path, 8);
     expect(shown()).toEqual({ tabs: false, size: 8 });
-    await closeTab(path);
+    await closeFile(path);
     await start('if x:\n  y\n');
     expect(shown()?.size).toBe(2);
   });

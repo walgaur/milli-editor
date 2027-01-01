@@ -4,11 +4,11 @@
 // Esc, ×, or opening another file; clicking a line goes there in the editor.
 import * as api from '../api/client';
 import type { GitOriginal } from '../api/types';
-import { activeTab, getTab, showToast, store } from '../state/appState';
+import { activeFile, fileAt, showToast, store } from '../state/appState';
+import { openFile } from '../state/codeFiles';
 import { getContent, onDocumentEdit } from '../state/documents';
 import { goTo } from '../state/editorBridge';
 import { gitCode, gitStore } from '../state/git';
-import { openFile } from '../state/tabs';
 import {
   changedSpan,
   countChanges,
@@ -153,7 +153,7 @@ export function mountDiffView(editorArea: HTMLElement): void {
     stats.replaceChildren(h('span', { class: 'diff-added', text: `+${added}` }), h('span', { class: 'diff-removed', text: `−${removed}` }));
     if (added === 0 && removed === 0) {
       // Asked of git too: it may be set to convert line endings, and then they're no change.
-      const changed = original.exists && (gitCode(path) !== '' || getTab(path)?.dirty);
+      const changed = original.exists && (gitCode(path) !== '' || fileAt(path)?.dirty);
       message((changed && unseenChange(original.content, current)) || 'No changes since the last commit.');
       return;
     }
@@ -287,14 +287,14 @@ export function mountDiffView(editorArea: HTMLElement): void {
     },
   );
   store.select(
-    (s) => !!activeTab() && s.tabs.length,
+    (s) => !!activeFile() && s.files.length,
     () => {
-      if (path && !store.get().tabs.some((t) => t.path === path)) hide();
+      if (path && !store.get().files.some((f) => f.path === path)) hide();
     },
   );
   // The editor's font size and tab width.
   store.select(
-    (s) => `${s.settings.editor.fontSize}|${activeTab()?.indentation.size ?? s.settings.editor.tabSize}`,
+    (s) => `${s.settings.editor.fontSize}|${activeFile()?.indentation.size ?? s.settings.editor.tabSize}`,
     (sizes) => {
       const [fontSize, tabSize] = sizes.split('|');
       view.style.setProperty('--editor-font-size', `${fontSize}px`);

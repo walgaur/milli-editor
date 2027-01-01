@@ -10,19 +10,19 @@ vi.mock('../api/client', async (importOriginal) => {
   return server.fake.client(await importOriginal<typeof import('../api/client')>());
 });
 
-const { getTab, store } = await import('./appState');
+const { fileAt, store } = await import('./appState');
 const { getContent, setEditedContent } = await import('./documents');
 const { setPrompts } = await import('./prompts');
 const { flushOpenFiles, initReopen, restoreOpenFiles } = await import('./reopen');
 const { setStdin, stdinOf } = await import('./stdin');
-const { activateTab, closeAllTabs, closeTab, closeTabs, openFile, saveFile } = await import('./tabs');
+const { activateFile, closeAllFiles, closeFile, closeFiles, openFile, saveFile } = await import('./codeFiles');
 const { ensureCases, fileCases, pickCaseAt, pickedCaseAt, resetCases } = await import('./testcases');
 const { renameEntry } = await import('./workspace');
 await import('./run'); // STDIN follows renames
 
 const ws = { root: '/w', name: 'w', sep: '/', temporary: false, prompt: false, missing: '', home: '/h', recent: [] };
 const names = ['a.py', 'b.py', 'src/c.py', 'src/d.py'];
-const open = () => store.get().tabs.map((t) => t.path);
+const open = () => store.get().files.map((f) => f.path);
 const shown = () => store.get().activePath;
 
 initReopen();
@@ -34,7 +34,7 @@ beforeEach(async () => {
   server.fake.files = new Map(names.map((n) => [n, n]));
   server.fake.stdin = new Map();
   server.fake.cases = new Map();
-  store.set({ workspace: ws, tabs: [], activePath: null, openFiles: {}, toasts: [] });
+  store.set({ workspace: ws, files: [], activePath: null, openFiles: {}, toasts: [] });
   await restoreOpenFiles(ws);
   for (const n of names) await openFile(n);
   await flushOpenFiles();
@@ -43,36 +43,36 @@ beforeEach(async () => {
 
 describe('closing', () => {
   it('the one shown brings the next one forward, or the last if there is none', async () => {
-    activateTab('b.py');
-    await closeTab('b.py');
+    activateFile('b.py');
+    await closeFile('b.py');
     expect(shown()).toBe('src/c.py');
-    await closeTab('src/c.py');
+    await closeFile('src/c.py');
     expect(shown()).toBe('src/d.py');
-    await closeTab('src/d.py');
+    await closeFile('src/d.py');
     expect(shown()).toBe('a.py');
-    await closeTab('a.py');
+    await closeFile('a.py');
     expect(shown()).toBeNull();
   });
 
   it('another one leaves what is shown', async () => {
-    activateTab('b.py');
-    await closeTabs(['a.py', 'src/d.py']);
+    activateFile('b.py');
+    await closeFiles(['a.py', 'src/d.py']);
     expect(open()).toEqual(['b.py', 'src/c.py']);
     expect(shown()).toBe('b.py');
   });
 
   it('drops edits that were not to be saved, and the file opens again as it is on disk', async () => {
     setEditedContent('a.py', 'edited');
-    expect(await closeAllTabs()).toBe(true);
+    expect(await closeAllFiles()).toBe(true);
     expect(open()).toEqual([]);
     await openFile('a.py');
     expect(getContent('a.py')).toBe('a.py');
-    expect(getTab('a.py')?.dirty).toBe(false);
+    expect(fileAt('a.py')?.dirty).toBe(false);
   });
 });
 
 it('opening a file that is open shows it, in its place', async () => {
-  activateTab('a.py');
+  activateFile('a.py');
   await openFile('src/c.py');
   expect(open()).toEqual(names);
   expect(shown()).toBe('src/c.py');
@@ -80,13 +80,13 @@ it('opening a file that is open shows it, in its place', async () => {
 
 describe('renaming', () => {
   it('keeps a file in its place, with its edits, and saves it under the new name', async () => {
-    activateTab('b.py');
+    activateFile('b.py');
     setEditedContent('b.py', 'edited');
     await renameEntry('b.py', 'z.py');
     expect(open()).toEqual(['a.py', 'z.py', 'src/c.py', 'src/d.py']);
     expect(shown()).toBe('z.py');
     expect(getContent('z.py')).toBe('edited');
-    expect(getTab('z.py')?.dirty).toBe(true);
+    expect(fileAt('z.py')?.dirty).toBe(true);
     expect(await saveFile('z.py')).toBe(true);
     expect(server.fake.files.get('z.py')).toBe('edited');
     expect(server.fake.files.has('b.py')).toBe(false);
@@ -120,21 +120,21 @@ describe('a reload', () => {
     await flushOpenFiles();
     const openFiles = { '/w': remembered() ?? { files: [], active: '' } };
     resetCases();
-    store.set({ tabs: [], activePath: null, openFiles });
+    store.set({ files: [], activePath: null, openFiles });
     for (const n of names) setStdin(n, '');
     await restoreOpenFiles(ws);
   };
 
   it('brings the files back in their order, the one shown, and each STDIN text', async () => {
-    await closeTab('b.py');
+    await closeFile('b.py');
     await openFile('b.py'); // now the last one
-    activateTab('src/c.py');
+    activateFile('src/c.py');
     setStdin('a.py', '5 6 7');
     await reload();
     expect(open()).toEqual(['a.py', 'src/c.py', 'src/d.py', 'b.py']);
     expect(shown()).toBe('src/c.py');
     expect(stdinOf('a.py')).toBe('5 6 7');
-    expect(store.get().tabs.every((t) => t.status === 'ready')).toBe(true);
+    expect(store.get().files.every((f) => f.status === 'ready')).toBe(true);
   });
 
   it('brings back the case picked in a file', async () => {
@@ -144,7 +144,7 @@ describe('a reload', () => {
     );
     await ensureCases('a.py');
     pickCaseAt('a.py', 2);
-    await closeTab('src/d.py'); // something to save
+    await closeFile('src/d.py'); // something to save
     await reload();
     await ensureCases('a.py');
     expect(fileCases('a.py')?.cases).toHaveLength(3);
@@ -152,7 +152,7 @@ describe('a reload', () => {
   });
 
   it('leaves out a file that is gone, without a word, and shows another', async () => {
-    activateTab('b.py');
+    activateFile('b.py');
     await flushOpenFiles();
     server.fake.files.delete('b.py');
     await reload();
@@ -162,7 +162,7 @@ describe('a reload', () => {
   });
 
   it('after the last file was closed shows none', async () => {
-    await closeAllTabs();
+    await closeAllFiles();
     await reload();
     expect(open()).toEqual([]);
     expect(shown()).toBeNull();

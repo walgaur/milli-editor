@@ -8,14 +8,14 @@ import * as api from '../api/client';
 import { ErrorCode, type IOMode, MAX_TEST_BYTES, type RunEvent, type RunRequest, type RunResult, type StdinRequest } from '../api/types';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { kilobytes, overTestLimit } from '../util/size';
-import { activeTab, dismissToast, getTab, runningPath, runOf, setRun, showToast, store } from './appState';
+import { activeFile, dismissToast, fileAt, runningPath, runOf, setRun, showToast, store } from './appState';
+import { activateFile, isUnsaved, saveFile } from './codeFiles';
 import { getContent } from './documents';
 import { onFileClosed, onFileMoved } from './files';
 import { effectiveLanguage, refreshLanguages } from './languages';
 import { localResult, streamRun } from './runEvents';
 import { emitConsole, forgetOutput, outputOf, renameOutput } from './runOutput';
 import { forgetStdin, renameStdin, stdinOf } from './stdin';
-import { activateTab, isUnsaved, saveFile } from './tabs';
 import { caseCompileOutput, caseFinished, caseOutput, caseRunFinished, caseRunStarted, caseStarted, ensureCases } from './testcases';
 
 /**
@@ -47,8 +47,8 @@ function otherRunning(path: string, run: () => void): boolean {
     label: 'Stop it and run',
     run: () => {
       stopRun(runningPath());
-      if (!getTab(path)) return; // closed meanwhile
-      activateTab(path);
+      if (!fileAt(path)) return; // closed meanwhile
+      activateFile(path);
       run();
     },
   });
@@ -144,41 +144,41 @@ async function follow(path: string, req: RunRequest, f: Follow): Promise<void> {
  * same code ("Compile and run").
  */
 export async function runActive(rebuild = false): Promise<void> {
-  const tab = activeTab();
-  if (tab?.status !== 'ready' || runOf(tab.path).running) return;
-  if (isUnsaved(tab)) void saveFile(tab.path);
+  const file = activeFile();
+  if (file?.status !== 'ready' || runOf(file.path).running) return;
+  if (isUnsaved(file)) void saveFile(file.path);
 
   const mode = store.get().layout.ioMode;
   const testCases = mode === 'io' && store.get().layout.testCases;
-  const language = effectiveLanguage(tab.path);
+  const language = effectiveLanguage(file.path);
   if (!language) {
-    if (!testCases) emitConsole({ kind: 'reset', path: tab.path, mode });
-    setRun(tab.path, { needsLanguage: true, result: null, mode, cases: testCases });
+    if (!testCases) emitConsole({ kind: 'reset', path: file.path, mode });
+    setRun(file.path, { needsLanguage: true, result: null, mode, cases: testCases });
     return;
   }
-  if (otherRunning(tab.path, () => void runActive(rebuild))) return;
+  if (otherRunning(file.path, () => void runActive(rebuild))) return;
   if (testCases) {
-    await runCases(tab.path, language.id, null, rebuild);
+    await runCases(file.path, language.id, null, rebuild);
     return;
   }
 
   const interactive = mode === 'console';
-  if (!interactive && overTestLimit(stdinOf(tab.path))) {
+  if (!interactive && overTestLimit(stdinOf(file.path))) {
     showToast(`The input is over ${kilobytes(MAX_TEST_BYTES)}; shorten it to run.`);
     return;
   }
-  emitConsole({ kind: 'reset', path: tab.path, mode });
+  emitConsole({ kind: 'reset', path: file.path, mode });
   // Output is streamed to the file's console (kept there once); the result carries the totals.
   await follow(
-    tab.path,
+    file.path,
     {
-      fileName: basename(tab.path),
+      fileName: basename(file.path),
       language: language.id,
-      content: getContent(tab.path) ?? '',
-      stdin: interactive ? '' : stdinOf(tab.path),
+      content: getContent(file.path) ?? '',
+      stdin: interactive ? '' : stdinOf(file.path),
       interactive,
       rebuild,
-      path: tab.path,
+      path: file.path,
     },
     {
       mode,
@@ -196,16 +196,16 @@ export async function runActive(rebuild = false): Promise<void> {
 
 /** Runs one test case of the active file (the ▶ on a case). */
 export async function runOneCase(id: string): Promise<void> {
-  const tab = activeTab();
-  if (tab?.status !== 'ready' || runOf(tab.path).running) return;
-  if (isUnsaved(tab)) void saveFile(tab.path);
-  const language = effectiveLanguage(tab.path);
+  const file = activeFile();
+  if (file?.status !== 'ready' || runOf(file.path).running) return;
+  if (isUnsaved(file)) void saveFile(file.path);
+  const language = effectiveLanguage(file.path);
   if (!language) {
-    setRun(tab.path, { needsLanguage: true, result: null, mode: 'io', cases: true });
+    setRun(file.path, { needsLanguage: true, result: null, mode: 'io', cases: true });
     return;
   }
-  if (otherRunning(tab.path, () => void runOneCase(id))) return;
-  await runCases(tab.path, language.id, [id]);
+  if (otherRunning(file.path, () => void runOneCase(id))) return;
+  await runCases(file.path, language.id, [id]);
 }
 
 /**

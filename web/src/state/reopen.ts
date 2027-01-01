@@ -5,9 +5,9 @@
 import * as api from '../api/client';
 import type { OpenFile, OpenFiles, Workspace } from '../api/types';
 import { overTestLimit } from '../util/size';
-import { getTab, showToast, store } from './appState';
+import { fileAt, showToast, store } from './appState';
+import { reopenFiles } from './codeFiles';
 import { onStdinEdit, onStdinTaken, stdinOf, takeStdin } from './stdin';
-import { reopenFiles } from './tabs';
 import { onCasesChange, pickCaseAt, pickedCaseAt } from './testcases';
 
 const SAVE_DELAY = 400;
@@ -24,14 +24,14 @@ const keyOf = (ws: Workspace): string => (ws.temporary ? '' : ws.root);
 const stdinChanged = new Set<string>();
 
 function openNow(): OpenFiles {
-  const { tabs, activePath } = store.get();
-  const files = tabs
-    .filter((t) => t.status !== 'error')
-    .map((t) => {
-      const f: OpenFile = { path: t.path };
-      const position = pickedCaseAt(t.path);
-      if (position > 0) f.case = position;
-      return f;
+  const { files: open, activePath } = store.get();
+  const files = open
+    .filter((f) => f.status !== 'error')
+    .map(({ path }) => {
+      const saved: OpenFile = { path };
+      const position = pickedCaseAt(path);
+      if (position > 0) saved.case = position;
+      return saved;
     });
   return { files, active: activePath && files.some((f) => f.path === activePath) ? activePath : '' };
 }
@@ -69,9 +69,9 @@ async function saveStdin(key: string): Promise<void> {
   const sent: Promise<void>[] = [];
   for (const path of [...stdinChanged]) {
     const text = stdinOf(path);
-    if (getTab(path) && overTestLimit(text)) continue; // not kept until it's shorter (its box shows it)
+    if (fileAt(path) && overTestLimit(text)) continue; // not kept until it's shorter (its box shows it)
     stdinChanged.delete(path);
-    if (!getTab(path)) continue; // closed: its text goes with its tab
+    if (!fileAt(path)) continue; // closed: its text goes with its tab
     sent.push(
       api.saveStdin({ folder: key, path, text }).catch((err: unknown) => {
         if (current() !== key) return; // another folder is open now
@@ -85,7 +85,7 @@ async function saveStdin(key: string): Promise<void> {
 
 /** Whether a STDIN text is held up: not just waiting for its moment, but too long, or its save failed. */
 export function stdinHeldUp(): boolean {
-  return [...stdinChanged].some((path) => getTab(path) && (timer === undefined || overTestLimit(stdinOf(path))));
+  return [...stdinChanged].some((path) => fileAt(path) && (timer === undefined || overTestLimit(stdinOf(path))));
 }
 
 /** Sends what isn't saved yet (the page is going away, or Milli answers again). */
@@ -140,7 +140,7 @@ export async function restoreOpenFiles(ws: Workspace): Promise<void> {
   // Files gone since are left out; tabs kept from elsewhere (temporary files moved to a
   // folder, a page handed over) save their texts here.
   stdinChanged.clear();
-  for (const t of store.get().tabs) if (stdinOf(t.path) !== (texts[t.path] ?? '')) stdinChanged.add(t.path);
+  for (const f of store.get().files) if (stdinOf(f.path) !== (texts[f.path] ?? '')) stdinChanged.add(f.path);
   scheduleSave();
 }
 
@@ -151,13 +151,13 @@ function stdinEdited(path: string): void {
 
 /** Saves what's open as it changes (call once). */
 export function initReopen(): void {
-  store.select((s) => `${s.tabs.map((t) => `${t.path}|${t.status === 'error'}`).join('\n')}\u0000${s.activePath ?? ''}`, scheduleSave);
+  store.select((s) => `${s.files.map((f) => `${f.path}|${f.status === 'error'}`).join('\n')}\u0000${s.activePath ?? ''}`, scheduleSave);
   onCasesChange((change) => {
     if (change.kind === 'cases') scheduleSave();
   });
   onStdinEdit(stdinEdited);
   onStdinTaken(() => {
-    for (const t of store.get().tabs) stdinChanged.add(t.path);
+    for (const f of store.get().files) stdinChanged.add(f.path);
     scheduleSave();
   });
 }

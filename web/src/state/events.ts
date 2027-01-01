@@ -2,7 +2,7 @@
 import type { FSEvent } from '../api/types';
 import { dirname, isWithin } from '../util/paths';
 import { store } from './appState';
-import { checkDiskChange, checkTabsWithin, markDeletedOnDisk } from './tabs';
+import { checkDiskChange, checkFilesWithin, markDeletedOnDisk } from './codeFiles';
 import { casesChangedOnDisk } from './testcases';
 import { refreshDir } from './workspace';
 
@@ -45,10 +45,10 @@ export function handleFSEvent(event: FSEvent): void {
       scheduleTreeRefresh(dirname(event.path));
       // A folder deleted and made again (a git checkout does this) says only this about what's in it.
       for (const dir of Object.keys(store.get().tree.children)) if (isWithin(dir, event.path)) scheduleTreeRefresh(dir);
-      checkTabsWithin(event.path);
+      checkFilesWithin(event.path);
       break;
     case 'changed':
-      checkTabsWithin(event.path);
+      checkFilesWithin(event.path);
       break;
     case 'deleted':
       scheduleTreeRefresh(dirname(event.path));
@@ -56,7 +56,7 @@ export function handleFSEvent(event: FSEvent): void {
       break;
     case 'resync':
       for (const dir of Object.keys(store.get().tree.children)) scheduleTreeRefresh(dir);
-      for (const tab of store.get().tabs) void checkDiskChange(tab.path);
+      for (const file of store.get().files) void checkDiskChange(file.path);
       scheduleCasesReload();
       break;
   }

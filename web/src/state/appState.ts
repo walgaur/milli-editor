@@ -18,19 +18,20 @@ import { absPath } from '../util/paths';
 import { defaultSettings } from './settingsDefaults';
 import { Store } from './store';
 
-export type TabStatus = 'loading' | 'ready' | 'binary' | 'too_large' | 'error';
+export type FileStatus = 'loading' | 'ready' | 'binary' | 'too_large' | 'error';
 
-/** Why a tab shows a notice bar. */
-export type TabNotice =
+/** Why a file shows a notice bar. */
+export type FileNotice =
   | 'conflict' // a save was rejected because the file changed on disk
-  | 'external' // the file changed on disk while the tab had unsaved changes
+  | 'external' // the file changed on disk while it had unsaved changes
   | 'readonly' // a save was refused because the file is read-only (shown while there are unsaved changes)
   | null;
 
-export interface Tab {
-  /** Workspace-relative, "/"-separated path; the tab's identity. */
+/** A file open in the editor. */
+export interface CodeFile {
+  /** Workspace-relative, "/"-separated path; the file's identity. */
   path: string;
-  status: TabStatus;
+  status: FileStatus;
   /** Explanation for non-ready statuses. */
   message: string;
   /** Editor content differs from what was last loaded/saved. */
@@ -44,7 +45,7 @@ export interface Tab {
   diskVersion: string;
   /** The file was deleted on disk while open. */
   deletedOnDisk: boolean;
-  notice: TabNotice;
+  notice: FileNotice;
 }
 
 /** A file's current (or last) run. Each open file has its own; one runs at a time. */
@@ -139,7 +140,8 @@ export interface AppState {
   openFiles: Record<string, OpenFiles>;
   layout: Layout;
   tree: TreeState;
-  tabs: Tab[];
+  /** The files open in the editor, in the order of their tabs. */
+  files: CodeFile[];
   activePath: string | null;
   /** Per file (workspace-relative path): its current or last run. */
   runs: Record<string, RunState>;
@@ -180,7 +182,7 @@ export const store = new Store<AppState>({
   openFiles: {},
   layout: { ...DEFAULT_LAYOUT },
   tree: { children: {}, expanded: {} },
-  tabs: [],
+  files: [],
   activePath: null,
   runs: {},
   modal: null,
@@ -196,18 +198,18 @@ export function absolutePath(rel: string): string | null {
   return ws ? absPath(ws, rel) : null;
 }
 
-export function getTab(path: string | null): Tab | undefined {
+export function fileAt(path: string | null): CodeFile | undefined {
   if (path === null) return undefined;
-  return store.get().tabs.find((t) => t.path === path);
+  return store.get().files.find((f) => f.path === path);
 }
 
-export function activeTab(): Tab | undefined {
-  return getTab(store.get().activePath);
+export function activeFile(): CodeFile | undefined {
+  return fileAt(store.get().activePath);
 }
 
-export function updateTab(path: string, patch: Partial<Tab>): void {
+export function updateFile(path: string, patch: Partial<CodeFile>): void {
   store.update((s) => ({
-    tabs: s.tabs.map((t) => (t.path === path ? { ...t, ...patch } : t)),
+    files: s.files.map((f) => (f.path === path ? { ...f, ...patch } : f)),
   }));
 }
 

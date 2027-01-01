@@ -10,19 +10,19 @@ vi.mock('../api/client', async (importOriginal) => {
   return server.fake.client(await importOriginal<typeof import('../api/client')>());
 });
 
-const { getTab, store } = await import('./appState');
+const { fileAt, store } = await import('./appState');
 const { getContent, setEditedContent } = await import('./documents');
 const { setPrompts } = await import('./prompts');
 const { initReopen, restoreOpenFiles } = await import('./reopen');
 const { setStdin, stdinOf } = await import('./stdin');
-const { closeTab, closeTabs, openFile, saveFile } = await import('./tabs');
+const { closeFile, closeFiles, openFile, saveFile } = await import('./codeFiles');
 const { ensureCases, fileCases, flushCaseSaves, resetCases, updateCase } = await import('./testcases');
 const { openFolder } = await import('./workspace');
 await import('./run'); // a closed tab's STDIN goes
 
 const ws = { root: '/old', name: 'old', sep: '/', temporary: false, prompt: false, missing: '', home: '/h', recent: [] };
 const names = ['a.py', 'b.py', 'c.py'];
-const open = () => store.get().tabs.map((t) => t.path);
+const open = () => store.get().files.map((f) => f.path);
 const folder = () => store.get().workspace?.root;
 const tick = () => new Promise((r) => setTimeout(r));
 let old: Map<string, string>;
@@ -57,7 +57,7 @@ beforeEach(async () => {
   server.fake.folders = new Map([['/new', other]]);
   server.fake.stdin = new Map();
   server.fake.cases = new Map([['c.py', [{ id: '1', input: 'one', expected: '' }]]]);
-  store.set({ workspace: ws, tabs: [], activePath: null, openFiles: {}, toasts: [] });
+  store.set({ workspace: ws, files: [], activePath: null, openFiles: {}, toasts: [] });
   await restoreOpenFiles(ws);
   for (const n of names) await openFile(n);
   setStdin('a.py', '5 6 7');
@@ -69,7 +69,7 @@ const untouched = () => {
   expect(open()).toEqual(names);
   expect(stdinOf('a.py')).toBe('5 6 7');
   expect(getContent('c.py')).toBe('edited');
-  expect(getTab('c.py')?.dirty).toBe(true);
+  expect(fileAt('c.py')?.dirty).toBe(true);
 };
 
 describe('switching folders', () => {
@@ -170,13 +170,13 @@ describe('switching folders', () => {
 
 describe('closing tabs', () => {
   it('Cancel closes none of them', async () => {
-    expect(await closeTabs(names)).toBe(false);
+    expect(await closeFiles(names)).toBe(false);
     untouched();
   });
 
   it('closes them all once answered', async () => {
     answers = ['save'];
-    expect(await closeTabs(names)).toBe(true);
+    expect(await closeFiles(names)).toBe(true);
     expect(open()).toEqual([]);
     expect(old.get('c.py')).toBe('edited');
   });
@@ -184,7 +184,7 @@ describe('closing tabs', () => {
   it('asks again about what was typed while it was being saved', async () => {
     answers = ['save', 'save'];
     const release = server.fake.hold('saveFile');
-    const closed = closeTab('c.py');
+    const closed = closeFile('c.py');
     await tick();
     setEditedContent('c.py', 'edited more');
     release();

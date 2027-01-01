@@ -2,7 +2,7 @@
 // island (the file, the version it runs with, Run); on the right the timer, the terminal,
 // the board, Settings and Log out. The island is the one place to look for "what runs, and how".
 import type { Language } from '../api/types';
-import { type AppState, activeRun, activeTab, store } from '../state/appState';
+import { type AppState, activeFile, activeRun, store } from '../state/appState';
 import { boardStore, toggleBoard } from '../state/board';
 import { bindingFor, formatCombo, withShortcut } from '../state/keybindings';
 import { detectLanguage, effectiveLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
@@ -123,9 +123,9 @@ export function mountTopbar(parent: HTMLElement): void {
   // typing, panel dragging and run output change the store many times a second).
   store.select(
     (s) => {
-      const tab = activeTab();
+      const file = activeFile();
       const run = activeRun(s);
-      return [tab?.path, tab?.status, s.languages, s.overrides, s.settings.languages, run.running, run.needsLanguage] as const;
+      return [file?.path, file?.status, s.languages, s.overrides, s.settings.languages, run.running, run.needsLanguage] as const;
     },
     () => render(store.get()),
     (a, b) => a.every((v, i) => v === b[i]),
@@ -137,20 +137,20 @@ export function mountTopbar(parent: HTMLElement): void {
   }
 
   function render(s: AppState): void {
-    const tab = activeTab();
-    const ready = tab?.status === 'ready';
-    const lang = effectiveOf(tab?.path);
-    const override = tab ? overrideFor(tab.path) : undefined;
+    const file = activeFile();
+    const ready = file?.status === 'ready';
+    const lang = effectiveOf(file?.path);
+    const override = file ? overrideFor(file.path) : undefined;
 
-    const key = `${tab?.path ?? ''}|${lang?.id ?? ''}|${override ? 1 : 0}`;
+    const key = `${file?.path ?? ''}|${lang?.id ?? ''}|${override ? 1 : 0}`;
     if (fileBtn.dataset.key !== key) {
       fileBtn.dataset.key = key;
       clearChildren(fileIconSlot);
-      if (tab) fileIconSlot.append(fileIcon(lang?.id));
-      fileName.textContent = tab ? basename(tab.path) : 'Nothing open';
-      fileBtn.classList.toggle('dim', !tab);
+      if (file) fileIconSlot.append(fileIcon(lang?.id));
+      fileName.textContent = file ? basename(file.path) : 'Nothing open';
+      fileBtn.classList.toggle('dim', !file);
       fileBtn.classList.toggle('overridden', !!override);
-      fileBtn.title = !tab
+      fileBtn.title = !file
         ? ''
         : lang
           ? `${lang.name}${override ? ' (chosen for this file)' : ''}. Click to change the language.`
@@ -169,7 +169,7 @@ export function mountTopbar(parent: HTMLElement): void {
     runMore.disabled = !ready;
     runBtn.classList.toggle('running', running);
     runLabel.textContent = running ? 'Stop' : 'Run';
-    runBtn.title = running ? `Stop ${tab ? basename(tab.path) : 'the program'}` : withShortcut('Run the active file', 'run');
+    runBtn.title = running ? `Stop ${file ? basename(file.path) : 'the program'}` : withShortcut('Run the active file', 'run');
     if (runIcon.dataset.icon !== String(running)) {
       runIcon.dataset.icon = String(running);
       clearChildren(runIcon);
@@ -189,9 +189,9 @@ export function mountTopbar(parent: HTMLElement): void {
   }
 
   function openLanguages(): void {
-    const tab = activeTab();
-    if (!tab) return;
-    const path = tab.path;
+    const file = activeFile();
+    if (!file) return;
+    const path = file.path;
     const override = overrideFor(path);
     const detected = detectLanguage(path);
     const items: MenuEntry[] = [];
@@ -225,7 +225,7 @@ export function mountTopbar(parent: HTMLElement): void {
   }
 
   function openVersions(): void {
-    const lang = effectiveOf(activeTab()?.path);
+    const lang = effectiveOf(activeFile()?.path);
     if (!lang || lang.versions.length === 0) return;
     const pinned = isPinned(lang);
     const latest = lang.versions[0];

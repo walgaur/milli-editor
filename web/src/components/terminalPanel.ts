@@ -4,6 +4,7 @@
 import type { TerminalPane, TerminalSettings } from '../api/types';
 import { cleanFamily, monospaceFontFamily } from '../engines/engine';
 import { showToast, store } from '../state/appState';
+import { openFile } from '../state/codeFiles';
 import { focusEditor, goTo } from '../state/editorBridge';
 import { editorColors, onEditorColors } from '../state/editorColors';
 import { changeTerminalFontSize, withShortcut } from '../state/keybindings';
@@ -11,7 +12,6 @@ import { onSilentConnection } from '../state/pageEvents';
 import { partFailed } from '../state/pageVersion';
 import { updateSettings } from '../state/settings';
 import { shallowEqual } from '../state/store';
-import { openFile } from '../state/tabs';
 import {
   activeTabOf,
   closePane,

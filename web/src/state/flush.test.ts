@@ -16,7 +16,7 @@ const { flushPending, wouldLoseWork } = await import('./flush');
 const { retryAutoSaves, initAutoSave } = await import('./autoSave');
 const { initReopen, restoreOpenFiles } = await import('./reopen');
 const { setStdin } = await import('./stdin');
-const { openFile } = await import('./tabs');
+const { openFile } = await import('./codeFiles');
 const { casesChangedOnDisk, caseTooLarge, ensureCases, fileCases, resetCases, updateCase } = await import('./testcases');
 
 const path = 'a.py';
@@ -37,7 +37,7 @@ beforeEach(async () => {
   server.fake.stdin = new Map();
   server.fake.cases = new Map([[path, ['one', 'two'].map((input, i) => ({ id: `${i}`, input, expected: '' }))]]);
   setStdin(path, '');
-  store.set({ workspace: ws, tabs: [], activePath: null, openFiles: {}, toasts: [] });
+  store.set({ workspace: ws, files: [], activePath: null, openFiles: {}, toasts: [] });
   await restoreOpenFiles(ws);
   await openFile(path);
   await ensureCases(path);
@@ -126,7 +126,7 @@ it('a file whose autosave failed is saved once Milli answers again', async () =>
   store.set({ settings: { ...store.get().settings, editor: { ...store.get().settings.editor, autoSave: 'focus' } } });
   await openFile(path);
   setEditedContent(path, 'edited');
-  store.update((s) => ({ tabs: s.tabs.map((t) => ({ ...t, dirty: true })) }));
+  store.update((s) => ({ files: s.files.map((f) => ({ ...f, dirty: true })) }));
   server.fake.down = true;
   store.set({ activePath: null }); // another tab: "focus" saves the one left
   await vi.waitFor(() => expect(store.get().toasts.at(-1)?.message).toContain("Couldn't save a.py"));

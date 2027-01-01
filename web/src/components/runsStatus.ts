@@ -3,10 +3,10 @@
 // been running, its CPU and memory, and a Stop button.
 import * as api from '../api/client';
 import type { RunInfo } from '../api/types';
-import { getTab, runOf, showToast, store } from '../state/appState';
+import { fileAt, runOf, showToast, store } from '../state/appState';
+import { activateFile } from '../state/codeFiles';
 import { stopRun } from '../state/run';
 import { elapsedMs, onRuns, type RunsState } from '../state/runsFeed';
-import { activateTab } from '../state/tabs';
 import { h } from '../util/dom';
 import { type Floating, openFloating, placeNear } from '../util/floating';
 import { formatBytes, formatClock } from '../util/format';
@@ -101,7 +101,7 @@ export function runsStatus(): HTMLElement {
     }
     for (const run of runs) {
       const own = mine(run);
-      const open = own && run.path !== '' && getTab(run.path) !== undefined;
+      const open = own && run.path !== '' && fileAt(run.path) !== undefined;
       const usage =
         run.phase === 'running' || run.memoryBytes > 0
           ? `CPU ${Math.round(run.cpuPercent)}% · ${formatBytes(run.memoryBytes)}${run.memoryLimitBytes > 0 ? ` / ${formatBytes(run.memoryLimitBytes)}` : ''}`
@@ -115,7 +115,7 @@ export function runsStatus(): HTMLElement {
           ? {
               click: () => {
                 closePanel();
-                activateTab(run.path);
+                activateFile(run.path);
               },
             }
           : {},

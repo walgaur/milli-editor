@@ -4,7 +4,8 @@
 // change the same settings. Right-click it to choose which items show.
 
 import { colorThemeName } from '../engines/themes';
-import { activeTab, store } from '../state/appState';
+import { activeFile, store } from '../state/appState';
+import { saveActive } from '../state/codeFiles';
 import { onCursor } from '../state/cursor';
 import { setLineEnding } from '../state/documents';
 import { runEditorAction } from '../state/editorBridge';
@@ -12,7 +13,6 @@ import { changeFontSize, withShortcut } from '../state/keybindings';
 import { updateSettings } from '../state/settings';
 import { EDITOR_ENGINES, engineName, STATUS_ITEMS } from '../state/settingsDefaults';
 import { tabSizeChoices } from '../state/tabSize';
-import { saveActive } from '../state/tabs';
 import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
 import type { LineEnding } from '../util/lineEndings';
@@ -69,16 +69,16 @@ export function mountStatusbar(parent: HTMLElement): void {
     ),
   );
   const lineEnding = item('status-eol', 'Line endings', (el) => {
-    const tab = activeTab();
-    if (!tab) return;
+    const file = activeFile();
+    if (!file) return;
     togglePicker(
       el,
       'Line endings',
       LINE_ENDINGS.map((e) => ({
         label: e.id,
         hint: e.hint,
-        checked: tab.lineEnding === e.id,
-        run: () => setLineEnding(tab.path, e.id),
+        checked: file.lineEnding === e.id,
+        run: () => setLineEnding(file.path, e.id),
       })),
     );
   });
@@ -167,13 +167,13 @@ export function mountStatusbar(parent: HTMLElement): void {
     (open) => (tabSize.hidden = !open),
   );
   function renderSave(): void {
-    const tab = activeTab();
+    const file = activeFile();
     let text = '';
     let cls = '';
-    if (tab && tab.status === 'ready') {
-      if (tab.saving) text = 'Saving…';
-      else if (tab.deletedOnDisk) [text, cls] = ['Deleted on disk', 'unsaved'];
-      else if (tab.dirty) [text, cls] = ['Unsaved changes', 'unsaved'];
+    if (file && file.status === 'ready') {
+      if (file.saving) text = 'Saving…';
+      else if (file.deletedOnDisk) [text, cls] = ['Deleted on disk', 'unsaved'];
+      else if (file.dirty) [text, cls] = ['Unsaved changes', 'unsaved'];
       else [text, cls] = ['Saved', 'saved'];
     }
     if (save.textContent === text && save.dataset.state === cls) return;
@@ -205,7 +205,7 @@ export function mountStatusbar(parent: HTMLElement): void {
   // How the file is indented: with tabs (and how wide they show) or spaces.
   store.select(
     (s) => {
-      const { tabs, size } = activeTab()?.indentation ?? { tabs: false, size: s.settings.editor.tabSize };
+      const { tabs, size } = activeFile()?.indentation ?? { tabs: false, size: s.settings.editor.tabSize };
       return `${tabs ? 'Tab size' : 'Spaces'}: ${size}`;
     },
     (label) => fill(tabSize, label, undefined, true),
@@ -213,8 +213,8 @@ export function mountStatusbar(parent: HTMLElement): void {
 
   store.select(
     () => {
-      const tab = activeTab();
-      return tab?.status === 'ready' ? tab.lineEnding : '';
+      const file = activeFile();
+      return file?.status === 'ready' ? file.lineEnding : '';
     },
     (ending) => {
       lineEnding.hidden = ending === '';

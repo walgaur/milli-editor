@@ -3,6 +3,7 @@ import * as api from '../api/client';
 import { ErrorCode, type Workspace } from '../api/types';
 import { basename, dirname, displayPath, isWithin, joinPath, replacePrefix } from '../util/paths';
 import { absolutePath, showToast, store, type TreeState } from './appState';
+import { discardFilesWithin, isUnsaved, openFile, readyToClose, renameFiles, saveFile } from './codeFiles';
 import { getContent } from './documents';
 import { fileDeleted, fileMoved } from './files';
 import { flushPending, workHeldUp } from './flush';
@@ -10,7 +11,6 @@ import { whileFolderOpens } from './folderOpening';
 import { copyLanguageOverrides, moveRootOverrides } from './overrides';
 import { askLoseUnsaved, askReplaceFiles } from './prompts';
 import { restoreOpenFiles, switchingFolders } from './reopen';
-import { discardTabsWithin, isUnsaved, openFile, readyToClose, renameTabs, saveFile } from './tabs';
 import { flushCaseSaves, resetCases } from './testcases';
 
 function setTree(fn: (tree: TreeState) => TreeState): void {
@@ -181,7 +181,7 @@ export async function renameEntry(path: string, newName: string): Promise<string
   await flushCaseSaves(path);
   await api.renameEntry(path, to);
   fileMoved(path, to); // test cases, runs, language choices, autosave
-  renameTabs(path, to);
+  renameFiles(path, to);
   setTree((tree) => {
     const moved = (key: string): string => (isWithin(key, path) ? replacePrefix(key, path, to) : key);
     return {
@@ -202,12 +202,12 @@ export async function duplicateEntry(path: string): Promise<string> {
   await flushCaseSaves(path); // the server copies the test cases
   const copy = await api.duplicateEntry(path);
   copyLanguageOverrides(path, copy);
-  const unsaved = store.get().tabs.filter((t) => isWithin(t.path, path) && t.status === 'ready' && isUnsaved(t));
-  for (const tab of unsaved) {
+  const unsaved = store.get().files.filter((f) => isWithin(f.path, path) && f.status === 'ready' && isUnsaved(f));
+  for (const file of unsaved) {
     try {
-      await api.saveFile({ path: replacePrefix(tab.path, path, copy), content: getContent(tab.path) ?? '', baseVersion: '' });
+      await api.saveFile({ path: replacePrefix(file.path, path, copy), content: getContent(file.path) ?? '', baseVersion: '' });
     } catch (err) {
-      showToast(`Copied ${basename(tab.path)} as last saved (unsaved edits not copied): ${api.errorMessage(err)}`);
+      showToast(`Copied ${basename(file.path)} as last saved (unsaved edits not copied): ${api.errorMessage(err)}`);
     }
   }
   await refreshDir(dirname(path));
@@ -222,7 +222,7 @@ export async function deleteEntry(path: string): Promise<void> {
   await flushCaseSaves(path);
   await api.deleteEntry(path);
   fileDeleted(path);
-  discardTabsWithin(path);
+  discardFilesWithin(path);
   setTree((tree) => pruneTree(tree, path, true));
   await refreshDir(dirname(path));
 }
@@ -236,13 +236,13 @@ function switchTo(open: () => Promise<Workspace>): Promise<boolean> {
   return switchingFolders(async () => {
     await flushPending();
     if (workHeldUp() && !(await askLoseUnsaved())) return false;
-    if (!(await readyToClose(store.get().tabs.map((t) => t.path)))) return false;
+    if (!(await readyToClose(store.get().files.map((f) => f.path)))) return false;
     await flushCaseSaves();
     const ws = await whileFolderOpens(async () => {
       const next = await open();
       // First: a closing tab saves its cases, and that would be into the new folder.
       if (store.get().workspace?.root !== next.root) resetCases();
-      discardTabsWithin('');
+      discardFilesWithin('');
       return next;
     });
     await setWorkspace(ws);
@@ -277,8 +277,8 @@ export async function useTemporaryFiles(): Promise<boolean> {
 export async function saveTemporaryTo(folder: string): Promise<boolean> {
   const before = store.get().workspace;
   if (!before?.temporary) return false;
-  for (const tab of store.get().tabs) {
-    if (tab.status === 'ready' && isUnsaved(tab) && !(await saveFile(tab.path))) return false;
+  for (const file of store.get().files) {
+    if (file.status === 'ready' && isUnsaved(file) && !(await saveFile(file.path))) return false;
   }
   await flushCaseSaves(); // the server moves the test cases along with the files
   let ws: Awaited<ReturnType<typeof api.moveTemporaryFiles>>;

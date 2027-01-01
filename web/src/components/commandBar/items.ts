@@ -3,8 +3,9 @@
 import type { EditorEngineId, Settings } from '../../api/types';
 import { colorThemeName } from '../../engines/themes';
 import { hasPassword } from '../../state/access';
-import { activeRun, activeTab, store } from '../../state/appState';
+import { activeFile, activeRun, store } from '../../state/appState';
 import { toggleBoard } from '../../state/board';
+import { openFile } from '../../state/codeFiles';
 import { installedFonts } from '../../state/fonts';
 import { canShowChanges } from '../../state/git';
 import { effectiveLanguage } from '../../state/languages';
@@ -14,7 +15,6 @@ import { newScratch } from '../../state/scratch';
 import { previewSettings, updateSettings } from '../../state/settings';
 import { ACCENT_PRESETS, AUTO_SAVES, EDITOR_ENGINES, engineName, TERMINAL_THEMES } from '../../state/settingsDefaults';
 import { tabSizeChoices } from '../../state/tabSize';
-import { openFile } from '../../state/tabs';
 import { newTab, showOrHideTerminal } from '../../state/terminal';
 import { type Clock, parseLength, readClock, resetClock, startTimerOf, timer, toggleClock } from '../../state/timer';
 import { formatClock } from '../../util/format';
@@ -260,7 +260,7 @@ export const ITEMS: Item[] = [
   {
     kind: 'choice',
     ...texts(SETTINGS.tabSize),
-    value: () => String(activeTab()?.indentation.size ?? s().editor.tabSize),
+    value: () => String(activeFile()?.indentation.size ?? s().editor.tabSize),
     options: () => tabSizeChoices().map(({ label, checked, pick }) => ({ label, checked, apply: pick })),
   },
   toggleOf(SETTINGS.wordWrap),

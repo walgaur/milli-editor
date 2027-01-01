@@ -5,7 +5,7 @@
 // The mode it is in when you press Run decides how the program runs. The panel folds into a thin rail
 // (horizontal), and in Input mode each section folds to its header (vertical). Layout persists.
 import { MAX_TEST_BYTES } from '../api/types';
-import { activeRun, activeTab, type Layout, store } from '../state/appState';
+import { activeFile, activeRun, type Layout, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
 import { onStdinTaken, setStdin, stdinOf } from '../state/stdin';
 import { fileCases, onCasesChange } from '../state/testcases';
@@ -210,8 +210,8 @@ export function mountIOPanel(parent: HTMLElement): void {
 
   // The dot on Tests: how the active file's cases did on their last run (red: one failed).
   function updateTestsDot(): void {
-    const tab = activeTab();
-    const e = tab?.status === 'ready' ? fileCases(tab.path) : undefined;
+    const file = activeFile();
+    const e = file?.status === 'ready' ? fileCases(file.path) : undefined;
     const tone = e?.status === 'ready' ? summaryTone(e) : '';
     testsDot.className = `io-mode-dot ${tone}`;
     testsDot.hidden = tone === '';

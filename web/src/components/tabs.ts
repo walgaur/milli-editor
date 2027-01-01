@@ -2,11 +2,11 @@
 // create a file in the root.
 import * as api from '../api/client';
 import { ErrorCode } from '../api/types';
-import { absolutePath, runOf, showToast, store, type Tab } from '../state/appState';
+import { absolutePath, type CodeFile, runOf, showToast, store } from '../state/appState';
+import { activateFile, closeAllFiles, closeFile, closeFiles, isUnsaved } from '../state/codeFiles';
 import { focusEditor } from '../state/editorBridge';
 import { canShowChanges } from '../state/git';
 import { effectiveLanguage } from '../state/languages';
-import { activateTab, closeAllTabs, closeTab, closeTabs, isUnsaved } from '../state/tabs';
 import { copyText, createFile, nameAndFolder, renameEntry, revealInFileManager } from '../state/workspace';
 import { arrowKeys, h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
@@ -18,7 +18,7 @@ import { type MenuEntry, showMenu } from './menu';
 
 /** What a tab shows: its file, whether that's the open one, and its folder when another has its name. */
 interface FileTab {
-  tab: Tab;
+  file: CodeFile;
   active: boolean;
   showDir: boolean;
 }
@@ -58,7 +58,7 @@ export function mountTabs(parent: HTMLElement): void {
     attrs: { type: 'text', spellcheck: 'false', 'aria-label': 'New name' },
   });
 
-  const show = keyedList<FileTab>(list, (t) => t.tab.path, createTab);
+  const show = keyedList<FileTab>(list, (t) => t.file.path, createTab);
   /** The tab kept in view: the open file's. */
   let inView = '';
 
@@ -66,8 +66,8 @@ export function mountTabs(parent: HTMLElement): void {
   store.select(
     (s) => {
       // Each tab's language (its icon) is in the key: an override or a rename changes it.
-      const tabs = s.tabs
-        .map((t) => `${t.path}|${t.status}|${isUnsaved(t)}|${s.runs[t.path]?.running ?? false}|${effectiveLanguage(t.path)?.id ?? ''}`)
+      const tabs = s.files
+        .map((f) => `${f.path}|${f.status}|${isUnsaved(f)}|${s.runs[f.path]?.running ?? false}|${effectiveLanguage(f.path)?.id ?? ''}`)
         .join('\n');
       const ws = s.workspace ? `${s.workspace.root}|${s.workspace.temporary}` : '';
       return `${tabs}\u0000${s.activePath ?? ''}\u0000${ws}`;
@@ -77,17 +77,17 @@ export function mountTabs(parent: HTMLElement): void {
 
   function render(): void {
     const s = store.get();
-    if (renaming !== null && !s.tabs.some((t) => t.path === renaming)) renaming = null; // its tab was closed
+    if (renaming !== null && !s.files.some((f) => f.path === renaming)) renaming = null; // its tab was closed
     const nameCounts = new Map<string, number>();
-    for (const t of s.tabs) nameCounts.set(basename(t.path), (nameCounts.get(basename(t.path)) ?? 0) + 1);
-    show(s.tabs.map((tab) => ({ tab, active: tab.path === s.activePath, showDir: (nameCounts.get(basename(tab.path)) ?? 0) > 1 })));
-    const now = `${s.activePath ?? ''}\n${s.tabs.length}`;
+    for (const f of s.files) nameCounts.set(basename(f.path), (nameCounts.get(basename(f.path)) ?? 0) + 1);
+    show(s.files.map((file) => ({ file, active: file.path === s.activePath, showDir: (nameCounts.get(basename(file.path)) ?? 0) > 1 })));
+    const now = `${s.activePath ?? ''}\n${s.files.length}`;
     const active = list.querySelector<HTMLElement>('.tab.active');
     if (active && now !== inView) queueMicrotask(() => scrollIntoRow(list, active));
     inView = now;
   }
 
-  function createTab({ tab: { path } }: FileTab): Kept<FileTab> {
+  function createTab({ file: { path } }: FileTab): Kept<FileTab> {
     const closeBtn = h('button', {
       class: 'tab-close',
       title: 'Close',
@@ -95,7 +95,7 @@ export function mountTabs(parent: HTMLElement): void {
       on: {
         click: (e) => {
           e.stopPropagation();
-          void closeTab(path);
+          void closeFile(path);
         },
       },
     });
@@ -118,9 +118,9 @@ export function mountTabs(parent: HTMLElement): void {
       if (e.button === 1) e.preventDefault(); // no autoscroll on middle click
     });
     el.addEventListener('auxclick', (e) => {
-      if (e.button === 1) void closeTab(path);
+      if (e.button === 1) void closeFile(path);
     });
-    el.addEventListener('click', () => activateTab(path));
+    el.addEventListener('click', () => activateFile(path));
     marqueeOnHover(el, name);
     el.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -128,10 +128,10 @@ export function mountTabs(parent: HTMLElement): void {
     });
     return {
       el,
-      update({ tab, active, showDir }) {
+      update({ file, active, showDir }) {
         const running = runOf(path).running;
         el.classList.toggle('active', active);
-        el.classList.toggle('unsaved', isUnsaved(tab));
+        el.classList.toggle('unsaved', isUnsaved(file));
         el.classList.toggle('running', running);
         el.setAttribute('aria-selected', String(active));
         el.tabIndex = active ? 0 : -1;
@@ -157,17 +157,17 @@ export function mountTabs(parent: HTMLElement): void {
 
   /** A tab's right-click menu: closing tabs, then the file's own actions (as in Files). */
   function tabMenu(path: string): MenuEntry[] {
-    const paths = store.get().tabs.map((t) => t.path);
+    const paths = store.get().files.map((f) => f.path);
     const others = paths.filter((p) => p !== path);
     const right = paths.slice(paths.indexOf(path) + 1);
-    const status = store.get().tabs.find((t) => t.path === path)?.status;
+    const status = store.get().files.find((f) => f.path === path)?.status;
     const canRename = status !== undefined && status !== 'loading' && status !== 'error';
     const changes: MenuEntry[] = canShowChanges(path) ? [{ label: 'Show Changes', run: () => showChanges(path) }] : [];
     return [
-      { label: 'Close', run: () => void closeTab(path) },
-      ...(others.length ? [{ label: 'Close Others', run: () => void closeTabs(others) }] : []),
-      ...(right.length ? [{ label: 'Close to the Right', run: () => void closeTabs(right) }] : []),
-      { label: 'Close All', run: () => void closeAllTabs() },
+      { label: 'Close', run: () => void closeFile(path) },
+      ...(others.length ? [{ label: 'Close Others', run: () => void closeFiles(others) }] : []),
+      ...(right.length ? [{ label: 'Close to the Right', run: () => void closeFiles(right) }] : []),
+      { label: 'Close All', run: () => void closeAllFiles() },
       null,
       ...changes,
       { label: 'Copy Path', run: () => void copyText(absolutePath(path) ?? path, 'Path') },
@@ -178,7 +178,7 @@ export function mountTabs(parent: HTMLElement): void {
   }
 
   function startRename(path: string): void {
-    activateTab(path);
+    activateFile(path);
     renaming = path;
     renameInput.value = basename(path);
     setRenameError(null);

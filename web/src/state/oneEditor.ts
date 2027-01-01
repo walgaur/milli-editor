@@ -7,12 +7,12 @@
 import * as api from '../api/client';
 import { ErrorCode } from '../api/types';
 import { basename } from '../util/paths';
-import { getTab, showToast, store } from './appState';
+import { fileAt, showToast, store } from './appState';
+import { activateFile, closeFile, isUnsaved, openFile, openWithEdits } from './codeFiles';
 import { getContent } from './documents';
 import { flushPending } from './flush';
 import { stopPageEvents } from './pageEvents';
 import { allStdin, takeStdin } from './stdin';
-import { activateTab, closeTab, isUnsaved, openFile, openWithEdits } from './tabs';
 import { pickCaseAt, pickedCaseAt } from './testcases';
 
 /** What a page that lost the editor leaves for the one that took it. */
@@ -89,7 +89,7 @@ export async function leaveEditor(): Promise<string | null> {
   if (s.workspace) {
     const data: Handoff = {
       root: s.workspace.root,
-      tabs: s.tabs
+      tabs: s.files
         .filter((t) => t.status === 'ready')
         .map((t) => ({
           path: t.path,
@@ -102,7 +102,7 @@ export async function leaveEditor(): Promise<string | null> {
     try {
       await api.handOver(data);
     } catch (err) {
-      if (s.tabs.some(isUnsaved)) {
+      if (s.files.some(isUnsaved)) {
         left = false; // closing should still warn: the edits are only here
         note = `Your unsaved changes couldn't be moved (${api.errorMessage(err)}). They are lost if you close or reload this page.`;
       }
@@ -135,11 +135,11 @@ async function apply(data: Handoff): Promise<void> {
     if (tab.case) pickCaseAt(tab.path, tab.case);
     if (tab.edits) {
       if (!(await openWithEdits(tab.path, tab.edits.content, tab.edits.baseVersion))) lost.push(basename(tab.path));
-    } else if (!getTab(tab.path)) {
+    } else if (!fileAt(tab.path)) {
       await openFile(tab.path);
-      if (getTab(tab.path)?.status === 'error') await closeTab(tab.path); // gone since
+      if (fileAt(tab.path)?.status === 'error') await closeFile(tab.path); // gone since
     }
   }
-  if (data.active && getTab(data.active)) activateTab(data.active);
+  if (data.active && fileAt(data.active)) activateFile(data.active);
   if (lost.length > 0) showToast(`Couldn't bring over unsaved changes in ${lost.join(', ')}.`);
 }

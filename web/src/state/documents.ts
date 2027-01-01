@@ -9,7 +9,7 @@ import { pageLanguage } from '../languages';
 import { createEmitter } from '../util/emitter';
 import { detectIndentation, type Indentation } from '../util/indentation';
 import { joinContent, type LineEnding, splitContent } from '../util/lineEndings';
-import { getTab, store, updateTab } from './appState';
+import { fileAt, store, updateFile } from './appState';
 import { pickedTabSize, setPickedTabSize } from './pickedTabSizes';
 
 interface Doc {
@@ -72,10 +72,10 @@ function setText(doc: Doc, text: string): void {
 }
 
 /** Shows in the tab whether the document is edited, and its line ending. */
-function syncTab(doc: Doc): void {
+function syncFile(doc: Doc): void {
   const dirty = isEdited(doc, textOf(doc));
-  const tab = getTab(doc.path);
-  if (tab && (tab.dirty !== dirty || tab.lineEnding !== doc.ending)) updateTab(doc.path, { dirty, lineEnding: doc.ending });
+  const file = fileAt(doc.path);
+  if (file && (file.dirty !== dirty || file.lineEnding !== doc.ending)) updateFile(doc.path, { dirty, lineEnding: doc.ending });
 }
 
 function indentationOf(doc: Doc): Indentation {
@@ -89,8 +89,8 @@ function indentationOf(doc: Doc): Indentation {
 function syncIndentation(doc: Doc): void {
   const indentation = indentationOf(doc);
   doc.session?.setIndentation(indentation);
-  const shown = getTab(doc.path)?.indentation;
-  if (shown && (shown.tabs !== indentation.tabs || shown.size !== indentation.size)) updateTab(doc.path, { indentation });
+  const shown = fileAt(doc.path)?.indentation;
+  if (shown && (shown.tabs !== indentation.tabs || shown.size !== indentation.size)) updateFile(doc.path, { indentation });
 }
 
 /** The tab size setting changed: files whose own isn't known follow it. */
@@ -114,12 +114,12 @@ export function setTabSize(path: string, size: number): void {
  */
 function onEdit(doc: Doc): void {
   edits.emit(doc.path);
-  const tab = getTab(doc.path);
-  if (tab && !tab.dirty) updateTab(doc.path, { dirty: true });
+  const file = fileAt(doc.path);
+  if (file && !file.dirty) updateFile(doc.path, { dirty: true });
   clearTimeout(doc.cleanCheck);
   doc.cleanCheck = setTimeout(() => {
     doc.cleanCheck = undefined;
-    if (docs.get(doc.path) === doc) syncTab(doc);
+    if (docs.get(doc.path) === doc) syncFile(doc);
   }, CLEAN_CHECK_DELAY_MS);
 }
 
@@ -165,7 +165,7 @@ export function createDocument(path: string, content: string, languageId: string
   };
   docs.set(path, doc);
   openSession(doc);
-  syncTab(doc);
+  syncFile(doc);
   syncIndentation(doc);
 }
 
@@ -184,7 +184,7 @@ export function markSaved(path: string, content?: string): void {
   const doc = docs.get(path);
   if (!doc) return;
   setSaved(doc, content ?? contentOf(doc));
-  syncTab(doc);
+  syncFile(doc);
 }
 
 /** Replaces the whole content with what's on disk, as an undoable edit (a reload can be undone). */
@@ -196,7 +196,7 @@ export function replaceContent(path: string, content: string): void {
   doc.mark = mark;
   setText(doc, text);
   setSaved(doc, content);
-  syncTab(doc);
+  syncFile(doc);
   doc.found = detectIndentation(text) ?? doc.found;
   syncIndentation(doc);
 }
@@ -209,7 +209,7 @@ export function setEditedContent(path: string, content: string): void {
   doc.ending = ending ?? doc.ending;
   doc.mark ||= mark;
   setText(doc, text);
-  syncTab(doc);
+  syncFile(doc);
   doc.found = detectIndentation(text) ?? doc.found;
   syncIndentation(doc);
 }
@@ -219,7 +219,7 @@ export function setLineEnding(path: string, ending: LineEnding): void {
   const doc = docs.get(path);
   if (!doc || doc.ending === ending) return;
   doc.ending = ending;
-  syncTab(doc);
+  syncFile(doc);
   edits.emit(path); // autosave saves it like any edit
 }
 

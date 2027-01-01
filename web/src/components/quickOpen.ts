@@ -3,9 +3,9 @@
 // inside that folder: "hello/test" looks for "test" under hello/ (and its subfolders);
 // "hello/" lists it. With nothing typed: recently opened files first.
 import * as api from '../api/client';
-import { getTab, showToast, store } from '../state/appState';
+import { fileAt, showToast, store } from '../state/appState';
+import { openFile } from '../state/codeFiles';
 import { effectiveLanguage } from '../state/languages';
-import { openFile } from '../state/tabs';
 import { h } from '../util/dom';
 import { highlighted } from '../util/highlight';
 import { fileIcon, icon } from '../util/icons';
@@ -180,7 +180,7 @@ function search(query: string): Result {
 
   if (!q) {
     // Nothing to match: recent files first (when searching everywhere), then the rest A–Z.
-    const recentHere = scope ? [] : recent.filter((p) => files.includes(p) || getTab(p));
+    const recentHere = scope ? [] : recent.filter((p) => files.includes(p) || fileAt(p));
     const rest = inScope.filter((p) => !recentHere.includes(p));
     const all = [...recentHere, ...rest];
     return {
@@ -302,7 +302,7 @@ function showQuickOpen(): void {
         fileIcon(effectiveLanguage(m.path)?.id),
         h('span', { class: 'qs-label' }, highlighted(name, m.ranges)),
         h('span', { class: 'qs-tab', text: dir }),
-        getTab(m.path) ? h('span', { class: 'qo-open', text: 'open' }) : null,
+        fileAt(m.path) ? h('span', { class: 'qo-open', text: 'open' }) : null,
       ]);
       el.addEventListener('mousedown', (e) => e.preventDefault());
       el.addEventListener('click', () => open(m.path));

@@ -5,11 +5,11 @@
 // by itself: what to keep is the person's choice.
 
 import { isWithin, replacePrefix } from '../util/paths';
-import { getTab, store } from './appState';
+import { fileAt, store } from './appState';
+import { saveFile } from './codeFiles';
 import { onDocumentEdit } from './documents';
 import { onFileClosed, onFileMoved } from './files';
 import { leftEditor } from './oneEditor';
-import { saveFile } from './tabs';
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Files whose autosave failed (Milli couldn't be reached). */
@@ -24,8 +24,8 @@ async function saveIfEdited(path: string): Promise<void> {
   clearTimeout(timers.get(path));
   timers.delete(path);
   failed.delete(path);
-  const tab = getTab(path);
-  if (tab?.status !== 'ready' || !tab.dirty || tab.deletedOnDisk || tab.notice === 'conflict') return;
+  const file = fileAt(path);
+  if (file?.status !== 'ready' || !file.dirty || file.deletedOnDisk || file.notice === 'conflict') return;
   if (store.get().signedOut || leftEditor()) return; // the save would be refused
   if (!(await saveFile(path))) failed.add(path);
 }
@@ -38,7 +38,7 @@ export async function retryAutoSaves(): Promise<void> {
 /** Saves every file with unsaved edits (leaving the page, or "focus" leaving the window). */
 function saveAll(): void {
   if (mode() === 'off') return;
-  for (const tab of store.get().tabs) void saveIfEdited(tab.path);
+  for (const file of store.get().files) void saveIfEdited(file.path);
 }
 
 /** Starts autosaving (call once, when the page is built). */

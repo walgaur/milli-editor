@@ -1,6 +1,6 @@
 // Picking a tab size (status bar, Ctrl+K): it's for the open file at once, and the setting,
 // which new files follow.
-import { activeTab, store } from './appState';
+import { activeFile, store } from './appState';
 import { setTabSize } from './documents';
 import { updateSettings } from './settings';
 import { TAB_SIZES } from './settingsDefaults';
@@ -12,7 +12,7 @@ export interface TabSizeChoice {
 }
 
 export function tabSizeChoices(): TabSizeChoice[] {
-  const now = activeTab()?.indentation ?? { tabs: false, size: store.get().settings.editor.tabSize };
+  const now = activeFile()?.indentation ?? { tabs: false, size: store.get().settings.editor.tabSize };
   return TAB_SIZES.map((n) => ({
     label: `${n} ${now.tabs ? 'columns' : 'spaces'}`,
     checked: now.size === n,

@@ -3,7 +3,8 @@
 import type { EditorEngineId } from '../api/types';
 import { cleanFamily, type EditorEngine, editorFontFamily } from '../engines/engine';
 import { loadEngine } from '../engines/load';
-import { activeTab, showToast, store, type Tab } from '../state/appState';
+import { activeFile, type CodeFile, showToast, store } from '../state/appState';
+import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/codeFiles';
 import { publishCursor } from '../state/cursor';
 import { attachEngine, getContent, getSession, onDocumentEdit, setDocumentLanguage, tabSizeChanged } from '../state/documents';
 import { connectEditor } from '../state/editorBridge';
@@ -13,7 +14,6 @@ import { highlightLanguageId } from '../state/languages';
 import { partFailed } from '../state/pageVersion';
 import { settingsSynced } from '../state/settings';
 import { engineName } from '../state/settingsDefaults';
-import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/tabs';
 import { isDark } from '../util/color';
 import { clearChildren, h } from '../util/dom';
 import { icon } from '../util/icons';
@@ -33,8 +33,8 @@ export function mountEditor(parent: HTMLElement): void {
 
   // Shared minimap for engines without a built-in one.
   const minimap = createMinimap(() => {
-    const tab = activeTab();
-    return tab?.status === 'ready' ? (getContent(tab.path) ?? null) : null;
+    const file = activeFile();
+    return file?.status === 'ready' ? (getContent(file.path) ?? null) : null;
   });
   host.append(minimap.element);
   onDocumentEdit((path) => {
@@ -111,8 +111,8 @@ export function mountEditor(parent: HTMLElement): void {
   }
 
   function showActive(): void {
-    const tab = activeTab();
-    const session = engine && !engineStatus && tab?.status === 'ready' ? getSession(tab.path) : null;
+    const file = activeFile();
+    const session = engine && !engineStatus && file?.status === 'ready' ? getSession(file.path) : null;
     if (engine && session) {
       host.hidden = false;
       placeholder.hidden = true;
@@ -126,7 +126,7 @@ export function mountEditor(parent: HTMLElement): void {
       publishCursor(null);
       host.hidden = true;
       placeholder.hidden = false;
-      renderPlaceholder(placeholder, tab, engineStatus);
+      renderPlaceholder(placeholder, file, engineStatus);
     }
   }
 
@@ -134,7 +134,7 @@ export function mountEditor(parent: HTMLElement): void {
   store.select(
     (s) => s.languages,
     () => {
-      if (!activeTab() && !placeholder.hidden) renderPlaceholder(placeholder, undefined, engineStatus);
+      if (!activeFile() && !placeholder.hidden) renderPlaceholder(placeholder, undefined, engineStatus);
     },
   );
 
@@ -158,16 +158,16 @@ export function mountEditor(parent: HTMLElement): void {
   // the placeholder (startup question, temporary-files note) when the workspace changes.
   store.select(
     (s) => {
-      const tab = activeTab();
+      const file = activeFile();
       const ws = s.workspace;
-      return `${s.activePath ?? ''}\u0000${tab?.status ?? ''}\u0000${ws ? `${ws.root}|${ws.temporary}|${ws.prompt}` : ''}`;
+      return `${s.activePath ?? ''}\u0000${file?.status ?? ''}\u0000${ws ? `${ws.root}|${ws.temporary}|${ws.prompt}` : ''}`;
     },
     () => showActive(),
   );
 
   store.select((s) => s.settings.editor.tabSize, tabSizeChanged);
   store.select(
-    (s) => activeTab()?.indentation.size ?? s.settings.editor.tabSize,
+    (s) => activeFile()?.indentation.size ?? s.settings.editor.tabSize,
     (size) => minimap.setTabSize(size),
   );
 
@@ -250,8 +250,8 @@ export function mountEditor(parent: HTMLElement): void {
   store.select(
     (s) => [s.languages, s.overrides, s.workspace] as const,
     () => {
-      for (const tab of store.get().tabs) {
-        if (tab.status === 'ready') setDocumentLanguage(tab.path, highlightLanguageId(tab.path));
+      for (const file of store.get().files) {
+        if (file.status === 'ready') setDocumentLanguage(file.path, highlightLanguageId(file.path));
       }
     },
     (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2],
@@ -260,16 +260,16 @@ export function mountEditor(parent: HTMLElement): void {
   // Notice bar for conflicts / external changes / deletion of the active file.
   store.select(
     () => {
-      const tab = activeTab();
-      return tab ? `${tab.path}|${tab.notice ?? ''}|${tab.deletedOnDisk}|${tab.dirty}` : '';
+      const file = activeFile();
+      return file ? `${file.path}|${file.notice ?? ''}|${file.deletedOnDisk}|${file.dirty}` : '';
     },
-    () => renderNotice(notice, activeTab()),
+    () => renderNotice(notice, activeFile()),
   );
 }
 
-function renderNotice(el: HTMLElement, tab: Tab | undefined): void {
+function renderNotice(el: HTMLElement, file: CodeFile | undefined): void {
   clearChildren(el);
-  if (tab?.status !== 'ready') {
+  if (file?.status !== 'ready') {
     el.hidden = true;
     return;
   }
@@ -278,45 +278,45 @@ function renderNotice(el: HTMLElement, tab: Tab | undefined): void {
 
   let message: string;
   let actions: HTMLButtonElement[];
-  if (tab.notice === 'conflict') {
+  if (file.notice === 'conflict') {
     message = 'File changed on disk since it was opened. Saving would overwrite those changes.';
-    actions = [button('Overwrite', () => overwriteDisk(tab.path), true), button('Load from disk', () => void reloadFromDisk(tab.path))];
-  } else if (tab.notice === 'external') {
+    actions = [button('Overwrite', () => overwriteDisk(file.path), true), button('Load from disk', () => void reloadFromDisk(file.path))];
+  } else if (file.notice === 'external') {
     message = 'File changed on disk, and you have unsaved changes.';
-    actions = [button('Keep mine', () => void keepMine(tab.path), true), button('Load from disk', () => void reloadFromDisk(tab.path))];
-  } else if (tab.notice === 'readonly' && tab.dirty) {
+    actions = [button('Keep mine', () => void keepMine(file.path), true), button('Load from disk', () => void reloadFromDisk(file.path))];
+  } else if (file.notice === 'readonly' && file.dirty) {
     message = "This file is read-only, so your changes aren't saved.";
     actions = [];
-  } else if (tab.deletedOnDisk) {
+  } else if (file.deletedOnDisk) {
     message = 'File was deleted on disk. Save to recreate it.';
     actions = [button('Save', saveActive, true)];
   } else {
     el.hidden = true;
     return;
   }
-  el.dataset.kind = tab.notice ?? 'deleted'; // what it's about, apart from its wording
+  el.dataset.kind = file.notice ?? 'deleted'; // what it's about, apart from its wording
   el.append(icon('warning'), h('span', { class: 'notice-text', text: message }), h('div', { class: 'notice-actions' }, actions));
   el.hidden = false;
 }
 
-function renderPlaceholder(el: HTMLElement, tab: Tab | undefined, engineStatus: string | null): void {
+function renderPlaceholder(el: HTMLElement, file: CodeFile | undefined, engineStatus: string | null): void {
   clearChildren(el);
   const ws = store.get().workspace;
-  if (!tab && ws?.prompt) {
+  if (!file && ws?.prompt) {
     renderWelcome(el, ws);
     return;
   }
-  if (!tab) {
+  if (!file) {
     renderStart(el);
     return;
   }
-  if (tab.status === 'loading') {
-    el.append(h('div', { class: 'placeholder-message muted', text: `Loading ${basename(tab.path)}…` }));
+  if (file.status === 'loading') {
+    el.append(h('div', { class: 'placeholder-message muted', text: `Loading ${basename(file.path)}…` }));
     return;
   }
-  if (tab.status === 'ready') {
+  if (file.status === 'ready') {
     el.append(h('div', { class: 'placeholder-message muted', text: engineStatus ?? '' }));
     return;
   }
-  el.append(h('div', { class: 'placeholder-message' }, [h('strong', { text: basename(tab.path) }), h('p', { text: tab.message })]));
+  el.append(h('div', { class: 'placeholder-message' }, [h('strong', { text: basename(file.path) }), h('p', { text: file.message })]));
 }

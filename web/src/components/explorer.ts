@@ -6,10 +6,10 @@
 import * as api from '../api/client';
 import { ErrorCode, type TreeEntry } from '../api/types';
 import { absolutePath, showToast, store } from '../state/appState';
+import { openFile } from '../state/codeFiles';
 import { canShowChanges, GIT_LABELS, gitCode, gitFolderChanged, gitStore } from '../state/git';
 import { effectiveLanguage } from '../state/languages';
 import { onFilesDrawer, resizeLayout, setFilesDrawer } from '../state/layout';
-import { openFile } from '../state/tabs';
 import { newTab, terminalFolder, terminalStore } from '../state/terminal';
 import {
   copyText,
@@ -520,13 +520,13 @@ export function mountExplorer(parent: HTMLElement): void {
 
   async function confirmDelete(entry: TreeEntry): Promise<void> {
     const isDir = entry.type === 'dir';
-    const openTabs = store.get().tabs.filter((t) => isWithin(t.path, entry.path)).length;
+    const openFiles = store.get().files.filter((f) => isWithin(f.path, entry.path)).length;
     const choice = await confirmDialog({
       title: `Delete "${entry.name}"?`,
       message:
         (isDir
           ? 'This folder and everything in it will be permanently deleted from disk.'
-          : 'This file will be permanently deleted from disk.') + (openTabs > 0 ? ' Open tabs for it will be closed.' : ''),
+          : 'This file will be permanently deleted from disk.') + (openFiles > 0 ? ' Open tabs for it will be closed.' : ''),
       buttons: [
         { label: 'Delete', value: 'delete', kind: 'danger' },
         { label: 'Cancel', value: 'cancel' },

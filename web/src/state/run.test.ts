@@ -17,7 +17,7 @@ const { runActive, runOneCase, sendInput, stopRun, toggleRun } = await import('.
 const { dispatchRunEvent, localResult } = await import('./runEvents');
 const { outputOf } = await import('./runOutput');
 const { setStdin, stdinOf } = await import('./stdin');
-const { activateTab, closeTab, openFile } = await import('./tabs');
+const { activateFile, closeFile, openFile } = await import('./codeFiles');
 const { ensureCases, fileCases, resetCases } = await import('./testcases');
 const { renameEntry } = await import('./workspace');
 
@@ -40,7 +40,7 @@ const send = (event: RunEvent, run = runs().at(-1)?.id ?? '') => dispatchRunEven
 const ends = (run?: string) => send({ type: 'result', result: localResult('success', '') }, run);
 const printed = (path: string, mode: 'io' | 'console' = 'io') => outputOf(path, mode).chunks.map((c) => `${c.stream}:${c.data}`);
 const start = async (path: string) => {
-  activateTab(path);
+  activateFile(path);
   void runActive();
   await tick();
 };
@@ -56,7 +56,7 @@ beforeEach(async () => {
     ['notes', 'text'],
   ]);
   server.fake.cases = new Map();
-  store.set({ workspace: ws, languages: [python], tabs: [], activePath: null, runs: {}, toasts: [] });
+  store.set({ workspace: ws, languages: [python], files: [], activePath: null, runs: {}, toasts: [] });
   setLayout({ ioMode: 'io', testCases: false });
   for (const path of ['a.py', 'b.py']) {
     setStdin(path, '');
@@ -91,7 +91,7 @@ describe('a run', () => {
 
   it('stays with its file when another one is looked at', async () => {
     await start('a.py');
-    activateTab('b.py');
+    activateFile('b.py');
     send({ type: 'output', stream: 'stdout', data: 'from a' });
     ends();
     await tick();
@@ -158,7 +158,7 @@ describe('one program at a time', () => {
     await start('b.py');
     expect(runs()).toHaveLength(1);
     expect(note()).toMatchObject({ message: 'a.py is still running.', action: { label: 'Stop it and run' } });
-    activateTab('a.py');
+    activateFile('a.py');
     note()?.action?.run();
     await tick();
     expect(runs()[0].stopped).toBe(true);
@@ -194,7 +194,7 @@ describe('while it runs', () => {
   it('closing its file stops it and forgets what it printed', async () => {
     await start('a.py');
     send({ type: 'output', stream: 'stdout', data: 'one' });
-    expect(await closeTab('a.py')).toBe(true);
+    expect(await closeFile('a.py')).toBe(true);
     await tick();
     expect(runs()[0].stopped).toBe(true);
     expect(store.get().runs['a.py']).toBeUndefined();
@@ -237,7 +237,7 @@ describe('what a run is given', () => {
       'a.py',
       ['one', 'two'].map((input, i) => ({ id: `${i}`, input, expected: '' })),
     );
-    activateTab('a.py');
+    activateFile('a.py');
     await ensureCases('a.py');
     void runOneCase(fileCases('a.py')?.cases[1].id ?? '');
     await tick();

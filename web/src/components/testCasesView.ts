@@ -8,11 +8,11 @@
 // count is clicked, all show at once, wrapped onto rows.
 import type { CaseHeights, CasePanel, RunResult, TestCase } from '../api/types';
 import { MAX_TEST_BYTES, MAX_TEST_CASES } from '../api/types';
-import { activeTab, runOf, store } from '../state/appState';
+import { activeFile, runOf, store } from '../state/appState';
+import { openFile } from '../state/codeFiles';
 import { bindingFor, formatCombo } from '../state/keybindings';
 import { resizeLayout } from '../state/layout';
 import { runOneCase } from '../state/run';
-import { openFile } from '../state/tabs';
 import {
   addCase,
   type CaseOutcome,
@@ -287,8 +287,8 @@ export function createCasesView(): CasesView {
   // --- Rendering ---
 
   function refresh(): void {
-    const tab = activeTab();
-    const next = tab && tab.status === 'ready' ? tab.path : null;
+    const file = activeFile();
+    const next = file && file.status === 'ready' ? file.path : null;
     if (next !== path) {
       path = next;
       resultKey = '';
@@ -895,7 +895,7 @@ export function createCasesView(): CasesView {
     },
   );
   store.select(
-    (s) => s.tabs.find((t) => t.path === s.activePath)?.status,
+    (s) => s.files.find((f) => f.path === s.activePath)?.status,
     () => {
       if (store.get().layout.testCases) refresh();
     },
