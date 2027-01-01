@@ -46,6 +46,8 @@ export interface TerminalView {
 /** Acks are sent once this much output was shown, or soon after the last output. */
 const ACK_BYTES = 128 << 10;
 const ACK_DELAY_MS = 30;
+/** A large paste goes in pieces this big: Milli takes at most 1 MB in one message. */
+const INPUT_BYTES = 64 << 10;
 const CLOSE_TAKEN = 4001;
 
 /**
@@ -158,6 +160,9 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
   const send = (data: string | Uint8Array<ArrayBuffer>): void => {
     if (ws?.readyState === WebSocket.OPEN) ws.send(data);
   };
+  const sendInput = (data: Uint8Array<ArrayBuffer>): void => {
+    for (let i = 0; i < data.length; i += INPUT_BYTES) send(data.subarray(i, i + INPUT_BYTES));
+  };
   const flushAck = (): void => {
     clearTimeout(ackTimer);
     ackTimer = undefined;
@@ -223,9 +228,9 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
   }
 
   term.onData((d) => {
-    if (repeat === 'no') send(encoder.encode(d));
+    if (repeat === 'no') sendInput(encoder.encode(d));
   });
-  term.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
+  term.onBinary((d) => sendInput(Uint8Array.from(d, (c) => c.charCodeAt(0))));
   term.onResize(() => sendSize());
   connect();
 

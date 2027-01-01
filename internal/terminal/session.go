@@ -32,12 +32,14 @@ type Session struct {
 	att     *attachment
 	// attached: a page has been connected, so it was sent the output so far.
 	attached   bool
-	cols, rows int // the size the page asked for last
+	typed      []byte // input not written to the terminal yet (inputLoop)
+	cols, rows int    // the size the page asked for last
 	title      string
 	cwd        string
 
 	lastOutput atomic.Int64  // when there was output (UnixNano)
 	wake       chan struct{} // output arrived: look at the title and folder
+	typedMore  chan struct{} // input arrived: inputLoop writes it
 	exited     chan struct{} // closed once the shell has exited and been reaped
 	done       chan struct{} // closed once its last output was read: the terminal is gone
 	exitCode   int
@@ -69,17 +71,18 @@ func start(spec Spec, onExit func(*Session)) (*Session, error) {
 		return nil, fmt.Errorf("start %s: %w", spec.Shell[0], err)
 	}
 	s := &Session{
-		modes:  newModes(),
-		ID:     newID(),
-		shell:  filepath.Base(spec.Shell[0]),
-		cmd:    cmd,
-		pty:    master,
-		wake:   make(chan struct{}, 1),
-		exited: make(chan struct{}),
-		done:   make(chan struct{}),
-		cwd:    spec.Dir,
-		cols:   spec.Cols,
-		rows:   spec.Rows,
+		modes:     newModes(),
+		ID:        newID(),
+		shell:     filepath.Base(spec.Shell[0]),
+		cmd:       cmd,
+		pty:       master,
+		wake:      make(chan struct{}, 1),
+		typedMore: make(chan struct{}, 1),
+		exited:    make(chan struct{}),
+		done:      make(chan struct{}),
+		cwd:       spec.Dir,
+		cols:      spec.Cols,
+		rows:      spec.Rows,
 	}
 	s.title = s.shell
 	readDone := make(chan struct{})
@@ -88,6 +91,7 @@ func start(spec Spec, onExit func(*Session)) (*Session, error) {
 		s.readLoop()
 	}()
 	go s.watchInfo()
+	go s.inputLoop()
 	go func() {
 		err := cmd.Wait()
 		s.mu.Lock()
@@ -199,10 +203,40 @@ func (s *Session) Info() (title, cwd string) {
 	return s.title, s.cwd
 }
 
-// write sends keystrokes (or pasted text) to the terminal.
-func (s *Session) write(p []byte) error {
-	_, err := s.pty.Write(p)
-	return err
+// maxInput is the most input that waits for a program that isn't reading it.
+const maxInput = 16 << 20
+
+// input takes keystrokes (or pasted text) for the terminal. It never waits: a program that
+// isn't reading its input must not hold up what else the page says (its acks, which keep the
+// output coming). Past maxInput, input is dropped.
+func (s *Session) input(p []byte) {
+	s.mu.Lock()
+	if len(s.typed)+len(p) <= maxInput {
+		s.typed = append(s.typed, p...)
+	}
+	s.mu.Unlock()
+	select {
+	case s.typedMore <- struct{}{}:
+	default:
+	}
+}
+
+// inputLoop writes the input to the terminal, in order, until the terminal is gone.
+func (s *Session) inputLoop() {
+	for {
+		select {
+		case <-s.done:
+			return
+		case <-s.typedMore:
+		}
+		s.mu.Lock()
+		p := s.typed
+		s.typed = nil
+		s.mu.Unlock()
+		if _, err := s.pty.Write(p); err != nil {
+			return
+		}
+	}
 }
 
 // resize sets the terminal's size; the program in it gets SIGWINCH.

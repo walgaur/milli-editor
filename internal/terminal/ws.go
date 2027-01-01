@@ -146,9 +146,12 @@ func (s *Session) detachClient(client string) {
 // maxFrame is the most output sent in one message (several reads are joined up to it).
 const maxFrame = 256 << 10
 
+// maxMessage is the largest message a page may send (it sends a paste in smaller pieces).
+const maxMessage = 1 << 20
+
 // Serve connects a page to the terminal until either goes away.
 func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string) {
-	conn.SetReadLimit(1 << 20)
+	conn.SetReadLimit(maxMessage)
 	a, history, again := s.attach(client)
 	defer s.release(a)
 	ctx, cancel := context.WithCancel(ctx)
@@ -227,7 +230,7 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 		}
 	}()
 
-	// Reader: keystrokes, size, acks.
+	// Reader: keystrokes, size, acks. Nothing here waits for the program.
 	redrawn := false
 	for {
 		typ, data, err := conn.Read(ctx)
@@ -235,7 +238,7 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 			break
 		}
 		if typ == websocket.MessageBinary {
-			_ = s.write(data)
+			s.input(data)
 			continue
 		}
 		var msg pageMessage

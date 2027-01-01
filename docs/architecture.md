@@ -181,7 +181,7 @@ Either way, the run's top process gets `Pdeathsig=SIGKILL`, so programs never ou
 - Binary messages carry terminal data both ways.
 - Text messages are JSON: `resize` and `ack` from the page; `info` (the program running and its folder) and `exit` from Milli.
 
-Milli stops reading the terminal while more than 2 MiB of output is unacknowledged, so a flood such as `yes` can't swamp the page. The last 1 MiB of output is replayed when a page attaches. Only one page is attached at a time; a second one takes over, and the first gets close code 4001.
+Milli stops reading the terminal while more than 2 MiB of output is unacknowledged, so a flood such as `yes` can't swamp the page. Input waits in a queue of its own (`inputLoop`, up to 16 MiB), so a paste into a program that isn't reading doesn't hold up the acknowledgements. The page sends a large paste in pieces of 64 KiB. The last 1 MiB of output is replayed when a page attaches. Only one page is attached at a time; a second one takes over, and the first gets close code 4001.
 
 ## Files on disk
 

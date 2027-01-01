@@ -472,3 +472,23 @@ test('a shell that ends a moment later is not started again and again', async ({
   expect(starts()).toBe(2);
   expect(await terminals(api)).toEqual([]);
 });
+
+test('a paste of more than 1 MB arrives whole', async ({ api, workspace: ws, launch }) => {
+  const { page } = await openWith('bash --norc --noprofile', api, launch);
+  await expect(page.locator('.terminal-pane .xterm')).toBeVisible();
+  await expect.poll(async () => (await terminals(api)).length).toBe(1);
+  await page.locator('.terminal-pane .xterm').click();
+  await type(page, `stty -echo; echo ok > ready.txt; cat > pasted.txt\n`);
+  await fileText(ws.dir, 'ready.txt');
+  await page.waitForTimeout(300);
+  const text = Array.from({ length: 150_000 }, (_, i) => `line ${i}\n`).join(''); // 1.7 MB
+  await page.evaluate((t) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', t);
+    document.activeElement?.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, text);
+  const pasted = path.join(ws.dir, 'pasted.txt');
+  await expect.poll(() => fs.statSync(pasted).size, { timeout: 20_000 }).toBeGreaterThanOrEqual(text.length - 4096);
+  await page.keyboard.press('Control+d');
+  await expect.poll(() => fs.readFileSync(pasted, 'utf8') === text).toBe(true);
+});

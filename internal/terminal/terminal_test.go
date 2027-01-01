@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -229,6 +230,46 @@ func TestFlowControl(t *testing.T) {
 	_ = p.conn.Write(context.Background(), websocket.MessageText, msg)
 	p.waitFor("more output after the ack", func(out string, _ []map[string]any) bool { return len(out) > got+highWater/2 })
 	p.send("\x03") // ^C stops yes
+}
+
+// A large paste into a program that doesn't read its input (yes) waits; the program's output
+// goes on, as the page still says what it has shown.
+func TestPasteIntoABusyProgram(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	p := connect(t, s, "page-1", true)
+	p.send("yes\r")
+	p.waitFor("yes", outputHas("y\r\ny\r\ny\r\n"))
+	p.send(strings.Repeat("a pasted line\r", 5000))
+	p.mu.Lock()
+	before := p.out.Len()
+	p.mu.Unlock()
+	p.waitFor("the output to go on", func(out string, _ []map[string]any) bool { return len(out) > before+4*highWater })
+}
+
+// A large paste into a program that reads it arrives whole, in order.
+func TestLargePasteArrives(t *testing.T) {
+	m := NewManager()
+	s := startShell(t, m)
+	p := connect(t, s, "page-1", true)
+	file := filepath.Join(t.TempDir(), "pasted")
+	p.send("stty -echo; echo ready; cat > " + file + "\r")
+	p.waitFor("cat", outputHas("ready\r\n"))
+	time.Sleep(200 * time.Millisecond)
+	var want strings.Builder
+	for i := range 200_000 {
+		fmt.Fprintf(&want, "line %d\n", i)
+	}
+	for text := strings.ReplaceAll(want.String(), "\n", "\r"); text != ""; {
+		n := min(len(text), 64<<10)
+		p.send(text[:n])
+		text = text[n:]
+	}
+	p.send("\x04stty echo; echo fin''ished\r")
+	p.waitFor("the end", outputHas("finished"))
+	if got, _ := os.ReadFile(file); string(got) != want.String() {
+		t.Fatalf("%d bytes arrived of %d", len(got), want.Len())
+	}
 }
 
 func TestExitAndClose(t *testing.T) {
