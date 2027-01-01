@@ -1,7 +1,7 @@
 // Run starts the program built before when the file didn't change; Compile and run always compiles.
 import path from 'node:path';
 import { expect, test } from './fixtures';
-import { chord, editorEnd, ioMode, openFile } from './helpers';
+import { chord, editorEnd, openFile, panel, runButton } from './helpers';
 
 test('Compile and run takes in a header changed in another folder', async ({ api, workspace: ws, launch }) => {
   ws.put('lib/value.h', '#define VALUE "first"\n');
@@ -17,12 +17,12 @@ test('Compile and run takes in a header changed in another folder', async ({ api
 
   // Nothing to compile: no arrow.
   await openFile(page, 'b.py');
-  await expect(page.locator('.btn-run')).toBeEnabled();
+  await expect(runButton(page)).toBeEnabled();
   await expect(more).toBeHidden();
 
   await openFile(page, 'a.cpp');
-  await ioMode(page, 'input');
-  await page.locator('.btn-run').click();
+  await panel(page, 'input');
+  await runButton(page).click();
   await expect(output).toContainText('first');
 
   ws.put('lib/value.h', '#define VALUE "second"\n');
@@ -36,7 +36,7 @@ test('Compile and run takes in a header changed in another folder', async ({ api
 
   // Run starts that new build; the header isn't looked at.
   ws.put('lib/value.h', '#define VALUE "third"\n');
-  await page.locator('.btn-run').click();
+  await runButton(page).click();
   await expect(page.locator('[title^="Same build as before"]').first()).toBeVisible();
   await expect(output).toContainText('second');
 
@@ -48,7 +48,7 @@ test('Compile and run takes in a header changed in another folder', async ({ api
 
   // From the command bar, and with test cases.
   ws.put('lib/value.h', '#define VALUE "fourth"\n');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await page.locator('textarea.case-expected').fill('fourth');
   await page.keyboard.press('Control+KeyK');
   await page.keyboard.type('compile and run');

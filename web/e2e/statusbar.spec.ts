@@ -2,14 +2,14 @@
 // same one Settings → General shows.
 import type { Settings } from '../src/api/types';
 import { expect, test } from './fixtures';
-import { openFile } from './helpers';
+import { openFile, runButton, sel, statusItem, topButton } from './helpers';
 import { openTunnel } from './tunnel';
 
 test('choose what the status bar shows', async ({ app: page, api }) => {
-  const engine = page.locator('.statusbar .status-engine');
+  const engine = statusItem(page, 'engine');
   await expect(engine).toBeVisible();
 
-  await page.locator('.statusbar').click({ button: 'right', position: { x: 600, y: 10 } });
+  await page.locator(sel.statusbar).click({ button: 'right', position: { x: 600, y: 10 } });
   const item = page.locator('.context-menu .menu-item', { hasText: /^Editor engine$/ });
   await expect(item).toHaveAttribute('aria-checked', 'true');
   await item.click();
@@ -26,7 +26,7 @@ test('choose what the status bar shows', async ({ app: page, api }) => {
   await expect(engine).toBeVisible();
 
   // System usage is in the same menu.
-  await page.locator('.statusbar').click({ button: 'right', position: { x: 600, y: 10 } });
+  await page.locator(sel.statusbar).click({ button: 'right', position: { x: 600, y: 10 } });
   await page.locator('.context-menu .menu-item', { hasText: /^System usage$/ }).click();
   await expect.poll(async () => (await api.call<Settings>('GET', '/api/v1/settings')).editor.showSystemUsage).toBe(false);
 });
@@ -64,14 +64,14 @@ test('shortcut labels follow the bindings', async ({ api, launch }) => {
     s.keybindings = { toggleTerminal: 'Alt+T', run: 'Mod+R' };
   });
   const page = await launch();
-  await expect(page.locator('.top-btn[aria-label="Terminal"]')).toHaveAttribute('title', 'Terminal (Alt+T)');
-  await expect(page.locator('.btn-run .run-key')).toHaveText('Ctrl+R');
+  await expect(topButton(page, 'Terminal')).toHaveAttribute('title', 'Terminal (Alt+T)');
+  await expect(runButton(page).locator('.run-key')).toHaveText('Ctrl+R');
   await api.settings((s) => {
     s.keybindings = {};
   });
   await page.reload();
-  await expect(page.locator('.top-btn[aria-label="Terminal"]')).toHaveAttribute('title', 'Terminal (Ctrl+`)');
-  await expect(page.locator('.btn-run .run-key')).toHaveText('Ctrl ↵');
+  await expect(topButton(page, 'Terminal')).toHaveAttribute('title', 'Terminal (Ctrl+`)');
+  await expect(runButton(page).locator('.run-key')).toHaveText('Ctrl ↵');
 });
 
 // Every setting is (settings/catalog.test.ts); these were left out once.
@@ -134,8 +134,8 @@ test('says Disconnected while Milli is away, but not for a short drop', async ({
   const tunnel = await openTunnel(api.origin);
   try {
     await page.goto(tunnel.url);
-    const sign = page.locator('.statusbar .status-disconnected');
-    await expect(page.locator('.statusbar')).toBeVisible();
+    const sign = statusItem(page, 'disconnected');
+    await expect(page.locator(sel.statusbar)).toBeVisible();
     await page.waitForTimeout(1500); // everything the page loads is there
     await expect(sign).toHaveCount(0);
 

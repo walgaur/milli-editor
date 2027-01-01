@@ -1,16 +1,16 @@
 // One program runs at a time: running another file while one waits for input offers to stop
 // it, and does both in one click.
 import { expect, test } from './fixtures';
-import { ioMode, openFile } from './helpers';
+import { fileTab, openFile, panel, runButton } from './helpers';
 
 test('running a second file offers to stop the first and run', async ({ workspace: ws, launch }) => {
   ws.put('a.py', 'input()\n');
   ws.put('b.py', 'print("b waits")\ninput()\n');
   const page = await launch();
-  const tab = (name: string) => page.locator('.tab', { hasText: name });
+  const tab = (name: string) => fileTab(page, name);
   const note = page.locator('.toast', { hasText: 'is still running' });
   await openFile(page, 'a.py');
-  await ioMode(page, 'console');
+  await panel(page, 'console');
   await page.keyboard.press('Control+Enter');
   await expect(tab('a.py')).toHaveClass(/running/);
 
@@ -29,8 +29,8 @@ test('running a second file offers to stop the first and run', async ({ workspac
 
   // Stop and Run right after each other: never refused.
   for (let i = 0; i < 5; i++) {
-    await page.locator('.btn-run').click(); // Stop
-    await page.locator('.btn-run').click(); // Run
+    await runButton(page).click(); // Stop
+    await runButton(page).click(); // Run
     await expect(page.locator('.console-body:visible')).toContainText('b waits');
     await expect(tab('b.py')).toHaveClass(/running/);
   }
@@ -40,6 +40,6 @@ test('running a second file offers to stop the first and run', async ({ workspac
   await page.keyboard.press('Control+Enter');
   await expect(note).toContainText('b.py is still running.');
   await tab('b.py').click();
-  await page.locator('.btn-run').click(); // Stop
+  await runButton(page).click(); // Stop
   await expect(note).toHaveCount(0);
 });

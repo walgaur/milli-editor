@@ -1,7 +1,7 @@
 // Java is compiled once for all the test cases: each case's result is the program's own, a
 // compile error is one compile error, and the file can be called anything.
 import { expect, test } from './fixtures';
-import { ioMode, openFile } from './helpers';
+import { openFile, panel } from './helpers';
 
 const code = (sum: string) => `import java.util.*;
 class Node { int v; }
@@ -24,7 +24,7 @@ test('compiled once, then run per test case', async ({ workspace: ws, launch }) 
   const count = page.locator('.case-count');
 
   await openFile(page, 'two-sum.java');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await expect(pills).toHaveCount(2);
   await page.keyboard.press('Control+Enter');
   await expect(count).toHaveText('2 / 2', { timeout: 20_000 });

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './fixtures';
-import { ioMode, openFile, sel } from './helpers';
+import { currentTab, fileTab, openFile, panel, panelDot, panelTab, runButton, sel, stopButton } from './helpers';
 
 const casesFile = '.milli/tests/sum.py.toml';
 const input = 'textarea.case-input';
@@ -14,7 +14,7 @@ test('saved in the folder, in .milli/tests, which Files doesn’t show', { tag: 
   workspace.put('sum.py', 'print(sum(map(int, input().split())))\n');
   const page = await launch();
   await openFile(page, 'sum.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await page.locator(input).fill('1 2\n');
   await expect
     .poll(() => fs.existsSync(path.join(workspace.dir, casesFile)) && workspace.read(casesFile))
@@ -24,7 +24,7 @@ test('saved in the folder, in .milli/tests, which Files doesn’t show', { tag: 
   await expect(page.locator('.context-menu')).toContainText('Saved in .milli/tests/sum.py.toml');
   await page.keyboard.press('Escape');
   // No count on the Tests tab: it read 1 for a file without tests (GitHub issue #1).
-  await expect(page.locator('.io-mode-btn[data-mode="tests"]')).toHaveText('Tests');
+  await expect(panelTab(page, 'tests')).toHaveText('Tests');
   await expect(page.locator(sel.treeName, { hasText: '.milli' })).toHaveCount(0);
 });
 
@@ -33,7 +33,7 @@ test('a change on disk (a git pull) shows in the panel', async ({ workspace, lau
   workspace.put(casesFile, "[[case]]\ninput = '1 2'\n");
   const page = await launch();
   await openFile(page, 'sum.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await expect(page.locator(input)).toHaveValue('1 2');
   workspace.put(casesFile, "[[case]]\ninput = '5 6'\n\n[[case]]\ninput = '7'\n");
   await expect(page.locator(input)).toHaveValue('5 6');
@@ -45,7 +45,7 @@ test('edits made while the file changed on disk aren’t saved over it without a
   workspace.put(casesFile, "[[case]]\ninput = '1 2'\n");
   const page = await launch();
   await openFile(page, 'sum.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await expect(page.locator(input)).toHaveValue('1 2');
   await page.locator(input).fill('mine');
   workspace.put(casesFile, "[[case]]\ninput = 'theirs'\n"); // before the edit is saved
@@ -63,7 +63,7 @@ test('a file that can’t be read (a merge conflict) is reported and left alone'
   workspace.put(casesFile, conflicted);
   const page = await launch();
   await openFile(page, 'sum.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   const notice = page.locator('.case-notice');
   await expect(notice).toHaveAttribute('data-kind', 'unreadable');
   await notice.getByRole('button', { name: 'Open It' }).click();
@@ -84,9 +84,9 @@ test('cases that couldn’t be loaded are never replaced by a made-up one', asyn
   const page = await launch();
   await openFile(page, 'other.py');
   await openFile(page, 'sum.py');
-  await ioMode(page, 'input');
+  await panel(page, 'input');
   await page.locator(sel.stdin).fill('my stdin');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await pill(page, 2).click();
   await expect.poll(async () => JSON.stringify(await api.call('GET', '/api/v1/state'))).toContain('"case":1');
 
@@ -112,8 +112,8 @@ test('cases that couldn’t be loaded are never replaced by a made-up one', asyn
   await page.reload();
   await expect(notice).toHaveAttribute('data-kind', 'failed');
   await page.unroute(requests);
-  await page.locator(sel.tab, { hasText: 'other.py' }).click();
-  await page.locator(sel.tab, { hasText: 'sum.py' }).click();
+  await fileTab(page, 'other.py').click();
+  await fileTab(page, 'sum.py').click();
   await expect(page.locator(input)).toHaveValue('b');
   expect(workspace.read(casesFile)).toBe(three);
 });
@@ -138,7 +138,7 @@ test('a note says what a case checks: saved with the case, shown on its tab', as
   workspace.put('sum.py', 'print(1)\n');
   const page = await launch();
   await openFile(page, 'sum.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   const note = page.locator('.case-note-input');
   const addNote = page.getByRole('button', { name: 'Add a note' });
   // No note: no box, just "+ Note" after the input and expected output.
@@ -158,7 +158,7 @@ test('a note says what a case checks: saved with the case, shown on its tab', as
   // Read back after a reload; a new case starts without one.
   await page.reload();
   await openFile(page, 'sum.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await expect(page.locator('.case-note-input')).toHaveValue('ties keep\nthe input order');
   await page.locator('.case-add').click();
   await expect(page.locator('.case-note-input')).toBeHidden();
@@ -173,7 +173,7 @@ test('a case’s input and expected output take the editor’s line shortcuts', 
   workspace.put('sum.py', 'print(1)\n');
   const page = await launch();
   await openFile(page, 'sum.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   for (const box of [input, 'textarea.case-expected']) {
     await page.locator(box).fill('first\nsecond');
     await page.locator(box).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 0));
@@ -187,9 +187,9 @@ test('a case’s pill is dotted with its own last result: green passed, red fail
   workspace.put('.milli/tests/double.py.toml', "[[case]]\ninput = '1'\nexpected = '2'\n\n[[case]]\ninput = '2'\nexpected = '5'\n");
   const page = await launch();
   await openFile(page, 'double.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   const result = (n: number) => pill(page, n).getAttribute('data-verdict');
-  const testsDot = page.locator('.io-mode-btn[data-mode="tests"] .io-mode-dot');
+  const testsDot = panelDot(page, 'tests');
 
   // Nothing has run: hollow dots, no count, no dot on the Tests tab.
   expect([await result(1), await result(2)]).toEqual(['none', 'none']);
@@ -242,7 +242,7 @@ test('the pills stay on one row that scrolls sideways; the count shows them all'
   workspace.put('.milli/tests/a.py.toml', file);
   const page = await launch();
   await openFile(page, 'a.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   const rows = () => page.locator('.case-pill').evaluateAll((els) => new Set(els.map((e) => (e as HTMLElement).offsetTop)).size);
   expect(await rows()).toBe(1); // never stacked onto more rows
   const row = page.locator('.case-pills');
@@ -268,7 +268,7 @@ test('a case’s boxes start a few lines tall and drag taller, for every case an
   await api.call('PATCH', '/api/v1/state', { caseHeights: { note: 0, input: 0, expected: 0 } });
   const page = await launch();
   await openFile(page, 'a.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   const box = page.locator(input);
   const height = async () => (await box.boundingBox())?.height ?? 0;
   const lineHeight = await box.evaluate((el) => Number.parseFloat(getComputedStyle(el).lineHeight));
@@ -296,7 +296,7 @@ test('a case’s boxes start a few lines tall and drag taller, for every case an
   expect(Math.round(await height())).toBe(dragged);
   await page.reload();
   await openFile(page, 'a.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await expect.poll(async () => Math.round(await height())).toBe(dragged);
 });
 
@@ -307,11 +307,11 @@ test('the case and its result share the panel: a handle between them, each folds
   const page = await launch();
   await page.setViewportSize({ width: 1280, height: 900 });
   await openFile(page, 'say.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   const handle = page.locator('.case-split');
   const card = page.locator('.case-card');
   const result = page.locator('.case-result');
-  const panel = async () =>
+  const saved = async () =>
     (await api.call<{ casePanel: { cardHeight: number; cardFolded: boolean; resultFolded: boolean } }>('GET', '/api/v1/state')).casePanel;
   // No result yet: nothing to share.
   await expect(handle).toBeHidden();
@@ -333,16 +333,16 @@ test('the case and its result share the panel: a handle between them, each folds
   await page.mouse.up();
   const dragged = Math.round((await card.boundingBox())!.height);
   expect(dragged).toBeLessThan(before - 100);
-  await expect.poll(async () => (await panel()).cardHeight).toBe(dragged);
+  await expect.poll(async () => (await saved()).cardHeight).toBe(dragged);
   await page.reload();
   await openFile(page, 'say.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await page.keyboard.press('Control+Enter');
   await expect(page.locator('.case-verdict.bad')).toBeVisible();
   await expect.poll(async () => Math.round((await card.boundingBox())!.height)).toBe(dragged);
   // A double-click gives the card back the height its boxes make.
   await handle.dblclick();
-  await expect.poll(async () => (await panel()).cardHeight).toBe(0);
+  await expect.poll(async () => (await saved()).cardHeight).toBe(0);
 
   // The card folds to one line: its number and note, ⋯ and Run (which still runs it).
   await page.getByRole('button', { name: 'Fold the case to one line' }).click();
@@ -350,7 +350,7 @@ test('the case and its result share the panel: a handle between them, each folds
   await expect(page.locator('.case-folded-title')).toHaveText(/Case 1\s*says it/);
   expect((await card.boundingBox())!.height).toBeLessThan(60);
   await expect(handle).toBeHidden();
-  await expect.poll(async () => (await panel()).cardFolded).toBe(true);
+  await expect.poll(async () => (await saved()).cardFolded).toBe(true);
   await page.locator('.case-run').click();
   await expect(page.locator('.case-verdict.bad')).toBeVisible();
   await page.getByRole('button', { name: 'Show the case' }).click();
@@ -361,10 +361,10 @@ test('the case and its result share the panel: a handle between them, each folds
   await expect(page.locator('.case-box.stdout')).toBeHidden();
   await expect(page.locator('.case-verdict.bad')).toBeVisible();
   await expect(handle).toBeHidden();
-  await expect.poll(async () => (await panel()).resultFolded).toBe(true);
+  await expect.poll(async () => (await saved()).resultFolded).toBe(true);
   await page.getByRole('button', { name: 'Show the output' }).click();
   await expect(page.locator('.case-box.stdout')).toBeVisible();
-  await expect.poll(async () => (await panel()).resultFolded).toBe(false);
+  await expect.poll(async () => (await saved()).resultFolded).toBe(false);
 });
 
 test('Run pressed while the cases are still loading runs them', async ({ workspace, launch }) => {
@@ -372,7 +372,7 @@ test('Run pressed while the cases are still loading runs them', async ({ workspa
   workspace.put('.milli/tests/echo.py.toml', "[[case]]\ninput = 'one'\nexpected = 'one'\n");
   const page = await launch();
   await openFile(page, 'echo.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await page.keyboard.press('Control+Enter'); // at once: the cases are being read
   await expect(page.locator('.case-pill').first()).toHaveAttribute('data-verdict', 'pass');
 });
@@ -386,7 +386,7 @@ test('Copy copies the output as shown', async ({ workspace, launch }) => {
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
 
   // Input mode: the program's output.
-  await ioMode(page, 'input');
+  await panel(page, 'input');
   await page.locator(sel.stdin).fill('typed');
   await page.keyboard.press('Control+Enter');
   await expect(page.locator('.iopanel')).toContainText('out typed');
@@ -397,8 +397,8 @@ test('Copy copies the output as shown', async ({ workspace, launch }) => {
 
   // Tests: the selected case's output (once the first run has ended: its output can come
   // before it does, and a file runs once at a time).
-  await expect(page.locator('.btn-run.running')).toHaveCount(0);
-  await ioMode(page, 'tests');
+  await expect(stopButton(page)).toHaveCount(0);
+  await panel(page, 'tests');
   await page.keyboard.press('Control+Enter');
   await expect(page.locator('.case-pill').first()).not.toHaveAttribute('data-verdict', /none|queued|running/);
   // Each stream in its own box, each with its own Copy.
@@ -422,7 +422,7 @@ test('an empty expected output expects no output', async ({ workspace, launch })
   workspace.put('.milli/tests/maybe.py.toml', "[[case]]\ninput = '5'\n\n[[case]]\ninput = '0'\n");
   const page = await launch();
   await openFile(page, 'maybe.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await page.keyboard.press('Control+Enter');
   await expect(pill(page, 1)).toHaveAttribute('data-verdict', 'fail'); // printed 5, expected nothing
   await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'pass'); // printed nothing
@@ -438,7 +438,7 @@ test('a wrong answer far down scrolls only the output to it, not the panel aroun
   const page = await launch();
   await page.setViewportSize({ width: 900, height: 380 }); // a short window: a short Tests panel
   await openFile(page, 'many.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await page.keyboard.press('Control+Enter');
   await expect(page.locator('.case-pill').first()).toHaveAttribute('data-verdict', 'fail');
   // The output box scrolls to the first wrong line (line 151)...
@@ -451,7 +451,7 @@ test('a wrong answer far down scrolls only the output to it, not the panel aroun
   await expect.poll(lineInBox).toBe(true);
   // ...and nothing around it moves: the panel can't be scrolled back by hand (overflow: hidden).
   expect(await page.locator('aside.test-cases').evaluate((e) => e.scrollTop)).toBe(0);
-  await expect(page.locator('.io-mode-btn[data-mode="tests"]')).toBeInViewport();
+  await expect(panelTab(page, 'tests')).toBeInViewport();
 });
 
 test('in a short Tests panel, a run brings its verdict into view', async ({ workspace, launch }) => {
@@ -466,7 +466,7 @@ test('in a short Tests panel, a run brings its verdict into view', async ({ work
   for (const height of [600, 380]) {
     await page.setViewportSize({ width: 900, height }); // the panel goes below the editor
     await openFile(page, 'echo.py');
-    await ioMode(page, 'tests');
+    await panel(page, 'tests');
     await page.locator('.cases-scroll').evaluate((el) => (el.scrollTop = 0));
     await page.keyboard.press('Control+Enter');
     await expect(page.locator('.case-pill').first()).toHaveAttribute('data-verdict', 'fail');
@@ -489,7 +489,7 @@ test('a case that runs past the time limit is stopped as "Time limit exceeded"; 
   workspace.put('.milli/tests/loop.py.toml', "[[case]]\ninput = 'loop'\n\n[[case]]\ninput = 'quick'\nexpected = 'ok'\n");
   const page = await launch();
   await openFile(page, 'loop.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await page.keyboard.press('Control+Enter');
   await expect(pill(page, 1)).toHaveAttribute('data-verdict', 'error', { timeout: 15_000 });
   await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'pass');
@@ -502,7 +502,7 @@ test('a compile error shows when one case is run again', async ({ workspace, lau
   workspace.put('.milli/tests/hi.cpp.toml', "[[case]]\ninput = 'a'\nexpected = 'hi'\n\n[[case]]\ninput = 'b'\nexpected = 'hi'\n");
   const page = await launch();
   await openFile(page, 'hi.cpp');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await page.keyboard.press('Control+Enter');
   await expect(pill(page, 2)).toHaveAttribute('data-verdict', 'pass');
 
@@ -522,7 +522,7 @@ test('a click on a case or a file counts while the list around it changes', asyn
   for (let i = 0; i < 8; i++) workspace.put(`m${i}.txt`, 'x\n');
   const page = await launch();
   await openFile(page, 'fast.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await expect(page.locator('.case-pill')).toHaveCount(40);
   /** Pressed as long as a person's click, on something that changes meanwhile. */
   const press = async (target: import('@playwright/test').Locator): Promise<void> => {
@@ -543,7 +543,7 @@ test('a click on a case or a file counts while the list around it changes', asyn
   }
   // The clicks were made during the run, not after it.
   await expect(page.locator('.case-pill[data-verdict="running"]')).toHaveCount(1);
-  await page.locator('.btn-run').click(); // stops it
+  await runButton(page).click(); // stops it
   await expect(page.locator('.case-pill[data-verdict="running"]')).toHaveCount(0);
 
   // A build making files: the tree changes all the time.
@@ -552,7 +552,7 @@ test('a click on a case or a file counts while the list around it changes', asyn
   try {
     for (let i = 0; i < 8; i++) {
       await press(page.locator(sel.treeRow).filter({ has: page.locator(sel.treeName, { hasText: new RegExp(`^m${i}\\.txt$`) }) }));
-      await expect(page.locator('.tab.active')).toContainText(`m${i}.txt`, { timeout: 1000 });
+      await expect(currentTab(page)).toContainText(`m${i}.txt`, { timeout: 1000 });
     }
   } finally {
     clearInterval(build);
@@ -567,7 +567,7 @@ test('a deleted case can be put back', async ({ workspace, launch }) => {
   workspace.put(casesFile, "[[case]]\ninput = 'one'\n\n[[case]]\ninput = 'two'\n\n[[case]]\ninput = 'three'\n");
   const page = await launch();
   await openFile(page, 'sum.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await pill(page, 2).click({ button: 'right' });
   await page.locator('.context-menu').getByText('Delete Case').click();
   await expect(page.locator('.case-pill')).toHaveCount(2);

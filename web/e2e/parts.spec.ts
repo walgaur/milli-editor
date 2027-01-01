@@ -2,7 +2,7 @@
 // can't be loaded never costs the page: it says so, and loads once it can be.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openFile } from './helpers';
+import { openFile, terminalScreen } from './helpers';
 import { openTunnel } from './tunnel';
 
 /** Counts the pages loaded from now on. */
@@ -63,7 +63,7 @@ test('a board or terminal whose file fails loads when it is shown again', async 
   await expect(page.locator('.board canvas.interactive')).toBeVisible();
   await page.keyboard.press('Alt+Shift+KeyB');
   await page.keyboard.press('Control+Backquote');
-  await expect(page.locator('.terminal .xterm')).toBeVisible();
+  await expect(terminalScreen(page)).toBeVisible();
   expect(loaded()).toBe(0);
 });
 

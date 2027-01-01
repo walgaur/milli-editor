@@ -1,14 +1,17 @@
 // Small page helpers shared by the specs. They name the UI in one place, so a redesign
 // changes selectors here rather than in every test.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export const sel = {
-  editorUp: '.topbar',
+  topbar: '.topbar',
+  statusbar: '.statusbar',
   elsewhere: '.open-elsewhere',
   treeRow: '.tree-row',
   treeName: '.tree-name',
-  tab: '.tab',
   tabName: '.tab-name',
+  tabRow: '.tab-list',
+  renameBox: '.tab-rename-input',
+  newFile: '.tab-add',
   stdin: '.stdin-input:not(.case-input):not(.case-expected)',
   editorArea: '.editor-area',
 };
@@ -28,10 +31,127 @@ export async function openFile(page: Page, name: string): Promise<void> {
   await expect(page.locator(sel.tabName, { hasText: new RegExp(`^${escapeRegExp(name)}$`) })).toBeVisible();
 }
 
-/** Switches the run panel to Console, Input or Tests. */
-export async function ioMode(page: Page, mode: 'console' | 'input' | 'tests'): Promise<void> {
-  await page.locator(`.io-mode-btn[data-mode="${mode}"]`).click();
+// ---------------------------------------------------------------- the files' tabs
+
+/** The tabs of the open files, or the one whose name contains `name`. */
+export function fileTab(page: Page, name?: string | RegExp): Locator {
+  return page.locator('.tab', name === undefined ? {} : { hasText: name });
 }
+
+/** The names on the files' tabs, in their order. */
+export function tabNames(page: Page): Promise<string[]> {
+  return fileTab(page).locator(sel.tabName).allTextContents();
+}
+
+/** The tab of the current file: the one Run runs. */
+export function currentTab(page: Page): Locator {
+  return page.locator('.tab.active');
+}
+
+export function currentTabName(page: Page): Locator {
+  return currentTab(page).locator(sel.tabName);
+}
+
+/** The tabs with the dot that says "not saved". */
+export function unsavedTabs(page: Page): Locator {
+  return page.locator('.tab.unsaved');
+}
+
+/** Presses × on a file's tab (the current one's without a name). */
+export async function closeTab(page: Page, name?: string | RegExp): Promise<void> {
+  await (name === undefined ? currentTab(page) : fileTab(page, name)).locator('.tab-close').click();
+}
+
+/** The box a file's name becomes while it's renamed in its tab. */
+export function renameBox(page: Page): Locator {
+  return fileTab(page).locator(sel.renameBox);
+}
+
+// ---------------------------------------------------------------- the panels beside the code
+
+type PanelName = 'console' | 'input' | 'tests';
+
+/** What's pressed to see a panel. */
+export function panelTab(page: Page, name: PanelName): Locator {
+  return page.locator(`.io-mode-btn[data-mode="${name}"]`);
+}
+
+/** The dot on a panel's tab that says how its last run went. */
+export function panelDot(page: Page, name: PanelName): Locator {
+  return panelTab(page, name).locator('.io-mode-dot');
+}
+
+/** Shows a panel: Console, Input or Tests. */
+export async function panel(page: Page, name: PanelName): Promise<void> {
+  await panelTab(page, name).click();
+}
+
+/** What the panel in view says about the last run ("Success"). */
+export function runStatus(page: Page): Locator {
+  return page.locator('.run-status:visible');
+}
+
+// ---------------------------------------------------------------- the top and status bars
+
+/** Run; while the file's program runs, Stop is in its place. */
+export function runButton(page: Page): Locator {
+  return page.locator('.btn-run');
+}
+
+/** Run's button while it says Stop: there's none when the current file isn't running. */
+export function stopButton(page: Page): Locator {
+  return page.locator('.btn-run.running');
+}
+
+/** A button at either end of the top bar. */
+export function topButton(page: Page, name: 'Files' | 'Terminal' | 'Board' | 'Settings' | 'Log out'): Locator {
+  return page.locator(`.top-btn[aria-label="${name}"]`);
+}
+
+/** Whether the top bar has more in it than fits. */
+export function topbarOverflows(page: Page): Promise<boolean> {
+  return page.locator(sel.topbar).evaluate((t) => t.scrollWidth > t.clientWidth);
+}
+
+export function statusItem(page: Page, name: 'cursor' | 'tabsize' | 'eol' | 'engine' | 'colortheme' | 'disconnected'): Locator {
+  return page.locator(`${sel.statusbar} .status-${name}`);
+}
+
+/** Light or dark, in the status bar. */
+export function themeToggle(page: Page): Locator {
+  return page.locator(`${sel.statusbar} .theme-toggle`);
+}
+
+// ---------------------------------------------------------------- the terminal
+
+/** The terminal while it's shown: there's none when it's hidden. */
+export function openTerminal(page: Page): Locator {
+  return page.locator('.terminal.open');
+}
+
+/** The screens of the terminals shown, one for each split. */
+export function terminalScreen(page: Page): Locator {
+  return openTerminal(page).locator('.xterm');
+}
+
+export function terminalPanes(page: Page): Locator {
+  return page.locator('.terminal-pane');
+}
+
+export function terminalTabs(page: Page): Locator {
+  return page.locator('.terminal-tab');
+}
+
+export function currentTerminalName(page: Page): Locator {
+  return page.locator('.terminal-tab.active .terminal-tab-name');
+}
+
+/** A button in the terminal's header, by the start of its name. */
+export function terminalButton(page: Page, name: string): Locator {
+  return page.locator(`.terminal-btn[aria-label^="${name}"]`);
+}
+
+// ---------------------------------------------------------------- typing and drawing
 
 /** Presses a shortcut one key at a time, as a keyboard does. */
 export async function chord(page: Page, ...keys: string[]): Promise<void> {

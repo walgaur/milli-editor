@@ -2,11 +2,11 @@
 // a stopped run, and per test case.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { ioMode, openFile, sel } from './helpers';
+import { openFile, panel, runButton, sel, stopButton } from './helpers';
 
 async function run(page: Page): Promise<void> {
-  await page.locator('.btn-run').click();
-  await expect(page.locator('.btn-run.running')).toHaveCount(0, { timeout: 30_000 });
+  await runButton(page).click();
+  await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
 }
 
 /** The run's details, from the output header's tooltip ("…, peak memory 4.2 MB, …"). */
@@ -31,7 +31,7 @@ test('peak memory', async ({ app: page, workspace: ws }) => {
   ws.put('mem.py', 'x = bytearray(30_000_000)\nfor i in range(0, len(x), 4096): x[i] = 1\nprint("ok")\n');
   ws.put('loop.py', 'while True: pass\n');
   await page.reload();
-  await ioMode(page, 'input');
+  await panel(page, 'input');
 
   await test.step('C++ holding 60 MB', async () => {
     await openFile(page, 'big.cpp');
@@ -58,17 +58,17 @@ test('peak memory', async ({ app: page, workspace: ws }) => {
 
   await test.step('a stopped run shows no memory', async () => {
     await openFile(page, 'loop.py');
-    await page.locator('.btn-run').click();
-    await expect(page.locator('.btn-run.running')).toHaveCount(1);
+    await runButton(page).click();
+    await expect(stopButton(page)).toHaveCount(1);
     await page.waitForTimeout(1000);
-    await page.locator('.btn-run').click();
-    await expect(page.locator('.btn-run.running')).toHaveCount(0);
+    await runButton(page).click();
+    await expect(stopButton(page)).toHaveCount(0);
     expect(await meta(page)).not.toMatch(/memory/);
   });
 
   await test.step('test cases: each case, and the most in the summary', async () => {
     await openFile(page, 'big.cpp');
-    await ioMode(page, 'tests');
+    await panel(page, 'tests');
     await expect(page.locator('.case-pill').first()).toBeVisible();
     const caseInput = page.locator('textarea.case-input');
     await caseInput.fill('10');
@@ -89,7 +89,7 @@ test('running unchanged C++ again reuses its build; a change builds anew', async
   const code = `#include <cstdio>\nint main(){ std::puts("built ${Date.now()}"); }\n`; // new to the cache
   ws.put('again.cpp', code);
   await page.reload();
-  await ioMode(page, 'input');
+  await panel(page, 'input');
   await openFile(page, 'again.cpp');
   await run(page);
   expect(await meta(page)).toMatch(/^Compiled in /);

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './fixtures';
-import { chord, editorEnd } from './helpers';
+import { chord, editorEnd, openFile, sel, statusItem, unsavedTabs } from './helpers';
 
 test('an open file follows the disk: from Quick Open, and after its folder was deleted and came back', async ({
   workspace: ws,
@@ -71,3 +71,36 @@ test('an open file follows the disk: from Quick Open, and after its folder was d
     await expect(notice).toBeHidden();
   });
 });
+
+for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
+  test(`${engine}: a file changed on disk keeps the cursor where it was, and undo brings the old text back`, async ({
+    api,
+    workspace: ws,
+    launch,
+  }) => {
+    await api.settings((s) => {
+      s.editor.engine = engine;
+    });
+    const lines = Array.from({ length: 40 }, (_, i) => `line_${i + 1} = ${i + 1}`);
+    const text = `${lines.join('\r\n')}\r\n`;
+    ws.put('a.py', text);
+    const page = await launch();
+    await openFile(page, 'a.py');
+    await statusItem(page, 'cursor').click();
+    await page.keyboard.type('20');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(statusItem(page, 'cursor')).toHaveText('Ln 20, Col 2');
+
+    ws.put('a.py', text.replace('line_30 = 30', 'line_30 = 3000'));
+    await expect(page.locator(sel.editorArea)).toContainText('3000');
+    await expect(statusItem(page, 'cursor')).toHaveText('Ln 20, Col 2');
+    await expect(unsavedTabs(page)).toHaveCount(0);
+
+    await page.keyboard.press('Control+KeyZ');
+    await expect(unsavedTabs(page)).toHaveCount(1);
+    await page.keyboard.press('Control+KeyS');
+    await expect.poll(() => ws.read('a.py')).toBe(text);
+  });
+}

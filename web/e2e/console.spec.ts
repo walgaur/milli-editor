@@ -1,6 +1,6 @@
 // The Console takes the keyboard for a program that runs, and gives it back.
 import { expect, test } from './fixtures';
-import { editorEnd, ioMode, openFile } from './helpers';
+import { editorEnd, openFile, panel, runStatus } from './helpers';
 
 test('a Console run gives the keyboard back to the editor', async ({ workspace: ws, launch }) => {
   ws.put('hi.py', 'print("hi")\n');
@@ -8,9 +8,9 @@ test('a Console run gives the keyboard back to the editor', async ({ workspace: 
   ws.put('slow.cpp', '#include <bits/stdc++.h>\nint main() { std::string s; std::cin >> s; std::cout << "got " << s; }\n');
   const page = await launch();
   const field = page.locator('.console-input:visible');
-  const status = page.locator('.run-status:visible');
+  const status = runStatus(page);
   await openFile(page, 'hi.py');
-  await ioMode(page, 'console');
+  await panel(page, 'console');
 
   await test.step('a program that only prints', async () => {
     await editorEnd(page);
@@ -59,7 +59,7 @@ test('lines pasted into the Console arrive as lines, and in order', async ({ wor
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
     }, text);
   await openFile(page, 'lines.py');
-  await ioMode(page, 'console');
+  await panel(page, 'console');
   await page.keyboard.press('Control+Enter');
   await expect(field).toBeFocused();
 
@@ -80,7 +80,7 @@ test('lines pasted into the Console arrive as lines, and in order', async ({ wor
   });
   await paste('last\n');
   await page.keyboard.press('Control+KeyD');
-  await expect(page.locator('.run-status:visible')).toHaveText('Success');
+  await expect(runStatus(page)).toHaveText('Success');
   const got = (await output.textContent())?.match(/'[^']*'/g);
   expect(got).toEqual(["'n=[3\\n'", "'1 2 3\\n'", "'4 5 6]\\n'", "'last\\n'"]);
 });

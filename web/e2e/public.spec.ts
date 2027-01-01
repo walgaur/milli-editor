@@ -10,6 +10,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { sel, terminalScreen, topButton } from './helpers';
 import { ownPort, server as testServer } from './servers';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
@@ -143,8 +144,8 @@ test('sign in with a password, signed out from the command line, log out, anothe
   await signIn(page, 'Wrong-Horse-9');
   await expect(page.locator('.sign-in-error')).toHaveAttribute('data-code', 'wrong_sign_in');
   await signIn(page);
-  await expect(page.locator('.topbar')).toBeVisible({ timeout: 15_000 });
-  const logOutButton = page.locator('.top-btn[aria-label="Log out"]');
+  await expect(page.locator(sel.topbar)).toBeVisible({ timeout: 15_000 });
+  const logOutButton = topButton(page, 'Log out');
   await expect(logOutButton).toBeVisible();
 
   // An unsaved edit in a temporary file.
@@ -161,22 +162,22 @@ test('sign in with a password, signed out from the command line, log out, anothe
   await expect(page.locator('.sign-in-layer .sign-in-note')).toHaveAttribute('data-reason', 'command', { timeout: 20_000 });
   expect(await page.content()).not.toContain('gone');
   await signIn(page);
-  await expect(page.locator('.topbar')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(sel.topbar)).toBeVisible({ timeout: 15_000 });
 
   // The terminal is off in a browser on another machine (here: through the proxy) until
   // it's allowed; then it works through the proxy (its WebSocket too).
-  await page.locator('.top-btn[aria-label="Settings"]').click();
+  await topButton(page, 'Settings').click();
   await page.locator('.settings-tab', { hasText: 'Terminal' }).click();
   const allow = page.locator('.settings-row', { hasText: 'Allow in browsers on other machines' }).getByRole('switch');
   const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/settings') && r.request().method() === 'PUT');
   await allow.click();
   await saved; // settings are saved a moment after a change
   await page.keyboard.press('Escape');
-  await page.locator('.top-btn[aria-label^="Terminal"]').click();
-  await expect(page.locator('.terminal.open .xterm')).toBeVisible();
+  await topButton(page, 'Terminal').click();
+  await expect(terminalScreen(page)).toBeVisible();
   const proof = path.join(dir, 'terminal-works');
   await expect(async () => {
-    await page.locator('.terminal.open .xterm').click();
+    await terminalScreen(page).click();
     await page.keyboard.type(`echo $((40+2)) > ${proof}\n`, { delay: 2 });
     expect(fs.readFileSync(proof, 'utf8').trim()).toBe('42');
   }).toPass({ timeout: 15_000 });
@@ -188,7 +189,7 @@ test('sign in with a password, signed out from the command line, log out, anothe
   // HTTPS is up to whoever runs Milli: straight to it over plain HTTP, signing in works too.
   const plain = await openPage(browser, errors, false);
   await signIn(plain);
-  await expect(plain.locator('.topbar')).toBeVisible({ timeout: 15_000 });
+  await expect(plain.locator(sel.topbar)).toBeVisible({ timeout: 15_000 });
 
   // Another browser signs in while that one is open: asked first, then Milli moves there,
   // and the first browser is told where it went.
@@ -196,7 +197,7 @@ test('sign in with a password, signed out from the command line, log out, anothe
   await signIn(other);
   await expect(other.locator('.sign-in-ask')).toBeVisible();
   await other.getByRole('button', { name: 'Open here' }).click();
-  await expect(other.locator('.topbar')).toBeVisible({ timeout: 15_000 });
+  await expect(other.locator(sel.topbar)).toBeVisible({ timeout: 15_000 });
   await expect(plain.locator('.sign-in-layer .sign-in-note')).toHaveAttribute('data-reason', 'elsewhere', { timeout: 20_000 });
 
   expect(errors, 'errors in the page').toEqual([]);

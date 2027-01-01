@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './fixtures';
-import { editorEnd, ioMode, openFile, sel } from './helpers';
+import { editorEnd, fileTab, openFile, panel, sel, unsavedTabs } from './helpers';
 
 test('nothing closes until the other folder is open', async ({ workspace: ws, launch }) => {
   for (const name of ['a.py', 'b.py', 'c.py']) ws.put(name, `print("${name}")\n`);
@@ -15,19 +15,19 @@ test('nothing closes until the other folder is open', async ({ workspace: ws, la
   const dialog = page.locator('.folder-modal');
 
   await openFile(page, 'a.py');
-  await ioMode(page, 'input');
+  await panel(page, 'input');
   await page.locator(sel.stdin).fill('5 6 7');
   await openFile(page, 'b.py');
   await openFile(page, 'c.py');
   await editorEnd(page);
   await page.keyboard.type('# edited');
-  await expect(page.locator('.tab.unsaved')).toHaveCount(1);
+  await expect(unsavedTabs(page)).toHaveCount(1);
 
   const untouched = async () => {
     await expect(tabs).toHaveText(['a.py', 'b.py', 'c.py']);
-    await expect(page.locator('.tab.unsaved')).toHaveCount(1);
+    await expect(unsavedTabs(page)).toHaveCount(1);
     await expect(page.locator(sel.editorArea)).toContainText('# edited');
-    await page.locator(sel.tab, { hasText: 'a.py' }).click();
+    await fileTab(page, 'a.py').click();
     await expect(page.locator(sel.stdin)).toHaveValue('5 6 7');
   };
   const choose = async () => {
@@ -57,10 +57,10 @@ test('nothing closes until the other folder is open', async ({ workspace: ws, la
     await expect(dialog).toContainText("Couldn't open folder");
     fs.renameSync(`${other}-away`, other);
     await page.keyboard.press('Escape');
-    await page.locator(sel.tab, { hasText: 'c.py' }).click();
+    await fileTab(page, 'c.py').click();
     await untouched();
     // The page isn't stuck: typing works.
-    await page.locator(sel.tab, { hasText: 'c.py' }).click();
+    await fileTab(page, 'c.py').click();
     await editorEnd(page);
     await page.keyboard.type(' more');
     await expect(page.locator(sel.editorArea)).toContainText('# edited more');
@@ -77,7 +77,7 @@ test('nothing closes until the other folder is open', async ({ workspace: ws, la
     await page.locator('.ws-switcher').click();
     await page.locator(`.context-menu .menu-item[title="${ws.dir}"]`).click();
     await expect(tabs).toHaveText(['a.py', 'b.py', 'c.py']);
-    await page.locator(sel.tab, { hasText: 'a.py' }).click();
+    await fileTab(page, 'a.py').click();
     await expect(page.locator(sel.stdin)).toHaveValue('5 6 7');
   });
 });
@@ -89,7 +89,7 @@ test('Close All with a Cancel closes none', async ({ workspace: ws, launch }) =>
   await openFile(page, 'b.py');
   await editorEnd(page);
   await page.keyboard.type('# edited');
-  await page.locator(sel.tab, { hasText: 'a.py' }).click({ button: 'right' });
+  await fileTab(page, 'a.py').click({ button: 'right' });
   await page.locator('.context-menu .menu-item', { hasText: 'Close All' }).click();
   await page.locator('.modal.dialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(page.locator(sel.tabName)).toHaveText(['a.py', 'b.py']);

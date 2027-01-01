@@ -1,6 +1,6 @@
 // A file keeps its line endings, whatever the editor; the status bar shows them and changes them.
 import { expect, test } from './fixtures';
-import { editorEnd, openFile } from './helpers';
+import { editorEnd, openFile, statusItem, unsavedTabs } from './helpers';
 
 for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
   test(`${engine}: a Windows file stays one, and a conversion elsewhere isn't undone`, async ({ api, workspace: ws, launch }) => {
@@ -12,8 +12,8 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
     ws.put('a.py', '\uFEFFx = 1\r\ny = 2\r\n');
     ws.put('mixed.py', 'x = 1\r\ny = 2\r\nz = 3\n');
     const page = await launch();
-    const ending = page.locator('.status-eol');
-    const unsaved = page.locator('.tab.unsaved');
+    const ending = statusItem(page, 'eol');
+    const unsaved = unsavedTabs(page);
     await openFile(page, 'mixed.py');
     await expect(ending).toHaveText('CRLF');
     await openFile(page, 'a.py');

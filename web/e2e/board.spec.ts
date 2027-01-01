@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { type Api, expect, test } from './fixtures';
-import { openFile, scribble } from './helpers';
+import { openFile, openTerminal, scribble, sel, terminalScreen, themeToggle, topButton } from './helpers';
 
 const FILE = path.join('.milli', 'board.excalidraw');
 
@@ -17,7 +17,7 @@ interface Scene {
 }
 
 const layer = (page: Page) => page.locator('.board-layer');
-const boardBtn = (page: Page) => page.locator('.topbar .top-btn[aria-label="Board"]');
+const boardBtn = (page: Page) => topButton(page, 'Board');
 
 function scene(dir: string): Scene | null {
   const p = path.join(dir, FILE);
@@ -44,7 +44,7 @@ test('board, end to end', { tag: '@quick' }, async ({ api, workspace: ws, launch
     await expect(layer(page)).toHaveClass(/\bopen\b/);
     await expect(page.locator('.board .excalidraw')).toBeVisible();
     await expect(boardBtn(page)).toHaveAttribute('aria-pressed', 'true');
-    const top = await page.locator('.topbar').boundingBox();
+    const top = await page.locator(sel.topbar).boundingBox();
     const view = page.viewportSize();
     await expect
       .poll(async () => {
@@ -141,7 +141,7 @@ test('board, end to end', { tag: '@quick' }, async ({ api, workspace: ws, launch
     await page.locator('.board .excalidraw').focus();
     await page.keyboard.press('Alt+Shift+KeyB');
     await expect(layer(page)).not.toHaveClass(/\bopen\b/);
-    await page.locator('.statusbar .theme-toggle').click();
+    await themeToggle(page).click();
     await expect.poll(setting).toBe('light');
     await expect.poll(async () => (await milli()).app).not.toBe(before.app);
     await boardBtn(page).click();
@@ -150,18 +150,18 @@ test('board, end to end', { tag: '@quick' }, async ({ api, workspace: ws, launch
     expect(scene(ws.dir)?.appState.theme).toBe('dark');
     await page.locator('.board .excalidraw').focus();
     await page.keyboard.press('Alt+Shift+KeyB');
-    await page.locator('.statusbar .theme-toggle').click();
+    await themeToggle(page).click();
     await expect.poll(setting).toBe('dark');
     await boardBtn(page).click();
   });
 
   await test.step("the terminal's drop-down and the board replace each other", async () => {
     await page.keyboard.press('Control+Backquote');
-    await expect(page.locator('.terminal.open .xterm')).toBeVisible();
+    await expect(terminalScreen(page)).toBeVisible();
     await expect(layer(page)).not.toHaveClass(/\bopen\b/);
     await page.keyboard.press('Alt+Shift+KeyB');
     await expect(layer(page)).toHaveClass(/\bopen\b/);
-    await expect(page.locator('.terminal.open')).toHaveCount(0);
+    await expect(openTerminal(page)).toHaveCount(0);
   });
 
   await test.step('with the temporary files, it offers to open a folder', async () => {

@@ -1,12 +1,12 @@
 import { expect, test } from './fixtures';
-import { openFile } from './helpers';
+import { closeTab, currentTab, currentTabName, openFile, sel, statusItem, topButton, topbarOverflows } from './helpers';
 
 test('opens a file from the tree and runs it', { tag: '@quick' }, async ({ app, workspace }) => {
   workspace.put('hello.py', 'print("hello from milli")\n');
   await app.reload();
   await app.locator('.tree-name', { hasText: 'hello.py' }).click();
   // Run once the file is open (on a cold start the editor takes a moment to load).
-  await expect(app.locator('.tab.active .tab-name')).toHaveText('hello.py');
+  await expect(currentTabName(app)).toHaveText('hello.py');
   await app.keyboard.press('Control+Enter');
   await expect(app.locator('.iopanel')).toContainText('hello from milli');
 });
@@ -14,15 +14,15 @@ test('opens a file from the tree and runs it', { tag: '@quick' }, async ({ app, 
 test('Start: pick a language, and a ready-to-run file opens', { tag: '@quick' }, async ({ app: page, workspace }) => {
   await expect(page.locator('.start-title')).toHaveText('What do you want to try?');
   await page.locator('.start-lang', { hasText: 'Python' }).click();
-  await expect(page.locator('.tab.active .tab-name')).toHaveText('scratch.py');
+  await expect(currentTabName(page)).toHaveText('scratch.py');
   expect(workspace.read('scratch.py')).toBe('print("Hello")\n');
   await page.keyboard.press('Control+Enter');
   await expect(page.locator('.iopanel')).toContainText('Hello');
 
   // Another one gets the next name.
-  await page.locator('.tab.active .tab-close').click();
+  await closeTab(page);
   await page.locator('.start-lang', { hasText: 'Python' }).click();
-  await expect(page.locator('.tab.active .tab-name')).toHaveText('scratch-2.py');
+  await expect(currentTabName(page)).toHaveText('scratch-2.py');
 });
 
 test('Ctrl+K: files, actions and settings in one search', async ({ app: page, workspace }) => {
@@ -42,13 +42,13 @@ test('Ctrl+K: files, actions and settings in one search', async ({ app: page, wo
   await input.fill('dijk');
   await expect(page.locator('.qs-group').first()).toHaveText('Files');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.tab.active .tab-name')).toHaveText('dijkstra.cpp');
+  await expect(currentTabName(page)).toHaveText('dijkstra.cpp');
 
   // An action: a new Python file.
   await page.keyboard.press('Control+KeyK');
   await page.getByRole('combobox', { name: 'Search files, actions and settings' }).fill('new python');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.tab.active .tab-name')).toHaveText('scratch.py');
+  await expect(currentTabName(page)).toHaveText('scratch.py');
 });
 test('narrow windows: the run panel goes below; on a phone, Files is a drawer', async ({ app: page, workspace }) => {
   workspace.put('n.py', 'print(1)\n');
@@ -61,11 +61,11 @@ test('narrow windows: the run panel goes below; on a phone, Files is a drawer', 
 
   await page.setViewportSize({ width: 400, height: 760 });
   await expect(page.locator('.explorer')).toBeHidden();
-  expect(await page.locator('.topbar').evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(false);
-  await page.locator('.top-btn[aria-label="Files"]').click();
+  expect(await topbarOverflows(page)).toBe(false);
+  await topButton(page, 'Files').click();
   await expect(page.locator('.explorer')).toBeVisible();
   await page.locator('.tree-name', { hasText: /^n\.py$/ }).click();
-  await expect(page.locator('.tab.active .tab-name')).toHaveText('n.py');
+  await expect(currentTabName(page)).toHaveText('n.py');
   await expect(page.locator('.explorer')).toBeHidden();
 
   // Back on a wide window, Files is still where it was.
@@ -121,10 +121,10 @@ test('many open files: the tab row scrolls (wheel too) and keeps the open file i
   const page = await launch();
   await page.setViewportSize({ width: 1200, height: 800 });
   for (const n of names) await openFile(page, n);
-  const row = page.locator('.tab-list');
+  const row = page.locator(sel.tabRow);
   expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   // The last one opened is the open file: scrolled into view.
-  await expect(page.locator('.tab.active')).toBeInViewport({ ratio: 0.9 });
+  await expect(currentTab(page)).toBeInViewport({ ratio: 0.9 });
   // A mouse wheel over the row scrolls it sideways.
   const before = await row.evaluate((el) => el.scrollLeft);
   await row.hover();
@@ -152,10 +152,10 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
     });
     const page = await launch();
     await openFile(page, 'lines.py');
-    await page.locator('.status-cursor').click();
+    await statusItem(page, 'cursor').click();
     await page.keyboard.type('3');
     await page.keyboard.press('Enter');
-    await expect(page.locator('.status-cursor')).toHaveText(/^Ln 3,/);
+    await expect(statusItem(page, 'cursor')).toHaveText(/^Ln 3,/);
     await expect(page.locator('.editor-area')).not.toContainText('3a = 1');
   });
 }

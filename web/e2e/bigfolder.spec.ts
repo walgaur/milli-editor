@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './fixtures';
-import { sel } from './helpers';
+import { currentTabName, sel } from './helpers';
 
 test('a folder of 20,000 files opens at once, scrolls to its end, and its files work', async ({ workspace: ws, launch }) => {
   const dir = path.join(ws.dir, 'inputs');
@@ -28,7 +28,7 @@ test('a folder of 20,000 files opens at once, scrolls to its end, and its files 
   const last = page.locator(sel.treeName, { hasText: name(19_999) });
   await expect(last).toBeVisible();
   await last.click();
-  await expect(page.locator('.tab.active .tab-name')).toHaveText(name(19_999));
+  await expect(currentTabName(page)).toHaveText(name(19_999));
   expect(await page.locator(sel.treeRow).count()).toBeLessThan(120);
 
   // Rename one far down: its box is drawn, takes what's typed, and the file is renamed.

@@ -2,7 +2,7 @@
 // its output is drawn once per screen frame, however many pieces it comes in.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { ioMode, openFile } from './helpers';
+import { openFile, panel, runButton, runStatus } from './helpers';
 
 const LINES = 2000;
 /** The page may be busy this long at a stretch (it was about 10 s). Slow machines included. */
@@ -39,11 +39,11 @@ test('printing to stdout and stderr in turn does not freeze the page', async ({ 
 
   for (const mode of ['input', 'console'] as const) {
     await test.step(mode, async () => {
-      await ioMode(page, mode);
+      await panel(page, mode);
       const longest = await watchFreezes(page);
-      await page.locator('.btn-run').click();
+      await runButton(page).click();
       const body = page.locator('.output-body:visible');
-      await expect(page.locator('.run-status:visible')).toHaveText('Success', { timeout: 40_000 });
+      await expect(runStatus(page)).toHaveText('Success', { timeout: 40_000 });
       expect(await longest(), 'longest freeze (ms)').toBeLessThan(LONGEST_MS);
       // All of it, scrolled to the end. (Two pipes: lines of one may land inside the other's.)
       const printed = await body.locator('.output-pre.console').evaluate((el) => {
@@ -63,9 +63,9 @@ test('nor does it in a test case', async ({ workspace: ws, launch }) => {
   ws.put('.milli/tests/mixed.py.toml', "[[case]]\ninput = 'x'\n");
   const page = await launch();
   await openFile(page, 'mixed.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   const longest = await watchFreezes(page);
-  await page.locator('.btn-run').click();
+  await runButton(page).click();
   await expect(page.locator('.case-box.stdout')).toContainText(`out ${LINES - 1}`, { timeout: 40_000 });
   await expect(page.locator('.case-box.stderr')).toContainText(`err ${LINES - 1}`, { timeout: 40_000 });
   expect(await longest(), 'longest freeze (ms)').toBeLessThan(LONGEST_MS);

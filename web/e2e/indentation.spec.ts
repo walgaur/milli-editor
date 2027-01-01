@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import type { Settings } from '../src/api/types';
 import { expect, test } from './fixtures';
-import { editorEnd, openFile } from './helpers';
+import { currentTabName, editorEnd, openFile, statusItem } from './helpers';
 
 /** Presses keys at the end of the open file, and saves. */
 async function atEnd(page: Page, ...keys: string[]): Promise<void> {
@@ -21,7 +21,7 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
     ws.put('tabs.py', 'def f():\n\tx = 1');
     ws.put('four.cpp', 'int main() {\n    return 0;\n}\n');
     const page = await launch();
-    const size = page.locator('.status-tabsize');
+    const size = statusItem(page, 'tabsize');
 
     await openFile(page, 'two.py');
     await expect(size).toHaveText('Spaces: 2');
@@ -44,7 +44,7 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
 
     // Kept over a reload; the other files stay as they are.
     await page.reload();
-    await expect(page.locator('.tab.active .tab-name')).toHaveText('four.cpp');
+    await expect(currentTabName(page)).toHaveText('four.cpp');
     await expect(size).toHaveText('Spaces: 8');
     await openFile(page, 'two.py');
     await expect(size).toHaveText('Spaces: 2');

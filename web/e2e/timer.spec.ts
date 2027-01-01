@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test';
 import type { Timer } from '../src/api/types';
 import { type Api, expect, test } from './fixtures';
-import { chord } from './helpers';
+import { chord, topbarOverflows } from './helpers';
 
 const btn = (page: Page) => page.locator('.timer-btn');
 const time = (page: Page) => page.locator('.timer-time');
@@ -65,7 +65,7 @@ test('stopwatch', async ({ api, launch }) => {
   await test.step('at 400 px the top bar fits and the panel stays inside', async () => {
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 400, height: 700 });
-    expect(await page.locator('.topbar').evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(false);
+    expect(await topbarOverflows(page)).toBe(false);
     await openPanel(page);
     const box = await page.locator('.timer-panel').boundingBox();
     expect(box?.x).toBeGreaterThanOrEqual(8);

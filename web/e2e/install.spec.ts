@@ -1,6 +1,7 @@
 // Installing Milli as an app (a PWA): Chrome finds the manifest, its icons and nothing it
 // would refuse to install (on localhost; elsewhere browsers need HTTPS).
 import { expect, test } from './fixtures';
+import { themeToggle } from './helpers';
 
 test('Chrome can install it as an app: manifest, icons, its own window', async ({ app: page }) => {
   const cdp = await page.context().newCDPSession(page);
@@ -33,8 +34,8 @@ test('Chrome can install it as an app: manifest, icons, its own window', async (
   // The window's title bar follows Light/Dark (the top bar's colour).
   const themeColor = () => page.locator('meta[name="theme-color"]').getAttribute('content');
   const dark = await themeColor();
-  await page.locator('.statusbar .theme-toggle').click();
+  await themeToggle(page).click();
   await expect.poll(themeColor).not.toBe(dark);
-  await page.locator('.statusbar .theme-toggle').click();
+  await themeToggle(page).click();
   await expect.poll(themeColor).toBe(dark);
 });

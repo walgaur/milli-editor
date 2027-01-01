@@ -5,7 +5,22 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { Settings } from '../src/api/types';
 import { type Api, expect, test } from './fixtures';
-import { chord, clickTree, openFile, sel } from './helpers';
+import {
+  chord,
+  clickTree,
+  currentTabName,
+  currentTerminalName,
+  openFile,
+  openTerminal,
+  runButton,
+  sel,
+  statusItem,
+  terminalButton,
+  terminalPanes,
+  terminalScreen,
+  terminalTabs,
+  topButton,
+} from './helpers';
 import { server } from './servers';
 
 interface Term {
@@ -15,7 +30,6 @@ interface Term {
 }
 
 const terminals = async (api: Api): Promise<Term[]> => (await api.call<{ terminals: Term[] }>('GET', '/api/v1/terminals')).terminals;
-const isOpen = (page: Page) => page.locator('.terminal.open');
 const focusInTerminal = (page: Page) => page.evaluate(() => !!document.activeElement?.closest('.terminal'));
 const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 2 });
 const focusPane = (page: Page, i: number) =>
@@ -50,7 +64,7 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
 
   await test.step('Ctrl+` opens the drop-down, focused, with a shell in the open folder', async () => {
     await page.keyboard.press('Control+Backquote');
-    await expect(page.locator('.terminal.open .xterm')).toBeVisible();
+    await expect(terminalScreen(page)).toBeVisible();
     await expect.poll(() => focusInTerminal(page)).toBe(true);
     await expect.poll(async () => (await terminals(api)).map((t) => [t.cwd, t.title])).toEqual([[ws.dir, 'bash']]);
     await type(page, 'echo hello-$((6*7)) > out1.txt\n');
@@ -66,10 +80,10 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
 
   await test.step('Ctrl+` hides it and gives focus back; again shows the same shell', async () => {
     await page.keyboard.press('Control+Backquote');
-    await expect(isOpen(page)).toHaveCount(0);
+    await expect(openTerminal(page)).toHaveCount(0);
     expect(await focusInTerminal(page)).toBe(false);
     await page.keyboard.press('Control+Backquote');
-    await expect(isOpen(page)).toHaveCount(1);
+    await expect(openTerminal(page)).toHaveCount(1);
     expect(await terminals(api)).toHaveLength(1);
   });
 
@@ -79,38 +93,38 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
     await expect(page.locator('.tree-row.term-here .tree-name')).toHaveText(['sub']);
     expect(await focusInTerminal(page)).toBe(true);
     await type(page, 'sleep 2\n');
-    await expect(page.locator('.terminal-tab.active .terminal-tab-name')).toHaveText('sleep');
-    await expect(page.locator('.terminal-tab.active .terminal-tab-name')).toHaveText('bash', { timeout: 6000 });
+    await expect(currentTerminalName(page)).toHaveText('sleep');
+    await expect(currentTerminalName(page)).toHaveText('bash', { timeout: 6000 });
   });
 
   await test.step('split right and down, new tab', async () => {
     await chord(page, 'Control', 'Shift', 'Digit5');
-    await expect(page.locator('.terminal-pane')).toHaveCount(2);
+    await expect(terminalPanes(page)).toHaveCount(2);
     await expect.poll(async () => (await terminals(api)).filter((t) => t.cwd === path.join(ws.dir, 'sub')).length).toBe(2);
-    await page.locator('.terminal-btn[title^="Split down"]').click();
-    await expect(page.locator('.terminal-pane')).toHaveCount(3);
+    await terminalButton(page, 'Split down').click();
+    await expect(terminalPanes(page)).toHaveCount(3);
     await expect(page.locator('.terminal-split.column')).toHaveCount(1);
     await type(page, 'echo third > ../out3.txt\n');
     expect(await fileText(ws.dir, 'out3.txt')).toBe('third');
     await chord(page, 'Control', 'Shift', 'Backquote');
-    await expect(page.locator('.terminal-tab')).toHaveCount(2);
+    await expect(terminalTabs(page)).toHaveCount(2);
     await expect.poll(async () => (await terminals(api)).length).toBe(4);
   });
 
   await test.step('a reload brings back the same shells, tabs and splits', async () => {
     const before = (await terminals(api)).map((t) => t.id).sort();
     await page.reload();
-    await expect(page.locator('.terminal.open .xterm').first()).toBeVisible();
+    await expect(terminalScreen(page).first()).toBeVisible();
     expect((await terminals(api)).map((t) => t.id).sort()).toEqual(before);
-    await expect(page.locator('.terminal-tab')).toHaveCount(2);
-    await page.locator('.terminal-tab').first().click();
-    await expect(page.locator('.terminal-pane')).toHaveCount(3);
+    await expect(terminalTabs(page)).toHaveCount(2);
+    await terminalTabs(page).first().click();
+    await expect(terminalPanes(page)).toHaveCount(3);
   });
 
   await test.step('a pane whose shell exits closes', async () => {
     await focusPane(page, 2);
     await type(page, 'exit\n');
-    await expect(page.locator('.terminal-pane')).toHaveCount(2);
+    await expect(terminalPanes(page)).toHaveCount(2);
     await expect.poll(async () => (await terminals(api)).length).toBe(3);
   });
 
@@ -119,26 +133,26 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
     await type(page, 'cd .. && stty size > size.txt && clear && echo main.cpp:3:5\n');
     const [rows, cols] = (await fileText(ws.dir, 'size.txt')).split(' ').map(Number);
     await page.waitForTimeout(500);
-    const box = await page.locator('.terminal-pane').first().locator('.xterm-screen').boundingBox();
+    const box = await terminalPanes(page).first().locator('.xterm-screen').boundingBox();
     if (!box) throw new Error('no terminal screen');
     const x = box.x + (box.width / cols) * 4.5;
     const y = box.y + (box.height / rows) * 0.5;
     await page.mouse.move(x, y);
     await page.waitForTimeout(300);
     await page.mouse.click(x, y);
-    await expect(page.locator('.tab.active .tab-name')).toHaveText('main.cpp');
-    await expect(page.locator('.status-cursor')).toHaveText(/Ln 3, Col 5/);
+    await expect(currentTabName(page)).toHaveText('main.cpp');
+    await expect(statusItem(page, 'cursor')).toHaveText(/Ln 3, Col 5/);
   });
 
   await test.step('bottom panel, saved as the mode; maximize', async () => {
-    if ((await isOpen(page).count()) === 0) await page.keyboard.press('Control+Backquote');
-    await page.locator('.terminal-btn[title^="Dock below"]').click();
+    if ((await openTerminal(page).count()) === 0) await page.keyboard.press('Control+Backquote');
+    await terminalButton(page, 'Dock below').click();
     await expect(page.locator('.center > .terminal.mode-panel.open')).toHaveCount(1);
     await expect.poll(async () => (await api.call<{ terminal: { mode: string } }>('GET', '/api/v1/settings')).terminal.mode).toBe('panel');
-    await page.locator('.terminal-btn[title="Maximize"]').click();
+    await terminalButton(page, 'Maximize').click();
     await expect(page.locator('.center.terminal-maximized')).toHaveCount(1);
     await expect(page.locator('.editor-area')).toBeHidden();
-    await page.locator('.terminal-btn[title="Restore"]').click();
+    await terminalButton(page, 'Restore').click();
   });
 
   await test.step('a flood of output: the page stays responsive, and the shell carries on', async () => {
@@ -176,7 +190,7 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
       s.terminal.enabled = false;
     });
     await expect.poll(async () => (await terminals(api)).length).toBe(0);
-    await expect(isOpen(page)).toHaveCount(0);
+    await expect(openTerminal(page)).toHaveCount(0);
     await page.locator(sel.treeRow).first().focus();
     await page.keyboard.press('Control+Backquote');
     await expect(page.locator('.toast')).toContainText('turned off');
@@ -192,11 +206,11 @@ test('terminal: light theme, phone width, and Use here keeps the shell', async (
   await api.call('PATCH', '/api/v1/state', { terminal: { ...st.terminal, open: false, tabs: [], active: 0, maximized: false } });
   const page = await launch();
   await page.keyboard.press('Control+Backquote');
-  await expect(page.locator('.terminal.open .xterm')).toBeVisible();
+  await expect(terminalScreen(page)).toBeVisible();
   await type(page, 'printf "\\e[31mred \\e[32mgreen \\e[34mblue\\e[0m plain\\n"; ls --color=always\n');
 
   await test.step('the terminal matches the light editor', async () => {
-    await expect(page.locator('.terminal-pane')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(terminalPanes(page)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   });
 
   await test.step('the header fits at 400 px', async () => {
@@ -215,9 +229,9 @@ test('terminal: light theme, phone width, and Use here keeps the shell', async (
     page2.on('pageerror', (e) => errors.push(e.message));
     await page2.goto(server().link);
     await page2.getByRole('button', { name: /use here/i }).click();
-    await expect(page2.locator('.terminal.open .xterm')).toBeVisible({ timeout: 10_000 });
+    await expect(terminalScreen(page2)).toBeVisible({ timeout: 10_000 });
     expect((await terminals(api)).map((t) => t.id)).toEqual([id]);
-    await page2.locator('.terminal-pane').click();
+    await terminalPanes(page2).click();
     await type(page2, 'echo moved > moved.txt\n');
     expect(await fileText(ws.dir, 'moved.txt')).toBe('moved');
     expect(errors).toEqual([]);
@@ -241,7 +255,7 @@ test('terminal: its font size is separate from the editor font size', async ({ a
   await page.keyboard.press('Control+Equal');
   await expect.poll(sizes).toBe('editor 16, terminal 14');
   await page.keyboard.press('Control+Backquote');
-  await expect(isOpen(page).locator('.xterm')).toBeVisible();
+  await expect(terminalScreen(page)).toBeVisible();
   const editorBox = (await page.locator('.editor-host').boundingBox())!;
   await page.mouse.move(editorBox.x + editorBox.width / 2, editorBox.y + editorBox.height / 2);
   await page.keyboard.down('Control');
@@ -277,7 +291,7 @@ test('the editor, the terminal and the app each have their own font', async ({ a
   });
   const page = await launch();
   await page.keyboard.press('Control+Backquote');
-  await expect(isOpen(page).locator('.xterm')).toBeVisible();
+  await expect(terminalScreen(page)).toBeVisible();
   let f = await fonts(page);
   expect(f.editor).toContain('Editor Mono');
   expect(f.terminal).not.toContain('Editor Mono');
@@ -291,7 +305,7 @@ test('the editor, the terminal and the app each have their own font', async ({ a
   });
   await page.reload();
   await page.keyboard.press('Control+Backquote');
-  await expect(isOpen(page).locator('.xterm')).toBeVisible();
+  await expect(terminalScreen(page)).toBeVisible();
   f = await fonts(page);
   expect(f.terminal).toMatch(/^"?Term Mono/);
   expect(f.editor).not.toContain('Term Mono');
@@ -303,7 +317,7 @@ test('the editor, the terminal and the app each have their own font', async ({ a
   });
   await page.reload();
   await page.keyboard.press('Control+Backquote');
-  await expect(isOpen(page).locator('.xterm')).toBeVisible();
+  await expect(terminalScreen(page)).toBeVisible();
   f = await fonts(page);
   expect(f.app).toMatch(/^"?App Sans/);
   expect(f.editor).toContain('Editor Mono');
@@ -316,7 +330,7 @@ test('the drop-down slides in and out under the top bar, never over it', async (
     s.terminal.mode = 'dropdown';
   });
   const page = await launch();
-  const run = (await page.locator('.btn-run').boundingBox())!;
+  const run = (await runButton(page).boundingBox())!;
   const topBarOnTop = () =>
     page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.topbar'), [run.x + run.width / 2, run.y + run.height / 2]);
   // Slow the slide down so it can be checked halfway.
@@ -339,20 +353,20 @@ for (const mode of ['panel', 'dropdown'] as const) {
       s.terminal.mode = mode;
     });
     const page = await launch();
-    const button = page.locator('.topbar button[title^="Terminal"]');
+    const button = topButton(page, 'Terminal');
     await button.click();
-    await expect(isOpen(page).locator('.xterm')).toBeVisible();
+    await expect(terminalScreen(page)).toBeVisible();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await button.click();
-    await expect(isOpen(page)).toHaveCount(0);
+    await expect(openTerminal(page)).toHaveCount(0);
     await expect(button).toHaveAttribute('aria-pressed', 'false');
 
     // Also after typing in it (the terminal has focus until the click).
     await button.click();
-    await expect(isOpen(page).locator('.xterm')).toBeVisible();
+    await expect(terminalScreen(page)).toBeVisible();
     await expect.poll(() => focusInTerminal(page)).toBe(true);
     await button.click();
-    await expect(isOpen(page)).toHaveCount(0);
+    await expect(openTerminal(page)).toHaveCount(0);
 
     // The same from Ctrl+K (pressed outside the terminal: in it, Ctrl+K goes to the shell).
     for (const shown of [true, false]) {
@@ -360,19 +374,19 @@ for (const mode of ['panel', 'dropdown'] as const) {
       await page.keyboard.press('Control+KeyK');
       await page.keyboard.type('show or hide the terminal');
       await page.keyboard.press('Enter');
-      await expect(isOpen(page)).toHaveCount(shown ? 1 : 0);
+      await expect(openTerminal(page)).toHaveCount(shown ? 1 : 0);
     }
   });
 }
 
 test('terminal tabs can be renamed', async ({ api, launch }) => {
   const page = await launch();
-  const tabs = page.locator('.terminal-tab');
+  const tabs = terminalTabs(page);
   const names = () => tabs.locator('.terminal-tab-name').allTextContents();
   const box = page.locator('.terminal-tab-input');
   await page.keyboard.press('Control+Backquote');
-  await expect(isOpen(page).locator('.xterm')).toBeVisible();
-  await page.locator('.terminal-btn[title^="New terminal"]').click();
+  await expect(terminalScreen(page)).toBeVisible();
+  await terminalButton(page, 'New terminal').click();
   await expect(tabs).toHaveCount(2);
 
   // Double-click (a tab that isn't the active one), type, Enter: back in the shell.
@@ -409,7 +423,7 @@ test('terminal tabs can be renamed', async ({ api, launch }) => {
 
   // Splitting the tab keeps its name.
   await tabs.nth(0).click();
-  await page.locator('.terminal-btn[title^="Split down"]').click();
+  await terminalButton(page, 'Split down').click();
   await expect.poll(names).toEqual(['server (2)', 'logs']);
 
   // Back to the automatic name.
@@ -426,8 +440,8 @@ test('shortcuts work in the terminal find box', async ({ api, launch }) => {
   });
   const page = await launch();
   await page.keyboard.press('Control+Backquote');
-  await expect(isOpen(page).locator('.xterm')).toBeVisible();
-  await page.locator('.terminal-btn[title^="Find"]').click();
+  await expect(terminalScreen(page)).toBeVisible();
+  await terminalButton(page, 'Find').click();
   await expect(page.locator('.terminal-search-input')).toBeFocused();
   await page.keyboard.press('Control+KeyP');
   await expect(page.locator('.qs-layer')).toHaveCount(1);
@@ -457,7 +471,7 @@ async function openWith(shell: string, api: Api, launch: () => Promise<Page>): P
 test('a shell that ends at once: its own message, and no pane', async ({ api, launch }) => {
   const { page, starts } = await openWith('bash --no-such-option', api, launch);
   await expect(page.locator('.toast')).toContainText('--no-such-option: invalid option');
-  await expect(isOpen(page)).toHaveCount(0);
+  await expect(openTerminal(page)).toHaveCount(0);
   await page.waitForTimeout(3000);
   expect(starts()).toBe(1);
 });
@@ -467,7 +481,7 @@ test('a shell that ends a moment later is not started again and again', async ({
   fs.writeFileSync(shell, '#!/bin/sh\nsleep 0.1\n', { mode: 0o755 });
   const { page, starts } = await openWith(shell, api, launch);
   await expect(page.locator('.toast')).toContainText('ended as soon as it started', { timeout: 15_000 });
-  await expect(isOpen(page)).toHaveCount(0);
+  await expect(openTerminal(page)).toHaveCount(0);
   await page.waitForTimeout(3000);
   expect(starts()).toBe(2);
   expect(await terminals(api)).toEqual([]);
@@ -475,9 +489,9 @@ test('a shell that ends a moment later is not started again and again', async ({
 
 test('a paste of more than 1 MB arrives whole', async ({ api, workspace: ws, launch }) => {
   const { page } = await openWith('bash --norc --noprofile', api, launch);
-  await expect(page.locator('.terminal-pane .xterm')).toBeVisible();
+  await expect(terminalScreen(page)).toBeVisible();
   await expect.poll(async () => (await terminals(api)).length).toBe(1);
-  await page.locator('.terminal-pane .xterm').click();
+  await terminalScreen(page).click();
   await type(page, `stty -echo; echo ok > ready.txt; cat > pasted.txt\n`);
   await fileText(ws.dir, 'ready.txt');
   await page.waitForTimeout(300);

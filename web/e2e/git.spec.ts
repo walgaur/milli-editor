@@ -2,7 +2,7 @@
 // commit, including unsaved edits), and nothing at all when turned off or outside a repo.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { clickTree, escapeRegExp, sel } from './helpers';
+import { clickTree, escapeRegExp, fileTab, sel, statusItem, unsavedTabs } from './helpers';
 
 /** name → "git classes|badge" for every visible tree row. */
 const rowInfo = (page: Page): Promise<Record<string, string>> =>
@@ -102,7 +102,7 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     await expect(page.locator('.editor-area')).toBeVisible();
     await page.locator('.diff-text.add', { hasText: 'int x' }).click();
     await expect(visibleDiff(page)).toHaveCount(1);
-    await expect(page.locator('.status-cursor')).toHaveText(/^Ln 64,/);
+    await expect(statusItem(page, 'cursor')).toHaveText(/^Ln 64,/);
   });
 
   await test.step('typing in the editor shows in the diff; inline is remembered; Esc closes', async () => {
@@ -117,7 +117,7 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
   });
 
   await test.step("a changed file's tab offers Show Changes too", async () => {
-    await page.locator('.tab', { hasText: 'main.cpp' }).click({ button: 'right' });
+    await fileTab(page, 'main.cpp').click({ button: 'right' });
     await page.locator('.context-menu .menu-item', { hasText: /^Show Changes$/ }).click();
     await expect(visibleDiff(page).locator('.diff-grid')).toBeVisible();
     await expect(page.locator('.diff-body')).toBeFocused(); // loaded: Esc is the diff's
@@ -144,7 +144,7 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
 
   await test.step('a commit made outside Milli clears the markers; a change on disk marks again', async () => {
     await page.keyboard.press('Control+s');
-    await expect(page.locator('.tab.unsaved')).toHaveCount(0);
+    await expect(unsavedTabs(page)).toHaveCount(0);
     ws.git('add', '-A');
     ws.git('commit', '-q', '-m', 'second');
     await expect

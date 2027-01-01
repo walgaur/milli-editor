@@ -6,7 +6,19 @@ import path from 'node:path';
 
 import type { Settings, State, StdinTexts } from '../src/api/types';
 import { expect, extraPython, test } from './fixtures';
-import { clickTree, ioMode, openFile, sel } from './helpers';
+import {
+  clickTree,
+  closeTab,
+  currentTabName,
+  fileTab,
+  openFile,
+  panel,
+  sel,
+  tabNames,
+  terminalScreen,
+  terminalTabs,
+  topButton,
+} from './helpers';
 
 const savedStdin = async (api: { call<T>(method: string, path: string): Promise<T> }, folder: string) =>
   (await api.call<StdinTexts>('GET', `/api/v1/stdin?folder=${encodeURIComponent(folder)}`)).texts;
@@ -55,9 +67,9 @@ test('a new terminal from a fresh page is one terminal', async ({ api, launch })
   await api.call('PATCH', '/api/v1/state', { terminal: { ...st.terminal, open: false, tabs: [], active: 0, maximized: false } });
   const page = await launch();
   await page.keyboard.press('Control+Shift+Backquote');
-  await expect(page.locator('.terminal.open .xterm')).toBeVisible();
+  await expect(terminalScreen(page)).toBeVisible();
   await page.waitForTimeout(800); // a second terminal would have started by now
-  await expect(page.locator('.terminal-tab')).toHaveCount(1);
+  await expect(terminalTabs(page)).toHaveCount(1);
   const list = await api.call<{ terminals: unknown[] }>('GET', '/api/v1/terminals');
   expect(list.terminals).toHaveLength(1);
 });
@@ -66,7 +78,7 @@ test('test-case edits survive a reload right after typing', async ({ api, worksp
   workspace.put('sum.py', 'print(sum(map(int, input().split())))\n');
   const page = await launch();
   await openFile(page, 'sum.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await page.locator('textarea.case-input').fill('1 2 3');
   await page.reload(); // before the pause after which edits are saved
   await expect
@@ -102,9 +114,9 @@ test('the file tree marks the active file as tabs change', async ({ workspace, a
   await openFile(app, 'b.py');
   const active = app.locator('.tree-row.active .tree-name');
   await expect(active).toHaveText('b.py');
-  await app.locator('.tab', { hasText: 'a.py' }).click();
+  await fileTab(app, 'a.py').click();
   await expect(active).toHaveText('a.py');
-  await app.locator('.tab', { hasText: 'a.py' }).locator('.tab-close').click();
+  await closeTab(app, 'a.py');
   await expect(active).toHaveText('b.py');
 });
 
@@ -162,35 +174,35 @@ test('a reload brings back the open files, the one shown, its picked test case a
   for (const name of ['a.py', 'b.py', 'c.py']) ws.put(name, 'print(1)\n');
   ws.put('.milli/tests/b.py.toml', "[[case]]\ninput = '1'\n\n[[case]]\ninput = '2'\n\n[[case]]\ninput = '3'\n");
   const page = await launch();
-  const tabNames = () => page.locator('.tab .tab-name').allTextContents();
+  const names = () => tabNames(page);
   const saved = async () => (await api.call<State>('GET', '/api/v1/state')).openFiles?.[ws.dir];
 
   await openFile(page, 'a.py');
-  await ioMode(page, 'input');
+  await panel(page, 'input');
   await page.locator(sel.stdin).fill('5 7');
   await openFile(page, 'b.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   await page.locator('.case-pill', { hasText: /^3$/ }).click();
   await openFile(page, 'c.py');
-  await page.locator('.tab', { hasText: 'b.py' }).click();
+  await fileTab(page, 'b.py').click();
   await expect
     .poll(async () => JSON.stringify(await saved()))
     .toBe(JSON.stringify({ files: [{ path: 'a.py' }, { path: 'b.py', case: 2 }, { path: 'c.py' }], active: 'b.py' }));
   await expect.poll(() => savedStdin(api, ws.dir)).toEqual({ 'a.py': '5 7' });
 
   await page.reload();
-  await expect.poll(tabNames).toEqual(['a.py', 'b.py', 'c.py']);
-  await expect(page.locator('.tab.active .tab-name')).toHaveText('b.py');
+  await expect.poll(names).toEqual(['a.py', 'b.py', 'c.py']);
+  await expect(currentTabName(page)).toHaveText('b.py');
   await expect(page.locator('.case-pill.active')).toHaveText('3');
-  await page.locator('.tab', { hasText: 'a.py' }).click();
-  await ioMode(page, 'input');
+  await fileTab(page, 'a.py').click();
+  await panel(page, 'input');
   await expect(page.locator(sel.stdin)).toHaveValue('5 7');
 
   // A file gone since isn't brought back.
   fs.rmSync(path.join(ws.dir, 'c.py'));
   await page.reload();
-  await expect.poll(tabNames).toEqual(['a.py', 'b.py']);
-  await expect(page.locator('.tab.active .tab-name')).toHaveText('a.py');
+  await expect.poll(names).toEqual(['a.py', 'b.py']);
+  await expect(currentTabName(page)).toHaveText('a.py');
 });
 
 test('every tab keeps its STDIN, up to 16 KB each; a longer one is red, not kept and not run', async ({ api, workspace: ws, launch }) => {
@@ -203,14 +215,14 @@ test('every tab keeps its STDIN, up to 16 KB each; a longer one is red, not kept
   // 18 × 16 KB: each file's text is saved on its own, so all of them are kept.
   for (const name of names) {
     await openFile(page, name);
-    await ioMode(page, 'input');
+    await panel(page, 'input');
     await page.locator(sel.stdin).fill(full(name));
   }
   await expect.poll(async () => Object.keys(await savedStdin(api, ws.dir)).sort()).toEqual(names);
-  await page.locator('.tab', { hasText: 'f03.py' }).click();
+  await fileTab(page, 'f03.py').click();
   await page.reload();
-  await expect(page.locator('.tab')).toHaveCount(18);
-  await ioMode(page, 'input');
+  await expect(fileTab(page)).toHaveCount(18);
+  await panel(page, 'input');
   await expect(page.locator(sel.stdin)).toHaveValue(full('f03.py'));
   await expect(page.locator('.stdin-input.over-limit')).toHaveCount(0);
 
@@ -229,7 +241,7 @@ test('every tab keeps its STDIN, up to 16 KB each; a longer one is red, not kept
   await expect.poll(async () => (await savedStdin(api, ws.dir))['f03.py']).toBe('1 2\n');
 
   // Closing a tab drops its text.
-  await page.locator('.tab', { hasText: 'f00.py' }).click({ button: 'right' });
+  await fileTab(page, 'f00.py').click({ button: 'right' });
   await page.locator('.context-menu .menu-item', { hasText: /^Close$/ }).click();
   await expect.poll(async () => 'f00.py' in (await savedStdin(api, ws.dir))).toBe(false);
 });
@@ -238,7 +250,7 @@ test("a test case's input or expected output over 16 KB is red and says so", asy
   ws.put('a.py', 'print(input())\n');
   const page = await launch();
   await openFile(page, 'a.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   const big = 'x'.repeat((16 << 10) + 1);
   await page.locator('.case-input').fill(big);
   await expect(page.locator('.case-input.over-limit')).toBeVisible();
@@ -257,14 +269,14 @@ test("a test case's input or expected output over 16 KB is red and says so", asy
 test('Files shown or hidden stays that way after a reload', async ({ app: page }) => {
   const files = page.locator('.explorer');
   await expect(files).toBeVisible();
-  await page.locator('.top-btn[aria-label="Files"]').click();
+  await topButton(page, 'Files').click();
   await expect(files).toBeHidden();
   await page.reload();
-  await expect(page.locator(sel.editorUp)).toBeVisible();
+  await expect(page.locator(sel.topbar)).toBeVisible();
   await expect(files).toBeHidden();
-  await page.locator('.top-btn[aria-label="Files"]').click();
+  await topButton(page, 'Files').click();
   await expect(files).toBeVisible();
   await page.reload();
-  await expect(page.locator(sel.editorUp)).toBeVisible();
+  await expect(page.locator(sel.topbar)).toBeVisible();
   await expect(files).toBeVisible();
 });

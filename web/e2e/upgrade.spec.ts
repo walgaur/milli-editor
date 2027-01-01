@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './fixtures';
-import { editorEnd, openFile } from './helpers';
+import { currentTabName, editorEnd, openFile, unsavedTabs } from './helpers';
 import { server } from './servers';
 
 const marked = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as { old?: boolean }).old === true);
@@ -42,7 +42,7 @@ test('a page from before an upgrade reloads itself, or offers to with an unsaved
     await newerBuild(async () => {
       await partGone(page);
       await expect.poll(() => marked(page).catch(() => true)).toBe(false);
-      await expect(page.locator('.tab.active .tab-name')).toHaveText('a.py');
+      await expect(currentTabName(page)).toHaveText('a.py');
     });
   });
 
@@ -54,7 +54,7 @@ test('a page from before an upgrade reloads itself, or offers to with an unsaved
       // As after a laptop woke up (the stream coming back after a restart checks the same way).
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
       await expect.poll(() => marked(page).catch(() => true)).toBe(false);
-      await expect(page.locator('.tab.active .tab-name')).toHaveText('a.py');
+      await expect(currentTabName(page)).toHaveText('a.py');
     });
   });
 
@@ -63,7 +63,7 @@ test('a page from before an upgrade reloads itself, or offers to with an unsaved
     await expect(page.locator('.editor-host .monaco-editor')).toBeVisible();
     await editorEnd(page);
     await page.keyboard.type('# not saved');
-    await expect(page.locator('.tab.unsaved')).toHaveCount(1);
+    await expect(unsavedTabs(page)).toHaveCount(1);
     await mark(page);
     await newerBuild(async () => {
       await partGone(page);

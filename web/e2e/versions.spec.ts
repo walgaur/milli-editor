@@ -5,15 +5,15 @@ import type { Page } from '@playwright/test';
 import { LANGUAGE_NAMES } from '../src/api/languages.gen';
 import type { LanguageSettings } from '../src/api/types';
 import { type Api, expect, extraPython, test } from './fixtures';
-import { ioMode, openFile } from './helpers';
+import { openFile, panel, runButton, stopButton, topbarOverflows } from './helpers';
 
 const LANGUAGES = Object.keys(LANGUAGE_NAMES).length;
 
 const LATEST = '3.99.1';
 
 async function run(page: Page): Promise<string> {
-  await page.locator('.btn-run').click();
-  await expect(page.locator('.btn-run.running')).toHaveCount(0, { timeout: 30_000 });
+  await runButton(page).click();
+  await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
   return (await page.locator('.output-body').allTextContents()).join('\n');
 }
 
@@ -44,7 +44,7 @@ test('Python versions', async ({ api, workspace: ws, launch }) => {
   ws.put('v.py', 'import os\nprint("PY", os.environ.get("MILLI_FAKE_PYTHON", "real"))\n');
   await setPython(api, {});
   const page = await launch();
-  await ioMode(page, 'input');
+  await panel(page, 'input');
   await openFile(page, 'v.py');
 
   await test.step('the newest by default', async () => {
@@ -130,7 +130,7 @@ test('Python versions', async ({ api, workspace: ws, launch }) => {
 
   await test.step('the top bar fits at 400 px', async () => {
     await page.setViewportSize({ width: 400, height: 760 });
-    expect(await page.locator('.topbar').evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(false);
+    expect(await topbarOverflows(page)).toBe(false);
   });
 });
 
@@ -147,7 +147,7 @@ test('C++: GCC by default, Clang one pick away', async ({ app: page, workspace: 
   test.skip(!hasClang, 'clang++ is not installed');
   ws.put('v.cpp', '#include <cstdio>\nint main(){\n#ifdef __clang__\nputs("CLANG");\n#else\nputs("GCC");\n#endif\n}\n');
   await page.reload();
-  await ioMode(page, 'input');
+  await panel(page, 'input');
   await openFile(page, 'v.cpp');
   await expect(versionBtn(page)).toHaveText(/^GCC \d/);
   expect(await run(page)).toContain('GCC');

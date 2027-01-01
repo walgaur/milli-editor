@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { StdinTexts } from '../src/api/types';
 import { expect, test } from './fixtures';
-import { editorEnd, ioMode, openFile, scribble, sel } from './helpers';
+import { editorEnd, openFile, panel, scribble, sel } from './helpers';
 import { openTunnel } from './tunnel';
 
 /** Whether the browser would ask before leaving the page. */
@@ -35,14 +35,14 @@ test('what is typed and drawn while the connection is down is saved once it is b
     await scribble(page, -60);
     await expect.poll(drawing).toBe(1);
     await page.keyboard.press('Alt+Shift+KeyB');
-    await ioMode(page, 'tests');
+    await panel(page, 'tests');
     await expect(page.locator('textarea.case-input')).toHaveValue('old');
     await page.waitForTimeout(1500); // everything the page loads is there
     expect(await warns(page)).toBe(false);
 
     tunnel.cut();
     await page.locator('textarea.case-input').fill('new');
-    await ioMode(page, 'input');
+    await panel(page, 'input');
     await page.locator(sel.stdin).fill('typed');
     await expect(page.locator('.toast', { hasText: 'STDIN' })).toBeVisible(); // it goes after some seconds
     await editorEnd(page);
@@ -70,7 +70,7 @@ test('a test case over the limit says on every case that none are saved', async 
   ws.put('.milli/tests/a.py.toml', "[[case]]\ninput = 'one'\n\n[[case]]\ninput = 'two'\n");
   const page = await launch();
   await openFile(page, 'a.py');
-  await ioMode(page, 'tests');
+  await panel(page, 'tests');
   const input = page.locator('textarea.case-input');
   const message = page.locator('.case-too-big');
   await expect(input).toHaveValue('one');

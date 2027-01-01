@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { type Api, expect, test } from './fixtures';
+import { sel, terminalScreen } from './helpers';
 import { openTunnel } from './tunnel';
 
 const shells = async (api: Api): Promise<string[]> =>
@@ -17,7 +18,7 @@ async function oneTerminal(api: Api): Promise<void> {
   await api.call('PATCH', '/api/v1/state', { terminal: { ...st.terminal, open: false, tabs: [], active: 0, maximized: false } });
 }
 
-const screen = (page: Page) => page.locator('.terminal.open .xterm');
+const screen = (page: Page) => terminalScreen(page);
 
 /** What the page sends to shells as if it was typed. */
 function typedBy(page: Page): string[] {
@@ -60,7 +61,7 @@ test('a pane comes back after the connection was lost for a while', async ({ api
   const tunnel = await openTunnel(api.origin);
   try {
     await page.goto(tunnel.url);
-    await expect(page.locator('.topbar')).toBeVisible();
+    await expect(page.locator(sel.topbar)).toBeVisible();
     await page.keyboard.press('Control+Backquote');
     await expect(screen(page)).toBeVisible();
     await expect.poll(async () => (await shells(api)).length).toBe(1);
@@ -73,7 +74,7 @@ test('a pane comes back after the connection was lost for a while', async ({ api
     await page.waitForTimeout(3500);
     tunnel.restore();
     await page.waitForTimeout(1500);
-    await expect(page.locator('.terminal-pane .xterm')).toBeVisible({ timeout: 15_000 });
+    await expect(terminalScreen(page)).toBeVisible({ timeout: 15_000 });
     expect(await shells(api)).toEqual(before);
     expect(await page.evaluate(() => 'same' in window)).toBe(true);
   } finally {
@@ -88,7 +89,7 @@ test('a connection that died without a word, as in a sleeping laptop, is opened 
   try {
     await page.clock.install();
     await page.goto(tunnel.url);
-    await expect(page.locator('.topbar')).toBeVisible();
+    await expect(page.locator(sel.topbar)).toBeVisible();
     await page.keyboard.press('Control+Backquote');
     await expect(screen(page)).toBeVisible();
     await expect.poll(async () => (await shells(api)).length).toBe(1);

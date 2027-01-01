@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { Settings } from '../src/api/types';
 import { expect, test } from './fixtures';
+import { sel } from './helpers';
 import { server } from './servers';
 
 const cfg = () => path.join(server().home, '.config', 'milli');
@@ -40,7 +41,7 @@ test('settings.toml', async ({ app: page, api }) => {
     const s = await api.call<Settings>('GET', '/api/v1/settings');
     expect(s.editor.fontSize).toBe(21);
     expect(s.editor.wordWrap).toBe(true);
-    await expect(page.locator('.statusbar')).toContainText('21 px');
+    await expect(page.locator(sel.statusbar)).toContainText('21 px');
   });
 
   const good = read('settings.toml');
@@ -58,7 +59,7 @@ test('settings.toml', async ({ app: page, api }) => {
     expect(good).toMatch(/\nformat = 1\n/);
     write('settings.toml', good.replace(/(\[editor\]\n(?:(?!\[).*\n)*?)font_size = \d+/, "$1font_size = 'big'"));
     await page.reload();
-    await expect(page.locator('.statusbar')).toContainText('14 px'); // the default
+    await expect(page.locator(sel.statusbar)).toContainText('14 px'); // the default
     await page.keyboard.press('Control+Comma');
     await expect(page.locator('.settings-problem')).toContainText("values Milli can't read (editor.font_size)");
     await page.keyboard.press('Escape');
@@ -70,7 +71,7 @@ test('settings.toml', async ({ app: page, api }) => {
   await test.step('written by a newer Milli: read, and never saved over', async () => {
     write('settings.toml', good.replace(/\nformat = 1\n/, '\nformat = 99\nsomething_new = true\n'));
     await page.reload();
-    await expect(page.locator('.statusbar')).toContainText('21 px');
+    await expect(page.locator(sel.statusbar)).toContainText('21 px');
     await page.keyboard.press('Control+Comma');
     await expect(page.locator('.settings-problem')).toContainText('written by a newer Milli (format 99)');
     await page.keyboard.press('Escape');

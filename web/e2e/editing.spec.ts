@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { RunList } from '../src/api/types';
 import { expect, test } from './fixtures';
-import { openFile } from './helpers';
+import { closeTab, currentTab, fileTab, openFile, renameBox, sel, statusItem, tabNames, terminalScreen, unsavedTabs } from './helpers';
 
 for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
   test(`${engine}: type, save and run`, { tag: '@quick' }, async ({ api, workspace: ws, launch }) => {
@@ -19,10 +19,10 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
     await page.keyboard.press('Control+Home');
     await page.keyboard.press('End');
     await page.keyboard.type('1'); // n = 11
-    await expect(page.locator('.tab.active.unsaved')).toHaveCount(1);
+    await expect(currentTab(page).and(unsavedTabs(page))).toHaveCount(1);
     await page.keyboard.press('Control+KeyS');
     await expect.poll(() => ws.read('seven.py')).toBe('n = 11\nprint(n * 7)\n');
-    await expect(page.locator('.tab.unsaved')).toHaveCount(0);
+    await expect(unsavedTabs(page)).toHaveCount(0);
     await page.keyboard.press('Control+Enter');
     await expect(page.locator('.iopanel')).toContainText('77');
   });
@@ -60,7 +60,7 @@ test('closing a tab stops its program', async ({ api, workspace: ws, launch }) =
   await page.keyboard.press('Control+Enter');
   const running = async () => (await api.call<RunList>('GET', '/api/v1/runs')).runs.length;
   await expect.poll(running).toBe(1);
-  await page.locator('.tab', { hasText: 'spin.py' }).locator('.tab-close').click();
+  await closeTab(page, 'spin.py');
   await expect.poll(running).toBe(0);
 });
 
@@ -68,14 +68,14 @@ test("a tab's right-click menu is Milli's: rename; close others, to the right, a
   for (const name of ['a.py', 'b.py', 'c.py']) ws.put(name, 'print(1)\n');
   const page = await launch();
   for (const name of ['a.py', 'b.py', 'c.py']) await openFile(page, name);
-  const tabNames = () => page.locator('.tab .tab-name').allTextContents();
+  const names = () => tabNames(page);
   const pick = async (tab: string, item: string) => {
-    await page.locator('.tab', { hasText: tab }).click({ button: 'right' });
+    await fileTab(page, tab).click({ button: 'right' });
     await page.locator('.context-menu .menu-item', { hasText: new RegExp(`^${item}$`) }).click();
   };
 
   // The last tab has nothing to its right.
-  await page.locator('.tab', { hasText: 'c.py' }).click({ button: 'right' });
+  await fileTab(page, 'c.py').click({ button: 'right' });
   await expect(page.locator('.context-menu .menu-item')).toHaveText([
     'Close',
     'Close Others',
@@ -89,33 +89,33 @@ test("a tab's right-click menu is Milli's: rename; close others, to the right, a
 
   // Rename in place: Esc keeps the name; Enter renames the file (on disk too).
   await pick('c.py', 'Rename');
-  const box = page.locator('.tab .tab-rename-input');
+  const box = renameBox(page);
   await expect(box).toBeFocused();
   await expect(box).toHaveValue('c.py');
   await page.keyboard.type('nope');
   await page.keyboard.press('Escape');
   await expect(box).toHaveCount(0);
-  await expect.poll(tabNames).toEqual(['a.py', 'b.py', 'c.py']);
+  await expect.poll(names).toEqual(['a.py', 'b.py', 'c.py']);
   await pick('c.py', 'Rename');
   await page.keyboard.type('renamed'); // over the selected name, the extension kept
   await page.keyboard.press('Enter');
-  await expect.poll(tabNames).toEqual(['a.py', 'b.py', 'renamed.py']);
+  await expect.poll(names).toEqual(['a.py', 'b.py', 'renamed.py']);
   expect(fs.existsSync(path.join(ws.dir, 'renamed.py')) && !fs.existsSync(path.join(ws.dir, 'c.py'))).toBe(true);
   // A name already taken: the box stays, marked.
   await pick('renamed.py', 'Rename');
   await page.keyboard.type('a');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.tab-rename-input.invalid')).toBeVisible();
+  await expect(page.locator(`${sel.renameBox}.invalid`)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect.poll(tabNames).toEqual(['a.py', 'b.py', 'renamed.py']);
+  await expect.poll(names).toEqual(['a.py', 'b.py', 'renamed.py']);
 
   await pick('a.py', 'Close to the Right');
-  await expect.poll(tabNames).toEqual(['a.py']);
+  await expect.poll(names).toEqual(['a.py']);
   for (const name of ['b.py', 'renamed.py']) await openFile(page, name);
   await pick('b.py', 'Close Others');
-  await expect.poll(tabNames).toEqual(['b.py']);
+  await expect.poll(names).toEqual(['b.py']);
   await pick('b.py', 'Close All');
-  await expect.poll(tabNames).toEqual([]);
+  await expect.poll(names).toEqual([]);
 });
 
 test('the tab bar lines up: "+" and the new-file box are centred on the tabs', async ({ workspace: ws, launch }) => {
@@ -130,8 +130,8 @@ test('the tab bar lines up: "+" and the new-file box are centred on the tabs', a
   // Polled: the bar may still be settling (fonts, the UI size) when first measured.
   const offset = async (selector: string) => Math.abs((await middle(selector)) - (await middle('.tab .tab-name')));
   await expect.poll(() => offset('.tab .tab-close')).toBeLessThanOrEqual(1);
-  await expect.poll(() => offset('.tab-add')).toBeLessThanOrEqual(1);
-  await page.locator('.tab-add').click();
+  await expect.poll(() => offset(sel.newFile)).toBeLessThanOrEqual(1);
+  await page.locator(sel.newFile).click();
   await expect.poll(() => offset('.tab-name-input')).toBeLessThanOrEqual(1);
 });
 
@@ -168,7 +168,7 @@ for (const [target, theme, final] of [
       );
     });
     const before = await editorBg();
-    await page.locator('.status-engine').click();
+    await statusItem(page, 'engine').click();
     await page.locator('.popup-item', { hasText: new RegExp(`^${target === 'ace' ? 'Ace' : 'CodeMirror'}`) }).click();
     await expect.poll(editorBg).toBe(final);
     const seen = await page.evaluate(() => [...new Set((window as unknown as { seen: string[] }).seen)]);
@@ -231,12 +231,12 @@ for (const [engine, dark, light] of [
     await checkTabs(true);
     // The terminal matches the editor (its default theme), its tabs too.
     await page.keyboard.press('Control+Backquote');
-    await expect(page.locator('.terminal.open .xterm')).toBeVisible();
+    await expect(terminalScreen(page)).toBeVisible();
     await expect.poll(() => lightness('.terminal-tab-name', 'color')).toBeGreaterThan(0.5);
     await page.keyboard.press('Control+Backquote');
 
     // No file open: the Start screen is on the editor card, so it's dark too, its text light.
-    for (let i = 0; i < 2; i++) await page.locator('.tab.active .tab-close').click();
+    for (let i = 0; i < 2; i++) await closeTab(page);
     await expect(page.locator('.start-title')).toBeVisible();
     expect(await card()).toBeLessThan(0.3);
     await expect.poll(() => lightness('.start-title', 'color')).toBeGreaterThan(0.6);
@@ -248,7 +248,7 @@ for (const [engine, dark, light] of [
     await openFile(page, 'b.cpp');
 
     // A light editor theme in the light app, then the app back to dark: the editor stays light.
-    await page.locator('.status-colortheme').click();
+    await statusItem(page, 'colortheme').click();
     await page.locator('.popup-item', { hasText: new RegExp(`^${light.replace('+', '\\+')}$`) }).click();
     expect(await mode()).toBe('light');
     await expect.poll(card).toBeGreaterThan(0.8);
@@ -269,7 +269,7 @@ test('a long file name scrolls while hovered, in Files and on its tab; the toolt
   await page.locator('.tree-name', { hasText: /^cpp_toolkit$/ }).click();
   await page.locator('.tree-name', { hasText: long }).click();
   const row = page.locator('.tree-row', { has: page.locator('.tree-name', { hasText: long }) });
-  const tab = page.locator('.tab', { hasText: long });
+  const tab = fileTab(page, long);
   await expect(tab).toBeVisible();
 
   for (const [where, el] of [

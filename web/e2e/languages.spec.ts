@@ -4,7 +4,7 @@
 import type { Page } from '@playwright/test';
 import type { Language } from '../src/api/types';
 import { expect, test } from './fixtures';
-import { openFile, sel } from './helpers';
+import { fileTab, openFile, sel, statusItem } from './helpers';
 
 const PLAIN: string[] = []; // "ace:zig"
 
@@ -39,14 +39,14 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
       await openFile(page, file);
       await expect(page.locator(LINES[engine], { hasText: 'Hello' }).first()).toBeVisible();
       if (!PLAIN.includes(`${engine}:${l.id}`)) await expect.poll(() => colours(page, LINES[engine]), l.name).toBeGreaterThan(1);
-      await expect(page.locator(sel.tab, { hasText: file }).locator(`.lang-logo[aria-label="${l.name}"]`)).toBeVisible();
+      await expect(fileTab(page, file).locator(`.lang-logo[aria-label="${l.name}"]`)).toBeVisible();
     }
     await openFile(page, 'plain.txt');
     await expect(page.locator(LINES[engine], { hasText: 'return' }).first()).toBeVisible();
     expect(await colours(page, LINES[engine])).toBe(1);
 
     // Back to one seen before: coloured at once. Renamed to another language: its colours.
-    await page.locator(sel.tab, { hasText: 'Main.py' }).click();
+    await fileTab(page, 'Main.py').click();
     await expect(page.locator(LINES[engine], { hasText: 'print' }).first()).toBeVisible();
     await expect.poll(() => colours(page, LINES[engine])).toBeGreaterThan(1);
   });
@@ -79,7 +79,7 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
       await page.keyboard.press('Enter');
       await page.keyboard.press('Control+s');
     };
-    const size = page.locator('.status-tabsize');
+    const size = statusItem(page, 'tabsize');
     await type('new.go', 'a');
     await expect.poll(() => ws.read('new.go')).toMatch(/^\ta\n/);
     await expect(size).toHaveText('Tab size: 4');
