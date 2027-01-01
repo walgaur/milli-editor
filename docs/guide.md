@@ -43,6 +43,8 @@ Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a te
 
 **Autosave** (Settings → Editor, on by default): **After a delay** saves a file a moment after you stop typing (1 second; **Autosave delay** changes it), **When focus leaves** saves it when you switch to another file, tab or window, and **Off** leaves saving to <kbd>Ctrl</kbd>+<kbd>S</kbd> (Run saves too). With either of the first two, hiding the tab or switching windows saves at once. A file that changed or was deleted on disk meanwhile isn't saved by itself: the notice above the editor asks what to keep.
 
+**Closing several files, or switching folders,** asks about every unsaved file first. **Cancel** closes none of them, and a folder that can't be opened leaves everything as it was.
+
 **When Milli can't be reached** (it was stopped, or the network dropped): test cases, STDIN texts, the drawing board, settings and files with autosave on are saved as soon as it answers again. Leaving or reloading the page before that asks first.
 
 **Changed outside Milli** (git, a terminal, another editor): an open file shows what's on disk now, also after its folder was deleted and came back. With unsaved edits your text stays, and Milli asks before it saves over the other version. A file that's gone keeps its text here; **Save** makes it again, with its folder.

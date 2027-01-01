@@ -5,10 +5,12 @@ import { basename, dirname, displayPath, isWithin, joinPath, replacePrefix } fro
 import { absolutePath, showToast, store, type TreeState } from './appState';
 import { getContent } from './documents';
 import { fileDeleted, fileMoved } from './files';
+import { flushPending, workHeldUp } from './flush';
+import { whileFolderOpens } from './folderOpening';
 import { copyLanguageOverrides, moveRootOverrides } from './overrides';
-import { askReplaceFiles } from './prompts';
+import { askLoseUnsaved, askReplaceFiles } from './prompts';
 import { restoreOpenFiles, switchingFolders } from './reopen';
-import { closeAllTabs, discardTabsWithin, isUnsaved, openFile, renameTabs, saveFile } from './tabs';
+import { discardTabsWithin, isUnsaved, openFile, readyToClose, renameTabs, saveFile } from './tabs';
 import { flushCaseSaves, resetCases } from './testcases';
 
 function setTree(fn: (tree: TreeState) => TreeState): void {
@@ -226,22 +228,35 @@ export async function deleteEntry(path: string): Promise<void> {
 }
 
 /**
- * Switches to another folder: closes all tabs (prompting for unsaved ones), then opens it.
- * Returns false if the user cancelled.
+ * Opens another folder in place of this one: asks about unsaved work, saves, and closes the
+ * tabs only once the other folder is open. A Cancel (false), or a folder that can't be
+ * opened (it throws), leaves everything as it was.
  */
-export function openFolder(absPath: string): Promise<boolean> {
+function switchTo(open: () => Promise<Workspace>): Promise<boolean> {
   return switchingFolders(async () => {
-    if (!(await closeAllTabs())) return false;
+    await flushPending();
+    if (workHeldUp() && !(await askLoseUnsaved())) return false;
+    if (!(await readyToClose(store.get().tabs.map((t) => t.path)))) return false;
     await flushCaseSaves();
-    const ws = await api.openWorkspace(absPath);
+    const ws = await whileFolderOpens(async () => {
+      const next = await open();
+      // First: a closing tab saves its cases, and that would be into the new folder.
+      if (store.get().workspace?.root !== next.root) resetCases();
+      discardTabsWithin('');
+      return next;
+    });
     await setWorkspace(ws);
     return true;
   });
 }
 
+/** Switches to another folder. Returns false if the user cancelled. */
+export function openFolder(absPath: string): Promise<boolean> {
+  return switchTo(() => api.openWorkspace(absPath));
+}
+
 /**
- * Switches to temporary files (deleted when milli stops). From a folder this closes all
- * tabs first (prompting for unsaved ones); returns false if the user cancelled.
+ * Switches to temporary files (deleted when milli stops). Returns false if the user cancelled.
  */
 export async function useTemporaryFiles(): Promise<boolean> {
   const current = store.get().workspace;
@@ -251,12 +266,7 @@ export async function useTemporaryFiles(): Promise<boolean> {
     store.set({ workspace: ws });
     return true;
   }
-  return switchingFolders(async () => {
-    if (!(await closeAllTabs())) return false;
-    await flushCaseSaves();
-    await setWorkspace(await api.useTemporaryWorkspace());
-    return true;
-  });
+  return switchTo(() => api.useTemporaryWorkspace());
 }
 
 /**

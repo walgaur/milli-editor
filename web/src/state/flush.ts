@@ -23,11 +23,15 @@ export function flushPending(): Promise<void> {
     .catch(() => {});
 }
 
+/** Test cases, STDIN texts or a drawing that couldn't be saved (a save failed, or one is too long). */
+export function workHeldUp(): boolean {
+  return casesHeldUp() || stdinHeldUp() || boardHeldUp();
+}
+
 /**
- * Whether leaving the page now would lose work: files with unsaved edits, or test cases, STDIN
- * texts or a drawing that couldn't be saved. What's only waiting for its debounce doesn't
+ * Whether leaving the page now would lose work: files with unsaved edits, or what's held up. What's only waiting for its debounce doesn't
  * count (flushPending sends it), so ask before flushing, or once that's done.
  */
 export function wouldLoseWork(): boolean {
-  return hasUnsavedTabs() || casesHeldUp() || stdinHeldUp() || boardHeldUp();
+  return hasUnsavedTabs() || workHeldUp();
 }

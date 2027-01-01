@@ -8,12 +8,15 @@ export interface Prompts {
   saveChanges(fileName: string): Promise<SaveChoice>;
   /** Replace files that already exist in a folder (their paths)? */
   replaceFiles(paths: string[]): Promise<boolean>;
+  /** Switch folders although test cases, STDIN texts or the drawing couldn't be saved? */
+  loseUnsaved(): Promise<boolean>;
 }
 
 // Until the page registers its dialogs, nothing is changed without asking.
 let prompts: Prompts = {
   saveChanges: async () => 'cancel',
   replaceFiles: async () => false,
+  loseUnsaved: async () => false,
 };
 
 export function setPrompts(p: Prompts): void {
@@ -26,4 +29,8 @@ export function askSaveChanges(fileName: string): Promise<SaveChoice> {
 
 export function askReplaceFiles(paths: string[]): Promise<boolean> {
   return prompts.replaceFiles(paths);
+}
+
+export function askLoseUnsaved(): Promise<boolean> {
+  return prompts.loseUnsaved();
 }

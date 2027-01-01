@@ -74,7 +74,21 @@ async function confirmReplace(paths: string[]): Promise<boolean> {
   return choice === 'replace';
 }
 
+/** Switching folders while something other than files couldn't be saved. */
+async function confirmLose(): Promise<boolean> {
+  const choice = await confirmDialog<'switch' | 'cancel'>({
+    title: 'Switch folders with unsaved changes?',
+    message: 'Test cases, STDIN or the board couldn’t be saved (a text is over 16 KB, or saving failed). These changes are lost.',
+    buttons: [
+      { label: 'Switch', value: 'switch', kind: 'danger' },
+      { label: 'Cancel', value: 'cancel' },
+    ],
+    cancelValue: 'cancel',
+  });
+  return choice === 'switch';
+}
+
 /** Lets state ask its questions with these dialogs (once, as the page starts). */
 export function installPrompts(): void {
-  setPrompts({ saveChanges: confirmUnsaved, replaceFiles: confirmReplace });
+  setPrompts({ saveChanges: confirmUnsaved, replaceFiles: confirmReplace, loseUnsaved: confirmLose });
 }

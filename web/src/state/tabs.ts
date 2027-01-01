@@ -14,6 +14,7 @@ import {
   setEditedContent,
 } from './documents';
 import { fileClosed } from './files';
+import { folderOpening } from './folderOpening';
 import { highlightLanguageId } from './languages';
 import { askSaveChanges } from './prompts';
 
@@ -111,6 +112,8 @@ export function saveFile(path: string, force = false): Promise<boolean> {
 }
 
 async function saveNow(path: string, force: boolean): Promise<boolean> {
+  const opening = folderOpening();
+  if (opening) await opening; // closed then, or still this folder's
   const tab = getTab(path);
   if (tab?.status !== 'ready') return false;
   const content = getContent(path) ?? '';
@@ -161,16 +164,38 @@ function removeTab(path: string): void {
 
 /** Closes a tab, asking Save / Don't Save / Cancel for unsaved changes. Returns false if cancelled. */
 export async function closeTab(path: string): Promise<boolean> {
-  const tab = getTab(path);
-  if (!tab) return true;
-  if (isUnsaved(tab) && tab.status === 'ready') {
-    activateTab(path);
-    const choice = await askSaveChanges(basename(path));
-    if (choice === 'cancel') return false;
-    if (choice === 'save' && !(await saveFile(path))) return false;
+  return closeTabs([path]);
+}
+
+/**
+ * Asks about every unsaved tab of these, then saves the ones to save. Returns false on a
+ * Cancel (nothing was saved then) or when a save failed. Nothing is closed here.
+ */
+export async function readyToClose(paths: string[]): Promise<boolean> {
+  const discard = new Set<string>();
+  const unsaved = (path: string): boolean => {
+    const tab = getTab(path);
+    return tab?.status === 'ready' && isUnsaved(tab) && !discard.has(path);
+  };
+  // Again after the saves: more may have been typed meanwhile.
+  for (;;) {
+    await Promise.all(paths.map((p) => saving.get(p)));
+    if (!paths.some(unsaved)) return true;
+    const save: string[] = [];
+    for (const path of paths) {
+      if (!unsaved(path)) continue;
+      activateTab(path);
+      const choice = await askSaveChanges(basename(path));
+      if (choice === 'cancel') return false;
+      if (choice === 'save') save.push(path);
+      else discard.add(path);
+    }
+    for (const path of save) {
+      if (!unsaved(path) || (await saveFile(path))) continue; // autosaved meanwhile, or saved now
+      activateTab(path);
+      return false;
+    }
   }
-  removeTab(path);
-  return true;
 }
 
 /** Closes every tab, prompting for unsaved ones. Returns false if the user cancelled. */
@@ -178,15 +203,14 @@ export function closeAllTabs(): Promise<boolean> {
   return closeTabs(store.get().tabs.map((t) => t.path));
 }
 
-/** Closes these tabs one by one, prompting for unsaved ones; a Cancel stops there (false). */
+/** Closes these tabs, prompting for unsaved ones first; a Cancel closes none (false). */
 export async function closeTabs(paths: string[]): Promise<boolean> {
-  for (const path of paths) {
-    if (!(await closeTab(path))) return false;
-  }
+  if (!(await readyToClose(paths))) return false;
+  for (const path of paths) if (getTab(path)) removeTab(path);
   return true;
 }
 
-/** Closes tabs at or under `path` without prompting (after the user confirmed a delete). */
+/** Closes tabs at or under `path` ("" = all) without prompting: the person was asked already. */
 export function discardTabsWithin(path: string): void {
   for (const tab of store.get().tabs) {
     if (isWithin(tab.path, path)) removeTab(tab.path);

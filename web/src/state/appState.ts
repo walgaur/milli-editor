@@ -110,6 +110,8 @@ export interface ToastAction {
 export interface AppState {
   /** Signed out (or never signed in): the page stops talking to the server. */
   signedOut: boolean;
+  /** Another folder is being opened: the tabs here are about to close, so nothing can be typed. */
+  folderOpening: boolean;
   workspace: Workspace | null;
   languages: Language[];
   settings: Settings;
@@ -153,6 +155,7 @@ export const DEFAULT_LAYOUT: Layout = {
 
 export const store = new Store<AppState>({
   signedOut: false,
+  folderOpening: false,
   workspace: null,
   languages: [],
   settings: defaultSettings(),

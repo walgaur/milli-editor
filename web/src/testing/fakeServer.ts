@@ -1,7 +1,7 @@
 // A stand-in for the server's files, for tests of the code that keeps your text: it answers
-// like /fs/file, /cases and /stdin do, and any call can be held back (to let something else happen first) or
-// made to fail. Use it in vi.mock('../api/client').
-import type { FileContent, FileVersion, SaveFileRequest, SaveStdin, TestCase, TestCases } from '../api/types';
+// like /fs/file, /cases, /stdin and /workspace do, and any call can be held back (to let
+// something else happen first) or made to fail. Use it in vi.mock('../api/client').
+import type { FileContent, FileVersion, SaveFileRequest, SaveStdin, TestCase, TestCases, Workspace } from '../api/types';
 
 type Client = typeof import('../api/client');
 
@@ -10,6 +10,8 @@ export class FakeServer {
   files = new Map<string, string>();
   cases = new Map<string, TestCase[]>();
   stdin = new Map<string, string>();
+  /** Other folders that can be opened, with their files: opening one puts them in `files`. */
+  folders = new Map<string, Map<string, string>>();
   /** Nothing gets through: every call fails as it does when Milli can't be reached. */
   down = false;
   private readonly held = new Map<string, Promise<void>>();
@@ -73,6 +75,15 @@ export class FakeServer {
       getStdin: () => answer('getStdin', () => ({ texts: Object.fromEntries(this.stdin) })),
       saveStdin: ({ path, text }: SaveStdin) => answer('saveStdin', () => void this.stdin.set(path, text)),
       patchState: () => answer('patchState', () => undefined),
+      openWorkspace: (root: string) =>
+        answer('openWorkspace', (): Workspace => {
+          const files = this.folders.get(root);
+          if (!files) throw new real.ApiError(404, 'not_found', `${root}: no such folder`);
+          this.files = files;
+          this.cases = new Map();
+          this.stdin = new Map(); // each folder has its own
+          return { root, name: root, sep: '/', temporary: false, prompt: false, missing: '', home: '/h', recent: [] };
+        }),
       getTree: async () => ({ path: '', entries: [] }),
     };
   }

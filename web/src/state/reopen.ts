@@ -94,11 +94,11 @@ export async function flushOpenFiles(): Promise<void> {
 }
 
 /**
- * Runs a switch to another folder: the tabs it closes stay remembered for the folder
- * being left. Whatever happens (a Cancel too), what's open then is saved for the folder open then.
+ * Runs a switch to another folder, once what's open is saved: the tabs it closes stay
+ * remembered for the folder being left. Whatever happens (a Cancel too), what's open then is saved for the folder open then.
  */
 export async function switchingFolders<T>(run: () => Promise<T>): Promise<T> {
-  void flushOpenFiles();
+  await flushOpenFiles();
   switching = true;
   try {
     return await run();

@@ -12,6 +12,7 @@ import { isWithin, replacePrefix } from '../util/paths';
 import { overTestLimit } from '../util/size';
 import { showToast } from './appState';
 import { onFileClosed, onFileDeleted, onFileMoved } from './files';
+import { folderOpening } from './folderOpening';
 import { stdinOf } from './stdin';
 
 export type OutputSegment = { stream: Exclude<OutputStream, 'compile'>; data: string };
@@ -398,10 +399,12 @@ function scheduleSave(path: string): void {
 async function save(path: string): Promise<void> {
   pendingSaves.delete(path);
   // One save of a file at a time: the next starts from the version this one saved.
-  for (let busy = savesInFlight.get(path); busy; busy = savesInFlight.get(path)) await busy;
+  // None while another folder opens: it could land in that one.
+  const busy = (): Promise<void> | null => savesInFlight.get(path) ?? folderOpening();
+  for (let wait = busy(); wait; wait = busy()) await wait;
   const entry = ready(path);
   // Too large: kept here until it fits. A notice: kept here until the person picks.
-  if (!entry || entry.tooLarge.size > 0 || entry.notice) return;
+  if (!entry?.unsaved || entry.tooLarge.size > 0 || entry.notice) return;
   const done = send(path, entry);
   savesInFlight.set(path, done);
   try {
@@ -443,17 +446,20 @@ export function casesHeldUp(): boolean {
 }
 
 /**
- * Saves every edit that isn't saved yet: before closing a tab, renaming or switching folders,
- * and when Milli can be reached again after a save failed.
+ * Saves every edit that isn't saved yet, and waits for the saves on their way: before closing a
+ * tab, renaming or switching folders, and when Milli can be reached again after a save failed.
  */
 export async function flushCaseSaves(prefix?: string): Promise<void> {
-  const paths = [...files].filter(([p, e]) => e.unsaved && (prefix === undefined || isWithin(p, prefix))).map(([p]) => p);
-  await Promise.all(
-    paths.map((p) => {
+  const wanted = (p: string): boolean => prefix === undefined || isWithin(p, prefix);
+  const sent = [...savesInFlight].filter(([p]) => wanted(p)).map(([, done]) => done);
+  const paths = [...files].filter(([p, e]) => e.unsaved && wanted(p)).map(([p]) => p);
+  await Promise.all([
+    ...sent,
+    ...paths.map((p) => {
       clearTimeout(pendingSaves.get(p));
       return save(p);
     }),
-  );
+  ]);
 }
 
 /**

@@ -56,6 +56,17 @@ function buildShell(root: HTMLElement): void {
   mountSettingsModal();
   mountOpenFolderDialog();
   mountToast(root);
+
+  // Nothing typed while another folder opens could be saved.
+  let focused: Element | null = null;
+  store.select(
+    (s) => s.folderOpening,
+    (on) => {
+      if (on) focused = document.activeElement;
+      main.inert = on;
+      if (!on && focused instanceof HTMLElement && main.contains(focused)) focused.focus();
+    },
+  );
 }
 
 /** One dispatcher for every configurable shortcut (Settings → Keyboard shortcuts). */
