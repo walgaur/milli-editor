@@ -10,6 +10,8 @@ export type CloseReason = 'escape' | 'outside' | 'window' | 'code';
 export interface FloatingOptions {
   /** The button it belongs to: marked expanded while open, and given focus back on Escape. */
   anchor?: HTMLElement;
+  /** What belongs to it on the page: a press on it doesn't close it either. */
+  within?: HTMLElement;
   /** Close when the window resizes or loses focus, and when anything scrolls (menus). */
   closeOnWindowChange?: boolean;
   /** Puts it in place: as it opens, and again whenever the window resizes (panels). */
@@ -29,7 +31,7 @@ export interface Floating {
 
 /** Shows `el` over the page (appended to the body) until it's closed. */
 export function openFloating(el: HTMLElement, opts: FloatingOptions = {}): Floating {
-  const { anchor } = opts;
+  const { anchor, within } = opts;
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   let open = true;
 
@@ -55,7 +57,7 @@ export function openFloating(el: HTMLElement, opts: FloatingOptions = {}): Float
   };
   const onPointer = (e: PointerEvent): void => {
     const target = e.target as Node;
-    if (!el.contains(target) && !anchor?.contains(target)) close('outside');
+    if (!el.contains(target) && !anchor?.contains(target) && !within?.contains(target)) close('outside');
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {
@@ -103,7 +105,7 @@ export function placeNear(el: HTMLElement, anchor: HTMLElement, side: 'above' | 
   const a = anchor.getBoundingClientRect();
   for (const p of ['left', 'right', 'top', 'bottom'] as const) el.style[p] = '';
   if (align === 'start') el.style.left = `${Math.max(8, Math.min(a.left, window.innerWidth - el.offsetWidth - 8))}px`;
-  else el.style.right = `${Math.max(8, window.innerWidth - a.right)}px`;
+  else el.style.right = `${Math.max(8, Math.min(window.innerWidth - a.right, window.innerWidth - el.offsetWidth - 8))}px`;
   if (side === 'below') el.style.top = `${a.bottom + gap}px`;
   else el.style.bottom = `${window.innerHeight - a.top + gap}px`;
 }

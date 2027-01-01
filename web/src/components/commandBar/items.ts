@@ -16,6 +16,8 @@ import { ACCENT_PRESETS, AUTO_SAVES, EDITOR_ENGINES, engineName, TERMINAL_THEMES
 import { tabSizeChoices } from '../../state/tabSize';
 import { openFile } from '../../state/tabs';
 import { newTab, showOrHideTerminal } from '../../state/terminal';
+import { type Clock, parseLength, readClock, resetClock, startTimerOf, timer, toggleClock } from '../../state/timer';
+import { formatClock } from '../../util/format';
 import { basename, dirname } from '../../util/paths';
 import { colorThemeMenu } from '../colorThemes';
 import { showChanges } from '../diffView';
@@ -327,7 +329,7 @@ export const ITEMS: Item[] = [
   ).map(([label, tab, keywords]): Item => ({ kind: 'action', label, tab: 'Settings', keywords, run: () => openSettings(tab) })),
 ];
 
-/** Things to do: run, new scratch files, the terminal, the board, Files, Show Changes. */
+/** Things to do: run, new scratch files, the terminal, the board, Files, the stopwatch and timer, Show Changes. */
 export function actionItems(): Item[] {
   const action = (label: string, keywords: string, run: () => void): Item => ({
     kind: 'action',
@@ -353,6 +355,14 @@ export function actionItems(): Item[] {
     action('New terminal', 'shell tab', () => void newTab()),
     action('Show or hide the board', 'draw drawing sketch whiteboard excalidraw pen diagram', toggleBoard),
     action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
+    ...(['stopwatch', 'timer'] as Clock[]).flatMap((clock) => {
+      const { running, started } = readClock(timer(), clock);
+      const keywords = clock === 'timer' ? 'countdown time clock length' : 'time clock';
+      return [
+        action(`${running ? 'Pause' : started ? 'Resume' : 'Start'} the ${clock}`, keywords, () => toggleClock(clock)),
+        ...(started ? [action(`Reset the ${clock}`, keywords, () => resetClock(clock))] : []),
+      ];
+    }),
     action('About Milli', 'version build author license website report problem bug issues', () => openSettings('general')),
     action(SETTINGS.orphanCases.label, SETTINGS.orphanCases.keywords, () => openSettings('running')),
     action(`${quickLabel(SETTINGS.shell)}…`, SETTINGS.shell.keywords, () => openSettings('terminal')),
@@ -361,6 +371,14 @@ export function actionItems(): Item[] {
   if (path && canShowChanges(path))
     items.push(action(`Show Changes of ${basename(path)}`, 'git diff compare commit', () => showChanges(path)));
   return items;
+}
+
+/** "timer 25", "timer 1:30": starts the timer with that length. Null for anything else. */
+export function timerItem(query: string): Item | null {
+  const ms = parseLength(/^(?:timer|countdown)\s+(.*)$/i.exec(query)?.[1] ?? '');
+  return ms
+    ? { kind: 'action', label: `Timer: ${formatClock(ms)}`, tab: 'starts now', keywords: query, run: () => startTimerOf(ms) }
+    : null;
 }
 
 /** Files of the open folder, as items that open them (only while searching). */

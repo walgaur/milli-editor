@@ -89,9 +89,7 @@ export function applyServerState(state: State): void {
     recentFiles: { ...(state.recentFiles ?? {}) },
     expandedFolders: { ...(state.expandedFolders ?? {}) },
     openFiles: { ...(state.openFiles ?? {}) },
-    timer: state.timer?.mode
-      ? { ...DEFAULT_TIMER, ...state.timer, duration: state.timer.duration || DEFAULT_TIMER.duration }
-      : { ...DEFAULT_TIMER },
+    timer: { ...DEFAULT_TIMER, ...state.timer, length: state.timer?.length || DEFAULT_TIMER.length },
   });
   applyTerminalLayout(state.terminal);
   applyBoardLayout(state.board);

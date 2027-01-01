@@ -1,410 +1,372 @@
-// The timer in the top bar: a stopwatch or hourglass icon; once started, a small progress
-// ring and the time. Clicking it opens a panel: stopwatch or countdown, a dial (the time in
-// a ring: a countdown's drains, a stopwatch's goes round once a minute), Start/Pause and
-// Reset. A reset countdown shows its length as hh:mm:ss, each part editable, with a few
-// common lengths to pick. When a countdown ends it says "Time's up" and keeps counting how
-// far over, in red.
-import type { Timer } from '../api/types';
-import { showToast, store } from '../state/appState';
-import { bindingFor, formatCombo } from '../state/keybindings';
+// The stopwatch and the timer in the top bar: one icon at rest, whichever was used last. Once
+// started the time stands beside it. Pressing the icon then pauses or goes on, pressing the
+// time opens the panel: a switch between the two, the time, Reset and Start or Pause, and for
+// the timer how far it is and its length. A timer that's over says "Time's up" and counts on.
+import { dismissToast, showToast, store } from '../state/appState';
+import { withShortcut } from '../state/keybindings';
 import {
-  canStart,
-  isIdle,
-  isRunning,
-  pauseTimer,
-  resetTimer,
-  setCountdownLength,
-  setTimerMode,
-  shown,
-  splitTime,
-  startTimer,
+  addFiveMinutes,
+  type Clock,
+  lengthText,
+  look,
+  parseLength,
+  type Reading,
+  readClock,
+  resetClock,
+  setLength,
+  setPanelClock,
+  startClock,
   timer,
-  timerText,
+  toggleClock,
 } from '../state/timer';
-import { h } from '../util/dom';
+import { arrowKeys, h } from '../util/dom';
 import { type Floating, openFloating, placeNear } from '../util/floating';
-import { type IconSize, icon } from '../util/icons';
+import { formatClock } from '../util/format';
+import { type IconName, icon } from '../util/icons';
 
 const TICK_MS = 250;
-const modeIcon = (mode: Timer['mode'], size: IconSize = 15): SVGElement => icon(mode === 'countdown' ? 'hourglass' : 'stopwatch', size);
-
-/** Common countdown lengths, in minutes. */
-const PRESETS = [15, 30, 60, 120];
-
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
 
-/** How full a ring is (0–1) for `left` of a `unit`, full on the unit's last instant. */
-const leftOf = (left: number, unit: number): number => (((left - 1) % unit) + 1) / unit;
+/** The timer's lengths to pick from, in minutes. */
+const LENGTHS = [15, 30, 45, 60];
 
-/**
- * How full each of the dial's rings is (0–1, or null: not shown), outside in. A stopwatch: one
- * ring, its second hand. A countdown: the whole of it, then the hour (only if it's longer than
- * one) and the minute it's in.
- */
-function dialRings(t: Timer, now: number): (number | null)[] {
-  const value = shown(t, now);
-  if (t.mode === 'stopwatch') return [isIdle(t) ? 0 : (value % MINUTE) / MINUTE, null, null];
-  const hours = t.duration > HOUR;
-  if (isIdle(t) || value <= 0 || t.duration <= 0) return [1, hours ? 1 : null, 1];
-  return [value / t.duration, hours ? leftOf(value, HOUR) : null, leftOf(value, MINUTE)];
-}
+const CLOCKS: { id: Clock; name: string; icon: IconName }[] = [
+  { id: 'stopwatch', name: 'Stopwatch', icon: 'stopwatch' },
+  { id: 'timer', name: 'Timer', icon: 'hourglass' },
+];
+const nameOf = (clock: Clock): string => (clock === 'timer' ? 'Timer' : 'Stopwatch');
 
-interface Rings {
-  el: SVGSVGElement;
-  /** How full each ring is (0–1), or null to hide it. */
-  set(fractions: (number | null)[]): void;
-}
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
+/** What pressing start or pause does now. */
+const verb = (r: Reading): string => (r.running ? 'Pause' : r.started ? 'Resume' : 'Start');
 
 /**
- * Progress rings, one inside the other: each a faint track and an arc from the top, clockwise.
- * Radius and width are in 1/100s of the whole.
+ * The sand in the hourglass, as a path: what's left above, what has gone by below. `part` is
+ * how much has gone, 0 to 1.
  */
-function rings(className: string, specs: { r: number; width: number }[]): Rings {
-  const el = document.createElementNS(SVG_NS, 'svg');
-  el.setAttribute('viewBox', '0 0 100 100');
-  el.setAttribute('class', `timer-ring ${className}`);
-  el.setAttribute('aria-hidden', 'true');
-  const circle = (g: SVGGElement, cls: string, r: number, width: number): SVGCircleElement => {
-    const c = document.createElementNS(SVG_NS, 'circle');
-    c.setAttribute('class', cls);
-    c.setAttribute('cx', '50');
-    c.setAttribute('cy', '50');
-    c.setAttribute('r', String(r));
-    c.setAttribute('stroke-width', String(width));
-    g.append(c);
-    return c;
+function sand(part: number): string {
+  // Half the glass's width at a height of its upper bulb.
+  const half = (y: number): number => (y < 3.3 ? 4 : y < 5.3 ? 4 - (y - 3.3) * 0.45 : Math.max(0, 7.5 - y) * 1.41);
+  const heap = (top: number, ends: number[], lower: boolean): string => {
+    const rows = [top, ...ends.filter((y) => y > top)].map((y) => [half(lower ? 15 - y : y), y]);
+    const point = (x: number, y: number): string => `${x.toFixed(2)} ${y.toFixed(2)}`;
+    const right = rows.map(([w, y]) => point(7.5 + w, y));
+    const left = rows.reverse().map(([w, y]) => point(7.5 - w, y));
+    return `M${[...right, ...left].join('L')}z`;
   };
-  const parts = specs.map(({ r, width }, i) => {
-    const g = document.createElementNS(SVG_NS, 'g');
-    g.setAttribute('class', `timer-ring-${i}`);
-    el.append(g);
-    circle(g, 'timer-ring-track', r, width);
-    const arc = circle(g, 'timer-ring-arc', r, width);
-    arc.setAttribute('pathLength', '100');
-    arc.setAttribute('stroke-dasharray', '100 100');
-    arc.setAttribute('transform', 'rotate(-90 50 50)');
-    return { g, arc, drawn: '' };
-  });
-  return {
-    el,
-    set(fractions) {
-      parts.forEach((p, i) => {
-        const f = fractions[i] ?? null;
-        p.g.style.display = f === null ? 'none' : '';
-        const offset = f === null ? '' : (100 * (1 - Math.min(1, Math.max(0, f)))).toFixed(2);
-        if (f === null || offset === p.drawn) return;
-        p.drawn = offset;
-        p.arc.setAttribute('stroke-dashoffset', offset);
-        // Empty: no arc at all (its round end would still show as a dot).
-        p.arc.style.visibility = f > 0 ? '' : 'hidden';
-      });
-    },
-  };
+  const above = part < 1 ? heap(3 + part * 4.5, [3.3, 5.3, 7.5], false) : '';
+  return above + (part > 0 ? heap(13.5 - part * 4.5, [9.7, 11.7, 13.5], true) : '');
 }
 
-/** The word under the dial's time. */
-function captionFor(t: Timer, over: boolean): string {
-  if (over) return "Time's up";
-  if (isIdle(t)) return 'Ready';
-  if (!isRunning(t)) return 'Paused';
-  return t.mode === 'countdown' ? 'Remaining' : 'Elapsed';
-}
-
-/** A clock text as digits and separators, so the separators can be styled apart. */
+/** A time as digits and colons, so the colons can be fainter. */
 function clockParts(text: string): Node[] {
-  return text.split(/(:)/).map((part) => (part === ':' ? h('span', { class: 'timer-sep', text: ':' }) : document.createTextNode(part)));
+  return text.split(/(:)/).map((part) => (part === ':' ? h('span', { class: 'timer-colon', text: ':' }) : document.createTextNode(part)));
 }
 
-export function timerButton(): HTMLElement {
-  const iconSlot = h('span', { class: 'timer-icon' });
-  const miniRing = rings('timer-ring-mini', [{ r: 42, width: 16 }]);
-  const time = h('span', { class: 'timer-time' });
-  const button = h(
+export function timerChip(): HTMLElement {
+  // --- In the bar ---
+  const watchIcon = icon('stopwatch');
+  const hand = watchIcon.querySelector('.stopwatch-hand');
+  const glassIcon = icon('hourglass');
+  const sandPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  sandPath.setAttribute('class', 'timer-sand');
+  glassIcon.prepend(sandPath);
+  const mark = h('span', { class: 'timer-mark' }, [watchIcon, glassIcon]);
+  /** In the icon's place while the pointer is on it, or while paused: what a press does. */
+  const act = h('span', { class: 'timer-act' });
+  const toggle = h(
     'button',
     {
-      class: 'timer-btn',
-      attrs: { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
-      on: { click: () => (panel ? closePanel() : openPanel()) },
+      class: 'timer-toggle',
+      attrs: { type: 'button' },
+      on: { click: () => (chip.classList.contains('started') ? toggleShown() : flipPanel()) },
     },
-    [iconSlot, time],
+    [mark, act],
   );
+  const time = h('button', {
+    class: 'timer-time',
+    attrs: { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
+    on: { click: () => flipPanel() },
+  });
+  const chip = h('div', { class: 'timer' }, [toggle, time]);
+  const toggleShown = (): void => toggleClock(timer().shown);
 
   // --- The panel (built once, opened and closed) ---
-  const modeTabs = (['stopwatch', 'countdown'] as const).map((mode) =>
-    h(
-      'button',
-      {
-        class: 'segment timer-mode',
-        attrs: { type: 'button', role: 'tab' },
-        on: { click: () => setTimerMode(mode) },
-      },
-      [modeIcon(mode, 13), h('span', { text: mode === 'stopwatch' ? 'Stopwatch' : 'Countdown' })],
-    ),
-  );
-  const faceText = h('span', { class: 'timer-face-text' });
-  const caption = h('span', { class: 'timer-caption' });
-  // Outside in: the whole time, the hour, the minute (dialRings).
-  const dialRing = rings('timer-ring-dial', [
-    { r: 48.5, width: 3 },
-    { r: 43.5, width: 2.2 },
-    { r: 39, width: 2.2 },
-  ]);
-
-  // A reset countdown's length: hh:mm:ss, each part typed or stepped with the arrow keys.
-  const fields = (['Hours', 'Minutes', 'Seconds'] as const).map((label, i) => ({
-    max: i === 0 ? 99 : 59,
-    input: h('input', {
-      class: 'timer-field',
-      attrs: { type: 'text', inputmode: 'numeric', maxlength: '2', autocomplete: 'off', spellcheck: 'false', 'aria-label': label },
-    }),
-  }));
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  const fieldValue = (i: number): number => {
-    const n = Number(fields[i].input.value.replace(/\D/g, '') || '0');
-    return Math.min(n, fields[i].max);
-  };
-  const commitFields = (): void => {
-    const [hh, mm, ss] = [0, 1, 2].map(fieldValue);
-    setCountdownLength(((hh * 60 + mm) * 60 + ss) * 1000);
-    // Show what was kept (e.g. 77 minutes is 59).
-    splitTime(timer().duration).forEach((n, i) => (fields[i].input.value = pad(n)));
-    render();
-  };
-  const focusField = (i: number): void => {
-    const f = fields[Math.max(0, Math.min(2, i))].input;
-    f.focus();
-    f.select();
-  };
-  fields.forEach(({ input, max }, i) => {
-    // Clicking a part selects it, so typing replaces it.
-    input.addEventListener('focus', () => input.select());
-    input.addEventListener('click', () => input.select());
-    input.addEventListener('blur', commitFields);
-    input.addEventListener('input', () => {
-      input.value = input.value.replace(/\D/g, '').slice(0, 2);
-      if (input.value.length === 2) {
-        commitFields();
-        if (i < 2) focusField(i + 1);
-        else input.select();
-      }
-    });
-    input.addEventListener('keydown', (e) => {
-      const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
-      const atEnd = input.selectionStart === input.value.length;
-      if (/^\d$/.test(e.key) && input.value.length >= 2 && input.selectionStart === input.selectionEnd) {
-        input.value = ''; // typing into a full part starts it over
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        const step = e.key === 'ArrowUp' ? 1 : -1;
-        input.value = pad((fieldValue(i) + step + max + 1) % (max + 1));
-        commitFields();
-        input.select();
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        commitFields();
-        startTimer();
-      } else if ((e.key === 'ArrowLeft' && atStart) || (e.key === 'Backspace' && input.value === '')) {
-        if (i > 0) {
-          e.preventDefault();
-          focusField(i - 1);
-        }
-      } else if ((e.key === 'ArrowRight' && atEnd) || e.key === ':') {
-        e.preventDefault();
-        if (i < 2) focusField(i + 1);
-      }
-    });
-  });
-  const part = (i: number, unit: string): HTMLElement =>
-    h('label', { class: 'timer-part' }, [fields[i].input, h('span', { class: 'timer-unit', text: unit })]);
-  const fieldRow = h('div', { class: 'timer-fields' }, [
-    part(0, 'hr'),
-    h('span', { class: 'timer-sep', text: ':' }),
-    part(1, 'min'),
-    h('span', { class: 'timer-sep', text: ':' }),
-    part(2, 'sec'),
-  ]);
-  const face = h('div', { class: 'timer-face' }, [dialRing.el, h('div', { class: 'timer-readout' }, [faceText, caption]), fieldRow]);
-
-  const presets = PRESETS.map((min) =>
-    h('button', {
-      class: 'timer-preset',
-      text: min < 60 ? `${min}m` : `${min / 60}h`,
-      attrs: { type: 'button', title: `Count down ${min < 60 ? `${min} minutes` : `${min / 60} hour${min > 60 ? 's' : ''}`}` },
-      on: {
-        click: () => {
-          setCountdownLength(min * 60_000);
-          primary.focus({ preventScroll: true });
-        },
-      },
-    }),
-  );
-  const presetRow = h('div', { class: 'timer-presets' }, presets);
-
-  const primary = h('button', {
-    class: 'btn btn-primary timer-primary',
-    attrs: { type: 'button' },
-    on: { click: () => (isRunning(timer()) ? pauseTimer() : startTimer()) },
-  });
-  const reset = h('button', {
-    class: 'btn timer-reset',
-    text: 'Reset',
-    attrs: { type: 'button' },
-    on: { click: () => resetTimer() },
-  });
-  const panelEl = h('div', { class: 'popover timer-panel', attrs: { role: 'dialog', 'aria-label': 'Timer' } }, [
-    h('div', { class: 'segmented timer-modes', attrs: { role: 'tablist', 'aria-label': 'Timer kind' } }, modeTabs),
-    face,
-    presetRow,
-    h('div', { class: 'timer-actions' }, [primary, reset]),
-  ]);
-
-  let panel: HTMLElement | null = null;
-
+  /** The half it shows. */
+  let half: Clock = 'stopwatch';
   let floating: Floating | null = null;
 
-  function openPanel(): void {
-    panel = panelEl;
-    floating = openFloating(panelEl, {
-      anchor: button,
-      // A length being typed counts, however the panel closes.
-      beforeClose: () => {
-        if (fields.some((f) => f.input === document.activeElement)) commitFields();
-      },
-      onClose: () => {
-        cancelAnimationFrame(frame);
+  const halves = CLOCKS.map(({ id, name, icon: drawing }) => {
+    const other = h('span', { class: 'timer-other' });
+    const el = h('button', { class: 'segment', attrs: { type: 'button', role: 'tab' }, on: { click: () => turnTo(id) } }, [
+      icon(drawing),
+      h('span', { text: name }),
+      other,
+    ]);
+    return { id, el, other };
+  });
+  const switcher = h('div', { class: 'segmented timer-halves', attrs: { role: 'tablist', 'aria-label': 'Stopwatch or timer' } }, [
+    ...halves.map((x) => x.el),
+  ]);
+  arrowKeys(switcher);
+
+  const big = h('span', { class: 'timer-big', attrs: { role: 'timer' } });
+  const reset = h(
+    'button',
+    { class: 'icon-btn timer-reset', title: 'Reset', attrs: { type: 'button', 'aria-label': 'Reset' }, on: { click: () => clear() } },
+    [icon('reset')],
+  );
+  const go = h('button', { class: 'btn btn-primary timer-go', attrs: { type: 'button' }, on: { click: () => toggleClock(half) } });
+
+  const bar = h('span', { class: 'timer-bar' });
+  const gone = h('span');
+  const whole = h('span');
+  const progress = h('div', { class: 'timer-progress' }, [
+    h('div', {}, [h('div', { class: 'timer-line' }, [bar]), h('div', { class: 'timer-ends' }, [gone, whole])]),
+  ]);
+  const picks = LENGTHS.map((min) => ({
+    ms: min * MINUTE,
+    el: h('button', {
+      class: 'segment',
+      text: String(min),
+      attrs: { type: 'button', 'aria-label': `${min} minutes` },
+      on: { click: () => setLength(min * MINUTE) },
+    }),
+  }));
+  const field = h('input', {
+    attrs: {
+      type: 'text',
+      placeholder: '–',
+      maxlength: '8',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      'aria-label': 'Another length, in minutes',
+    },
+  });
+  const unit = h('span', { text: 'min' });
+  const own = h('label', { class: 'timer-own' }, [field, unit]);
+  const length = h('div', { class: 'timer-length' }, [
+    h('span', { text: 'Length' }),
+    h('div', { class: 'segmented', attrs: { role: 'group', 'aria-label': 'Length' } }, [...picks.map((p) => p.el)]),
+    own,
+  ]);
+  const timerOnly = h('div', {}, [progress, length]);
+
+  const panel = h('div', { class: 'popover timer-panel', attrs: { role: 'dialog', 'aria-label': 'Stopwatch and timer', tabindex: '-1' } }, [
+    switcher,
+    h('div', { class: 'timer-main' }, [big, h('span', { class: 'spacer' }), reset, go]),
+    timerOnly,
+  ]);
+  const focusPanel = (): void => panel.focus({ preventScroll: true });
+
+  function flipPanel(): void {
+    if (floating) {
+      floating.close();
+      return;
+    }
+    half = timer().shown;
+    setPanelClock(half);
+    floating = openFloating(panel, {
+      within: chip,
+      beforeClose: () => void takeLength(), // one being typed counts, however the panel closes
+      onClose: (reason) => {
         floating = null;
-        panel = null;
+        setPanelClock(null);
+        render();
+        // What opened it may be gone by now: the time goes with a reset.
+        if (reason === 'escape' || document.activeElement === document.body)
+          (chip.classList.contains('started') ? time : toggle).focus({ preventScroll: true });
       },
-      place,
+      place: () => placeNear(panel, chip, 'below', 'end'),
     });
     render();
-    place(); // with what render put in it
-    primary.focus({ preventScroll: true });
+    placeNear(panel, chip, 'below', 'end'); // with what render put in it
+    focusPanel();
   }
 
-  function closePanel(): void {
-    floating?.close();
+  /** Shows the other half. Only a look: what runs goes on. */
+  function turnTo(clock: Clock): void {
+    if (clock === half) return;
+    takeLength();
+    if (timerOnly.contains(document.activeElement)) focusPanel(); // it's about to go
+    half = clock;
+    setPanelClock(half);
+    look(clock);
+    render();
   }
 
-  /** Below the button, right edges lined up, kept inside the window. */
-  function place(): void {
-    placeNear(panelEl, button, 'below', 'end');
+  function clear(): void {
+    resetClock(half);
+    focusPanel(); // Reset is off now, and would take the keys with it
   }
+
+  // --- A length of your own ---
+  /** What's in the field was typed, and isn't the length yet. */
+  let typed = false;
+
+  /** Takes the length typed, if there is one. False: what's typed isn't a length. */
+  function takeLength(): boolean {
+    if (!typed) return true;
+    typed = false;
+    const ms = parseLength(field.value);
+    const empty = field.value.trim() === '';
+    if (ms) setLength(ms);
+    render();
+    return !!ms || empty;
+  }
+
+  function typing(): void {
+    typed = true;
+    field.value = field.value.replace(/[^\d:hms ]/gi, '');
+    renderLength();
+  }
+
+  field.addEventListener('input', typing);
+  field.addEventListener('focus', () => field.select());
+  field.addEventListener('blur', () => void takeLength());
+  field.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    e.stopPropagation(); // the panel's Enter would pause it again
+    if (takeLength()) startClock('timer');
+    focusPanel();
+  });
+
+  /** Enter or Space starts and pauses, Left and Right turn to the other half, a digit is a length. */
+  panel.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.target === field) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      turnTo(e.key === 'ArrowLeft' ? 'stopwatch' : 'timer');
+    } else if (e.target === panel && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      if (!e.repeat) toggleClock(half);
+    } else if (/^\d$/.test(e.key)) {
+      e.preventDefault();
+      turnTo('timer');
+      field.focus({ preventScroll: true });
+      field.value = e.key;
+      typing();
+    }
+  });
+  // After a press with the mouse the keys are the panel's again, not the button's.
+  panel.addEventListener('click', (e) => {
+    if (e.detail > 0 && e.target instanceof Element && e.target.closest('button')) focusPanel();
+  });
 
   // --- Drawing ---
-  let lastShown: number | null = null;
-  let iconMode: Timer['mode'] | 'ring' | null = null;
-  /** The time last drawn: a tick that doesn't change it draws nothing. */
-  let drawnText = '';
+  /** The times last drawn: a tick that changes none draws nothing. */
+  let drawn = '';
+  const times = (): string => `${readClock(timer(), 'stopwatch').text} ${readClock(timer(), 'timer').text}`;
 
-  /** Every tick (4 a second, to turn over close to the second): drawn when the time shown changes. */
-  function onTick(): void {
-    if (timerText(timer(), Date.now()) !== drawnText) render();
-    else drawRings();
+  function setIcon(slot: HTMLElement, name: IconName): void {
+    if (slot.dataset.icon === name) return;
+    slot.dataset.icon = name;
+    slot.replaceChildren(icon(name));
   }
 
-  /** The rings move every tick; the dial's every frame while it's open and running (glide). */
-  function drawRings(): void {
-    const fractions = dialRings(timer(), Date.now());
-    miniRing.set(fractions.slice(0, 1));
-    if (panel) dialRing.set(fractions);
-    cancelAnimationFrame(frame);
-    if (panel && isRunning(timer())) frame = requestAnimationFrame(glide);
-  }
-
-  let frame = 0;
-  function glide(): void {
-    if (!panel) return;
-    dialRing.set(dialRings(timer(), Date.now()));
-    if (isRunning(timer())) frame = requestAnimationFrame(glide);
+  function setState(el: HTMLElement, r: Reading): void {
+    el.classList.toggle('started', r.started);
+    el.classList.toggle('paused', r.started && !r.running);
+    el.classList.toggle('low', r.low);
+    el.classList.toggle('over', r.over);
   }
 
   function render(): void {
-    const t = timer();
-    const now = Date.now();
-    const value = shown(t, now);
-    const running = isRunning(t);
-    const idle = isIdle(t);
-    const countdown = t.mode === 'countdown';
-    const over = countdown && !idle && value <= 0;
-
-    // A countdown reaching zero while it runs (also after the laptop slept through it).
-    if (countdown && running && lastShown !== null && lastShown > 0 && value <= 0) timesUp();
-    lastShown = countdown && running ? value : null;
-
-    // Idle: the kind's icon. Started: a small ring of the progress.
-    const slot = idle ? t.mode : 'ring';
-    if (iconMode !== slot) {
-      iconMode = slot;
-      iconSlot.replaceChildren(idle ? modeIcon(t.mode) : miniRing.el);
+    drawn = times();
+    const { shown } = timer();
+    const r = readClock(timer(), shown);
+    const word = verb(r);
+    setState(chip, r);
+    chip.classList.toggle('open', floating !== null);
+    watchIcon.toggleAttribute('hidden', shown === 'timer');
+    glassIcon.toggleAttribute('hidden', shown !== 'timer');
+    hand?.setAttribute('transform', `rotate(${Math.floor((r.counted % MINUTE) / 1000) * 6} 7.5 8.5)`);
+    sandPath.setAttribute('d', r.started ? sand(r.part) : '');
+    setIcon(act, r.running ? 'pause' : 'play');
+    time.hidden = !r.started;
+    time.replaceChildren(...clockParts(r.text));
+    time.setAttribute('aria-label', `${nameOf(shown)}: ${r.text}`);
+    time.setAttribute('aria-expanded', String(floating !== null));
+    toggle.title = withShortcut(r.started ? word : 'Stopwatch and timer', 'toggleTimer');
+    toggle.setAttribute('aria-label', r.started ? `${word} the ${shown}` : 'Stopwatch and timer');
+    // At rest it's the one that opens the panel.
+    if (r.started) for (const name of ['aria-haspopup', 'aria-expanded']) toggle.removeAttribute(name);
+    else {
+      toggle.setAttribute('aria-haspopup', 'dialog');
+      toggle.setAttribute('aria-expanded', String(floating !== null));
     }
-    const text = timerText(t, now);
-    drawnText = text;
-    time.replaceChildren(...(idle ? [] : clockParts(text)));
-    button.classList.toggle('active', !idle);
-    button.classList.toggle('paused', !idle && !running);
-    button.classList.toggle('over', over);
-    const shortcut = formatCombo(bindingFor('toggleTimer'));
-    const kind = countdown ? 'Countdown' : 'Stopwatch';
-    button.title = idle ? `Timer${shortcut ? ` (${shortcut} starts and pauses)` : ''}` : `${kind}${running ? '' : ' (paused)'}: ${text}`;
-    button.setAttribute('aria-label', idle ? 'Timer' : button.title);
+    if (floating) renderPanel();
+  }
 
-    drawRings();
-    if (!panel) return;
-    modeTabs.forEach((tab, i) => {
-      const selected = (i === 1) === countdown;
-      tab.classList.toggle('active', selected);
-      tab.setAttribute('aria-selected', String(selected));
-      tab.disabled = !idle && !selected;
-      tab.title = !idle && !selected ? 'Reset the timer to switch' : '';
-    });
-    const editing = countdown && idle;
-    fieldRow.hidden = !editing;
-    presetRow.hidden = !editing;
-    faceText.parentElement?.toggleAttribute('hidden', editing);
-    if (editing) {
-      splitTime(t.duration).forEach((n, i) => {
-        if (document.activeElement !== fields[i].input) fields[i].input.value = pad(n);
-      });
-      presets.forEach((p, i) => p.classList.toggle('active', t.duration === PRESETS[i] * 60_000));
-    } else {
-      faceText.replaceChildren(...clockParts(text));
-      faceText.classList.toggle('long', text.replace(/\D/g, '').length > 4);
-      caption.textContent = captionFor(t, over);
+  function renderPanel(): void {
+    for (const { id, el, other } of halves) {
+      el.classList.toggle('active', id === half);
+      el.setAttribute('aria-selected', String(id === half));
+      const r = readClock(timer(), id);
+      other.textContent = id !== half && r.started ? r.text : '';
     }
-    face.classList.toggle('over', over);
-    face.classList.toggle('paused', !idle && !running);
-    face.classList.toggle('idle', idle);
-    primary.textContent = running ? 'Pause' : idle ? 'Start' : 'Resume';
-    primary.disabled = !running && !canStart(t);
-    primary.title = shortcut ? `${primary.textContent} (${shortcut})` : '';
-    reset.disabled = idle;
+    const r = readClock(timer(), half);
+    setState(panel, r);
+    big.replaceChildren(...clockParts(r.text));
+    reset.disabled = !r.started;
+    setIcon(go, r.running ? 'pause' : 'play');
+    go.title = withShortcut(verb(r), 'toggleTimer');
+    go.setAttribute('aria-label', verb(r));
+    timerOnly.hidden = half !== 'timer';
+    bar.style.transform = `scaleX(${r.part.toFixed(4)})`;
+    gone.textContent = formatClock(r.counted);
+    whole.textContent = formatClock(timer().length);
+    renderLength();
+  }
+
+  function renderLength(): void {
+    const ms = timer().length;
+    const picked = picks.some((p) => p.ms === ms);
+    for (const p of picks) {
+      p.el.classList.toggle('active', p.ms === ms);
+      p.el.setAttribute('aria-pressed', String(p.ms === ms));
+    }
+    if (!typed) field.value = picked ? '' : lengthText(ms);
+    own.classList.toggle('active', !picked && !typed);
+    unit.hidden = /[:hs]/i.test(field.value);
+  }
+
+  // --- Time's up ---
+  /** Whether the timer was over at the last look. */
+  let wasOver = true;
+  let note: number | null = null;
+
+  /** Every tick (4 a second, to turn over close to the second). */
+  function onTick(): void {
+    if (times() !== drawn) render();
+    const { over } = readClock(timer(), 'timer');
+    if (over && !wasOver) timesUp();
+    wasOver = over;
   }
 
   function timesUp(): void {
-    showToast("Time's up", 'info');
-    button.classList.remove('ended');
-    void button.offsetWidth; // restart the animation
-    button.classList.add('ended');
+    note = showToast("Time's up", 'info', { label: '+5 min', run: addFiveMinutes, brief: true });
+    chip.classList.remove('ended');
+    void chip.offsetWidth; // starts the animation again
+    chip.classList.add('ended');
   }
 
-  // Redraw on changes, and every tick while it runs.
+  // Drawn again on changes, and every tick while one runs.
   let tick: ReturnType<typeof setInterval> | undefined;
   store.select(
     (s) => s.timer,
     (t) => {
       clearInterval(tick);
-      tick = isRunning(t) ? setInterval(onTick, TICK_MS) : undefined;
+      tick = t.startedAt > 0 ? setInterval(onTick, TICK_MS) : undefined;
+      // Over by a change (a shorter length, a reload) isn't news; no longer over, the note is old.
+      wasOver = readClock(t, 'timer').over;
+      if (!wasOver && note !== null) {
+        dismissToast(note);
+        note = null;
+      }
       render();
     },
   );
-  store.select(
-    (s) => s.settings.keybindings,
-    () => render(),
-  );
-  render();
-  return button;
+  store.select((s) => s.settings.keybindings, render);
+  return chip;
 }

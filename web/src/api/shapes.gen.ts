@@ -74,7 +74,7 @@ export type Shapes = [
   Match<Same<Keys<T.TerminalTab>, 'focused' | 'name' | 'root'>>, // api.TerminalTab
   Match<Same<Keys<T.TestCase>, 'expected' | 'id' | 'input' | 'note'>>, // api.TestCase
   Match<Same<Keys<T.TestCases>, 'cases' | 'file' | 'path' | 'version'>>, // api.TestCases
-  Match<Same<Keys<T.Timer>, 'duration' | 'elapsed' | 'mode' | 'startedAt'>>, // api.Timer
+  Match<Same<Keys<T.Timer>, 'length' | 'shown' | 'startedAt' | 'stopwatch' | 'timer'>>, // api.Timer
   Match<Same<Keys<T.TreeEntry>, 'name' | 'path' | 'type'>>, // api.TreeEntry
   Match<Same<Keys<T.TreeResult>, 'entries' | 'path'>>, // api.TreeResult
   Match<Same<Keys<T.Workspace>, 'home' | 'missing' | 'name' | 'prompt' | 'recent' | 'root' | 'sep' | 'temporary'>>, // api.Workspace

@@ -55,7 +55,7 @@ func (s *Store) moveLegacy() {
 // state.toml (and the stdin/ files beside it).
 func (s *Store) moveLegacyState(data []byte) error {
 	st := api.State{}
-	if _, err := tomldoc.Read(data, &st, nil); err != nil {
+	if _, err := tomldoc.Read(data, &st, migrations[stateFile]); err != nil {
 		return err
 	}
 	st = cleanState(st)

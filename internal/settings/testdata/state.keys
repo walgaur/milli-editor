@@ -1,4 +1,4 @@
-format 2
+format 3
 board table
 board.open bool
 case_heights table
@@ -38,7 +38,8 @@ terminal.tabs.root.sizes []float64
 terminal.tabs.root.split string
 test_cases bool
 timer table
-timer.duration int64
-timer.elapsed int64
-timer.mode string
+timer.length int64
+timer.shown string
 timer.started_at int64
+timer.stopwatch int64
+timer.timer int64

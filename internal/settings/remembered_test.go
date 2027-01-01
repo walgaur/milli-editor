@@ -29,7 +29,7 @@ func TestEveryStateFieldIsKept(t *testing.T) {
 		CasesAllShown:     &yes,
 		CaseHeights:       &api.CaseHeights{Note: 50, Input: 60, Expected: 70},
 		CasePanel:         &api.CasePanel{CardHeight: 80, CardFolded: true, ResultFolded: true},
-		Timer:             &api.Timer{Mode: "countdown", Duration: 60_000, Elapsed: 1000, StartedAt: 5},
+		Timer:             &api.Timer{Shown: "timer", StartedAt: 5, Stopwatch: 1000, Timer: 2000, Length: 60_000},
 		Terminal: &api.TerminalLayout{Open: true, Maximized: true, DropdownHeight: 60, PanelHeight: 300,
 			Tabs: []api.TerminalTab{{Name: "mine", Root: api.TerminalPane{Session: "s1", Cwd: "/a"}, Focused: "s1"}}},
 		Board: &api.BoardLayout{Open: true},

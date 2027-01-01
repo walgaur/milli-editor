@@ -146,11 +146,11 @@ export interface AppState {
   modal: ModalKind;
   /** The notes showing at the bottom right, oldest first (toast.ts). */
   toasts: Toast[];
-  /** The top bar's stopwatch or countdown. */
+  /** The top bar's stopwatch and timer. */
   timer: Timer;
 }
 
-export const DEFAULT_TIMER: Timer = { mode: 'stopwatch', duration: 30 * 60_000, elapsed: 0, startedAt: 0 };
+export const DEFAULT_TIMER: Timer = { shown: 'stopwatch', startedAt: 0, stopwatch: 0, timer: 0, length: 30 * 60_000 };
 
 export const DEFAULT_LAYOUT: Layout = {
   explorerVisible: true,

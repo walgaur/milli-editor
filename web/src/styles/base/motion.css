@@ -40,10 +40,10 @@
   }
 }
 
-/* The timer button when a countdown ends (components/timer.css). */
+/* The timer in the top bar when its time is up (components/timer.css). */
 @keyframes timer-ended {
   50% {
-    background: color-mix(in srgb, var(--bad) 30%, transparent);
+    scale: 1.07;
   }
 }
 

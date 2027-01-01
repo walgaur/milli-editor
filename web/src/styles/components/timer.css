@@ -1,310 +1,280 @@
-/* Timer: the stopwatch / countdown button in the top bar and the contents of its panel
-   (the panel surface: popover.css; its end animation: base/motion.css). */
+/* The stopwatch and the timer: what stands in the top bar, and the contents of its panel (the
+   panel's surface: popover.css; its end animation: base/motion.css). Both take the same
+   classes: started, paused, low (the timer's last minute), over (its time is up). */
 
-/* Timer: a stopwatch or hourglass icon; the time once started. */
-.timer-btn {
+/* ---------- In the bar: an icon at rest; the time beside it once started ---------- */
+
+.timer {
   flex: none;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: calc(28px + var(--ui-grow));
-  min-width: 28px;
-  padding: 0 6px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: transparent;
+  height: calc(32px + var(--ui-grow));
+  border-radius: var(--radius-control);
   color: var(--muted);
-  line-height: 1;
-  transition:
-    background-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
 }
 
-.timer-btn:hover,
-.timer-btn[aria-expanded="true"] {
+.timer.started {
+  color: color-mix(in oklab, var(--text) 84%, transparent);
+}
+
+.timer:hover,
+.timer.open {
   background: var(--hover);
+}
+
+.timer-toggle,
+.timer-time {
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  transition: color var(--dur) var(--ease);
+}
+
+.timer-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+}
+
+/* Close to the icon, which has its own room. */
+.timer-time {
+  padding-right: 10px;
+  font-weight: 500;
+}
+
+.timer:not(.over, .low) :is(.timer-toggle, .timer-time):hover {
   color: var(--text);
 }
 
-/* Started: a pill with the progress ring and the time. */
-.timer-btn.active {
-  gap: 7px;
-  padding: 0 10px 0 8px;
-  border-color: var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--hover);
-  color: var(--text);
-}
-
-.timer-icon,
-.timer-icon > * {
-  display: block;
-}
-
-/* The time, in the app's font: figures of one width, colons centred on them. */
+/* The figures have one width, and the colons stand in the middle of them. */
 .timer-time,
-.timer-face-text,
-.timer-field {
-  font-family: var(--font-ui);
+.timer-big,
+.timer-other,
+.timer-ends,
+.timer-own {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum", "case";
 }
 
-.timer-time {
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  letter-spacing: 0.01em;
+.timer-mark,
+.timer-act {
+  grid-area: 1 / 1;
+  display: grid;
+  transition: opacity 90ms var(--ease);
 }
 
-.timer-time:empty {
+/* The pointer on it, or paused: what a press does takes the icon's place. */
+.timer-act {
+  opacity: 0;
+}
+
+.timer.paused .timer-act,
+.timer.started .timer-toggle:is(:hover, :focus-visible) .timer-act {
+  opacity: 1;
+}
+
+.timer.paused .timer-mark,
+.timer.started .timer-toggle:is(:hover, :focus-visible) .timer-mark {
+  opacity: 0;
+}
+
+.timer-sand {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.timer.low .timer-sand {
+  fill: var(--warn);
+}
+
+.timer.over .timer-sand {
+  fill: currentColor;
+}
+
+.timer.paused {
+  color: var(--muted);
+}
+
+.timer.low .timer-time,
+.timer-panel.low .timer-big {
+  color: var(--warn);
+}
+
+.timer.over,
+.timer-panel.over .timer-big {
+  color: var(--bad);
+}
+
+.timer.ended {
+  animation: timer-ended 0.34s ease-in-out 2;
+}
+
+/* ---------- The panel ---------- */
+
+.timer-halves {
+  display: flex;
+  margin-bottom: 12px;
+}
+
+.timer-halves .segment {
+  flex: 1;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+/* The time of the one you're not looking at. */
+.timer-other {
+  font-size: var(--fs-xs-plus);
+}
+
+.timer-other:empty {
   display: none;
 }
 
-.timer-btn.paused .timer-time {
-  color: var(--muted);
-}
-
-.timer-btn.over {
-  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
-  background: var(--bad-soft);
-  color: var(--bad);
-}
-
-.timer-btn.ended {
-  animation: timer-ended 0.7s ease-in-out 4;
-}
-
-/* Progress rings: the small one in the button, the dial in the panel. */
-.timer-ring {
-  overflow: visible;
-}
-
-.timer-ring circle {
-  fill: none;
-}
-
-.timer-ring-track {
-  stroke: var(--line-strong);
-}
-
-.timer-ring-arc {
-  stroke: var(--accent);
-  stroke-linecap: round;
-  transition: stroke var(--dur) var(--ease);
-}
-
-/* The dial's inner rings (the hour, the minute): lighter shades of the outer one. */
-.timer-ring-dial .timer-ring-1 .timer-ring-arc {
-  opacity: 0.7;
-}
-
-.timer-ring-dial .timer-ring-2 .timer-ring-arc {
-  opacity: 0.45;
-}
-
-.timer-ring-dial :is(.timer-ring-1, .timer-ring-2) .timer-ring-track {
-  opacity: 0.6;
-}
-
-.timer-ring-mini {
-  width: 14px;
-  height: 14px;
-}
-
-.timer-btn.paused .timer-ring-arc,
-.timer-face.paused .timer-ring-arc {
-  stroke: var(--faint);
-}
-
-.timer-btn.over .timer-ring-arc,
-.timer-face.over .timer-ring-arc {
-  stroke: var(--bad);
-}
-
-/* The panel. */
-.timer-modes {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
-.timer-mode {
-  min-width: 0;
-  padding: 0 6px;
-}
-
-.timer-mode .icon {
-  flex: none;
-}
-
-.timer-mode:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-/* The dial: the ring, and in it the time (or a countdown's length to set). */
-.timer-face {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: calc(196px + var(--ui-grow) * 4);
-  aspect-ratio: 1;
-  /* The time inside is sized by the dial (cqi: 1% of its width), so it keeps the same room
-     to the inner ring at any app font size. */
-  container-type: inline-size;
-  margin: 4px auto 0;
-}
-
-.timer-ring-dial {
-  position: absolute;
-  inset: 0;
-  pointer-events: none; /* the length's fields are inside it */
-  width: 100%;
-  height: 100%;
-}
-
-.timer-face.idle .timer-ring-track {
-  stroke: var(--line);
-}
-
-.timer-readout {
+.timer-main {
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 6px;
 }
 
-.timer-face-text {
-  color: var(--text);
-  font-size: 20cqi;
-  font-weight: 300;
-  line-height: 1;
+.timer-big {
+  font-size: var(--fs-3xl);
+  font-weight: 600;
+  line-height: calc(34px + var(--ui-grow));
   letter-spacing: -0.02em;
 }
 
-/* h:mm:ss needs more room in the ring than m:ss. */
-.timer-face-text.long {
-  font-size: 13.5cqi;
-}
-
-.timer-face.paused .timer-face-text {
+.timer-panel.paused .timer-big {
   color: var(--muted);
 }
 
-.timer-face.over .timer-face-text {
-  color: var(--bad);
-}
-
-.timer-sep {
+.timer-panel:not(.low, .over) .timer-colon {
   color: var(--faint);
-  padding: 0 0.04em;
 }
 
-.timer-caption {
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.timer-reset {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
 }
 
-.timer-face.over .timer-caption {
-  color: var(--bad);
-}
-
-.timer-fields {
-  display: flex;
-  align-items: flex-start;
-  font-size: 11.5cqi;
-  font-weight: 300;
-}
-
-.timer-fields > .timer-sep {
-  line-height: 1.5em;
-}
-
-.timer-part {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.timer-field {
-  width: 1.5em;
-  height: 1.5em;
+.timer-go {
+  width: 42px;
+  height: 32px;
   padding: 0;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text);
-  font-size: inherit;
-  font-weight: inherit;
-  line-height: 1;
-  text-align: center;
-  caret-color: var(--accent);
+  border-radius: var(--radius-control);
+}
+
+.timer-go:focus-visible {
+  outline-offset: 2px;
+}
+
+/* How far the timer is, once started. */
+.timer-progress {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur) var(--ease);
+}
+
+.timer-panel.started .timer-progress {
+  grid-template-rows: 1fr;
+}
+
+.timer-progress > div {
+  min-height: 0;
+  overflow: hidden;
+  visibility: hidden; /* not read out while it's folded */
+}
+
+.timer-panel.started .timer-progress > div {
+  visibility: visible;
+}
+
+.timer-line {
+  height: 3px;
+  margin: 11px 0 6px;
+  border-radius: 3px;
+  background: var(--line-strong);
+  overflow: hidden;
+}
+
+.timer-bar {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transform-origin: 0 50%;
   transition: background-color var(--dur) var(--ease);
 }
 
-.timer-field:hover {
-  background: var(--hover);
+.timer-panel.low .timer-bar {
+  background: var(--warn);
 }
 
-.timer-field:focus {
-  outline: none;
-  background: var(--accent-soft);
+.timer-panel.over .timer-bar {
+  background: var(--bad);
 }
 
-.timer-unit {
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-/* Common countdown lengths. */
-.timer-presets {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-}
-
-.timer-preset {
-  height: calc(24px + var(--ui-grow));
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: transparent;
+.timer-ends {
+  display: flex;
+  justify-content: space-between;
   color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition:
-    background-color var(--dur) var(--ease),
-    border-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
+  font-size: var(--fs-xs-plus);
 }
 
-.timer-preset:hover {
-  background: var(--hover);
-  color: var(--text);
+.timer-length {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: var(--fs-sm-plus);
 }
 
-.timer-preset.active {
-  border-color: var(--accent-ring);
-  background: var(--accent-softer);
-  color: var(--accent-fg);
+.timer-length .segment {
+  min-width: 32px;
+  padding: 0 7px;
 }
 
-.timer-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.timer-actions .btn {
+.timer-own {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
   height: calc(30px + var(--ui-grow));
-  font-size: var(--fs-sm);
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.timer-own.active {
+  background: var(--chip);
+}
+
+.timer-own:focus-within {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 70%, transparent);
+}
+
+.timer-own input {
+  flex: 1;
+  width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  text-align: right;
+}
+
+/* No unit behind it. */
+.timer-own:has([hidden]) input {
+  text-align: center;
 }

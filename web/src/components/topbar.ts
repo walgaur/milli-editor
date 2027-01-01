@@ -17,7 +17,7 @@ import { basename } from '../util/paths';
 import { closeMenu, type MenuEntry, menuOpenFor, showMenu, togglePicker } from './menu';
 import { openSettings } from './settings';
 import { logOut } from './signIn';
-import { timerButton } from './timer';
+import { timerChip } from './timer';
 import { workspaceSwitcher } from './workspaceHeader';
 
 export function mountTopbar(parent: HTMLElement): void {
@@ -72,7 +72,7 @@ export function mountTopbar(parent: HTMLElement): void {
   const boardBtn = iconBtn('board', 'Board', toggleBoard);
   // As Ctrl+, does: it checks for compilers installed since.
   const settingsBtn = iconBtn('settings', 'Settings', () => openSettings());
-  const right = h('div', { class: 'top-right' }, [timerButton(), termBtn, boardBtn, settingsBtn]);
+  const right = h('div', { class: 'top-right' }, [timerChip(), termBtn, boardBtn, settingsBtn]);
   // One click to log out (on a computer that isn’t yours, say).
   right.append(iconBtn('logout', 'Log out', () => void logOut()));
   // Shortcuts as set (Settings → Keyboard), ⌘ on a Mac.

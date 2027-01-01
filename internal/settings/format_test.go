@@ -104,12 +104,12 @@ func TestStateFormat(t *testing.T) {
 	if _, err := st.PatchState(api.StatePatch{ExplorerWidth: &w}); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "format = 2\n") || !strings.Contains(string(data), "explorer_width = 250") {
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "format = 3\n") || !strings.Contains(string(data), "explorer_width = 250") {
 		t.Fatalf("saved:\n%s", data)
 	}
 
 	// Written by a newer Milli: read, never saved over.
-	newer := "format = 3\nexplorer_width = 300\nsomething_new = 'kept'\n"
+	newer := "format = 4\nexplorer_width = 300\nsomething_new = 'kept'\n"
 	put(newer)
 	if got, err = st.State(); err != nil || got.ExplorerWidth != 300 {
 		t.Fatalf("newer: %d, %v", got.ExplorerWidth, err)
@@ -122,6 +122,27 @@ func TestStateFormat(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); string(data) != newer {
 		t.Fatalf("a newer state.toml was saved over:\n%s", data)
+	}
+}
+
+// Format 2 had one timer, a stopwatch or a countdown: its time goes to the one it was.
+func TestStateTimerSplit(t *testing.T) {
+	for _, c := range []struct {
+		timer string
+		want  api.Timer
+	}{
+		{"mode = 'countdown'\nduration = 60000\nelapsed = 1000\nstarted_at = 5", api.Timer{Shown: "timer", StartedAt: 5, Timer: 1000, Length: 60_000}},
+		{"mode = 'stopwatch'\nduration = 60000\nelapsed = 1000\nstarted_at = 0", api.Timer{Shown: "stopwatch", Stopwatch: 1000, Length: 60_000}},
+		{"", api.Timer{Shown: "stopwatch"}},
+	} {
+		st := newTestStore(t)
+		text := "format = 2\nexplorer_width = 250\n[timer]\n" + c.timer + "\n"
+		if err := os.WriteFile(filepath.Join(st.StateDir(), stateFile), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := st.State(); err != nil || got.Timer != c.want || got.ExplorerWidth != 250 {
+			t.Errorf("%q: %+v, %v", c.timer, got.Timer, err)
+		}
 	}
 }
 
@@ -143,6 +164,11 @@ func TestMoveLegacy(t *testing.T) {
 last_folder = '/a'
 recent_folders = ['/a', '/b']
 explorer_width = 280
+[timer]
+mode = 'countdown'
+duration = 60000
+elapsed = 1000
+started_at = 5
 [recent_files]
 '/a' = ['x.cpp', 'y.py']
 '/gone' = ['z.c']
@@ -166,6 +192,9 @@ files = [{path = 't.py'}]
 	if err != nil {
 		t.Fatal(err)
 	}
+	if want := (api.Timer{Shown: "timer", StartedAt: 5, Timer: 1000, Length: 60_000}); got.Timer != want {
+		t.Fatalf("timer: %+v", got.Timer)
+	}
 	if got.LastFolder != "/a" || got.ExplorerWidth != 280 || !slices.Equal(got.RecentFolders, []string{"/a", "/b"}) {
 		t.Fatalf("global part: %+v", got)
 	}
@@ -188,7 +217,7 @@ files = [{path = 't.py'}]
 			t.Errorf("%s left in the config folder", old)
 		}
 	}
-	if data, _ := os.ReadFile(filepath.Join(stateDir, stateFile)); !strings.Contains(string(data), "format = 2\n") || strings.Contains(string(data), "recent_files") {
+	if data, _ := os.ReadFile(filepath.Join(stateDir, stateFile)); !strings.Contains(string(data), "format = 3\n") || strings.Contains(string(data), "recent_files") {
 		t.Fatalf("state.toml:\n%s", data)
 	}
 	// A second start finds nothing to move.

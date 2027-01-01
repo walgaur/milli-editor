@@ -23,12 +23,11 @@ export function formatPeak(r: Pick<RunResult, 'peakMemoryBytes' | 'peakMemoryAtM
   return `${r.peakMemoryAtMost ? '≤ ' : ''}${formatBytes(r.peakMemoryBytes)}`;
 }
 
-/** A clock time: "4:05", "1:02:09" ("−0:05" past zero; `roundUp`: a countdown's whole seconds). */
-export function formatClock(ms: number, roundUp = false): string {
-  const total = roundUp && ms > 0 ? Math.ceil(ms / 1000) : Math.floor(Math.abs(ms) / 1000);
+/** A clock time in whole seconds: "4:05", "1:02:09". */
+export function formatClock(ms: number): string {
+  const total = Math.floor(ms / 1000);
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = String(total % 60).padStart(2, '0');
-  const time = h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-  return ms < 0 && total > 0 ? `−${time}` : time;
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }

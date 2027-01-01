@@ -261,18 +261,16 @@
   background: var(--accent);
 }
 
-/* ---------- Timer panel (contents: timer.css) ---------- */
+/* ---------- The stopwatch's and timer's panel (contents: timer.css) ---------- */
 
 .timer-panel {
   position: fixed;
   z-index: var(--z-popover);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: calc(236px + var(--ui-grow) * 4);
+  width: calc(318px + var(--ui-grow) * 8);
   max-width: calc(100vw - 16px);
-  padding: 10px;
+  padding: 12px;
   border-radius: var(--radius-card);
+  outline: none; /* it has the keys while it's open */
   animation: pop-in var(--dur) var(--ease);
 }
 

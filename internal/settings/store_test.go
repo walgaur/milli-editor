@@ -469,11 +469,11 @@ func TestOpenFiles(t *testing.T) {
 
 func TestPatchStateTimer(t *testing.T) {
 	st := newTestStore(t)
-	got, err := st.PatchState(api.StatePatch{Timer: &api.Timer{Mode: "countdown", Duration: 30 * 60 * 1000, Elapsed: 5000, StartedAt: 1700000000000}})
+	got, err := st.PatchState(api.StatePatch{Timer: &api.Timer{Shown: "timer", StartedAt: 1700000000000, Stopwatch: 5000, Timer: 7000, Length: 30 * 60 * 1000}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := api.Timer{Mode: "countdown", Duration: 30 * 60 * 1000, Elapsed: 5000, StartedAt: 1700000000000}
+	want := api.Timer{Shown: "timer", StartedAt: 1700000000000, Stopwatch: 5000, Timer: 7000, Length: 30 * 60 * 1000}
 	if got.Timer != want {
 		t.Fatalf("timer = %+v", got.Timer)
 	}
@@ -482,8 +482,8 @@ func TestPatchStateTimer(t *testing.T) {
 	if got, _ = st.PatchState(api.StatePatch{ExplorerWidth: &w}); got.Timer != want {
 		t.Fatalf("timer lost: %+v", got.Timer)
 	}
-	got, _ = st.PatchState(api.StatePatch{Timer: &api.Timer{Mode: "bogus", Duration: -1, Elapsed: 1 << 50, StartedAt: -5}})
-	if got.Timer != (api.Timer{Mode: "stopwatch", Elapsed: maxTimer}) {
+	got, _ = st.PatchState(api.StatePatch{Timer: &api.Timer{Shown: "bogus", StartedAt: -5, Stopwatch: 1 << 50, Timer: -1, Length: -1}})
+	if got.Timer != (api.Timer{Shown: "stopwatch", Stopwatch: maxTimer}) {
 		t.Fatalf("timer not cleaned: %+v", got.Timer)
 	}
 }

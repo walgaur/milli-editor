@@ -291,18 +291,17 @@ export interface TerminalList {
   disabled: string;
 }
 
-/**
- * The top bar's stopwatch or countdown: kept as time counted plus when it was started, so it
- * carries on across reloads and restarts. Milliseconds.
- */
+/** The top bar's stopwatch and timer. Times are milliseconds. */
 export interface Timer {
-  mode: 'stopwatch' | 'countdown';
-  /** The countdown's length. */
-  duration: number;
-  /** Time counted before startedAt (kept while paused). */
-  elapsed: number;
-  /** When it was last started (Unix ms); 0 while stopped. */
+  /** The one the top bar shows: only it can be running. */
+  shown: 'stopwatch' | 'timer';
+  /** When it was last started (Unix milliseconds); 0 while paused. */
   startedAt: number;
+  /** The times counted before `startedAt`. */
+  stopwatch: number;
+  timer: number;
+  /** What the timer counts down from. */
+  length: number;
 }
 
 /** Right panel tab: STDIN given up front ("io") or typed while the program runs ("console"). */

@@ -13,7 +13,7 @@ import { highlighted } from '../../util/highlight';
 import { fileIcon, icon } from '../../util/icons';
 import { claimPalette, releasePalette } from '../paletteSlot';
 import { findFiles, refreshFileList } from '../quickOpen';
-import { actionItems, fileItem, ITEMS, type Item, MAX_FILES, type Option } from './items';
+import { actionItems, fileItem, ITEMS, type Item, MAX_FILES, type Option, timerItem } from './items';
 
 // ---------------------------------------------------------------- matching
 
@@ -243,7 +243,9 @@ function showPalette(only: 'all' | 'settings'): void {
     box.classList.toggle('previewing', step.kind === 'choice' && step.options.some((o) => o.preview));
     if (step.kind === 'root') {
       input.placeholder = only === 'all' ? 'Search files, actions and settings…' : 'Search settings (word wrap, theme, editor font…)';
+      const typed = only === 'all' ? timerItem(q) : null;
       const groups: [string, Item[], number][] = [
+        ['Timer', typed ? [typed] : [], 1],
         ['Files', [], MAX_FILES],
         ['Actions', actions, q ? 6 : actions.length],
         ['Settings', ITEMS, ITEMS.length],

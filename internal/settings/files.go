@@ -191,13 +191,35 @@ func (s *Store) statFile(name string) (stamp, bool) {
 // formats are the format numbers of the files that carry one (tomldoc): what this Milli
 // writes. Bump one for any key added, renamed or changed in type (TestFormatKeys says so).
 // (A folder's file, folders/<hash>.toml, is under foldersDir.)
-var formats = map[string]int{settingsFile: 1, stateFile: 2, foldersDir: 1}
+var formats = map[string]int{settingsFile: 1, stateFile: 3, foldersDir: 1}
 
 // migrations upgrade a file by one format each.
 var migrations = map[string][]tomldoc.Migration{
-	// state.toml 1 → 2: the folders' parts (recent files, open folders and files) moved to
-	// folders/; moveLegacy took them from the format 1 file, which was in the config folder.
-	stateFile: {func(map[string]any) {}},
+	stateFile: {
+		// 1 → 2: the folders' parts (recent files, open folders and files) moved to folders/;
+		// moveLegacy takes them from the format 1 file, which was in the config folder.
+		func(map[string]any) {},
+		// 2 → 3: one timer, a stopwatch or a countdown, became a stopwatch and a timer.
+		splitTimer,
+	},
+}
+
+// splitTimer gives the time of format 2's one timer to the one of the two that it was.
+func splitTimer(keys map[string]any) {
+	t, ok := keys["timer"].(map[string]any)
+	if !ok {
+		return
+	}
+	shown := "stopwatch"
+	if t["mode"] == "countdown" {
+		shown = "timer"
+	}
+	t["shown"] = shown
+	for old, now := range map[string]string{"elapsed": shown, "duration": "length"} {
+		if v, ok := t[old]; ok {
+			t[now] = v
+		}
+	}
 }
 
 // formatOf is the format a file is written at (0: none).

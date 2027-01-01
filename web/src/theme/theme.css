@@ -130,7 +130,7 @@
   --fs-lg: calc(15px * var(--ui-scale));
   --fs-xl: calc(18px * var(--ui-scale));
   --fs-2xl: calc(24px * var(--ui-scale)); /* the start page's title */
-  --fs-3xl: calc(26px * var(--ui-scale)); /* the timer's clock */
+  --fs-3xl: calc(27px * var(--ui-scale)); /* the time in the timer's panel */
   /* How much taller a line of app text is than at 13 px: rows, tabs, buttons and inputs
      grow by it (calc(30px + var(--ui-grow))). Icons, gaps and borders stay the same. */
   --ui-grow: calc((var(--ui-scale) - 1) * 19px);

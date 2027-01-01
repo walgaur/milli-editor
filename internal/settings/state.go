@@ -21,7 +21,7 @@ const maxExpandedFolders = 500
 // maxPanelSize bounds the remembered panel sizes (pixels).
 const maxPanelSize = 4000
 
-// maxTimer bounds the timer's times (100 hours, in milliseconds).
+// maxTimer bounds the stopwatch's and the timer's times (100 hours, in milliseconds).
 const maxTimer = 100 * 60 * 60 * 1000
 
 // State returns what Milli remembers: state.toml, put right by cleanState, with the
@@ -159,14 +159,15 @@ func cleanState(st api.State) api.State {
 	return st
 }
 
-// cleanTimer keeps a timer's values in range.
+// cleanTimer keeps the stopwatch's and the timer's values in range.
 func cleanTimer(t api.Timer) api.Timer {
-	if t.Mode != "countdown" {
-		t.Mode = "stopwatch"
+	if t.Shown != "timer" {
+		t.Shown = "stopwatch"
 	}
-	t.Duration = min(max(t.Duration, 0), maxTimer)
-	t.Elapsed = min(max(t.Elapsed, 0), maxTimer)
 	t.StartedAt = max(t.StartedAt, 0)
+	for _, ms := range []*int64{&t.Stopwatch, &t.Timer, &t.Length} {
+		*ms = min(max(*ms, 0), maxTimer)
+	}
 	return t
 }
 

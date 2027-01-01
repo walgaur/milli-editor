@@ -38,7 +38,7 @@ type State struct {
 	CaseHeights CaseHeights `json:"caseHeights" toml:"case_heights"`
 	// CasePanel is how the case's card and its result share the Tests panel.
 	CasePanel CasePanel `json:"casePanel" toml:"case_panel"`
-	// Timer is the top bar's stopwatch or countdown.
+	// Timer is the top bar's stopwatch and timer.
 	Timer Timer `json:"timer" toml:"timer"`
 	// Terminal is the terminal's layout: open or not, size, tabs and splits.
 	Terminal TerminalLayout `json:"terminal" toml:"terminal"`
@@ -135,16 +135,19 @@ type TerminalPane struct {
 	Children []TerminalPane `json:"children,omitempty" toml:"children,omitempty"`
 }
 
-// Timer is the top bar's stopwatch or countdown. It keeps when it was started, not a
-// running count, so it carries on across reloads and restarts. Times are milliseconds.
+// Timer is the top bar's stopwatch and timer: each has its own time, and one of them runs at
+// a time. It keeps when that was started, not a running count, so it carries on across
+// reloads and restarts. Times are milliseconds.
 type Timer struct {
-	Mode string `json:"mode" toml:"mode"` // "stopwatch" or "countdown"
-	// Duration is the countdown's length.
-	Duration int64 `json:"duration" toml:"duration"`
-	// Elapsed is the time counted before StartedAt (kept while paused).
-	Elapsed int64 `json:"elapsed" toml:"elapsed"`
-	// StartedAt is when it was last started (Unix milliseconds); 0 while stopped.
+	// Shown is the one the top bar shows, "stopwatch" or "timer": only it can be running.
+	Shown string `json:"shown" toml:"shown"`
+	// StartedAt is when it was last started (Unix milliseconds); 0 while paused.
 	StartedAt int64 `json:"startedAt" toml:"started_at"`
+	// Stopwatch and Timer are the times counted before StartedAt.
+	Stopwatch int64 `json:"stopwatch" toml:"stopwatch"`
+	Timer     int64 `json:"timer" toml:"timer"`
+	// Length is what the timer counts down from.
+	Length int64 `json:"length" toml:"length"`
 }
 
 // StatePatch is the body of PATCH /state. Nil fields are left unchanged.

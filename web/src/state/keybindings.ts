@@ -70,7 +70,7 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'fontDecrease', label: 'Decrease font size', group: 'General', scope: 'app', defaultKey: 'Mod+-' },
   { id: 'fontReset', label: 'Reset font size', group: 'General', scope: 'app', defaultKey: 'Mod+0' },
   { id: 'toggleMinimap', label: 'Toggle minimap', group: 'General', scope: 'app', defaultKey: '' },
-  { id: 'toggleTimer', label: 'Start or pause the timer', group: 'General', scope: 'app', defaultKey: 'Alt+Shift+T' },
+  { id: 'toggleTimer', label: 'Start or pause the stopwatch or timer', group: 'General', scope: 'app', defaultKey: 'Alt+Shift+T' },
   { id: 'toggleTerminal', label: 'Show or hide the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+`' },
   { id: 'newTerminal', label: 'New terminal tab', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+`' },
   { id: 'splitTerminal', label: 'Split the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+5' },
