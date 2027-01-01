@@ -2,6 +2,7 @@
 // or the window, or off.
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { currentTabName, editorEnd, fileTab, openFile, statusItem, topButton, unsavedTabs } from './helpers';
 
@@ -165,4 +166,58 @@ test('a save waiting when the file is renamed happens under the new name', async
   expect(workspace.read('b.py')).not.toContain('# typed');
   await expect.poll(() => workspace.read('b.py'), { timeout: 8000 }).toContain('# typed');
   await expect(unsavedTabs(page)).toHaveCount(0);
+});
+
+/** The server does what's asked at `url` at once; its answer waits until the returned function is called. */
+async function holdAnswers(page: Page, url: string, method: string): Promise<() => void> {
+  let send: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    send = resolve;
+  });
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.continue();
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  return send;
+}
+
+test('a file renamed while it is being saved, and edited while it is renamed', async ({ api, workspace, launch }) => {
+  workspace.put('a.py', 'print(1)\n');
+  const exists = (name: string): boolean => fs.existsSync(path.join(workspace.dir, name));
+  await api.settings((s) => {
+    s.editor.autoSave = 'off';
+  });
+  const page = await launch();
+  await openFile(page, 'a.py');
+  await editorEnd(page);
+  await page.keyboard.type('# first');
+  const sendSaved = await holdAnswers(page, '**/api/v1/fs/file', 'PUT');
+  const sendRenamed = await holdAnswers(page, '**/api/v1/fs/rename', 'POST');
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => workspace.read('a.py')).toContain('# first');
+
+  await page.locator('.tree-row', { hasText: /^a\.py/ }).click({ button: 'right' });
+  await page.locator('.menu-item', { hasText: /^Rename$/ }).click();
+  await page.locator('.tree-input').fill('b.py');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  expect(exists('b.py')).toBe(false); // the save first
+  sendSaved();
+  await expect.poll(() => exists('b.py')).toBe(true);
+
+  // Until the answer is here, the old name is a deleted file: its bar is above the text.
+  await expect(page.getByText('File was deleted on disk')).toBeVisible();
+  await page.locator('.editor-area').click({ position: { x: 300, y: 300 } });
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' second');
+  await page.keyboard.press('Control+s');
+  await page.waitForTimeout(300);
+  sendRenamed();
+  await expect(currentTabName(page)).toHaveText('b.py');
+  await expect.poll(() => workspace.read('b.py')).toContain('# first second');
+  await expect(unsavedTabs(page)).toHaveCount(0);
+  await expect(page.getByText('Saving…')).toHaveCount(0);
+  expect(exists('a.py')).toBe(false);
 });

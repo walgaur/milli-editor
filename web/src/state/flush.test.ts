@@ -17,6 +17,7 @@ const { retryAutoSaves, initAutoSave } = await import('./autoSave');
 const { initReopen, restoreOpenFiles } = await import('./reopen');
 const { setStdin } = await import('./stdin');
 const { openFile } = await import('./codeFiles');
+const { renameEntry } = await import('./workspace');
 const { casesChangedOnDisk, caseTooLarge, ensureCases, fileCases, resetCases, updateCase } = await import('./testcases');
 
 const path = 'a.py';
@@ -135,4 +136,17 @@ it('a file whose autosave failed is saved once Milli answers again', async () =>
   server.fake.down = false;
   await retryAutoSaves();
   expect(server.fake.files.get(path)).toBe('edited');
+});
+
+it('a file whose autosave failed, renamed meanwhile, is saved under its new name', async () => {
+  store.set({ settings: { ...store.get().settings, editor: { ...store.get().settings.editor, autoSave: 'focus' } } });
+  setEditedContent(path, 'edited');
+  store.update((s) => ({ files: s.files.map((f) => ({ ...f, dirty: true })) }));
+  server.fake.down = true;
+  store.set({ activePath: null });
+  await vi.waitFor(() => expect(store.get().toasts.at(-1)?.message).toContain("Couldn't save a.py"));
+  server.fake.down = false;
+  await renameEntry(path, 'z.py');
+  await retryAutoSaves();
+  expect([...server.fake.files]).toEqual([['z.py', 'edited']]);
 });

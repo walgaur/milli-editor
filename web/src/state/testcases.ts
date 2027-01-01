@@ -12,7 +12,7 @@ import { isWithin, replacePrefix } from '../util/paths';
 import { overTestLimit } from '../util/size';
 import { dismissToast, showToast } from './appState';
 import { onFileClosed, onFileDeleted, onFileMoved } from './files';
-import { folderOpening } from './folderOpening';
+import { savesHeld } from './holdSaves';
 import { stdinOf } from './stdin';
 
 export type OutputSegment = { stream: Exclude<OutputStream, 'compile'>; data: string };
@@ -72,11 +72,12 @@ export type CasesChange =
 
 const files = new Map<string, FileCases>();
 const changes = createEmitter<CasesChange>();
-const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>();
 const SAVE_DELAY = 500;
-/** Saves on their way to the server, and files to read again once theirs is done. */
-const savesInFlight = new Map<string, Promise<void>>();
-const reloadAfterSave = new Set<string>();
+// What waits is kept by the cases themselves, not by their file's path: a rename may come first.
+const pendingSaves = new Map<FileCases, ReturnType<typeof setTimeout>>();
+/** Saves on their way to the server, and cases to read again once theirs is done. */
+const savesInFlight = new Map<FileCases, Promise<void>>();
+const reloadAfterSave = new Set<FileCases>();
 
 export function onCasesChange(listener: (change: CasesChange) => void): () => void {
   return changes.on(listener);
@@ -94,6 +95,12 @@ export function fileCases(path: string): FileCases | undefined {
   return files.get(path);
 }
 
+/** Where these cases' file is now (undefined: they were dropped). */
+function pathOf(entry: FileCases): string | undefined {
+  for (const [path, e] of files) if (e === entry) return path;
+  return undefined;
+}
+
 let idSeq = 0;
 function newId(): string {
   return `${Date.now().toString(36)}${(++idSeq).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -104,7 +111,7 @@ function emptyCase(input = ''): TestCase {
 }
 
 /** Loads in progress: a second caller (a Run pressed while they load) waits for the same one. */
-const loads = new Map<string, Promise<FileCases>>();
+const loads = new Map<FileCases, Promise<FileCases>>();
 
 /**
  * Loads a file's cases (once). A file without cases starts with one case holding the
@@ -114,18 +121,16 @@ const loads = new Map<string, Promise<FileCases>>();
  */
 export function ensureCases(path: string): Promise<FileCases> {
   const existing = files.get(path);
-  const loading = loads.get(path);
-  if (existing?.status === 'loading' && loading) return loading;
-  if (existing && existing.status !== 'failed') return Promise.resolve(existing);
-  const load = loadCases(path).finally(() => {
-    if (loads.get(path) === load) loads.delete(path);
-  });
-  loads.set(path, load);
+  if (existing && existing.status !== 'failed') return loads.get(existing) ?? Promise.resolve(existing);
+  const entry = noCases();
+  files.set(path, entry);
+  const load = loadCases(path, entry).finally(() => loads.delete(entry));
+  loads.set(entry, load);
   return load;
 }
 
-async function loadCases(path: string): Promise<FileCases> {
-  const entry: FileCases = {
+function noCases(): FileCases {
+  return {
     status: 'loading',
     cases: [],
     version: '',
@@ -138,7 +143,9 @@ async function loadCases(path: string): Promise<FileCases> {
     tooLarge: new Set(),
     unsaved: false,
   };
-  files.set(path, entry);
+}
+
+async function loadCases(path: string, entry: FileCases): Promise<FileCases> {
   changed(path);
   let saved: TestCases | null = null;
   let failure: unknown = null;
@@ -147,7 +154,9 @@ async function loadCases(path: string): Promise<FileCases> {
   } catch (err) {
     if (!noFile(err)) failure = err; // no file, no cases
   }
-  if (files.get(path) !== entry) return files.get(path) ?? entry; // dropped meanwhile
+  const now = pathOf(entry);
+  if (now === undefined) return files.get(path) ?? entry; // dropped meanwhile
+  if (now !== path) return loadCases(now, entry); // renamed: the answer may be about a file that's gone
   if (failure) {
     // There may be saved cases: none are made up in their place, which a save would then keep.
     const problem = unreadable(failure);
@@ -159,7 +168,7 @@ async function loadCases(path: string): Promise<FileCases> {
   let cases = saved?.cases ?? [];
   if (cases.length === 0) {
     cases = [emptyCase(stdinOf(path))];
-    if (cases[0].input) scheduleSave(path);
+    if (cases[0].input) scheduleSave(entry);
   }
   entry.cases = cases;
   flagTooLarge(entry);
@@ -195,13 +204,13 @@ export async function reloadCases(path: string, force = false): Promise<void> {
     return;
   }
   if (entry.notice && !force) return; // edits that weren't saved: the person picks (notice)
-  if (pendingSaves.has(path) || savesInFlight.has(path)) {
-    reloadAfterSave.add(path);
+  if (pendingSaves.has(entry) || savesInFlight.has(entry)) {
+    reloadAfterSave.add(entry);
     return;
   }
-  if (entry.unsaved && !force) return save(path); // an earlier save failed, or a case is too large
+  if (entry.unsaved && !force) return save(entry); // an earlier save failed, or a case is too large
   const editedMeanwhile = (): boolean =>
-    files.get(path) !== entry || pendingSaves.has(path) || savesInFlight.has(path) || (entry.unsaved && !force);
+    files.get(path) !== entry || pendingSaves.has(entry) || savesInFlight.has(entry) || (entry.unsaved && !force);
   let saved: TestCases;
   try {
     saved = await api.getTestCases(path);
@@ -270,16 +279,16 @@ export async function keepMyCases(path: string): Promise<void> {
   }
   entry.notice = null;
   entry.problem = null;
-  changed(path);
-  await save(path);
+  changed(pathOf(entry) ?? path);
+  await save(entry);
 }
 
 /** After a refused save: drop these edits and show what's saved. */
 export function useSavedCases(path: string): void {
   const entry = files.get(path);
   if (!entry) return;
-  clearTimeout(pendingSaves.get(path));
-  pendingSaves.delete(path);
+  clearTimeout(pendingSaves.get(entry));
+  pendingSaves.delete(entry);
   void reloadCases(path, true); // the notice goes once they're read
 }
 
@@ -333,7 +342,7 @@ export function addCase(path: string, copyOf?: string): void {
   entry.cases.splice(at, 0, c);
   entry.selected = c.id;
   if (source && entry.tooLarge.has(source.id)) entry.tooLarge.add(c.id);
-  scheduleSave(path);
+  scheduleSave(entry);
   changed(path);
 }
 
@@ -358,7 +367,7 @@ export function deleteCase(path: string, id: string): void {
   const filler = entry.cases.length === 0 ? emptyCase() : null;
   if (filler) entry.cases.push(filler);
   if (entry.selected === id) entry.selected = entry.cases[Math.min(at, entry.cases.length - 1)].id;
-  scheduleSave(path);
+  scheduleSave(entry);
   changed(path);
   if (isEmpty(deleted)) return;
   const note = showToast(filler ? 'Case cleared' : `Case ${at + 1} deleted`, 'info', {
@@ -377,7 +386,7 @@ export function deleteCase(path: string, id: string): void {
  * the empty case left in place of the only one: it goes again, unless it was filled in.
  */
 function putCaseBack(entry: FileCases, c: TestCase, at: number, outcome: CaseOutcome | undefined, filler?: string): void {
-  const path = [...files].find(([, e]) => e === entry)?.[0]; // where the file is now: it may have been renamed
+  const path = pathOf(entry); // the file may have been renamed
   if (path === undefined || entry.status !== 'ready') {
     showToast("Couldn't put the case back: the file's test cases can't be read.");
     return;
@@ -392,7 +401,7 @@ function putCaseBack(entry: FileCases, c: TestCase, at: number, outcome: CaseOut
   entry.selected = c.id;
   if (outcome) entry.outcomes.set(c.id, outcome);
   if (caseOverLimit(c)) entry.tooLarge.add(c.id);
-  scheduleSave(path);
+  scheduleSave(entry);
   changed(path);
 }
 
@@ -417,7 +426,7 @@ export function updateCase(path: string, id: string, patch: Partial<Pick<TestCas
   const tooLarge = caseOverLimit(c);
   if (tooLarge) entry.tooLarge.add(id);
   else entry.tooLarge.delete(id);
-  scheduleSave(path);
+  scheduleSave(entry);
   // Expected edits re-check the verdict; a note shows on the case's tab.
   if (tooLarge !== wasTooLarge || 'input' in patch || 'expected' in patch || 'note' in patch) changed(path);
 }
@@ -439,33 +448,37 @@ export function caseTooLarge(path: string, id: string): boolean | number {
 
 // ---------------------------------------------------------------- saving
 
-function scheduleSave(path: string): void {
-  const entry = files.get(path);
-  if (entry) entry.unsaved = true;
-  clearTimeout(pendingSaves.get(path));
+function scheduleSave(entry: FileCases): void {
+  entry.unsaved = true;
+  clearTimeout(pendingSaves.get(entry));
   pendingSaves.set(
-    path,
-    setTimeout(() => void save(path), SAVE_DELAY),
+    entry,
+    setTimeout(() => void save(entry), SAVE_DELAY),
   );
 }
 
-async function save(path: string): Promise<void> {
-  pendingSaves.delete(path);
+async function save(entry: FileCases): Promise<void> {
+  pendingSaves.delete(entry);
   // One save of a file at a time: the next starts from the version this one saved.
-  // None while another folder opens: it could land in that one.
-  const busy = (): Promise<void> | null => savesInFlight.get(path) ?? folderOpening();
+  const busy = (): Promise<void> | null => savesInFlight.get(entry) ?? savesHeld();
   for (let wait = busy(); wait; wait = busy()) await wait;
-  const entry = ready(path);
+  const path = pathOf(entry); // stays so until the save is done: a rename waits for it
+  if (path === undefined || entry.status !== 'ready') return;
   // Too large: kept here until it fits. A notice: kept here until the person picks.
-  if (!entry?.unsaved || entry.tooLarge.size > 0 || entry.notice) return;
+  if (!entry.unsaved || entry.tooLarge.size > 0 || entry.notice) return;
   const done = send(path, entry);
-  savesInFlight.set(path, done);
+  savesInFlight.set(entry, done);
   try {
     await done;
   } finally {
-    savesInFlight.delete(path);
-    if (reloadAfterSave.delete(path) && !pendingSaves.has(path) && !entry.unsaved) void reloadCases(path);
+    savesInFlight.delete(entry);
+    if (reloadAfterSave.delete(entry) && !pendingSaves.has(entry) && !entry.unsaved) void reloadCases(path);
   }
+}
+
+/** The saves of test cases on their way at or under `path`. A rename waits for them. */
+export function caseSavesWithin(path: string): Promise<unknown>[] {
+  return [...files].flatMap(([p, entry]) => (isWithin(p, path) ? (savesInFlight.get(entry) ?? []) : []));
 }
 
 async function send(path: string, entry: FileCases): Promise<void> {
@@ -495,7 +508,7 @@ async function send(path: string, entry: FileCases): Promise<void> {
 
 /** Whether edits are held up: not just waiting for their moment, but refused or failed. */
 export function casesHeldUp(): boolean {
-  return [...files].some(([path, e]) => e.unsaved && (!pendingSaves.has(path) || e.tooLarge.size > 0 || e.notice !== null));
+  return [...files.values()].some((e) => e.unsaved && (!pendingSaves.has(e) || e.tooLarge.size > 0 || e.notice !== null));
 }
 
 /**
@@ -503,16 +516,14 @@ export function casesHeldUp(): boolean {
  * tab, renaming or switching folders, and when Milli can be reached again after a save failed.
  */
 export async function flushCaseSaves(prefix?: string): Promise<void> {
-  const wanted = (p: string): boolean => prefix === undefined || isWithin(p, prefix);
-  const sent = [...savesInFlight].filter(([p]) => wanted(p)).map(([, done]) => done);
-  const paths = [...files].filter(([p, e]) => e.unsaved && wanted(p)).map(([p]) => p);
-  await Promise.all([
-    ...sent,
-    ...paths.map((p) => {
-      clearTimeout(pendingSaves.get(p));
-      return save(p);
+  const wanted = [...files].filter(([p]) => prefix === undefined || isWithin(p, prefix)).map(([, entry]) => entry);
+  await Promise.all(
+    wanted.map((entry) => {
+      if (!entry.unsaved) return savesInFlight.get(entry);
+      clearTimeout(pendingSaves.get(entry));
+      return save(entry);
     }),
-  ]);
+  );
 }
 
 /**
@@ -531,11 +542,11 @@ function closeFileCases(path: string): void {
 
 /** Forgets cases at or under `path` (deleted: the server dropped them too). */
 function forgetCases(path: string): void {
-  for (const p of [...files.keys()]) {
+  for (const [p, entry] of [...files]) {
     if (!isWithin(p, path)) continue;
-    clearTimeout(pendingSaves.get(p));
-    pendingSaves.delete(p);
-    const entry = files.get(p);
+    clearTimeout(pendingSaves.get(entry));
+    pendingSaves.delete(entry);
+    reloadAfterSave.delete(entry);
     dropUndo((e) => e === entry);
     files.delete(p);
     changed(p);
@@ -544,6 +555,11 @@ function forgetCases(path: string): void {
 
 /** Re-keys loaded cases after a rename (the server moved the saved ones, to a new file). */
 function renameCases(from: string, to: string): void {
+  for (const [p, position] of [...wantedCase]) {
+    if (!isWithin(p, from)) continue;
+    wantedCase.delete(p);
+    wantedCase.set(replacePrefix(p, from, to), position);
+  }
   for (const [p, entry] of [...files.entries()]) {
     if (!isWithin(p, from)) continue;
     files.delete(p);

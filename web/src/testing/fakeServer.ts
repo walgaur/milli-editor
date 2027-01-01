@@ -33,12 +33,22 @@ export class FakeServer {
   down = false;
   private started = 0;
   private readonly held = new Map<string, Promise<void>>();
+  private readonly heldAnswers = new Map<string, Promise<void>>();
   private readonly failures = new Map<string, Error>();
 
   /** The next call of this name waits until the returned function is called. */
   hold(name: keyof Client): () => void {
+    return this.holdIn(this.held, name);
+  }
+
+  /** The next call of this name is done at once, but its answer waits until the returned function is called. */
+  holdAnswer(name: keyof Client): () => void {
+    return this.holdIn(this.heldAnswers, name);
+  }
+
+  private holdIn(calls: Map<string, Promise<void>>, name: keyof Client): () => void {
     let release = (): void => {};
-    this.held.set(name, new Promise((resolve) => (release = resolve)));
+    calls.set(name, new Promise((resolve) => (release = resolve)));
     return () => release();
   }
 
@@ -57,7 +67,13 @@ export class FakeServer {
       const failure = this.failures.get(name);
       this.failures.delete(name);
       if (failure) throw failure;
-      return run();
+      const answerGate = this.heldAnswers.get(name);
+      this.heldAnswers.delete(name);
+      try {
+        return run();
+      } finally {
+        await answerGate;
+      }
     };
     const read = (path: string): FileContent => {
       const content = this.files.get(path);

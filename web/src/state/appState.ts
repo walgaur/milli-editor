@@ -29,7 +29,9 @@ export type FileNotice =
 
 /** A file open in the editor. */
 export interface CodeFile {
-  /** Workspace-relative, "/"-separated path; the file's identity. */
+  /** Its identity while it's open: a rename changes the path, never this. Work that waits holds it. */
+  id: string;
+  /** Workspace-relative, "/"-separated path. */
   path: string;
   status: FileStatus;
   /** Explanation for non-ready statuses. */
@@ -201,6 +203,11 @@ export function absolutePath(rel: string): string | null {
 export function fileAt(path: string | null): CodeFile | undefined {
   if (path === null) return undefined;
   return store.get().files.find((f) => f.path === path);
+}
+
+/** An open file by its id, wherever it is now. */
+export function fileById(id: string): CodeFile | undefined {
+  return store.get().files.find((f) => f.id === id);
 }
 
 export function activeFile(): CodeFile | undefined {

@@ -3,7 +3,7 @@
 import * as api from '../api/client';
 import { ErrorCode, type FileContent, NO_FILE } from '../api/types';
 import { basename, isWithin, replacePrefix } from '../util/paths';
-import { type CodeFile, fileAt, showToast, store, updateFile } from './appState';
+import { type CodeFile, fileAt, fileById, showToast, store, updateFile } from './appState';
 import {
   createDocument,
   disposeDocument,
@@ -15,7 +15,7 @@ import {
   setEditedContent,
 } from './documents';
 import { fileClosed } from './files';
-import { folderOpening } from './folderOpening';
+import { savesHeld } from './holdSaves';
 import { highlightLanguageId } from './languages';
 import { askSaveChanges } from './prompts';
 
@@ -28,8 +28,11 @@ export function hasUnsavedFiles(): boolean {
   return store.get().files.some(isUnsaved);
 }
 
+let opened = 0;
+
 function newFile(path: string): CodeFile {
   return {
+    id: `f${++opened}`,
     path,
     status: 'loading',
     message: '',
@@ -53,8 +56,9 @@ export async function openFile(path: string): Promise<void> {
     activateFile(path);
     return;
   }
-  store.update((s) => ({ files: [...s.files, newFile(path)], activePath: path }));
-  await loadFile(path);
+  const file = newFile(path);
+  store.update((s) => ({ files: [...s.files, file], activePath: path }));
+  await loadFile(file.id);
 }
 
 /**
@@ -62,21 +66,30 @@ export async function openFile(path: string): Promise<void> {
  * reload). Files that can't be opened any more are left out, without a word.
  */
 export async function reopenFiles(paths: string[], active: string | null): Promise<void> {
-  const fresh = paths.filter((p, i) => !fileAt(p) && paths.indexOf(p) === i);
-  const show = active && (fileAt(active) || fresh.includes(active)) ? active : null;
-  store.update((s) => ({ files: [...s.files, ...fresh.map(newFile)], activePath: show ?? s.activePath ?? fresh[0] ?? null }));
-  await Promise.all(fresh.map(loadFile));
-  for (const p of fresh) if (fileAt(p)?.status === 'error') removeFile(p);
+  const fresh = paths.filter((p, i) => !fileAt(p) && paths.indexOf(p) === i).map(newFile);
+  const show = active && (fileAt(active) || fresh.some((f) => f.path === active)) ? active : null;
+  store.update((s) => ({ files: [...s.files, ...fresh], activePath: show ?? s.activePath ?? fresh[0]?.path ?? null }));
+  await Promise.all(fresh.map((f) => loadFile(f.id)));
+  for (const { id } of fresh) {
+    const file = fileById(id);
+    if (file?.status === 'error') removeFile(file.path);
+  }
 }
 
-async function loadFile(path: string): Promise<void> {
+async function loadFile(id: string): Promise<void> {
+  const asked = fileById(id)?.path;
+  if (asked === undefined) return;
+  let path: string | undefined;
   try {
-    const disk = await api.readFile(path);
-    if (!fileAt(path)) return; // closed while loading
+    const disk = await api.readFile(asked);
+    path = fileById(id)?.path;
+    if (path === undefined) return; // closed while loading
     createDocument(path, disk.content, highlightLanguageId(path));
     updateFile(path, { status: 'ready', message: '', diskVersion: disk.version, deletedOnDisk: false, dirty: false });
   } catch (err) {
-    if (!fileAt(path)) return;
+    path = fileById(id)?.path;
+    if (path === undefined) return;
+    if (path !== asked) return loadFile(id); // renamed while loading
     if (api.isApiError(err, ErrorCode.BinaryFile)) {
       updateFile(path, { status: 'binary', message: "Binary file — can't be opened" });
     } else if (api.isApiError(err, ErrorCode.FileTooLarge)) {
@@ -87,7 +100,7 @@ async function loadFile(path: string): Promise<void> {
   }
 }
 
-/** Each file's save on its way, and the one asked for meanwhile (it goes once that's done). */
+/** Each file's save on its way, and the one asked for meanwhile (it goes once that's done), by its id. */
 const saving = new Map<string, Promise<boolean>>();
 const saveNext = new Map<string, Promise<boolean>>();
 
@@ -96,29 +109,39 @@ const saveNext = new Map<string, Promise<boolean>>();
  * Returns true on success. Asked while a save of the file is on its way, it saves once more
  * after that one, so edits typed meanwhile aren't dropped (repeated asks share that save).
  */
-export function saveFile(path: string, force = false): Promise<boolean> {
-  const running = saving.get(path);
+export async function saveFile(path: string, force = false): Promise<boolean> {
+  const file = fileAt(path);
+  return file ? saveById(file.id, force) : false;
+}
+
+function saveById(id: string, force: boolean): Promise<boolean> {
+  const running = saving.get(id);
   if (running) {
-    let next = saveNext.get(path);
+    let next = saveNext.get(id);
     if (!next) {
       next = running.then(() => {
-        saveNext.delete(path);
-        return saveFile(path, force);
+        saveNext.delete(id);
+        return saveById(id, force);
       });
-      saveNext.set(path, next);
+      saveNext.set(id, next);
     }
     return next;
   }
-  const save = saveNow(path, force).finally(() => saving.delete(path));
-  saving.set(path, save);
+  const save = saveNow(id, force).finally(() => saving.delete(id));
+  saving.set(id, save);
   return save;
 }
 
-async function saveNow(path: string, force: boolean): Promise<boolean> {
-  const opening = folderOpening();
-  if (opening) await opening; // closed then, or still this folder's
-  const file = fileAt(path);
+/** The saves on their way at or under `path`. A rename waits for them. */
+export function savesWithin(path: string): Promise<unknown>[] {
+  return store.get().files.flatMap((f) => (isWithin(f.path, path) ? (saving.get(f.id) ?? []) : []));
+}
+
+async function saveNow(id: string, force: boolean): Promise<boolean> {
+  for (let held = savesHeld(); held; held = savesHeld()) await held;
+  const file = fileById(id); // closed meanwhile, perhaps, or renamed
   if (file?.status !== 'ready') return false;
+  const { path } = file; // stays so until the save is done: a rename waits for it
   const content = getContent(path) ?? '';
   updateFile(path, { saving: true });
   try {
@@ -176,32 +199,37 @@ export async function closeFile(path: string): Promise<boolean> {
   return closeFiles([path]);
 }
 
+const idsOf = (paths: string[]): string[] => paths.flatMap((p) => fileAt(p)?.id ?? []);
+
 /**
  * Asks about every unsaved file of these, then saves the ones to save. Returns false on a
  * Cancel (nothing was saved then) or when a save failed. Nothing is closed here.
  */
 export async function readyToClose(paths: string[]): Promise<boolean> {
+  const ids = idsOf(paths);
   const discard = new Set<string>();
-  const unsaved = (path: string): boolean => {
-    const file = fileAt(path);
-    return file?.status === 'ready' && isUnsaved(file) && !discard.has(path);
+  const unsaved = (id: string): CodeFile | null => {
+    const file = fileById(id);
+    return file?.status === 'ready' && isUnsaved(file) && !discard.has(id) ? file : null;
   };
   // Again after the saves: more may have been typed meanwhile.
   for (;;) {
-    await Promise.all(paths.map((p) => saving.get(p)));
-    if (!paths.some(unsaved)) return true;
+    await Promise.all(ids.map((id) => saving.get(id)));
+    if (!ids.some(unsaved)) return true;
     const save: string[] = [];
-    for (const path of paths) {
-      if (!unsaved(path)) continue;
-      activateFile(path);
-      const choice = await askSaveChanges(basename(path));
+    for (const id of ids) {
+      const file = unsaved(id);
+      if (!file) continue;
+      activateFile(file.path);
+      const choice = await askSaveChanges(basename(file.path));
       if (choice === 'cancel') return false;
-      if (choice === 'save') save.push(path);
-      else discard.add(path);
+      if (choice === 'save') save.push(id);
+      else discard.add(id);
     }
-    for (const path of save) {
-      if (!unsaved(path) || (await saveFile(path))) continue; // autosaved meanwhile, or saved now
-      activateFile(path);
+    for (const id of save) {
+      if (!unsaved(id) || (await saveById(id, false))) continue; // autosaved meanwhile, or saved now
+      const file = fileById(id);
+      if (file) activateFile(file.path);
       return false;
     }
   }
@@ -214,8 +242,12 @@ export function closeAllFiles(): Promise<boolean> {
 
 /** Closes these files, prompting for unsaved ones first; a Cancel closes none (false). */
 export async function closeFiles(paths: string[]): Promise<boolean> {
+  const ids = idsOf(paths);
   if (!(await readyToClose(paths))) return false;
-  for (const path of paths) if (fileAt(path)) removeFile(path);
+  for (const id of ids) {
+    const file = fileById(id);
+    if (file) removeFile(file.path);
+  }
   return true;
 }
 
@@ -248,7 +280,7 @@ export async function reloadFromDisk(path: string): Promise<void> {
   if (!file) return;
   if (file.status !== 'ready') {
     updateFile(path, { status: 'loading', message: '' });
-    await loadFile(path);
+    await loadFile(file.id);
     return;
   }
   try {

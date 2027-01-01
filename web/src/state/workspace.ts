@@ -3,15 +3,15 @@ import * as api from '../api/client';
 import { ErrorCode, type Workspace } from '../api/types';
 import { basename, dirname, displayPath, isWithin, joinPath, replacePrefix } from '../util/paths';
 import { absolutePath, showToast, store, type TreeState } from './appState';
-import { discardFilesWithin, isUnsaved, openFile, readyToClose, renameFiles, saveFile } from './codeFiles';
+import { discardFilesWithin, isUnsaved, openFile, readyToClose, renameFiles, saveFile, savesWithin } from './codeFiles';
 import { getContent } from './documents';
 import { fileDeleted, fileMoved } from './files';
 import { flushPending, workHeldUp } from './flush';
-import { whileFolderOpens } from './folderOpening';
+import { holdSaves, whileFolderOpens } from './holdSaves';
 import { copyLanguageOverrides, moveRootOverrides } from './overrides';
 import { askLoseUnsaved, askReplaceFiles } from './prompts';
 import { restoreOpenFiles, switchingFolders } from './reopen';
-import { flushCaseSaves, resetCases } from './testcases';
+import { caseSavesWithin, flushCaseSaves, resetCases } from './testcases';
 
 function setTree(fn: (tree: TreeState) => TreeState): void {
   store.update((s) => ({ tree: fn(s.tree) }));
@@ -178,10 +178,15 @@ async function revealDir(dir: string): Promise<void> {
 export async function renameEntry(path: string, newName: string): Promise<string> {
   const to = joinPath(dirname(path), newName);
   if (to === path) return path;
+  // The saves on their way go first, or they could bring the old name back; the next ones wait.
   await flushCaseSaves(path);
-  await api.renameEntry(path, to);
-  fileMoved(path, to); // test cases, runs, language choices, autosave
-  renameFiles(path, to);
+  const sent = (): Promise<unknown>[] => [...savesWithin(path), ...caseSavesWithin(path)];
+  for (let saves = sent(); saves.length > 0; saves = sent()) await Promise.all(saves);
+  await holdSaves(async () => {
+    await api.renameEntry(path, to);
+    fileMoved(path, to); // test cases, runs, language choices
+    renameFiles(path, to);
+  });
   setTree((tree) => {
     const moved = (key: string): string => (isWithin(key, path) ? replacePrefix(key, path, to) : key);
     return {
