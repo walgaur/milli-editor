@@ -13,7 +13,7 @@ import { runSafely } from './workspaceHeader';
 export function renderWelcome(el: HTMLElement, ws: Workspace): void {
   const missing = ws.missing
     ? h('div', { class: 'welcome-missing', attrs: { role: 'status' } }, [
-        icon('warning', 14),
+        icon('warning'),
         h('span', {}, [
           "Couldn't find ",
           h('code', { text: shortPath(ws.missing, ws), title: ws.missing }),
@@ -24,14 +24,14 @@ export function renderWelcome(el: HTMLElement, ws: Workspace): void {
 
   const choices = h('div', { class: 'welcome-choices' }, [
     h('button', { class: 'welcome-choice primary', on: { click: () => store.set({ modal: 'openFolder' }) } }, [
-      icon('openFolder', 20),
+      icon('openFolder', 30),
       h('span', { class: 'welcome-choice-text' }, [
         h('strong', { text: 'Choose a folder' }),
         h('small', { text: 'Your files are saved there and kept. Any folder works, a git repository too.' }),
       ]),
     ]),
     h('button', { class: 'welcome-choice', on: { click: () => void continueTemporary() } }, [
-      icon('file', 20),
+      icon('file', 30),
       h('span', { class: 'welcome-choice-text' }, [
         h('strong', { text: 'Continue without a folder' }),
         h('small', { text: 'Files are temporary: they survive page reloads, but are deleted when milli stops.' }),

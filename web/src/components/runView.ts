@@ -69,7 +69,7 @@ export function copyOutputButton(text: () => string): HTMLButtonElement {
         },
       },
     },
-    [icon('copy', 14)],
+    [icon('copy')],
   );
   return button;
 }
@@ -109,7 +109,7 @@ export function createRunView(mode: IOMode): RunView {
   if (mode === 'console') {
     const run = formatCombo(bindingFor('run'));
     idle.append(
-      h('div', { class: 'panel-empty-icon' }, [icon('prompt', 20)]),
+      h('div', { class: 'panel-empty-icon' }, [icon('prompt', 30)]),
       h('strong', { text: 'Console' }),
       ...(run ? [h('span', { class: 'panel-empty-hint' }, [h('kbd', { text: run }), ' run'])] : []),
     );

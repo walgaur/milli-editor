@@ -4,7 +4,7 @@ import type { Language } from '../api/types';
 import { store } from '../state/appState';
 import { newScratch } from '../state/scratch';
 import { h, isMac } from '../util/dom';
-import { icon, languageLogoUrl } from '../util/icons';
+import { icon, languageMark } from '../util/icons';
 
 export function renderStart(el: HTMLElement): void {
   const ws = store.get().workspace;
@@ -22,7 +22,7 @@ export function renderStart(el: HTMLElement): void {
       cards.length ? langs : null,
       ws?.temporary
         ? h('p', { class: 'start-temporary' }, [
-            icon('warning', 14),
+            icon('warning'),
             h('span', { text: 'Temporary files are deleted when Milli stops. ' }),
             h('button', { class: 'link-btn', text: 'Save to a folder…', on: { click: () => store.set({ modal: 'saveTemporary' }) } }),
           ])
@@ -34,10 +34,7 @@ export function renderStart(el: HTMLElement): void {
 
 function languageCard(lang: Language): HTMLElement {
   const version = lang.versions.find((v) => v.id === lang.selected) ?? lang.versions[0];
-  const logo = h('span', { class: 'start-logo', attrs: { 'aria-hidden': 'true' } });
-  const url = languageLogoUrl(lang.id);
-  if (url) logo.style.backgroundImage = `url("${url}")`;
-  else logo.textContent = lang.name.slice(0, 2);
+  const mark = h('span', { class: 'start-mark', attrs: { 'aria-hidden': 'true' } }, [languageMark(lang.id, 30) ?? lang.name.slice(0, 2)]);
   return h(
     'button',
     {
@@ -46,7 +43,7 @@ function languageCard(lang: Language): HTMLElement {
       attrs: { type: 'button' },
       on: { click: () => void newScratch(lang.id) },
     },
-    [logo, h('span', { class: 'start-name', text: lang.name }), h('small', { text: version ? version.label : 'not found' })],
+    [mark, h('span', { class: 'start-name', text: lang.name }), h('small', { text: version ? version.label : 'not found' })],
   );
 }
 

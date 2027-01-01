@@ -135,8 +135,6 @@
 
 .timer-mode .icon {
   flex: none;
-  width: 13px;
-  height: 13px;
 }
 
 .timer-mode:disabled {

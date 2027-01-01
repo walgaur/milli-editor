@@ -69,7 +69,7 @@ function shortcutRow(action: ActionDef, syncers: (() => void)[]): HTMLElement {
     attrs: { 'aria-label': `Restore the default shortcut for ${action.label}` },
     on: { click: () => setBinding(action, action.defaultKey) },
   });
-  reset.append(icon('reset', 14));
+  reset.append(icon('reset'));
   const error = h('div', { class: 'shortcut-error' });
   error.hidden = true;
 

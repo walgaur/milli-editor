@@ -21,12 +21,12 @@ Version:        0.0.0
 Release:        1%{?dist}
 Summary:        A local code editor for writing and running code by hand
 
-# Milli: MIT. Bundled: Inter font (OFL-1.1); devicon logos, Monaco, CodeMirror and xterm.js
+# Milli: MIT. Bundled: Inter font (OFL-1.1); Monaco, CodeMirror and xterm.js
 # (MIT); Ace (BSD-3-Clause); the drawing board's packages (MIT, Apache-2.0, Zlib, 0BSD,
-# CC0-1.0) and fonts (OFL-1.1, MIT); Go's gopher (CC-BY-4.0); Go and its modules (MIT,
-# Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC). The same list is in .goreleaser.yaml. THIRD_PARTY.md lists the bundled assets; THIRD_PARTY_LICENSES.md
+# CC0-1.0) and fonts (OFL-1.1, MIT); Go and its modules (MIT, Apache-2.0,
+# BSD-2-Clause, BSD-3-Clause, ISC). The same list is in .goreleaser.yaml. THIRD_PARTY.md lists the bundled assets; THIRD_PARTY_LICENSES.md
 # (made by scripts/third-party-licenses.sh) has every bundled package's licence.
-License:        MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND OFL-1.1 AND Zlib AND 0BSD AND CC0-1.0 AND CC-BY-4.0
+License:        MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND OFL-1.1 AND Zlib AND 0BSD AND CC0-1.0
 URL:            https://github.com/walgaur/milli-editor
 Source0:        %{name}.tar.gz
 

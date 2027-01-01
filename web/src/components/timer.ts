@@ -23,10 +23,10 @@ import {
 } from '../state/timer';
 import { h } from '../util/dom';
 import { type Floating, openFloating, placeNear } from '../util/floating';
-import { icon } from '../util/icons';
+import { type IconSize, icon } from '../util/icons';
 
 const TICK_MS = 250;
-const modeIcon = (mode: Timer['mode']): SVGElement => icon(mode === 'countdown' ? 'hourglass' : 'stopwatch', 14);
+const modeIcon = (mode: Timer['mode'], size: IconSize = 15): SVGElement => icon(mode === 'countdown' ? 'hourglass' : 'stopwatch', size);
 
 /** Common countdown lengths, in minutes. */
 const PRESETS = [15, 30, 60, 120];
@@ -141,7 +141,7 @@ export function timerButton(): HTMLElement {
         attrs: { type: 'button', role: 'tab' },
         on: { click: () => setTimerMode(mode) },
       },
-      [modeIcon(mode), h('span', { text: mode === 'stopwatch' ? 'Stopwatch' : 'Countdown' })],
+      [modeIcon(mode, 13), h('span', { text: mode === 'stopwatch' ? 'Stopwatch' : 'Countdown' })],
     ),
   );
   const faceText = h('span', { class: 'timer-face-text' });

@@ -85,7 +85,7 @@ export function togglePicker(anchor: HTMLElement, title: string, entries: MenuEn
     if (entry === null) return h('div', { class: 'popup-separator', attrs: { role: 'separator' } });
     if ('heading' in entry) return h('div', { class: 'popup-group', attrs: { role: 'presentation' }, text: entry.heading });
     const check = h('span', { class: 'popup-check' });
-    if (entry.checked) check.append(icon('check', 14));
+    if (entry.checked) check.append(icon('check'));
     const button = h(
       'button',
       {

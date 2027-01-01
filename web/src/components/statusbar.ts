@@ -39,10 +39,10 @@ function item(cls: string, title: string, onClick: (el: HTMLButtonElement) => vo
 /** Item content: optional icon, label, and a chevron for items that open a menu. */
 function fill(el: HTMLElement, label: string, iconName?: IconName, menu = false): void {
   el.replaceChildren();
-  if (iconName) el.append(icon(iconName, 12));
+  if (iconName) el.append(icon(iconName, 13));
   el.append(h('span', { text: label }));
   if (menu) {
-    el.append(icon('chevronUp', 10));
+    el.append(icon('chevronUp', 9));
     el.setAttribute('aria-haspopup', 'menu');
   }
 }
@@ -113,7 +113,7 @@ export function mountStatusbar(parent: HTMLElement): void {
     attrs: { type: 'button', 'aria-label': 'Decrease font size' },
     on: { click: () => changeFontSize(-1) },
   });
-  fontDown.append(icon('minus', 10));
+  fontDown.append(icon('minus', 11));
   const fontSize = h('button', {
     class: 'status-icon-btn status-fontsize',
     title: '',
@@ -126,7 +126,7 @@ export function mountStatusbar(parent: HTMLElement): void {
     attrs: { type: 'button', 'aria-label': 'Increase font size' },
     on: { click: () => changeFontSize(1) },
   });
-  fontUp.append(icon('plus', 10));
+  fontUp.append(icon('plus', 11));
 
   const runs = runsStatus();
   const font = h('div', { class: 'status-font', attrs: { role: 'group', 'aria-label': 'Font size' } }, [fontDown, fontSize, fontUp]);

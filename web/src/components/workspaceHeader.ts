@@ -16,7 +16,7 @@ export function workspaceSwitcher(): HTMLButtonElement {
   const switcher = h(
     'button',
     { class: 'ws-switcher', attrs: { type: 'button', 'aria-haspopup': 'menu' }, on: { click: () => toggleMenu() } },
-    [name, icon('chevronDown', 12)],
+    [name, icon('chevronDown', 11)],
   );
   store.select(
     (s) => s.workspace,
@@ -80,7 +80,7 @@ export function workspaceInfo(): HTMLElement {
   });
   const banner = h('div', { class: 'ws-temp', attrs: { role: 'note' } }, [
     h('div', { class: 'ws-temp-text' }, [
-      icon('warning', 14),
+      icon('warning'),
       h('span', {}, [h('strong', { text: 'Not saved to a folder. ' }), 'These files are deleted when milli stops.']),
     ]),
     saveBtn,

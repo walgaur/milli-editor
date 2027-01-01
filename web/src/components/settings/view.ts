@@ -50,7 +50,7 @@ export class SettingsView {
       class: 'settings-search-input',
       attrs: { type: 'search', placeholder: 'Search settings…', 'aria-label': 'Search settings', spellcheck: 'false', autocomplete: 'off' },
     });
-    const searchBox = h('label', { class: 'settings-search' }, [icon('search', 14), this.search]);
+    const searchBox = h('label', { class: 'settings-search' }, [icon('search'), this.search]);
     for (const t of TABS) {
       const b = h('button', {
         class: 'settings-tab',
@@ -196,7 +196,7 @@ export class SettingsView {
     // settings.toml can't be saved (written by a newer Milli, or a value Milli can't read):
     // why, over every tab, so a change that won't be kept is never a surprise.
     const problemText = h('span');
-    const problem = h('div', { class: 'notice-bar settings-problem', attrs: { role: 'status' } }, [icon('warning', 14), problemText]);
+    const problem = h('div', { class: 'notice-bar settings-problem', attrs: { role: 'status' } }, [icon('warning'), problemText]);
     this.syncers.push(() => {
       const text = store.get().settings.problem ?? '';
       problemText.textContent = text;

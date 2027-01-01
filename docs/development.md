@@ -93,7 +93,7 @@ scripts/make-icons.sh renders the PNG icons (app and tray) from SVG: `make icons
 
    Go's definition is a small, complete example.
 2. **The page.** Run `make rules`: it adds the language to the page's list, and the type check then fails until [`web/src/languages.ts`](../web/src/languages.ts) has an entry for it, with everything the page needs:
-   - its **logo**, from devicon (`ink` is what the logo's `getBBox()` gives in the browser's console), also named in [`THIRD_PARTY.md`](../THIRD_PARTY.md), and `tabs: true` if its code is indented with tabs;
+   - its **mark**: a flat drawing of our own on the icons' 15 px grid, in a colour for light and one for dark, and `tabs: true` if its code is indented with tabs;
    - **Monaco:** VS Code's grammar. Add its path to [`scripts/vscode-grammars.sh`](../scripts/vscode-grammars.sh), run it, and add a row to [`NOTICE.md`](../web/src/engines/vscode/NOTICE.md);
    - **CodeMirror:** its language package, and **Ace:** its mode.
 

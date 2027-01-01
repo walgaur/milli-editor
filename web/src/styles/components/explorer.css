@@ -142,6 +142,7 @@
 
 .tree-chevron {
   display: inline-flex;
+  justify-content: center;
   width: 12px;
   flex: none;
   color: var(--faint);
@@ -210,12 +211,6 @@
 .file-icon.lang-badge {
   font: 700 9px / 1 var(--font-mono);
   letter-spacing: -0.3px;
-}
-
-/* A language's own logo, centred in the icon's box. */
-.file-icon.lang-logo {
-  height: 16px;
-  background: center / 16px 16px no-repeat;
 }
 
 /* Explorer: the folder the terminal is in. */

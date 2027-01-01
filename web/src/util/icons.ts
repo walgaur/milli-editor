@@ -1,134 +1,129 @@
-// Inline SVG icons (stroke-based, 16px grid) and the languages' logos for files.
+// Milli's own icons, drawn by hand on a 15 px grid, and the languages' marks for files.
 import { LANGUAGE_NAMES, type LanguageId } from '../api/languages.gen';
-import { type Logo, pageLanguage } from '../languages';
+import { pageLanguage } from '../languages';
 import { h, svg } from './dom';
 
-const wrap = (body: string, size = 16): string =>
-  `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" ` +
-  `stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+// Lines are 1.2 px wide with round ends. A straight line runs through the middle of a pixel
+// (x.5), so on an ordinary screen it's one sharp pixel; filled only where a shape means "go" or
+// "stop", or to show which part of a box is meant.
+const box = '<rect x="1.5" y="2.5" width="12" height="10" rx="2.5"/>';
+const page = '<path d="M8.5 1.5H4A1.5 1.5 0 0 0 2.5 3v9A1.5 1.5 0 0 0 4 13.5h7a1.5 1.5 0 0 0 1.5-1.5V5.5z"/>';
+const folder =
+  '<path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h2.3c.4 0 .8.2 1.1.5l1.2 1.5H12A1.5 1.5 0 0 1 13.5 6v5a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 11z"/>';
+const filled = 'fill="currentColor" stroke="none"';
+const dot = (x: number, y: number, r = 1): string => `<circle cx="${x}" cy="${y}" r="${r}" ${filled}/>`;
+/** The soft fill a button's icon gets while what it opens is open (.icon-soft, utilities.css). */
+const soft = (d: string): string => `<path class="icon-soft" d="${d}"/>`;
 
-// One hand-drawn set on a 16 px grid: 1.5 px strokes, round ends and joins, rounded corners;
-// filled only where a shape means "go" or "stop".
-const ICONS = {
-  // Terminal panel: split side by side / stacked, maximise / restore, drop-down / panel.
-  splitRight: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M8 3v10"/>',
-  splitDown: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M2 8h12"/>',
-  maximize: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9.5 6.5M2.5 13.5l4-4"/>',
-  restore: '<path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5l4-4M6.5 9.5l-4 4"/>',
-  dropdown: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M2 7.5h12M6.5 10l1.5 1 1.5-1"/>',
-  dockBottom: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M2 9.5h12"/>',
-  explorer: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M6.5 3v10"/>',
-  logout: '<path d="M6.5 2.5h-2a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/><path d="M10 5l3 3-3 3M13 8H6.5"/>',
-  settings: '<path d="M3 5h6M12 5h1M3 11h1M7 11h6"/><circle cx="10.5" cy="5" r="1.5"/><circle cx="5.5" cy="11" r="1.5"/>',
-  newFile:
-    '<path d="M9 2.5H5a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 5 13.5h3"/><path d="M9 2.5l3.5 3.5v2.5M9 2.5V6h3.5M12 10.5v4M10 12.5h4"/>',
-  newFolder:
-    '<path d="M8 13H3.5A1.5 1.5 0 0 1 2 11.5v-7A1.5 1.5 0 0 1 3.5 3h2.6l1.5 1.5h4.9A1.5 1.5 0 0 1 14 6v2"/><path d="M12 10v4.5M9.75 12.25h4.5"/>',
+/** Exported for its test. */
+export const ICONS = {
+  // The top bar.
+  explorer: `${soft('M4 2.5h1.5v10H4A2.5 2.5 0 0 1 1.5 10V5A2.5 2.5 0 0 1 4 2.5z')}${box}<path d="M5.5 2.5v10"/>`,
+  stopwatch: '<circle cx="7.5" cy="8.5" r="5"/><path d="M5.5 1.5h4M7.5 5.5v3"/>',
+  hourglass:
+    '<path d="M2.5 1.5h10M2.5 13.5h10M3.5 1.5v1.8c0 .8.3 1.5.9 2l3.1 2.2 3.1-2.2c.6-.5.9-1.2.9-2V1.5M3.5 13.5v-1.8c0-.8.3-1.5.9-2l3.1-2.2 3.1 2.2c.6.5.9 1.2.9 2v1.8"/>',
+  terminal: `${soft('M4 2.5h7A2.5 2.5 0 0 1 13.5 5v5a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 10V5A2.5 2.5 0 0 1 4 2.5z')}${box}<path d="M4.5 5.5l2 2-2 2M8.5 9.5h2"/>`,
+  board: `${soft('M9.8 2.7l2.5 2.5-7.3 7.3-3 .5.5-3z')}<path d="M9.8 2.7l2.5 2.5-7.3 7.3-3 .5.5-3zM8 4.5l2.5 2.5"/>`,
+  settings: `${soft('M9.5 2.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM5.5 8.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z')}<path d="M1.5 4.5h6M11.5 4.5h2M1.5 10.5h2M7.5 10.5h6"/><circle cx="9.5" cy="4.5" r="2"/><circle cx="5.5" cy="10.5" r="2"/>`,
+  logout: '<path d="M5.5 2.5H4A1.5 1.5 0 0 0 2.5 4v7A1.5 1.5 0 0 0 4 12.5h1.5M6.5 7.5h7M10.5 4.5l3 3-3 3"/>',
+  play: `<path d="M4 3.2v8.6c0 .8.9 1.3 1.6.8l6.5-4.3c.6-.4.6-1.2 0-1.6L5.6 2.4C4.9 1.9 4 2.4 4 3.2z" ${filled}/>`,
+  stop: `<rect x="3" y="3" width="9" height="9" rx="2.25" ${filled}/>`,
+
+  // Files.
+  file: page,
+  folder,
+  newFile: `${page}<path d="M7.5 6.5v4M5.5 8.5h4"/>`,
+  newFolder: `${folder}<path d="M7.5 6.5v4M5.5 8.5h4"/>`,
   openFolder:
-    '<path d="M2 11.5v-7A1.5 1.5 0 0 1 3.5 3h2.6l1.5 1.5h4.4A1.5 1.5 0 0 1 13.5 6v.5"/><path d="M2 11.5l1.6-4A1.5 1.5 0 0 1 5 6.5h8.6a.9.9 0 0 1 .8 1.3l-1.6 4.4a1.5 1.5 0 0 1-1.4.8H3.5A1.5 1.5 0 0 1 2 11.5z"/>',
-  play: '<path d="M5 3.5v9l7.5-4.5z" fill="currentColor"/>',
-  stop: '<rect x="4" y="4" width="8" height="8" rx="2" fill="currentColor"/>',
-  sun: '<circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/>',
-  moon: '<path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/>',
-  close: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
-  more: '<circle cx="4" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="12" cy="8" r=".9" fill="currentColor" stroke="none"/>',
-  search: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3 3"/>',
-  plus: '<path d="M8 3.5v9M3.5 8h9"/>',
-  chevronRight: '<path d="M6 4l4 4-4 4"/>',
-  /** "Hide panel to the right" / "show panel from the right". */
-  panelHide: '<path d="M4 4l4 4-4 4M8.5 4l4 4-4 4"/>',
-  panelShow: '<path d="M12 4 8 8l4 4M7.5 4l-4 4 4 4"/>',
-  check: '<path d="M3.5 8.5l3 3 6-7"/>',
-  code: '<path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/>',
-  palette:
-    '<path d="M8 2a6 6 0 1 0 0 12c.9 0 1.2-.7.8-1.4-.5-.8.1-1.8 1-1.8H11a3 3 0 0 0 3-3C14 4.6 11.3 2 8 2z"/><circle cx="5.2" cy="7" r=".8" fill="currentColor" stroke="none"/><circle cx="7.8" cy="4.8" r=".8" fill="currentColor" stroke="none"/><circle cx="10.6" cy="6.4" r=".8" fill="currentColor" stroke="none"/>',
-  terminal: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M5 6.5l2 1.5-2 1.5M8.5 10h2.5"/>',
-  /** The drawing board: a scribble on a card. */
-  board: '<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M4.75 9.5c1.1-2 2.2-2.2 2.9-.9s1.9 1.3 3.6-1.4"/>',
-  inout: '<path d="M2.5 5.5h8M8.5 3.5l2 2-2 2M13.5 10.5h-8M7.5 8.5l-2 2 2 2"/>',
-  chevronDown: '<path d="M4 6l4 4 4-4"/>',
-  chevronUp: '<path d="M4 10l4-4 4 4"/>',
-  up: '<path d="M8 13V3M4 7l4-4 4 4"/>',
-  folder: '<path d="M2 5a1.5 1.5 0 0 1 1.5-1.5h2.6l1.5 1.5h4.9A1.5 1.5 0 0 1 14 6.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/>',
-  file: '<path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/>',
-  reset: '<path d="M13 5.5A5.5 5.5 0 1 0 13.5 9"/><path d="M13.5 2.5v3h-3"/>',
-  minus: '<path d="M3.5 8h9"/>',
+    '<path d="M12.5 6.5V6A1.5 1.5 0 0 0 11 4.5H7.6L6.4 3a1.5 1.5 0 0 0-1.1-.5H3A1.5 1.5 0 0 0 1.5 4v7"/><path d="M1.5 11l1.6-3.6a1.5 1.5 0 0 1 1.4-.9h8.2a1 1 0 0 1 .9 1.4l-1.5 3.7a1.5 1.5 0 0 1-1.4.9H3A1.5 1.5 0 0 1 1.5 11z"/>',
+  up: '<path d="M7.5 12.5v-9M4 7l3.5-3.5L11 7"/>',
+
+  // The run panel: Console (a prompt), Input (a field with its cursor), Test cases (a flask).
+  prompt: '<path d="M2.5 4l3.5 3.5L2.5 11M7.5 11.5h5"/>',
+  stdin: '<rect x="1.5" y="3.5" width="12" height="8" rx="2.5"/><path d="M4.5 6v3"/>',
+  tests:
+    '<path d="M4.5 1.5h6M5.5 1.5v3.9c0 .3-.1.6-.2.8l-3 5.2a1.4 1.4 0 0 0 1.2 2.1h8a1.4 1.4 0 0 0 1.2-2.1l-3-5.2a1.5 1.5 0 0 1-.2-.8V1.5M4 9.5h7"/>',
+  panelHide: '<path d="M4 4.5l3 3-3 3M8 4.5l3 3-3 3"/>',
+  panelShow: '<path d="M7 4.5l-3 3 3 3M11 4.5l-3 3 3 3"/>',
+
+  // The terminal: side by side / stacked, maximise / restore, where it opens.
+  splitRight: `${box}<path d="M7.5 2.5v10"/>`,
+  splitDown: `${box}<path d="M1.5 7.5h12"/>`,
+  maximize:
+    '<path d="M9.5 2.5H11A1.5 1.5 0 0 1 12.5 4v1.5M5.5 12.5H4A1.5 1.5 0 0 1 2.5 11V9.5M5.5 2.5H4A1.5 1.5 0 0 0 2.5 4v1.5M9.5 12.5H11a1.5 1.5 0 0 0 1.5-1.5V9.5"/>',
+  restore:
+    '<path d="M5.5 2.5V4A1.5 1.5 0 0 1 4 5.5H2.5M9.5 2.5V4A1.5 1.5 0 0 0 11 5.5h1.5M5.5 12.5V11A1.5 1.5 0 0 0 4 9.5H2.5M9.5 12.5V11A1.5 1.5 0 0 1 11 9.5h1.5"/>',
+  dropdown: `${box}<path d="M4 2.5h7A2.5 2.5 0 0 1 13.5 5v1h-12V5A2.5 2.5 0 0 1 4 2.5z" ${filled}/><path d="M6 8.5L7.5 10 9 8.5"/>`,
+  dockBottom: `${box}<path d="M1.5 8h12v2a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 10z" ${filled}/>`,
+
+  // Small marks.
+  close: '<path d="M4 4l7 7M11 4l-7 7"/>',
+  /** For tabs and pills. */
+  closeSmall: '<path d="M5 5l5 5M10 5l-5 5"/>',
+  plus: '<path d="M7.5 3v9M3 7.5h9"/>',
+  minus: '<path d="M3.5 7.5h8"/>',
+  check: '<path d="M3 8l3 3 6-6.5"/>',
+  chevronDown: '<path d="M4.5 6l3 3 3-3"/>',
+  chevronUp: '<path d="M4.5 9l3-3 3 3"/>',
+  chevronRight: '<path d="M6 4.5l3 3-3 3"/>',
+  more: dot(3.5, 7.5) + dot(7.5, 7.5) + dot(11.5, 7.5),
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M3.5 9.5A2 2 0 0 1 1.5 7.5v-4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2"/>',
+  search: '<circle cx="6.5" cy="6.5" r="4"/><path d="M9.5 9.5l3 3"/>',
+  reset: '<path d="M2.5 2.5v3h3"/><path d="M2.8 5.5A5.3 5.3 0 1 1 2.3 8.2"/>',
+  warning: `<path d="M6.6 2.3L1.7 10.9a1 1 0 0 0 .9 1.6h9.8a1 1 0 0 0 .9-1.6L8.4 2.3a1 1 0 0 0-1.8 0zM7.5 5.5v3"/>${dot(7.5, 10.5, 0.75)}`,
+
+  // The status bar.
+  code: '<path d="M5 4L1.5 7.5 5 11M10 4l3.5 3.5L10 11"/>',
+  palette: '<path d="M7.5 1.5s4.5 4 4.5 7.3a4.5 4.5 0 0 1-9 0C3 5.5 7.5 1.5 7.5 1.5z"/>',
+  moon: '<path d="M12.9 9.1A5.6 5.6 0 1 1 5.9 2.1a4.6 4.6 0 0 0 7 7z"/>',
+  sun: '<circle cx="7.5" cy="7.5" r="2.5"/><path d="M7.5 1.5v1M7.5 12.5v1M1.5 7.5h1M12.5 7.5h1M3.3 3.3l.6.6M11.1 11.1l.6.6M3.3 11.7l.6-.6M11.1 3.9l.6-.6"/>',
   /** Milli can't be reached: a cloud, struck through. */
-  disconnected: '<path d="M6.3 4.2A3.6 3.6 0 0 1 11.4 7 2.6 2.6 0 0 1 13.4 11M10.5 12H5a3 3 0 0 1-.6-5.9M2.5 2.5l11 11"/>',
-  warning: '<path d="M8 2.5l6 10.5H2z"/><path d="M8 6.5v3M8 11.5v.01"/>',
-  stopwatch: '<circle cx="8" cy="9" r="5"/><path d="M8 6.5V9l1.5 1.5M6.5 2h3"/>',
-  hourglass: '<path d="M4.5 2h7M4.5 14h7M5.5 2v2c0 2 5 2.5 5 4s-5 2-5 4v2M10.5 2v2c0 2-5 2.5-5 4s5 2 5 4v2"/>',
-  branch:
-    '<circle cx="5" cy="4" r="1.5"/><circle cx="5" cy="12" r="1.5"/><circle cx="11" cy="6" r="1.5"/><path d="M5 5.5v5M11 7.5c0 2-2 2.5-6 3"/>',
-  changes: '<rect x="3" y="2" width="10" height="12" rx="2.5"/><path d="M8 4.5v4M6 6.5h4M6 11h4"/>',
-  copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M11 5V4a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 0 3 4v5a1.5 1.5 0 0 0 1.5 1.5H5"/>',
-  tests: '<path d="M3 4.5h10M3 8h6M3 11.5h4"/><path d="M10 11l1.5 1.5L14 9.5"/>',
-  // Run panel modes: Console (a prompt), Input (into a tray).
-  prompt: '<path d="M3 5l3 3-3 3M8.5 11.5h4.5"/>',
-  stdin: '<path d="M8 2.5v7M5 6.5l3 3 3-3M2.5 10.5v1.5a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-1.5"/>',
+  disconnected: '<path d="M6 4a3.5 3.5 0 0 1 5 2.7 2.8 2.8 0 0 1 2 4M9.5 11.5H4.3a2.8 2.8 0 0 1-.8-5.5M2 2l11 11"/>',
 } as const;
 
 export type IconName = keyof typeof ICONS;
 
-/** Parsed once per name and size; each use gets a copy (the explorer draws hundreds). */
+/**
+ * The sizes an icon may have: 15 is its drawing, 30 twice that. The smaller ones are the same
+ * drawing with less room around it, never scaled, which would blur it.
+ */
+export type IconSize = 9 | 11 | 13 | 15 | 30;
+
+/** Parsed once per drawing and size; each use gets a copy (the explorer draws hundreds). */
 const parsed = new Map<string, SVGElement>();
 
-export function icon(name: IconName, size = 16): SVGElement {
-  const key = `${name}|${size}`;
+function draw(key: string, body: string, size: IconSize): SVGElement {
+  key += `|${size}`;
   let el = parsed.get(key);
   if (!el) {
-    el = svg(wrap(ICONS[name], size));
+    const [start, side] = size === 30 ? [0, 15] : [(15 - size) / 2, size];
+    el = svg(
+      `<svg class="icon" width="${size}" height="${size}" viewBox="${start} ${start} ${side} ${side}" fill="none" stroke="currentColor" ` +
+        `stroke-width="${size === 30 ? 1 : 1.2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`,
+    );
     parsed.set(key, el);
   }
   return el.cloneNode(true) as SVGElement;
 }
 
-/** A square viewBox with the logo's ink centred in it, taking `fill` of its side. */
-export function logoViewBox(ink: Logo['ink'], fill: number): string {
-  const [x, y, w, h] = ink;
-  const side = Math.max(w, h) / fill;
-  const r = (n: number) => Math.round(n * 100) / 100;
-  return `${r(x + w / 2 - side / 2)} ${r(y + h / 2 - side / 2)} ${r(side)} ${r(side)}`;
+export function icon(name: IconName, size: IconSize = 15): SVGElement {
+  return draw(name, ICONS[name], size);
 }
 
-const logoUrls = new Map<string, string>();
-
-/**
- * A language's logo as a data: URL, drawn as an image so the logos' gradient ids can't
- * clash when a logo shows many times on one page. Python's soft shadow is left out: a smudge at 16 px.
- */
-export function languageLogoUrl(langId: string): string | null {
-  const logo = pageLanguage(langId)?.logo;
-  if (!logo) return null;
-  let url = logoUrls.get(langId);
-  if (!url) {
-    const svg = logo.svg
-      .replace(/<radialGradient[\s\S]*?<\/radialGradient>/g, '')
-      .replace(/<path[^>]*opacity="\.444"[^>]*\/>/g, '')
-      .replace(/viewBox="[^"]*"/, `viewBox="${logoViewBox(logo.ink, logo.fill)}"`)
-      .trim();
-    url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
-    logoUrls.set(langId, url);
-  }
-  return url;
+/** A language's mark; null for one this page doesn't know. */
+export function languageMark(langId: string, size: IconSize = 15): SVGElement | null {
+  const lang = pageLanguage(langId);
+  return lang && draw(`language ${langId}`, lang.mark, size);
 }
 
-/** A language's logo (or its initials when it has none), or a plain file icon when `langId` is undefined. */
+/** A language's mark (or its initials when it has none), or a plain file icon when `langId` is undefined. */
 export function fileIcon(langId: string | undefined): HTMLElement {
-  if (!langId) {
-    const el = h('span', { class: 'file-icon generic' });
-    el.append(icon('file', 14));
-    return el;
-  }
-  const url = languageLogoUrl(langId);
-  if (!url) return h('span', { class: 'file-icon lang-badge', text: langId.slice(0, 2), attrs: { 'aria-hidden': 'true' } });
-  const el = h('span', { class: 'file-icon lang-logo', attrs: { role: 'img', 'aria-label': LANGUAGE_NAMES[langId as LanguageId] } });
-  el.style.backgroundImage = `url("${url}")`;
-  return el;
+  if (!langId) return h('span', { class: 'file-icon generic' }, [icon('file')]);
+  const mark = languageMark(langId);
+  if (!mark) return h('span', { class: 'file-icon lang-badge', text: langId.slice(0, 2), attrs: { 'aria-hidden': 'true' } });
+  return h('span', { class: 'file-icon', attrs: { role: 'img', 'aria-label': LANGUAGE_NAMES[langId as LanguageId] } }, [mark]);
 }
 
 export function folderIcon(): HTMLElement {
-  const el = h('span', { class: 'file-icon folder' });
-  el.append(icon('folder', 14));
-  return el;
+  return h('span', { class: 'file-icon folder' }, [icon('folder')]);
 }

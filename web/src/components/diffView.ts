@@ -53,7 +53,7 @@ export function mountDiffView(editorArea: HTMLElement): void {
     attrs: { type: 'button', 'aria-label': 'Close' },
     on: { click: () => hide() },
   });
-  close.append(icon('close', 14));
+  close.append(icon('close'));
   const header = h('div', { class: 'diff-header' }, [
     h('div', { class: 'diff-heading' }, [title, h('span', { class: 'diff-sub', text: 'changes since the last commit' }), stats]),
     h('div', { class: 'diff-layout', attrs: { role: 'group', 'aria-label': 'Layout' } }, layoutBtns),

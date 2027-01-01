@@ -294,7 +294,7 @@ function renderNotice(el: HTMLElement, tab: Tab | undefined): void {
     return;
   }
   el.dataset.kind = tab.notice ?? 'deleted'; // what it's about, apart from its wording
-  el.append(icon('warning', 14), h('span', { class: 'notice-text', text: message }), h('div', { class: 'notice-actions' }, actions));
+  el.append(icon('warning'), h('span', { class: 'notice-text', text: message }), h('div', { class: 'notice-actions' }, actions));
   el.hidden = false;
 }
 

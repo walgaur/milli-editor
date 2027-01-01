@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { LANGUAGE_IDS, pageLanguage } from './languages';
-import { languageLogoUrl } from './util/icons';
 
 // That every language is in the table is checked by its type; this is what a type can't see.
 describe.each(LANGUAGE_IDS)('%s', (id) => {
   const lang = pageLanguage(id);
-
-  it('has a logo with a box to frame', () => {
-    expect(decodeURIComponent(languageLogoUrl(id) ?? '')).toMatch(/<svg[^>]*viewBox="-?[\d.]+ /);
-  });
 
   it("has CodeMirror's language", async () => {
     if (lang?.codemirror) expect(await lang.codemirror()).toBeTruthy();

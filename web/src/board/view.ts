@@ -250,7 +250,7 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
       title: label,
       'aria-label': label,
       onClick,
-      dangerouslySetInnerHTML: { __html: icon(name, 16).outerHTML },
+      dangerouslySetInnerHTML: { __html: icon(name).outerHTML },
     });
   }
 

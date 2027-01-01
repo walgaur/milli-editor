@@ -240,7 +240,7 @@ function showQuickOpen(): void {
   const list = h('div', { class: 'qs-list', attrs: { id: 'qo-list', role: 'listbox' } });
   const foot = h('div', { class: 'qs-foot' });
   const box = h('div', { class: 'qs qo', attrs: { role: 'dialog', 'aria-label': 'Go to file' } }, [
-    h('div', { class: 'qs-field' }, [icon('search', 14), input]),
+    h('div', { class: 'qs-field' }, [icon('search'), input]),
     list,
     foot,
   ]);

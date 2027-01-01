@@ -28,7 +28,7 @@ export class Controls {
 
   iconButton(name: 'close' | 'reset' | 'minus' | 'plus', label: string, onClick: () => void): HTMLButtonElement {
     const b = h('button', { class: 'icon-btn', title: label, attrs: { 'aria-label': label }, on: { click: onClick } });
-    b.append(icon(name, 14));
+    b.append(icon(name));
     return b;
   }
 
@@ -175,7 +175,7 @@ export class Controls {
       attrs: { type: 'color', 'aria-label': 'Another colour', title: 'Another colour' },
     });
     custom.addEventListener('input', () => pick(custom.value));
-    const customWrap = h('label', { class: 'accent-swatch accent-custom' }, [custom, icon('plus', 12)]);
+    const customWrap = h('label', { class: 'accent-swatch accent-custom' }, [custom, icon('plus', 11)]);
     this.syncers.push(() => {
       const accent = store.get().settings.editor.accent;
       let preset = false;

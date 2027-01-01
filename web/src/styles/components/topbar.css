@@ -166,6 +166,10 @@
   text-overflow: ellipsis;
 }
 
+.island-icon {
+  display: inline-flex;
+}
+
 .island-icon:empty {
   display: none;
 }

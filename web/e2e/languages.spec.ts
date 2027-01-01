@@ -39,7 +39,7 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
       await openFile(page, file);
       await expect(page.locator(LINES[engine], { hasText: 'Hello' }).first()).toBeVisible();
       if (!PLAIN.includes(`${engine}:${l.id}`)) await expect.poll(() => colours(page, LINES[engine]), l.name).toBeGreaterThan(1);
-      await expect(fileTab(page, file).locator(`.lang-logo[aria-label="${l.name}"]`)).toBeVisible();
+      await expect(fileTab(page, file).locator(`.file-icon[aria-label="${l.name}"]`)).toBeVisible();
     }
     await openFile(page, 'plain.txt');
     await expect(page.locator(LINES[engine], { hasText: 'return' }).first()).toBeVisible();

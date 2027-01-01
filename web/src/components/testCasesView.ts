@@ -167,7 +167,7 @@ export function createCasesView(): CasesView {
         },
       },
     },
-    [icon('more', 14)],
+    [icon('more')],
   );
   const tooBig = h('div', { class: 'case-too-big', attrs: { role: 'status' } });
   // A note only when the case has one: otherwise a small "+ Note" at the end of the card.
@@ -185,7 +185,7 @@ export function createCasesView(): CasesView {
         },
       },
     },
-    [icon('plus', 12), h('span', { text: 'Note' })],
+    [icon('plus', 11), h('span', { text: 'Note' })],
   );
   const fields = h('div', { class: 'case-fields' }, [
     field('Input', inputBox),
@@ -316,7 +316,7 @@ export function createCasesView(): CasesView {
     if (!none || empty.childElementCount > 0) return;
     const open = formatCombo(bindingFor('quickOpen'));
     empty.append(
-      h('div', { class: 'panel-empty-icon' }, [icon('tests', 20)]),
+      h('div', { class: 'panel-empty-icon' }, [icon('tests', 30)]),
       h('strong', { text: 'Test cases' }),
       ...(open ? [h('span', { class: 'panel-empty-hint' }, [h('kbd', { text: open }), ' open a file'])] : []),
     );
@@ -358,7 +358,7 @@ export function createCasesView(): CasesView {
       message = `${e.problem?.message ?? "These test cases can't be read"}. Your edits aren't saved until it's fixed.`;
       actions = [...openIt, button('Keep Mine', () => void keepMyCases(p), true), button('Load from Disk', () => useSavedCases(p))];
     }
-    notice.append(icon('warning', 14), h('span', { class: 'notice-text', text: message }), h('div', { class: 'notice-actions' }, actions));
+    notice.append(icon('warning'), h('span', { class: 'notice-text', text: message }), h('div', { class: 'notice-actions' }, actions));
   }
 
   let pillsKey = '';
@@ -592,13 +592,13 @@ export function createCasesView(): CasesView {
     card.classList.toggle('folded', cardFolded);
     fields.hidden = cardFolded;
     if (wasFolded && !cardFolded) for (const box of boxKeys.keys()) fitHeight(box);
-    cardFold.replaceChildren(icon(cardFolded ? 'chevronRight' : 'chevronDown', 14));
+    cardFold.replaceChildren(icon(cardFolded ? 'chevronRight' : 'chevronDown'));
     const cardLabel = cardFolded ? 'Show the case' : 'Fold the case to one line';
     cardFold.title = cardLabel;
     cardFold.setAttribute('aria-label', cardLabel);
     cardFold.setAttribute('aria-expanded', String(!cardFolded));
     result.classList.toggle('folded', resultFolded);
-    resultFold.replaceChildren(icon(resultFolded ? 'chevronRight' : 'chevronDown', 14));
+    resultFold.replaceChildren(icon(resultFolded ? 'chevronRight' : 'chevronDown'));
     const resultLabel = resultFolded ? 'Show the output' : 'Fold the output';
     resultFold.title = resultLabel;
     resultFold.setAttribute('aria-label', resultLabel);
@@ -804,10 +804,10 @@ export function createCasesView(): CasesView {
       glyph === 'spinner'
         ? h('span', { class: 'runs-spinner' })
         : glyph === 'ok'
-          ? icon('check', 14)
+          ? icon('check')
           : glyph === 'error'
-            ? icon('close', 14)
-            : icon(glyph, 14);
+            ? icon('close')
+            : icon(glyph);
     const meta: string[] = [];
     if (r?.runTimeMs != null) meta.push(formatMs(r.runTimeMs));
     const peak = r ? formatPeak(r) : null;

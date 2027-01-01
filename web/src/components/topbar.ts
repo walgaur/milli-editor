@@ -28,7 +28,7 @@ export function mountTopbar(parent: HTMLElement): void {
       attrs: { type: 'button', 'aria-label': label },
       on: { click: onClick },
     });
-    b.append(icon(name, 16));
+    b.append(icon(name));
     return b;
   };
 
@@ -48,7 +48,7 @@ export function mountTopbar(parent: HTMLElement): void {
   const versionBtn = h(
     'button',
     { class: 'island-seg version-btn', attrs: { type: 'button', 'aria-haspopup': 'menu' }, on: { click: () => openVersions() } },
-    [versionLabel, icon('chevronDown', 12)],
+    [versionLabel, icon('chevronDown', 11)],
   );
   const runIcon = h('span', { class: 'run-icon' });
   const runLabel = h('span', { class: 'run-label', text: 'Run' });
@@ -63,7 +63,7 @@ export function mountTopbar(parent: HTMLElement): void {
       attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-label': 'More ways to run' },
       on: { click: () => openRunMenu() },
     },
-    [icon('chevronDown', 12)],
+    [icon('chevronDown', 11)],
   );
   const island = h('div', { class: 'island' }, [fileBtn, versionBtn, h('div', { class: 'run-split' }, [runBtn, runMore])]);
 
@@ -173,7 +173,7 @@ export function mountTopbar(parent: HTMLElement): void {
     if (runIcon.dataset.icon !== String(running)) {
       runIcon.dataset.icon = String(running);
       clearChildren(runIcon);
-      runIcon.append(icon(running ? 'stop' : 'play', 14));
+      runIcon.append(icon(running ? 'stop' : 'play'));
     }
   }
 

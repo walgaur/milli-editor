@@ -13,14 +13,14 @@ import { icon } from '../util/icons';
 export function mountBoard(app: HTMLElement): void {
   const canvas = h('div', { class: 'board-canvas' });
   const hideBtn = h('button', { class: 'icon-btn board-empty-hide', attrs: { type: 'button' }, on: { click: () => hide() } }, [
-    icon('chevronUp', 16),
+    icon('chevronUp'),
   ]);
   const openFolder = h(
     'button',
     { class: 'btn board-open-folder', attrs: { type: 'button' }, on: { click: () => store.set({ modal: 'openFolder' }) } },
-    [icon('folder', 16), h('span', { text: 'Open a folder' })],
+    [icon('folder'), h('span', { text: 'Open a folder' })],
   );
-  const empty = h('div', { class: 'board-empty' }, [hideBtn, h('div', { class: 'board-empty-icon' }, [icon('board', 24)]), openFolder]);
+  const empty = h('div', { class: 'board-empty' }, [hideBtn, h('div', { class: 'board-empty-icon' }, [icon('board', 30)]), openFolder]);
   // The file changed outside Milli under a drawing that isn't saved: which one stays. Over the
   // board, so the drawing doesn't move (under a pen, say) when it comes.
   const pick = (label: string, choose: (v: BoardView) => Promise<void>, primary = false): HTMLButtonElement =>
@@ -31,7 +31,7 @@ export function mountBoard(app: HTMLElement): void {
       on: { click: () => view && void choose(view).then(focus) },
     });
   const notice = h('div', { class: 'notice-bar board-notice', attrs: { role: 'status' } }, [
-    icon('warning', 14),
+    icon('warning'),
     h('span', {
       class: 'notice-text',
       text: "The board changed on disk (a git pull, or an edit outside Milli). Your drawing isn't saved yet.",

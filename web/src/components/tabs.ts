@@ -25,7 +25,7 @@ export function mountTabs(parent: HTMLElement): void {
     attrs: { 'aria-label': 'New file' },
     on: { click: () => startNewFile() },
   });
-  addBtn.append(icon('plus', 16));
+  addBtn.append(icon('plus'));
   const input = h('input', {
     class: 'tab-name-input',
     attrs: { type: 'text', placeholder: 'name.ext', spellcheck: 'false', 'aria-label': 'New file name' },
@@ -85,7 +85,7 @@ export function mountTabs(parent: HTMLElement): void {
         },
       },
     });
-    closeBtn.append(icon('close', 12));
+    closeBtn.append(icon('closeSmall', 11));
     const dir = dirname(tab.path);
     const running = runOf(tab.path).running;
     const name = tab.path === renaming ? null : marqueeName(basename(tab.path), 'tab-name');

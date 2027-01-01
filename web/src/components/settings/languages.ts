@@ -120,7 +120,7 @@ export class LanguagesPane {
           },
         },
       },
-      [icon('reset', 14)],
+      [icon('reset')],
     );
 
     // --- Found: everything listed, the user's paths included ---

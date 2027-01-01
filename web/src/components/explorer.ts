@@ -52,7 +52,7 @@ export function mountExplorer(parent: HTMLElement): void {
   const info = workspaceInfo();
   const actionBtn = (name: 'newFile' | 'newFolder' | 'openFolder', label: string, onClick: () => void): HTMLButtonElement => {
     const b = h('button', { class: 'icon-btn', title: label, attrs: { 'aria-label': label }, on: { click: onClick } });
-    b.append(icon(name, 16));
+    b.append(icon(name));
     return b;
   };
   const header = h('div', { class: 'explorer-header card-head' }, [
@@ -283,7 +283,7 @@ export function mountExplorer(parent: HTMLElement): void {
     const gitFolderNew = isDir && showGit && gitCode(`${entry.path}/`) === 'U';
     const git = !showGit ? '' : isDir ? (gitFolderNew ? 'U' : gitFolderChanged(entry.path) ? 'dir' : '') : gitCode(entry.path);
     const chevron = h('span', { class: 'tree-chevron' });
-    if (isDir) chevron.append(icon(expanded ? 'chevronDown' : 'chevronRight', 12));
+    if (isDir) chevron.append(icon(expanded ? 'chevronDown' : 'chevronRight', 11));
     const langId = isDir ? undefined : effectiveLanguage(entry.path)?.id;
 
     const name = renaming ? null : marqueeName(entry.name, 'tree-name');
@@ -303,7 +303,7 @@ export function mountExplorer(parent: HTMLElement): void {
         isDir ? folderIcon() : fileIcon(langId),
         name ?? inputWithError(),
         ...(isDir && entry.path === terminalHere
-          ? [h('span', { class: 'tree-term', title: 'The terminal is in this folder' }, [icon('terminal', 12)])]
+          ? [h('span', { class: 'tree-term', title: 'The terminal is in this folder' }, [icon('terminal', 13)])]
           : []),
         ...(git
           ? [

@@ -49,7 +49,7 @@ export function fontPicker(): FontPicker {
       title: 'Show all fonts',
       attrs: { type: 'button', tabindex: '-1', 'aria-label': 'Show all fonts' },
     },
-    [icon('chevronDown', 12)],
+    [icon('chevronDown', 11)],
   );
   const menu = h('div', { class: 'popover font-menu', attrs: { id: listId, role: 'listbox', 'aria-label': 'Installed fonts' } });
   menu.hidden = true;

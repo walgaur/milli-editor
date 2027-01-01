@@ -63,7 +63,7 @@ export function mountIOPanel(parent: HTMLElement): void {
         attrs: { type: 'button', role: 'tab' },
         on: { click: () => setPanelMode(m.mode) },
       },
-      [icon(m.icon, 14), h('span', { class: 'io-mode-label', text: m.label }), ...(m.mode === 'tests' ? [testsDot] : [])],
+      [icon(m.icon), h('span', { class: 'io-mode-label', text: m.label }), ...(m.mode === 'tests' ? [testsDot] : [])],
     ),
   );
   const hidePanel = h('button', {
@@ -72,7 +72,7 @@ export function mountIOPanel(parent: HTMLElement): void {
     attrs: { type: 'button', 'aria-label': 'Hide the run panel' },
     on: { click: () => resizeLayout({ ioPanelCollapsed: true }) },
   });
-  hidePanel.append(icon('panelHide', 14));
+  hidePanel.append(icon('panelHide'));
   const tabBar = h('div', { class: 'io-tabs card-head' }, [
     h('div', { class: 'segmented io-modes', attrs: { role: 'tablist', 'aria-label': 'How to run' } }, modeButtons),
     hidePanel,
@@ -121,7 +121,7 @@ export function mountIOPanel(parent: HTMLElement): void {
       attrs: { 'aria-label': 'Show the input and output panel' },
       on: { click: () => resizeLayout({ ioPanelCollapsed: false }) },
     },
-    [icon('panelShow', 14), railDot, railLabel],
+    [icon('panelShow'), railDot, railLabel],
   );
 
   const panel = h('aside', { class: 'iopanel card' }, [rail, tabBar, ioView, cases.view, consoleView]);
@@ -271,7 +271,7 @@ export function mountIOPanel(parent: HTMLElement): void {
 /** A section header button (chevron + title) that folds the section to its header. */
 function sectionToggle(title: string, key: 'stdinCollapsed' | 'outputCollapsed'): HTMLButtonElement {
   const chevron = h('span', { class: 'io-chevron' });
-  chevron.append(icon('chevronDown', 12));
+  chevron.append(icon('chevronDown', 11));
   return h(
     'button',
     {

@@ -82,7 +82,7 @@ class OpenFolderView {
   ) {
     const text = TEXT[mode];
     this.upBtn = h('button', { class: 'btn btn-small', title: 'Parent folder', on: { click: () => this.goUp() } }, [
-      icon('up', 14),
+      icon('up'),
       h('span', { text: 'Up' }),
     ]);
     const homeBtn = h('button', { class: 'btn btn-small', text: 'Home', on: { click: () => void this.browse('') } });
@@ -90,7 +90,7 @@ class OpenFolderView {
     this.newFolderBtn = h(
       'button',
       { class: 'btn btn-small', title: 'Create a folder here', on: { click: () => this.showNewFolder(true) } },
-      [icon('newFolder', 14), h('span', { text: 'New Folder' })],
+      [icon('newFolder'), h('span', { text: 'New Folder' })],
     );
     const createBtn = h('button', { class: 'btn btn-small btn-primary', text: 'Create', on: { click: () => void this.createFolder() } });
     const cancelNew = h('button', { class: 'btn btn-small', text: 'Cancel', on: { click: () => this.showNewFolder(false) } });
@@ -176,7 +176,7 @@ class OpenFolderView {
 
   private closeButton(): HTMLButtonElement {
     const b = h('button', { class: 'icon-btn', title: 'Close', attrs: { 'aria-label': 'Close' }, on: { click: this.close } });
-    b.append(icon('close', 14));
+    b.append(icon('close'));
     return b;
   }
 

@@ -1,4 +1,4 @@
-// The page's part of each language: its logo, and its colours in each editor engine. The
+// The page's part of each language: its mark, and its colours in each editor engine. The
 // languages themselves (names, extensions, starter code, how they run) come from the server
 // (internal/language/definitions.go). The table has exactly its languages: one missing here,
 // or a part of it missing, is a type error.
@@ -8,27 +8,20 @@
 // means plain text there.
 import type { Extension } from '@codemirror/state';
 import type {} from 'ace-builds'; // the types of its mode files
-import cLogo from 'devicon/icons/c/c-original.svg?raw';
-import cppLogo from 'devicon/icons/cplusplus/cplusplus-original.svg?raw';
-import goLogo from 'devicon/icons/go/go-original.svg?raw';
-import javaLogo from 'devicon/icons/java/java-original.svg?raw';
-import jsLogo from 'devicon/icons/javascript/javascript-original.svg?raw';
-import pythonLogo from 'devicon/icons/python/python-original.svg?raw';
 import type { languages } from 'monaco-editor/editor/editor.api';
 import type { LanguageId } from './api/languages.gen';
 
-/**
- * A language's own logo (devicon, MIT; see THIRD_PARTY.md). The logos fill their 128-unit
- * boxes very differently (C's solid letter reaches every edge, Python sits well inside), so
- * each one is re-framed: `ink` is where the logo is drawn (its getBBox()) and `fill` how
- * much of the icon's box its longer side takes. Solid shapes look bigger than open ones, so
- * they get less.
- */
-export interface Logo {
-  svg: string;
-  ink: [x: number, y: number, w: number, h: number];
-  fill: number;
-}
+// The marks files have: flat, each language in a colour of its own (Python in its two), on the
+// icons' 15 px grid (util/icons.ts). A colour is a pair, for light and dark surroundings; the
+// browser picks by the colour scheme of where the mark stands.
+type Ink = [light: string, dark: string];
+const ink = ([light, dark]: Ink): string => `light-dark(${light}, ${dark})`;
+const line = (d: string, color: Ink, width: number): string => `<path d="${d}" style="stroke: ${ink(color)}" stroke-width="${width}"/>`;
+const fill = (d: string, color: Ink): string => `<path d="${d}" style="fill: ${ink(color)}" stroke="none"/>`;
+
+const CPP: Ink = ['#2f68c9', '#6ea0f0'];
+const SNAKE =
+  'M7 1h.5C9.2 1 10 1.7 10 3v2c0 1.3-.7 2-2 2H6C4.7 7 4 7.7 4 9v1H3C1.7 10 1 9 1 7.5S1.8 5 3.2 5h4.3V4H4V3C4 1.7 5.2 1 7 1zM5.5 2v1h1V2z';
 
 /** VS Code's grammar, by scope: the language's own first, then others it uses. */
 export interface MonacoLanguage {
@@ -44,7 +37,8 @@ export interface AceLanguage {
 }
 
 export interface PageLanguage {
-  logo: Logo;
+  /** SVG, on a 15 px grid. */
+  mark: string;
   /** Its code is indented with tabs, not spaces (gofmt). */
   tabs?: true;
   monaco: MonacoLanguage | null;
@@ -54,7 +48,7 @@ export interface PageLanguage {
 
 const LANGUAGES: Record<LanguageId, PageLanguage> = {
   c: {
-    logo: { svg: cLogo, ink: [3, 0, 122, 128], fill: 0.8 },
+    mark: line('M10.8 4.7A4.3 4.3 0 1 0 10.8 10.3', ['#56678f', '#9aabd0'], 2),
     monaco: {
       grammars: { 'source.c': 'c.tmLanguage.json' },
       conf: () => import('monaco-editor/languages/definitions/cpp/cpp'),
@@ -63,7 +57,7 @@ const LANGUAGES: Record<LanguageId, PageLanguage> = {
     ace: { mode: 'c_cpp', load: () => import('ace-builds/src-noconflict/mode-c_cpp') },
   },
   cpp: {
-    logo: { svg: cppLogo, ink: [6.5, 0, 113.75, 128], fill: 0.92 },
+    mark: line('M7 5.2A3.3 3.3 0 1 0 7 9.8', CPP, 1.9) + line('M9.5 6v3M8 7.5h3M13.5 6v3M12 7.5h3', CPP, 1.2),
     monaco: {
       grammars: { 'source.cpp': 'cpp.tmLanguage.json', 'source.cpp.embedded.macro': 'cpp.embedded.macro.tmLanguage.json' },
       conf: () => import('monaco-editor/languages/definitions/cpp/cpp'),
@@ -72,7 +66,7 @@ const LANGUAGES: Record<LanguageId, PageLanguage> = {
     ace: { mode: 'c_cpp', load: () => import('ace-builds/src-noconflict/mode-c_cpp') },
   },
   python: {
-    logo: { svg: pythonLogo, ink: [12.75, 12.25, 102.5, 110.75], fill: 0.88 },
+    mark: `${fill(SNAKE, ['#2f74b0', '#62a3dc'])}<g transform="rotate(180 7.5 7.5)">${fill(SNAKE, ['#c7950a', '#e6c453'])}</g>`,
     monaco: {
       grammars: { 'source.python': 'MagicPython.tmLanguage.json', 'source.regexp.python': 'MagicRegExp.tmLanguage.json' },
       conf: () => import('monaco-editor/languages/definitions/python/python'),
@@ -81,7 +75,11 @@ const LANGUAGES: Record<LanguageId, PageLanguage> = {
     ace: { mode: 'python', load: () => import('ace-builds/src-noconflict/mode-python') },
   },
   javascript: {
-    logo: { svg: jsLogo, ink: [1.25, 1.25, 125.5, 125.5], fill: 0.8 },
+    mark: line(
+      'M5.5 4v5.7a1.9 1.9 0 0 1-3.6.7M13 5.5C12.6 4.5 11.7 4 10.6 4 9.3 4 8.4 4.7 8.4 5.7c0 2.4 4.7 1.2 4.7 3.8 0 1.2-1 2-2.4 2-1.3 0-2.2-.6-2.6-1.6',
+      ['#a37a00', '#e6c453'],
+      1.7,
+    ),
     monaco: {
       grammars: { 'source.js': 'JavaScript.tmLanguage.json' },
       conf: () => import('monaco-editor/languages/definitions/javascript/javascript'),
@@ -90,7 +88,11 @@ const LANGUAGES: Record<LanguageId, PageLanguage> = {
     ace: { mode: 'javascript', load: () => import('ace-builds/src-noconflict/mode-javascript') },
   },
   java: {
-    logo: { svg: javaLogo, ink: [18, 1.5, 92, 125], fill: 1 },
+    mark: line(
+      'M2.5 6.5h8V9a3.5 3.5 0 0 1-3.5 3.5H6A3.5 3.5 0 0 1 2.5 9zM10.5 7.5h.8a1.6 1.6 0 0 1 0 3.2h-1.1M5 4.3C4.2 3.4 5.6 2.7 5 1.7M8 4.3c-.8-.9.6-1.6 0-2.6',
+      ['#c2521f', '#ee8f62'],
+      1.4,
+    ),
     monaco: {
       grammars: { 'source.java': 'java.tmLanguage.json' },
       conf: () => import('monaco-editor/languages/definitions/java/java'),
@@ -99,7 +101,7 @@ const LANGUAGES: Record<LanguageId, PageLanguage> = {
     ace: { mode: 'java', load: () => import('ace-builds/src-noconflict/mode-java') },
   },
   go: {
-    logo: { svg: goLogo, ink: [20, 3.7, 88.3, 120.1], fill: 1 },
+    mark: line('M5.7 5.2A3 3 0 1 0 6.5 7.9H4.2M8.5 7.5a2.8 2.8 0 1 0 5.6 0 2.8 2.8 0 1 0-5.6 0', ['#0e88a6', '#56c4de'], 1.6),
     tabs: true,
     monaco: {
       grammars: { 'source.go': 'go.tmLanguage.json' },

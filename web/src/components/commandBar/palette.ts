@@ -102,7 +102,7 @@ function showPalette(only: 'all' | 'settings'): void {
   const list = h('div', { class: 'qs-list', attrs: { id: 'qs-list', role: 'listbox' } });
   const foot = h('div', { class: 'qs-foot' });
   const box = h('div', { class: 'qs', attrs: { role: 'dialog', 'aria-label': only === 'all' ? 'Command bar' : 'Settings' } }, [
-    h('div', { class: 'qs-field' }, [icon('search', 14), crumb, input]),
+    h('div', { class: 'qs-field' }, [icon('search'), crumb, input]),
     list,
     foot,
   ]);
@@ -260,7 +260,7 @@ function showPalette(only: 'all' | 'settings'): void {
               h('span', { class: 'qs-label' }, highlighted(item.label, m.ranges)),
               h('span', { class: 'qs-tab', text: item.tab }),
               valueEl(item),
-              item.kind === 'choice' ? icon('chevronRight', 12) : null,
+              item.kind === 'choice' ? icon('chevronRight', 11) : null,
             ],
             () => choose(item),
           );
@@ -286,7 +286,7 @@ function showPalette(only: 'all' | 'settings'): void {
           const r = row(
             `qs-${i}`,
             [
-              h('span', { class: 'qs-check' }, o.checked ? [icon('check', 12)] : []),
+              h('span', { class: 'qs-check' }, o.checked ? [icon('check', 13)] : []),
               h('span', { class: 'qs-label' }, highlighted(o.label, m.ranges)),
               o.hint ? h('span', { class: 'qs-tab', text: o.hint }) : null,
             ],

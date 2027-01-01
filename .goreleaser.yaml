@@ -59,7 +59,7 @@ nfpms:
       One binary serves a fast web editor on localhost and runs code with the
       compilers and interpreters installed on your machine.
     # Milli's own (MIT) and what it bundles: the same list as in packaging/milli-editor.spec.
-    license: MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND OFL-1.1 AND Zlib AND 0BSD AND CC0-1.0 AND CC-BY-4.0
+    license: MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND OFL-1.1 AND Zlib AND 0BSD AND CC0-1.0
     release: "1" # package build number: milli-editor-0.1.0-1 (.rpm), milli-editor_0.1.0-1 (.deb)
     # Up to v0.0.2 the package was called "milli": installing this one replaces it
     # (rpm: Obsoletes, deb: Replaces) instead of failing on /usr/bin/milli.

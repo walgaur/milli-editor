@@ -1,5 +1,23 @@
 /* Small helper classes used across components. */
 
+/* Icons (util/icons.ts). A small one is the drawing with its margin cut off: what reaches
+   into the margin still shows. */
+.icon {
+  overflow: visible;
+}
+
+/* The soft fill of a button's icon: there while what the button opens is open. */
+.icon-soft {
+  fill: currentColor;
+  stroke: none;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.on > .icon > .icon-soft {
+  opacity: 0.3;
+}
+
 .spacer {
   flex: 1;
 }

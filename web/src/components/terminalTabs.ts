@@ -97,7 +97,7 @@ export function createTerminalTabs(): TerminalTabs {
             },
           },
         });
-        close.append(icon('close', 12));
+        close.append(icon('closeSmall', 11));
         // While its name is typed the tab is a plain element: a text box can't sit in a button.
         const editing = i === renamingAt;
         return h(

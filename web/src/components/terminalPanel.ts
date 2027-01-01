@@ -54,7 +54,7 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
   searchBox.hidden = true;
   const button = (name: IconName, title: string, onClick: () => void): HTMLButtonElement => {
     const b = h('button', { class: 'terminal-btn', title, attrs: { type: 'button', 'aria-label': title }, on: { click: onClick } });
-    b.append(icon(name, 14));
+    b.append(icon(name));
     return b;
   };
   /** What a button does now: its tooltip, and its name for a screen reader. */
@@ -238,7 +238,7 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
           attrs: { type: 'button', 'aria-label': 'Close this terminal' },
           on: { click: () => closePane(id) },
         });
-        close.append(icon('close', 12));
+        close.append(icon('closeSmall', 11));
         pane.append(close);
       }
       return pane;
@@ -303,11 +303,11 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     if (mode === 'dropdown') root.style.height = layout.maximized ? '100%' : `${layout.dropdownHeight}%`;
     else root.style.height = layout.maximized ? '' : `${layout.panelHeight}px`;
     root.hidden = mode === 'panel' && !(layout.open && layout.tabs.length > 0);
-    modeBtn.replaceChildren(icon(mode === 'dropdown' ? 'dockBottom' : 'dropdown', 14));
+    modeBtn.replaceChildren(icon(mode === 'dropdown' ? 'dockBottom' : 'dropdown'));
     label(modeBtn, mode === 'dropdown' ? 'Dock below the editor' : 'Make it a drop-down');
-    maxBtn.replaceChildren(icon(layout.maximized ? 'restore' : 'maximize', 14));
+    maxBtn.replaceChildren(icon(layout.maximized ? 'restore' : 'maximize'));
     label(maxBtn, layout.maximized ? 'Restore' : 'Maximize');
-    hideBtn.replaceChildren(icon(mode === 'dropdown' ? 'chevronUp' : 'chevronDown', 14));
+    hideBtn.replaceChildren(icon(mode === 'dropdown' ? 'chevronUp' : 'chevronDown'));
     const full = (activeTabOf(layout) ? leaves(activeTabOf(layout)!.root).length : 0) >= 4;
     splitRightBtn.disabled = full;
     splitDownBtn.disabled = full;
