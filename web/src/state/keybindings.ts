@@ -309,6 +309,9 @@ export function isCapturingShortcut(): boolean {
   return capturing;
 }
 
+/** A question (confirmDialog.ts) waits for its answer. */
+const questionOpen = (): boolean => document.querySelector('.modal-backdrop:not(.closing) > [role="alertdialog"]') !== null;
+
 /** Installs the single window-level shortcut dispatcher. */
 export function installKeybindings(app: AppActionHandlers): void {
   const runApp: Record<AppActionId, () => void> = {
@@ -341,6 +344,12 @@ export function installKeybindings(app: AppActionHandlers): void {
       if (!combo) return;
       const overrides = store.get().settings.keybindings;
       const action = actionForCombo(combo, overrides);
+      // Nothing opens or runs over a question. The browser doesn't get the key either (Ctrl+P prints).
+      if (action && questionOpen()) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       // In the terminal, keys go to the shell (Ctrl+P, Ctrl+R, Ctrl+S…), except Milli's
       // terminal keys and a few that shells don't use.
       if (isInTerminal(e.target)) {
