@@ -31,9 +31,19 @@ type Info struct {
 	Port      int    `json:"port"`
 	Host      string `json:"host,omitempty"`
 	PublicURL string `json:"publicURL,omitempty"`
+	// Flags are the ones of the three above given as flags to `milli serve`, which
+	// config.toml doesn't change.
+	Flags Flags `json:"flags,omitzero"`
 	// Started is when the server recorded this (Unix milliseconds): a restart in place
 	// keeps the PID, not this.
 	Started int64 `json:"started,omitempty"`
+}
+
+// Flags tells which parts of an address were given as flags.
+type Flags struct {
+	Port      bool `json:"port,omitempty"`
+	Host      bool `json:"host,omitempty"`
+	PublicURL bool `json:"publicURL,omitempty"`
 }
 
 // RunningError is returned by Acquire when another server holds the lock.

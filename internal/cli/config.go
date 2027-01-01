@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"milli/internal/address"
+	"milli/internal/instance"
 	"milli/internal/settings"
 )
 
@@ -206,6 +207,13 @@ func (a *app) configUpdate(w io.Writer, key configKey, change func(*settings.Con
 		if c.PublicURL != "" && login.SetUp() && login.Password == nil {
 			return errDomainNeedsPassword
 		}
+		if *c == before {
+			return nil
+		}
+		if err := canMove(store.Dir(), *c); err != nil {
+			//lint:ignore ST1005 printed to the terminal as a whole message
+			return fmt.Errorf("%w\nNothing was changed, and Milli keeps running.", err)
+		}
 		return nil
 	}); err != nil {
 		return err
@@ -220,9 +228,9 @@ func (a *app) configUpdate(w io.Writer, key configKey, change func(*settings.Con
 		return nil
 	}
 	fmt.Fprintf(w, "%s: %s\n", key.name, key.show(cfg))
-	if key.name == "host" && !address.IsLocal(cfg.Host) {
-		fmt.Fprintf(w, "Allow port %d in this machine's firewall, if you want other machines to reach it.\n", cfg.Port)
+	useConfig(store.Dir(), cfg, w)
+	if at := instance.Where(store.Dir(), cfg); key.name == "host" && !address.IsLocal(at.Host) {
+		fmt.Fprintf(w, "Allow port %d in this machine's firewall, if you want other machines to reach it.\n", at.Port)
 	}
-	restartRunning(store.Dir(), w)
 	return nil
 }

@@ -24,6 +24,11 @@ type serveOptions struct {
 	webDir    string
 }
 
+// flags tells which parts of the address these options give.
+func (o *serveOptions) flags() instance.Flags {
+	return instance.Flags{Port: o.port != 0, Host: o.host != "", PublicURL: o.publicURL != ""}
+}
+
 func (o *serveOptions) bind(cmd *cobra.Command) {
 	cmd.Flags().IntVar(&o.port, "port", 0, "port to listen on (default from config.toml, else 7070)")
 	cmd.Flags().StringVar(&o.host, "host", "",
@@ -84,7 +89,7 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 	if _, err := store.Token(); err != nil { // the tray's, made the first time
 		return err
 	}
-	lock, lns, err := claim(store.Dir(), at, log)
+	lock, lns, err := claim(store.Dir(), at, opts.flags(), log)
 	if err != nil {
 		return err
 	}
@@ -156,7 +161,7 @@ func listenAddress(store *settings.Store, opts serveOptions) (instance.Address, 
 
 // claim takes the one-per-user lock (before touching the workspace or the port), then
 // the port, and records the address in the lock file for `milli url` and the tray.
-func claim(dir string, at instance.Address, log *slog.Logger) (*instance.Lock, address.Listeners, error) {
+func claim(dir string, at instance.Address, flags instance.Flags, log *slog.Logger) (*instance.Lock, address.Listeners, error) {
 	lock, err := instance.Acquire(dir)
 	if running, ok := errors.AsType[*instance.RunningError](err); ok {
 		return nil, nil, alreadyRunning(running)
@@ -175,7 +180,7 @@ func claim(dir string, at instance.Address, log *slog.Logger) (*instance.Lock, a
 		}
 		return nil, nil, err
 	}
-	info := instance.Info{Port: at.Port, Host: at.Host}
+	info := instance.Info{Port: at.Port, Host: at.Host, Flags: flags}
 	if at.Public != nil {
 		info.PublicURL = at.Public.String()
 	}

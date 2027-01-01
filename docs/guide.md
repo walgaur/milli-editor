@@ -232,7 +232,7 @@ Milli has no modes: where it listens and whether it has a password are your choi
    loginctl enable-linger $USER    # once: keep it running when you're not logged in
    ```
 
-**Changing where it listens.** `milli setup` or `milli config set` saves the change and restarts a running Milli (the service too); programs running in it stop. If you edit `config.toml` by hand, restart Milli yourself (`milli service restart`, or Ctrl+C and `milli`).
+**Changing where it listens.** `milli setup` or `milli config set` saves the change and restarts a running Milli (the service too); programs running in it stop. If Milli couldn't listen there (another program has the port, or the address isn't this machine's), it says so and changes nothing. A Milli started with `--port`, `--host` or `--public-url` keeps to those until you start it without them. If you edit `config.toml` by hand, restart Milli yourself (`milli service restart`, or Ctrl+C and `milli`).
 
 ### Signing in
 

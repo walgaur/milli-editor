@@ -89,7 +89,12 @@ func runSetup(p *prompter, store *settings.Store) error {
 	}
 	fmt.Fprintln(p.out, "Ctrl+C stops without changing anything.")
 
-	if err := askWhere(p, &ans); err != nil {
+	check := func(host string, port int) error {
+		next := cfg
+		next.Host, next.Port = host, port
+		return canMove(store.Dir(), next)
+	}
+	if err := askWhere(p, &ans, check); err != nil {
 		return err
 	}
 	if err := askSignIn(p, login, &ans); err != nil {
@@ -111,7 +116,7 @@ func runSetup(p *prompter, store *settings.Store) error {
 		}
 		return err
 	}
-	restart, err := saveSetup(store, ans, cfg, st)
+	change, err := saveSetup(store, ans, cfg, st)
 	if err != nil {
 		return err
 	}
@@ -119,12 +124,13 @@ func runSetup(p *prompter, store *settings.Store) error {
 	if !first && (ans.password != nil || ans.noPassword) {
 		fmt.Fprintln(p.out, "Anyone signed in to Milli was signed out.")
 	}
-	afterSetup(p.out, store, restart)
+	afterSetup(p.out, store, change)
 	return nil
 }
 
 // askWhere asks where Milli listens: this machine or every network, the port, the domain.
-func askWhere(p *prompter, ans *setupAnswers) error {
+// check says why a running Milli couldn't listen on an address.
+func askWhere(p *prompter, ans *setupAnswers, check func(host string, port int) error) error {
 	fmt.Fprintln(p.out)
 	fmt.Fprintln(p.out, "1. Where Milli listens")
 	fmt.Fprintln(p.out, "   1) this machine only (127.0.0.1): use it here, or from elsewhere through a reverse proxy")
@@ -162,12 +168,17 @@ func askWhere(p *prompter, ans *setupAnswers) error {
 		if err != nil {
 			return err
 		}
-		if answer == "" {
-			break
+		n := ans.port
+		if answer != "" {
+			if n, err = address.ParsePort(answer); err != nil {
+				fmt.Fprintln(p.out, "   A number from 1 to 65535.")
+				continue
+			}
 		}
-		n, err := address.ParsePort(answer)
-		if err != nil {
-			fmt.Fprintln(p.out, "   A number from 1 to 65535.")
+		if err := check(ans.host, n); errors.Is(err, address.ErrNotLocalAddress) {
+			return err // another port won't help
+		} else if err != nil {
+			fmt.Fprintf(p.out, "   Milli can't move there: %s\n", err)
 			continue
 		}
 		ans.port = n
@@ -258,11 +269,16 @@ func showSetup(w io.Writer, ans setupAnswers, hasPassword bool) {
 	fmt.Fprintln(w)
 }
 
+// setupChange is what changed that a running Milli must restart for.
+type setupChange struct {
+	moved       bool // where it listens
+	terminalOff bool // the terminal was turned off for other machines: ends the ones open there
+}
+
 // saveSetup saves the answers: login.toml first (signing everyone out when the password
 // changed; the one that can refuse), then the terminal setting, then config.toml.
-// restart reports that a running Milli must restart: where it listens changed, or the
-// terminal was turned off for other machines (which ends the ones open there).
-func saveSetup(store *settings.Store, ans setupAnswers, before settings.Config, st api.Settings) (restart bool, err error) {
+func saveSetup(store *settings.Store, ans setupAnswers, before settings.Config, st api.Settings) (setupChange, error) {
+	var change setupChange
 	if err := store.UpdateLogin(func(l *settings.Login) error {
 		switch {
 		case ans.password != nil || ans.noPassword:
@@ -273,13 +289,13 @@ func saveSetup(store *settings.Store, ans setupAnswers, before settings.Config, 
 		}
 		return nil
 	}); err != nil {
-		return false, err
+		return change, err
 	}
-	terminalOff := st.Terminal.AllowRemote && !ans.allowRemote
+	change.terminalOff = st.Terminal.AllowRemote && !ans.allowRemote
 	if st.Terminal.AllowRemote != ans.allowRemote {
 		st.Terminal.AllowRemote = ans.allowRemote
 		if _, err := store.SaveSettings(st); err != nil {
-			return false, err
+			return change, err
 		}
 	}
 	host := ans.host
@@ -290,24 +306,27 @@ func saveSetup(store *settings.Store, ans setupAnswers, before settings.Config, 
 		c.Host, c.Port, c.PublicURL = host, ans.port, ans.publicURL
 		return nil
 	}); err != nil {
-		return false, err
+		return change, err
 	}
-	moved := cmp.Or(before.Host, address.DefaultHost) != ans.host || before.Port != ans.port || before.PublicURL != ans.publicURL
-	return moved || terminalOff, nil
+	change.moved = cmp.Or(before.Host, address.DefaultHost) != ans.host || before.Port != ans.port || before.PublicURL != ans.publicURL
+	return change, nil
 }
 
-// afterSetup restarts a running Milli when it must (saveSetup), or says how to start it.
-func afterSetup(w io.Writer, store *settings.Store, restart bool) {
+// afterSetup restarts a running Milli when it must, or says how to start it.
+func afterSetup(w io.Writer, store *settings.Store, change setupChange) {
 	cfg, err := store.Config()
 	if err != nil {
 		return
 	}
 	at := instance.Where(store.Dir(), cfg)
 	if at.Running {
-		if restart {
+		switch {
+		case change.terminalOff:
 			restartRunning(store.Dir(), w)
-			at = instance.Where(store.Dir(), cfg)
+		case change.moved:
+			useConfig(store.Dir(), cfg, w)
 		}
+		at = instance.Where(store.Dir(), cfg)
 		fmt.Fprintf(w, "Milli: %s\n", at.Links()[0])
 		return
 	}
@@ -346,12 +365,12 @@ func (a *app) setupDefaults(w io.Writer) error {
 	}
 	ans := setupAnswers{host: cmp.Or(cfg.Host, address.DefaultHost), port: cfg.Port, publicURL: cfg.PublicURL,
 		allowRemote: st.Terminal.AllowRemote, noPassword: true}
-	restart, err := saveSetup(store, ans, cfg, st)
+	change, err := saveSetup(store, ans, cfg, st)
 	if err != nil {
 		return err
 	}
 	showSetup(w, ans, false)
 	fmt.Fprintln(w, "✓ Saved. Change any of it with `milli setup`.")
-	afterSetup(w, store, restart)
+	afterSetup(w, store, change)
 	return nil
 }
