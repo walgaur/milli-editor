@@ -427,13 +427,31 @@ func TestRunCasesValidation(t *testing.T) {
 	r := newTestRunner(t, nil)
 	for name, req := range map[string]Request{
 		"interactive": {FileName: "a.py", Cases: []string{"1"}, Interactive: true},
-		"too many":    {FileName: "a.py", Cases: make([]string, api.MaxTestCases+1)},
+		"too many":    {FileName: "a.py", Cases: make([]string, api.MaxRunInputs+1)},
 		"too large":   {FileName: "a.py", Cases: []string{strings.Repeat("x", api.MaxTestBytes+1)}},
 		"stdin large": {FileName: "a.py", Stdin: strings.Repeat("x", api.MaxTestBytes+1)},
 	} {
 		if res := runBuffered(r, context.Background(), req); res.Status != api.StatusInvalidRequest {
 			t.Errorf("%s: status = %s", name, res.Status)
 		}
+	}
+}
+
+// A file's cases and its STDIN text fit in one run.
+func TestRunFullSetOfInputs(t *testing.T) {
+	requireToolchain(t, "python")
+	r := newTestRunner(t, nil)
+	inputs := make([]string, api.MaxRunInputs)
+	rec, ended := startStream(t, r, t.Context(), Request{FileName: "a.py", Content: "print('ok')\n", Cases: inputs})
+	<-ended
+	done := 0
+	for _, e := range rec.events {
+		if e.Type == api.RunEventCaseResult && e.Result.Status == api.StatusSuccess {
+			done++
+		}
+	}
+	if res := rec.result(); res == nil || res.Status != api.StatusSuccess || done != len(inputs) {
+		t.Fatalf("result = %+v after %d of %d inputs", res, done, len(inputs))
 	}
 }
 

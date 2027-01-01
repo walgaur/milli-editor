@@ -221,7 +221,12 @@ export function mountTopbar(parent: HTMLElement): void {
       return;
     }
     const r = runMore.getBoundingClientRect();
-    showMenu([{ label: withShortcut('Compile and run', 'compileRun'), run: () => void runActive(true) }], r.left, r.bottom + 6, runMore);
+    showMenu(
+      [{ label: withShortcut('Compile and run', 'compileRun'), run: () => void runActive({ rebuild: true }) }],
+      r.left,
+      r.bottom + 6,
+      runMore,
+    );
   }
 
   function openVersions(): void {

@@ -7,6 +7,7 @@
 // workspace-relative paths, like tabs.
 import * as api from '../api/client';
 import { ErrorCode, MAX_TEST_CASES, type OutputStream, type RunResult, type TestCase, type TestCases } from '../api/types';
+import { type Comparison, compareOutput } from '../util/compare';
 import { createEmitter } from '../util/emitter';
 import { isWithin, replacePrefix } from '../util/paths';
 import { overTestLimit } from '../util/size';
@@ -346,6 +347,11 @@ export function addCase(path: string, copyOf?: string): void {
   changed(path);
 }
 
+/** Whether a file has cases of its own: more than the one empty case every file starts with. */
+export function hasCases(entry: FileCases | undefined): boolean {
+  return entry?.status === 'ready' && (entry.cases.length > 1 || entry.cases.some((c) => !isEmpty(c)));
+}
+
 const isEmpty = (c: TestCase): boolean => !c.input && !c.expected && !c.note;
 
 /** The notes that offer to undo a deletion, and whose case each one is. */
@@ -629,6 +635,35 @@ export function caseFinished(path: string, id: string, result: RunResult): void 
   o.state = 'done';
   o.result = result;
   changed(path);
+}
+
+const comparisons = new WeakMap<CaseOutcome, Comparison>();
+
+/**
+ * What a case that ran to its end printed, against the expected output it had then (not what's
+ * typed since). An empty one expects no output: printing anything is a wrong answer.
+ */
+export function comparisonOf(o: CaseOutcome): Comparison {
+  let cmp = comparisons.get(o);
+  if (!cmp) {
+    cmp = compareOutput(o.stdout, o.ranWith.expected);
+    comparisons.set(o, cmp);
+  }
+  return cmp;
+}
+
+/** After a run of them all: the first case that failed is picked, unless the picked one failed too. */
+export function pickFailedCase(path: string): void {
+  const entry = ready(path);
+  if (!entry) return;
+  const failed = (id: string): boolean => {
+    const o = entry.outcomes.get(id);
+    if (!o?.result || o.result.status === 'stopped') return false;
+    return o.result.status !== 'success' || !comparisonOf(o).pass;
+  };
+  if (failed(entry.selected)) return;
+  const first = entry.cases.find((c) => failed(c.id));
+  if (first) selectCase(path, first.id);
 }
 
 /**

@@ -3,6 +3,8 @@ package api
 // Test case limits (per source file).
 const (
 	MaxTestCases = 50
+	// MaxRunInputs is how many inputs one run may have: a file's cases and its STDIN text.
+	MaxRunInputs = MaxTestCases + 1
 	// MaxTestBytes is the largest test: a case's input, or its expected output, or a
 	// file's STDIN text.
 	MaxTestBytes = 16 << 10

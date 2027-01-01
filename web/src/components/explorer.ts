@@ -1,4 +1,4 @@
-// Explorer panel: folder header actions, lazy file tree, inline create/rename, context menu, resize.
+// Files: the folder's tree, loaded as it's opened, with naming in place and a menu of its own.
 //
 // The tree is a virtual list: the rows it would show are worked out as data (items), and only
 // the ones on screen (and a few around) are drawn, so a folder with 50,000 files scrolls as
@@ -31,6 +31,7 @@ import { clamp, makeResizable } from '../util/resize';
 import { confirmDialog } from './confirmDialog';
 import { showChanges } from './diffView';
 import { type MenuEntry, showMenu } from './menu';
+import type { PartView } from './part';
 import { workspaceInfo } from './workspaceHeader';
 
 const MIN_WIDTH = 160;
@@ -48,20 +49,17 @@ type Item =
 /** What the inline name input is doing, if anything. */
 type InlineEdit = { kind: 'newFile' | 'newFolder'; dir: string } | { kind: 'rename'; path: string; type: TreeEntry['type'] };
 
-export function mountExplorer(parent: HTMLElement): void {
+export function createFiles(): PartView {
   const info = workspaceInfo();
   const actionBtn = (name: 'newFile' | 'newFolder' | 'openFolder', label: string, onClick: () => void): HTMLButtonElement => {
     const b = h('button', { class: 'icon-btn', title: label, attrs: { 'aria-label': label }, on: { click: onClick } });
     b.append(icon(name));
     return b;
   };
-  const header = h('div', { class: 'explorer-header card-head' }, [
-    h('span', { class: 'card-title', text: 'Files' }),
-    h('div', { class: 'explorer-actions' }, [
-      actionBtn('newFile', 'New File', () => startEdit({ kind: 'newFile', dir: targetDir() })),
-      actionBtn('newFolder', 'New Folder', () => startEdit({ kind: 'newFolder', dir: targetDir() })),
-      actionBtn('openFolder', 'Open Folder…', () => store.set({ modal: 'openFolder' })),
-    ]),
+  const buttons = h('div', { class: 'explorer-actions' }, [
+    actionBtn('newFile', 'New File', () => startEdit({ kind: 'newFile', dir: targetDir() })),
+    actionBtn('newFolder', 'New Folder', () => startEdit({ kind: 'newFolder', dir: targetDir() })),
+    actionBtn('openFolder', 'Open Folder…', () => store.set({ modal: 'openFolder' })),
   ]);
   const tree = h('div', { class: 'tree', attrs: { role: 'tree', tabindex: '-1', 'aria-label': 'Files' } });
   // The list's full height (so the scrollbar is right), and the rows drawn, moved to where
@@ -69,9 +67,7 @@ export function mountExplorer(parent: HTMLElement): void {
   const listBody = h('div', { class: 'tree-body' });
   const listWindow = h('div', { class: 'tree-window' });
   listBody.append(listWindow);
-  const panel = h('aside', { class: 'explorer card' }, [header, info, tree]);
-  const handle = h('div', { class: 'resize-handle resize-x', attrs: { 'aria-hidden': 'true' } });
-  parent.append(panel, handle);
+  const el = h('div', { class: 'files' }, [info, tree]);
 
   // Inline name input, reused across renders so focus and typed text survive re-renders.
   const input = h('input', { class: 'tree-input', attrs: { type: 'text', spellcheck: 'false' } });
@@ -100,37 +96,6 @@ export function mountExplorer(parent: HTMLElement): void {
   function targetDir(): string {
     return selectedDir;
   }
-
-  // --- Layout ---------------------------------------------------------------------------------
-
-  // Phone widths: Files as a drawer over the editor; a tap outside it (or its button) closes it.
-  const closeOutside = (e: PointerEvent): void => {
-    const t = e.target as Element | null;
-    if (t?.closest('.explorer, .top-btn[aria-label="Files"], .context-menu')) return;
-    setFilesDrawer(false);
-  };
-  onFilesDrawer((open) => {
-    document.body.classList.toggle('files-drawer', open);
-    document.removeEventListener('pointerdown', closeOutside, true);
-    if (open) document.addEventListener('pointerdown', closeOutside, true);
-  });
-  store.select(
-    (s) => s.layout.explorerVisible,
-    (visible) => {
-      panel.hidden = !visible;
-      handle.hidden = !visible;
-    },
-  );
-  store.select(
-    (s) => s.layout.explorerWidth,
-    (width) => panel.style.setProperty('--explorer-w', `${width}px`), // a variable: narrow widths override it
-  );
-  let startWidth = 0;
-  makeResizable(handle, {
-    axis: 'x',
-    onStart: () => (startWidth = store.get().layout.explorerWidth),
-    onDrag: (delta) => resizeLayout({ explorerWidth: clamp(startWidth + delta, MIN_WIDTH, MAX_WIDTH) }),
-  });
 
   // --- Rendering ------------------------------------------------------------------------------
 
@@ -541,4 +506,43 @@ export function mountExplorer(parent: HTMLElement): void {
       showToast(`Couldn't delete "${entry.name}": ${api.errorMessage(err)}`);
     }
   }
+
+  return { el, buttons, focus: () => tree.focus({ preventScroll: true }) };
+}
+
+/** Files beside the code: its heading, and the edge that's dragged. On a phone it's a drawer. */
+export function mountExplorer(parent: HTMLElement, files: PartView): void {
+  const header = h('div', { class: 'explorer-header card-head' }, [h('span', { class: 'card-title', text: 'Files' }), files.buttons]);
+  const panel = h('aside', { class: 'explorer card' }, [header, files.el]);
+  const handle = h('div', { class: 'resize-handle resize-x', attrs: { 'aria-hidden': 'true' } });
+  parent.append(panel, handle);
+
+  // A tap outside the drawer (or its button) closes it.
+  const closeOutside = (e: PointerEvent): void => {
+    const t = e.target as Element | null;
+    if (t?.closest('.explorer, .top-btn[aria-label="Files"], .context-menu')) return;
+    setFilesDrawer(false);
+  };
+  onFilesDrawer((open) => {
+    document.body.classList.toggle('files-drawer', open);
+    document.removeEventListener('pointerdown', closeOutside, true);
+    if (open) document.addEventListener('pointerdown', closeOutside, true);
+  });
+  store.select(
+    (s) => s.layout.explorerVisible,
+    (visible) => {
+      panel.hidden = !visible;
+      handle.hidden = !visible;
+    },
+  );
+  store.select(
+    (s) => s.layout.explorerWidth,
+    (width) => panel.style.setProperty('--explorer-w', `${width}px`), // a variable: narrow widths override it
+  );
+  let startWidth = 0;
+  makeResizable(handle, {
+    axis: 'x',
+    onStart: () => (startWidth = store.get().layout.explorerWidth),
+    onDrag: (delta) => resizeLayout({ explorerWidth: clamp(startWidth + delta, MIN_WIDTH, MAX_WIDTH) }),
+  });
 }

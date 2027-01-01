@@ -344,7 +344,9 @@ export function actionItems(): Item[] {
     const running = activeRun().running;
     items.push(action(`${running ? 'Stop' : 'Run'} ${basename(path)}`, 'run execute compile start', toggleRun));
     if (!running && effectiveLanguage(path)?.kind === 'compiled')
-      items.push(action(`Compile and run ${basename(path)}`, 'rebuild build again fresh recompile', () => void runActive(true)));
+      items.push(
+        action(`Compile and run ${basename(path)}`, 'rebuild build again fresh recompile', () => void runActive({ rebuild: true })),
+      );
   }
   for (const lang of store.get().languages) {
     items.push(action(`New ${lang.name} file`, `scratch create ${lang.extensions.join(' ')}`, () => void newScratch(lang.id)));

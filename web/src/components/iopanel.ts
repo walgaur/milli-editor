@@ -2,25 +2,21 @@
 //   - Console: output streams in and input is typed while the program runs.
 //   - Input: the program's entire input is given up front; the output is read-only.
 //   - Tests: several inputs per file, each with its own output and expected output.
-// The mode it is in when you press Run decides how the program runs. The panel folds into a thin rail
-// (horizontal), and in Input mode each section folds to its header (vertical). Layout persists.
-import { MAX_TEST_BYTES } from '../api/types';
+// The mode it is in when you press Run decides how the program runs. The panel folds into a thin
+// rail. What each mode shows is a part of its own (panels.ts).
 import { activeFile, activeRun, type Layout, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
-import { onStdinTaken, setStdin, stdinOf } from '../state/stdin';
 import { fileCases, onCasesChange } from '../state/testcases';
 import { arrowKeys, h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
 import { clamp, makeResizable } from '../util/resize';
-import { kilobytes, overTestLimit } from '../util/size';
 import { summaryTone } from './caseVerdicts';
-import { copyOutputButton, createRunView, runStatus } from './runView';
-import { createCasesView } from './testCasesView';
+import { panelPart } from './panels';
+import type { PartView } from './part';
+import { runStatus } from './runView';
 
 const MIN_PANEL_WIDTH = 260;
 const MIN_EDITOR_WIDTH = 320;
-const MIN_STDIN_HEIGHT = 60;
-const MIN_OUTPUT_HEIGHT = 100;
 
 /** The panel's three ways to run: Console, Input (all at once), Tests (several inputs). */
 type PanelMode = 'console' | 'input' | 'tests';
@@ -77,38 +73,8 @@ export function mountIOPanel(parent: HTMLElement): void {
   arrowKeys(modes);
   const tabBar = h('div', { class: 'io-tabs card-head' }, [modes, hidePanel]);
 
-  // --- Input tab: STDIN over STDOUT ---
-  const stdin = h('textarea', {
-    class: 'stdin-input',
-    attrs: { placeholder: 'Input for the program (optional)', spellcheck: 'false', 'aria-label': 'Standard input' },
-  });
-  const stdinToggle = sectionToggle('Input', 'stdinCollapsed');
-  // Over the size limit: the box turns red and its size shows (it isn't kept or run until shorter).
-  const stdinSize = h('span', { class: 'over-limit-size', attrs: { role: 'status' } });
-  const stdinSection = h('section', { class: 'io-section stdin-section' }, [
-    h('div', { class: 'io-header' }, [stdinToggle, stdinSize]),
-    stdin,
-  ]);
-  const splitHandle = h('div', { class: 'resize-handle resize-y', attrs: { 'aria-hidden': 'true' } });
-  const ioRun = createRunView('io');
-  const outputToggle = sectionToggle('Output', 'outputCollapsed');
-  const outputSection = h('section', { class: 'io-section output-section' }, [
-    h('div', { class: 'io-header' }, [outputToggle, ioRun.status, ioRun.meta, copyOutputButton(ioRun.outputText)]),
-    ioRun.body,
-  ]);
-  const ioView = h('div', { class: 'io-view', attrs: { role: 'tabpanel', 'data-mode': 'io' } }, [stdinSection, splitHandle, outputSection]);
-
-  // --- Tests tab ---
-  const cases = createCasesView();
-
-  // --- Console tab ---
-  const consoleRun = createRunView('console');
-  const consoleView = h('div', { class: 'io-view', attrs: { role: 'tabpanel', 'data-mode': 'console' } }, [
-    h('section', { class: 'io-section output-section console-section' }, [
-      h('div', { class: 'io-header' }, [consoleRun.status, consoleRun.meta, copyOutputButton(consoleRun.outputText)]),
-      consoleRun.body,
-    ]),
-  ]);
+  const views: Record<PanelMode, PartView> = { console: panelPart('console'), input: panelPart('input'), tests: panelPart('tests') };
+  for (const { mode } of MODES) views[mode].el.setAttribute('role', 'tabpanel');
 
   // --- Rail: shown instead of the panel when it is collapsed ---
   const railDot = h('span', { class: 'io-rail-dot' });
@@ -123,29 +89,10 @@ export function mountIOPanel(parent: HTMLElement): void {
     [icon('panelShow'), railDot, railLabel],
   );
 
-  const panel = h('aside', { class: 'iopanel card' }, [rail, tabBar, ioView, cases.view, consoleView]);
+  const panel = h('aside', { class: 'iopanel card' }, [rail, tabBar, views.input.el, views.tests.el, views.console.el]);
   parent.append(handle, panel);
 
-  // STDIN belongs to the active file (kept while the page is open).
-  const markSize = (): void => {
-    const over = overTestLimit(stdin.value);
-    stdin.classList.toggle('over-limit', over);
-    stdinSize.textContent = over ? `${kilobytes(new TextEncoder().encode(stdin.value).length)} / ${kilobytes(MAX_TEST_BYTES)}` : '';
-  };
-  stdin.addEventListener('input', () => {
-    const path = store.get().activePath;
-    if (path !== null) setStdin(path, stdin.value);
-    markSize();
-  });
-  const showStdin = (path: string | null): void => {
-    stdin.value = stdinOf(path);
-    stdin.disabled = path === null;
-    markSize();
-  };
-  store.select((s) => s.activePath, showStdin);
-  onStdinTaken(() => showStdin(store.get().activePath));
-
-  let casesShown: boolean | null = null; // before the first applyLayout (select runs it at once)
+  let shown: PanelMode | null = null; // before the first applyLayout (select runs it at once)
   // --- Layout: tab, sizes and collapse states ---
   store.select(
     (s) => s.layout,
@@ -153,22 +100,19 @@ export function mountIOPanel(parent: HTMLElement): void {
   );
 
   function applyLayout(l: Layout): void {
-    panel.dataset.mode = l.ioMode;
-    const on = l.testCases && l.ioMode === 'io';
-    panel.classList.toggle('test-cases', on);
-    if (on !== casesShown) {
-      casesShown = on;
-      if (on) cases.refresh();
-    }
     const mode = panelMode(l);
+    panel.classList.toggle('test-cases', mode === 'tests');
+    if (mode !== shown) {
+      if (shown) views[shown].shown?.(false);
+      shown = mode;
+      views[mode].shown?.(true);
+    }
     for (const b of modeButtons) {
       const active = b.dataset.mode === mode;
       b.classList.toggle('active', active);
       b.setAttribute('aria-selected', String(active));
     }
-    ioView.hidden = mode !== 'input';
-    cases.view.hidden = mode !== 'tests';
-    consoleView.hidden = mode !== 'console';
+    for (const m of MODES) views[m.mode].el.hidden = m.mode !== mode;
     railLabel.textContent = MODES.find((m) => m.mode === mode)?.label ?? '';
 
     panel.classList.toggle('collapsed', l.ioPanelCollapsed);
@@ -176,16 +120,6 @@ export function mountIOPanel(parent: HTMLElement): void {
     panel.style.setProperty('--io-w', l.ioPanelCollapsed ? 'auto' : `${l.ioPanelWidth}px`);
     handle.hidden = l.ioPanelCollapsed;
     rail.hidden = !l.ioPanelCollapsed;
-
-    panel.classList.toggle('stdin-collapsed', l.stdinCollapsed);
-    panel.classList.toggle('output-collapsed', l.outputCollapsed);
-    stdinToggle.setAttribute('aria-expanded', String(!l.stdinCollapsed));
-    outputToggle.setAttribute('aria-expanded', String(!l.outputCollapsed));
-    // The fixed STDIN height and the split handle only apply while both sections are open.
-    const bothOpen = !l.stdinCollapsed && !l.outputCollapsed;
-    splitHandle.hidden = !bothOpen;
-    if (bothOpen) stdinSection.style.setProperty('--stdin-h', `${l.stdinHeight}px`);
-    else stdinSection.style.removeProperty('--stdin-h');
     updateRail();
   }
 
@@ -202,7 +136,7 @@ export function mountIOPanel(parent: HTMLElement): void {
         const l = store.get().layout;
         const patch: Partial<Layout> = {};
         if (l.ioPanelCollapsed) patch.ioPanelCollapsed = false;
-        if (run.mode === 'io' && l.outputCollapsed) patch.outputCollapsed = false;
+        if (run.fills.input && l.outputCollapsed) patch.outputCollapsed = false;
         if (Object.keys(patch).length > 0) queueMicrotask(() => resizeLayout(patch));
       }
     },
@@ -255,36 +189,4 @@ export function mountIOPanel(parent: HTMLElement): void {
     }
     return w;
   }
-
-  let startHeight = 0;
-  makeResizable(splitHandle, {
-    axis: 'y',
-    onStart: () => (startHeight = store.get().layout.stdinHeight),
-    onDrag: (delta) => {
-      const max = Math.max(MIN_STDIN_HEIGHT, ioView.clientHeight - MIN_OUTPUT_HEIGHT);
-      resizeLayout({ stdinHeight: clamp(startHeight + delta, MIN_STDIN_HEIGHT, max) });
-    },
-  });
-}
-
-/** A section header button (chevron + title) that folds the section to its header. */
-function sectionToggle(title: string, key: 'stdinCollapsed' | 'outputCollapsed'): HTMLButtonElement {
-  const chevron = h('span', { class: 'io-chevron' });
-  chevron.append(icon('chevronDown', 11));
-  return h(
-    'button',
-    {
-      class: 'io-toggle',
-      title: `Collapse or expand ${title}`,
-      attrs: { 'aria-expanded': 'true' },
-      on: {
-        click: () => {
-          const patch: Partial<Layout> = {};
-          patch[key] = !store.get().layout[key];
-          resizeLayout(patch);
-        },
-      },
-    },
-    [chevron, h('span', { class: 'io-title', text: title })],
-  );
 }

@@ -12,6 +12,7 @@ import { mountExplorer } from './components/explorer';
 import { mountIOPanel } from './components/iopanel';
 import { mountOpenFolderDialog } from './components/openFolderDialog';
 import { showOpenElsewhere } from './components/pageScreens';
+import { panelPart } from './components/panels';
 import { initQuickOpen, toggleQuickOpen } from './components/quickOpen';
 import { mountRunAnnouncer } from './components/runAnnouncer';
 import { mountSettingsModal, openSettings } from './components/settings';
@@ -38,7 +39,7 @@ function buildShell(root: HTMLElement): void {
 
   const main = h('div', { class: 'main' });
   root.append(main);
-  mountExplorer(main);
+  mountExplorer(main, panelPart('files'));
 
   // The middle column: the editor's card (with Show Changes beside it when open), and the
   // terminal's card below.
@@ -54,7 +55,7 @@ function buildShell(root: HTMLElement): void {
   mountIOPanel(main);
   mountTerminal(main, center);
   mountStatusbar(root);
-  mountBoard(root);
+  mountBoard(root, panelPart('board'));
   mountSettingsModal();
   mountOpenFolderDialog();
   mountToast(root);
@@ -84,7 +85,7 @@ function bindGlobalShortcuts(): void {
       if (!activeRun().running) void runActive();
     },
     compileRun: () => {
-      if (!activeRun().running) void runActive(true);
+      if (!activeRun().running) void runActive({ rebuild: true });
     },
   });
 }

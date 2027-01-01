@@ -1,6 +1,5 @@
-// The drawing board's drop-down (Alt+Shift+B): it slides down from under the top bar and
-// covers everything below it. Excalidraw loads the first time it shows (board/view.ts). The
-// board is kept in the open folder, so with the temporary files it offers to open one.
+// The drawing board. Excalidraw loads the first time it shows (board/view.ts). The board is kept
+// in the open folder, so with the temporary files it offers to open one.
 import type { BoardView } from '../board/view';
 import { showToast, store } from '../state/appState';
 import { boardStore, hideBoard, hideBoardForTerminal, setBoardRoot, setBoardSaver } from '../state/board';
@@ -9,10 +8,11 @@ import { withShortcut } from '../state/keybindings';
 import { partFailed } from '../state/pageVersion';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
+import type { PartView } from './part';
 
-export function mountBoard(app: HTMLElement): void {
+export function createBoard(): PartView {
   const canvas = h('div', { class: 'board-canvas' });
-  const hideBtn = h('button', { class: 'icon-btn board-empty-hide', attrs: { type: 'button' }, on: { click: () => hide() } }, [
+  const hideBtn = h('button', { class: 'icon-btn board-empty-hide', attrs: { type: 'button' }, on: { click: hideBoard } }, [
     icon('chevronUp'),
   ]);
   const openFolder = h(
@@ -40,16 +40,6 @@ export function mountBoard(app: HTMLElement): void {
   ]);
   notice.hidden = true;
   const board = h('section', { class: 'board', attrs: { 'aria-label': 'Board' } }, [canvas, empty, notice]);
-  const layer = h('div', { class: 'board-layer' }, [board]);
-  app.append(layer);
-  setBoardRoot(board);
-  hideBoardForTerminal();
-
-  // It starts below the top bar, however tall that is.
-  const topbar = app.querySelector<HTMLElement>('.topbar');
-  if (topbar) {
-    new ResizeObserver(() => layer.style.setProperty('--board-top', `${topbar.offsetHeight}px`)).observe(topbar);
-  }
   store.select(
     (s) => s.settings.keybindings,
     () => {
@@ -62,6 +52,7 @@ export function mountBoard(app: HTMLElement): void {
   // ---------------------------------------------------------------- the view
 
   let view: BoardView | null = null;
+  let visible = false;
   let conflict = false;
   let loading: Promise<BoardView | null> | null = null;
 
@@ -70,11 +61,11 @@ export function mountBoard(app: HTMLElement): void {
       .then((m) => {
         view = m.createBoardView(canvas, {
           defaultTheme: () => (store.get().settings.editor.theme === 'dark' ? 'dark' : 'light'),
-          hide,
+          hide: hideBoard,
           onConflict: (on) => {
             conflict = on;
             place();
-            if (on && !boardStore.get().layout.open)
+            if (on && !visible)
               showToast("The board's last change isn't saved: its file changed on disk. Open the board to pick which one stays.");
           },
         });
@@ -84,7 +75,7 @@ export function mountBoard(app: HTMLElement): void {
       .catch((err: unknown) => {
         loading = null;
         void partFailed('the board', err, () => {
-          if (boardStore.get().layout.open) focus();
+          if (visible) focus();
         }).then((why) => why && showToast(why));
         return null;
       });
@@ -104,7 +95,7 @@ export function mountBoard(app: HTMLElement): void {
   }
 
   function focus(): void {
-    if (!boardStore.get().layout.open) return;
+    if (!visible) return;
     if (!hasFolder()) {
       openFolder.focus();
       return;
@@ -112,47 +103,63 @@ export function mountBoard(app: HTMLElement): void {
     void show().then(() => requestAnimationFrame(() => view?.focus()));
   }
 
-  function hide(): void {
-    hideBoard();
-  }
-
-  // ---------------------------------------------------------------- placement
-
+  /** The drawing, or the offer to open a folder for one. */
   function place(): void {
     const folder = hasFolder();
-    layer.classList.toggle('open', boardStore.get().layout.open);
     canvas.hidden = !folder;
     empty.hidden = folder;
     notice.hidden = !conflict || !folder;
   }
-
-  boardStore.select(
-    (s) => s.layout.open,
-    (open, was) => {
-      place();
-      if (open) void show();
-      if (was && !open) {
-        void view?.flush();
-        if (board.contains(document.activeElement)) focusEditor();
-      }
-    },
-  );
-  boardStore.select(
-    (s) => s.focusRequest,
-    (n) => {
-      if (n > 0) focus();
-    },
-  );
+  place();
   // Another folder (or the temporary files): its board, or the offer to open one.
   store.select(
     (s) => (s.workspace ? `${s.workspace.temporary}:${s.workspace.root}` : ''),
     (_ws, was) => {
       place();
-      if (was !== undefined && boardStore.get().layout.open) void show();
+      if (was !== undefined && visible) void show();
     },
   );
-  // Excalidraw measures where its canvas is: again once the board has slid in.
-  board.addEventListener('transitionend', (e) => {
-    if (e.target === board) view?.remeasure();
+
+  return {
+    el: board,
+    focus,
+    shown(on) {
+      visible = on;
+      if (on) void show();
+      else void view?.flush();
+    },
+    moved: () => view?.remeasure(), // Excalidraw measures where its canvas is
+  };
+}
+
+/**
+ * The board's drop-down (Alt+Shift+B): it slides down from under the top bar and covers
+ * everything below it.
+ */
+export function mountBoard(app: HTMLElement, part: PartView): void {
+  const layer = h('div', { class: 'board-layer' }, [part.el]);
+  app.append(layer);
+  setBoardRoot(part.el);
+  hideBoardForTerminal();
+  // It starts below the top bar, however tall that is.
+  const topbar = app.querySelector<HTMLElement>('.topbar');
+  if (topbar) {
+    new ResizeObserver(() => layer.style.setProperty('--board-top', `${topbar.offsetHeight}px`)).observe(topbar);
+  }
+  boardStore.select(
+    (s) => s.layout.open,
+    (open, was) => {
+      layer.classList.toggle('open', open);
+      if (open || was) part.shown?.(open);
+      if (was && !open && part.el.contains(document.activeElement)) focusEditor();
+    },
+  );
+  boardStore.select(
+    (s) => s.focusRequest,
+    (n) => n > 0 && part.focus(),
+  );
+  // Measured again once it has slid in.
+  part.el.addEventListener('transitionend', (e) => {
+    if (e.target === part.el) part.moved?.();
   });
 }

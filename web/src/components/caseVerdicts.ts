@@ -1,8 +1,8 @@
 // A test case's verdict from its last run (passed, wrong answer, an error…), and how a
 // file's cases did (the count after their pills, and its tooltip).
 import type { RunResult } from '../api/types';
-import type { CaseOutcome, FileCases } from '../state/testcases';
-import { type Comparison, compareOutput } from '../util/compare';
+import { type CaseOutcome, comparisonOf, type FileCases } from '../state/testcases';
+import type { Comparison } from '../util/compare';
 import { h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { statusLabel, type Tone } from './runView';
@@ -16,8 +16,6 @@ export interface Verdict {
   cmp: Comparison | null;
 }
 
-const comparisons = new WeakMap<CaseOutcome, Comparison>();
-
 /** A case's verdict from its last run (judged against the case as it was then). */
 export function verdictOf(o: CaseOutcome | undefined): Verdict {
   if (!o) return { kind: 'none', label: 'Not run', tone: 'muted', cmp: null };
@@ -30,13 +28,7 @@ export function verdictOf(o: CaseOutcome | undefined): Verdict {
     const s = statusLabel(r.status);
     return { kind: 'error', label: s.label, tone: s.tone === 'ok' ? 'error' : s.tone, cmp: null };
   }
-  // Judged against the expected output the case had when it ran, not what's typed since. An
-  // empty one expects no output: printing anything is a wrong answer.
-  let cmp = comparisons.get(o);
-  if (!cmp) {
-    cmp = compareOutput(o.stdout, o.ranWith.expected);
-    comparisons.set(o, cmp);
-  }
+  const cmp = comparisonOf(o);
   return cmp.pass ? { kind: 'pass', label: 'Passed', tone: 'ok', cmp } : { kind: 'fail', label: 'Wrong answer', tone: 'error', cmp };
 }
 

@@ -66,7 +66,8 @@ test('nor does it in a test case', async ({ workspace: ws, launch }) => {
   await panel(page, 'tests');
   const longest = await watchFreezes(page);
   await runButton(page).click();
-  await expect(page.locator('.case-box.stdout')).toContainText(`out ${LINES - 1}`, { timeout: 40_000 });
+  // (Nothing was expected, so every line differs: the first 1,000 are shown, and how many follow.)
+  await expect(page.locator('.case-box.stdout')).toContainText(`${LINES - 1000} more lines differ`, { timeout: 40_000 });
   await expect(page.locator('.case-box.stderr')).toContainText(`err ${LINES - 1}`, { timeout: 40_000 });
   expect(await longest(), 'longest freeze (ms)').toBeLessThan(LONGEST_MS);
 });

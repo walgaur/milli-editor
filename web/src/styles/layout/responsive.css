@@ -74,7 +74,7 @@
 
   /* Test cases need more room than STDIN and the output: the case's note, input and expected
      output, and its output. */
-  .main > .iopanel.test-cases:not([data-mode="console"]) {
+  .main > .iopanel.test-cases {
     height: max(38vh, min(calc(340px + var(--ui-grow) * 5), 55vh));
   }
 

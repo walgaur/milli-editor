@@ -390,7 +390,7 @@ test('Copy copies the output as shown', async ({ workspace, launch }) => {
   await page.locator(sel.stdin).fill('typed');
   await page.keyboard.press('Control+Enter');
   await expect(page.locator('.iopanel')).toContainText('out typed');
-  await page.locator('.io-view[data-mode="io"] .output-copy').click();
+  await page.locator('.output-section .output-copy').click();
   // Two pipes: "err" may come before the first line's end.
   await expect.poll(clipboard).toContain('out typed');
   await expect.poll(clipboard).toContain('err');

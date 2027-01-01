@@ -341,8 +341,8 @@ func validateInput(req Request) error {
 	if req.Interactive {
 		return errors.New("test cases can't be combined with interactive input")
 	}
-	if len(req.Cases) > api.MaxTestCases {
-		return fmt.Errorf("at most %d test cases per run", api.MaxTestCases)
+	if len(req.Cases) > api.MaxRunInputs {
+		return fmt.Errorf("at most %d inputs per run", api.MaxRunInputs)
 	}
 	for i, c := range req.Cases {
 		if len(c) > api.MaxTestBytes {

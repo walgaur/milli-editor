@@ -6,6 +6,13 @@
   width: var(--explorer-w, auto); /* set by explorer.ts (dragging its edge) */
 }
 
+.files {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .explorer-header {
   padding-right: 6px;
 }

@@ -1,6 +1,7 @@
 // Tells screen readers how a run ended, in a few words. (The output itself isn't read out: it
 // can be endless, and it's there to go through.)
 import { type RunState, store } from '../state/appState';
+import { outputOf } from '../state/runOutput';
 import { fileCases } from '../state/testcases';
 import { h } from '../util/dom';
 import { basename } from '../util/paths';
@@ -31,7 +32,10 @@ export function mountRunAnnouncer(parent: HTMLElement): void {
 
 /** "Success", "2 of 3 passed", and the file's name when it isn't the open one. */
 function ending(path: string, run: RunState): string {
-  const text = (run.cases && !run.needsLanguage && casesEnding(path)) || runStatus(run).text;
+  const own = runStatus((run.fills.input && outputOf(path, 'input').last) || run).text;
+  const cases = run.fills.cases && !run.needsLanguage ? casesEnding(path) : '';
+  // Input and the cases in one run: how each did (once, when neither got to run).
+  const text = cases && cases !== own && run.fills.input ? `${own}, ${cases}` : cases || own;
   return path === store.get().activePath ? text : `${basename(path)}: ${text}`;
 }
 

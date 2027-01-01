@@ -29,7 +29,7 @@ function location(run: RunInfo): string {
 
 function phaseText(run: RunInfo): string {
   if (run.phase === 'compiling') return 'Compiling';
-  const what = run.cases > 0 ? `Test cases (${run.cases})` : run.interactive ? 'Console' : 'Running';
+  const what = run.cases > 1 ? `${run.cases} inputs` : run.interactive ? 'Console' : 'Running';
   return run.phase === 'running' ? what : 'Starting';
 }
 

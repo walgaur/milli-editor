@@ -685,6 +685,12 @@
   word-break: break-all;
 }
 
+/* Where the comparison stopped: only so many differing lines are marked. */
+.case-line-more {
+  padding: 8px 12px 8px 5em;
+  color: var(--muted);
+}
+
 .case-line.exp {
   background: var(--ok-soft);
 }

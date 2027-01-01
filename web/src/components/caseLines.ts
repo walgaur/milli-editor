@@ -24,14 +24,36 @@ function shownLines(text: string): string[] {
   return lines;
 }
 
+type DiffRow =
+  | { kind: 'same' | 'exp' | 'got'; line: number; text: string }
+  /** The comparison marks only so many lines: how many more differ after the last one shown. */
+  | { kind: 'more'; count: number };
+
+/** The rows of a wrong answer: a line both share once, else the expected one, then the program's. */
+export function diffRows(actual: string, expected: string, cmp: Comparison): DiffRow[] {
+  const a = shownLines(actual);
+  const e = shownLines(expected);
+  const rows: DiffRow[] = [];
+  const unmarked = cmp.differing - cmp.marked.size;
+  const end = unmarked > 0 ? Math.max(...cmp.marked) + 1 : Math.max(a.length, e.length);
+  for (let i = 0; i < end; i++) {
+    if (!cmp.marked.has(i)) {
+      rows.push({ kind: 'same', line: i, text: a[i] ?? e[i] ?? '' });
+      continue;
+    }
+    if (i < e.length) rows.push({ kind: 'exp', line: i, text: e[i] });
+    if (i < a.length) rows.push({ kind: 'got', line: i, text: a[i] });
+  }
+  if (unmarked > 0) rows.push({ kind: 'more', count: unmarked });
+  return rows;
+}
+
 /**
  * The program's output against the expected output, line by line: a line they share shows
  * once; where they differ, the expected line (−) comes first, then the program's (+), the
  * first difference within them marked. The first differing row has the class "first".
  */
 export function diffLines(actual: string, expected: string, cmp: Comparison): HTMLElement {
-  const a = shownLines(actual);
-  const e = shownLines(expected);
   const view = h('div', { class: 'case-diff' });
   const firstLine = cmp.first?.line;
   let firstMarked = false;
@@ -59,14 +81,13 @@ export function diffLines(actual: string, expected: string, cmp: Comparison): HT
       ]),
     );
   };
-  for (let i = 0; i < Math.max(a.length, e.length); i++) {
-    if (!cmp.marked.has(i)) {
-      row(i, 'same', a[i] ?? e[i] ?? '', null);
+  for (const r of diffRows(actual, expected, cmp)) {
+    if (r.kind === 'more') {
+      view.append(h('div', { class: 'case-line-more', text: `${r.count} more line${r.count === 1 ? ' differs' : 's differ'}` }));
       continue;
     }
-    const first = i === firstLine ? cmp.first : null;
-    if (i < e.length) row(i, 'exp', e[i], first?.expected ?? null);
-    if (i < a.length) row(i, 'got', a[i], first?.actual ?? null);
+    const first = r.line === firstLine ? cmp.first : null;
+    row(r.line, r.kind, r.text, (r.kind === 'exp' ? first?.expected : r.kind === 'got' ? first?.actual : null) ?? null);
   }
   return view;
 }

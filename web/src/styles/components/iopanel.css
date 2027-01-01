@@ -17,15 +17,16 @@
    permitting, a few lines. So both headers (with Run, and the verdict) always show. */
 .stdin-section {
   flex: 0 1 auto;
-  height: var(--stdin-h, auto); /* set by iopanel.ts while both sections are open */
+  height: var(--stdin-h, auto); /* set by input.ts while both sections are open */
   min-height: calc(35px + var(--ui-grow));
 }
 
-.output-section {
+.output-section,
+.console-section {
   flex: 1;
 }
 
-.iopanel:not(.output-collapsed) .output-section {
+.output-section:not(.folded) {
   min-height: max(calc(56px + var(--ui-grow)), min(calc(100px + var(--ui-grow) * 2), 35%)); /* its header, and its body's padding */
 }
 
@@ -75,22 +76,19 @@
   transform: rotate(-90deg);
 }
 
-/* Vertical collapse: a folded section keeps only its header. */
-.stdin-collapsed .stdin-input,
-.output-collapsed .io-view[data-mode="io"] .output-body {
+/* A folded section keeps only its header; the other gets the room. */
+.stdin-section.folded .stdin-input,
+.output-section.folded .output-body {
   display: none;
 }
 
-.output-collapsed .io-view[data-mode="io"] .output-section {
+.output-section.folded {
   flex: none;
-}
-
-.output-collapsed:not(.stdin-collapsed) .stdin-section {
-  flex: 1;
-}
-
-.output-collapsed .io-view[data-mode="io"] .output-section .io-header {
   border-top: 1px solid var(--line);
+}
+
+.stdin-section:not(.folded):has(~ .output-section.folded) {
+  flex: 1;
 }
 
 /* Horizontal collapse: the panel becomes a thin rail on the right edge. The resize gap is

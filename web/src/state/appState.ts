@@ -15,6 +15,7 @@ import type {
 import type { Indentation } from '../util/indentation';
 import type { LineEnding } from '../util/lineEndings';
 import { absPath } from '../util/paths';
+import { NOTHING, type RunFills } from './runFills';
 import { defaultSettings } from './settingsDefaults';
 import { Store } from './store';
 
@@ -59,17 +60,15 @@ export interface RunState {
   startedAt: number;
   /** Run was requested but the file has no language; the dropdown should be highlighted. */
   needsLanguage: boolean;
-  /** Tab the run was started from: its output shows there. */
-  mode: IOMode;
+  /** The panels its output goes to. */
+  fills: RunFills;
   /** Server-side run id (for sending input), once the run started. */
   runId: string | null;
   phase: RunPhase | null;
-  /** Input can be typed while it runs (started from the Console tab). */
+  /** Input can be typed while it runs (in the Console). */
   interactive: boolean;
   /** The program's stdin is still open (no EOF sent yet). */
   stdinOpen: boolean;
-  /** The run is a test case run (output goes to the cases, not the STDOUT box). */
-  cases: boolean;
 }
 
 export interface TreeState {
@@ -228,12 +227,11 @@ export function idleRun(path: string | null): RunState {
     result: null,
     startedAt: 0,
     needsLanguage: false,
-    mode: 'io',
+    fills: NOTHING,
     runId: null,
     phase: null,
     interactive: false,
     stdinOpen: false,
-    cases: false,
   };
 }
 

@@ -1,10 +1,16 @@
 // Following runs: what a program prints and how it ends belongs to the file it was started
 // from, whatever is open, renamed or closed meanwhile; and one program runs at a time.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Language, RunEvent } from '../api/types';
+import { type Language, MAX_TEST_CASES, type RunEvent, type RunResult } from '../api/types';
 import type { FakeServer } from '../testing/fakeServer';
 
 const server = vi.hoisted(() => ({ fake: undefined as unknown as FakeServer }));
+/** What's on screen (null: what the layout says). */
+const screen = vi.hoisted(() => ({ panels: null as string[] | null }));
+vi.mock('./panels', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./panels')>();
+  return { visiblePanels: () => (screen.panels ? new Set(screen.panels) : real.visiblePanels()) };
+});
 vi.mock('../api/client', async (importOriginal) => {
   const { FakeServer } = await import('../testing/fakeServer');
   server.fake = new FakeServer();
@@ -18,7 +24,7 @@ const { dispatchRunEvent, localResult } = await import('./runEvents');
 const { outputOf } = await import('./runOutput');
 const { setStdin, stdinOf } = await import('./stdin');
 const { activateFile, closeFile, openFile } = await import('./codeFiles');
-const { ensureCases, fileCases, resetCases } = await import('./testcases');
+const { ensureCases, fileCases, pickedCaseAt, resetCases, selectCase } = await import('./testcases');
 const { renameEntry } = await import('./workspace');
 
 const ws = { root: '/w', name: 'w', sep: '/', temporary: false, prompt: false, missing: '', home: '/h', recent: [] };
@@ -38,7 +44,7 @@ const requests = () => runs().map((r) => r.request);
 /** An event of the run started last, or of the one named. */
 const send = (event: RunEvent, run = runs().at(-1)?.id ?? '') => dispatchRunEvent({ ...event, run });
 const ends = (run?: string) => send({ type: 'result', result: localResult('success', '') }, run);
-const printed = (path: string, mode: 'io' | 'console' = 'io') => outputOf(path, mode).chunks.map((c) => `${c.stream}:${c.data}`);
+const printed = (path: string, panel: 'input' | 'console' = 'input') => outputOf(path, panel).chunks.map((c) => `${c.stream}:${c.data}`);
 const start = async (path: string) => {
   activateFile(path);
   void runActive();
@@ -48,6 +54,7 @@ const note = () => store.get().toasts.at(-1);
 
 beforeEach(async () => {
   for (const path of Object.keys(store.get().runs)) stopRun(path);
+  screen.panels = null;
   resetCases();
   server.fake.runs = [];
   server.fake.files = new Map([
@@ -80,7 +87,7 @@ describe('a run', () => {
     await tick();
     expect(printed('a.py')).toEqual(['stdout:one\ntwo\n', 'stderr:oh\n']);
     expect(runOf('a.py')).toMatchObject({ running: false, runId: null, result: { status: 'success' } });
-    expect(outputOf('a.py', 'io').last?.result?.status).toBe('success');
+    expect(outputOf('a.py', 'input').last?.result?.status).toBe('success');
   });
 
   it('runs what the editor shows, not what was saved', async () => {
@@ -211,7 +218,7 @@ describe('what a run is given', () => {
     send({ type: 'started', id: runs()[0].id });
     sendInput('a.py', '5\n');
     expect(printed('a.py', 'console')).toEqual(['input:5\n']);
-    expect(printed('a.py', 'io')).toEqual([]);
+    expect(printed('a.py', 'input')).toEqual([]);
   });
 
   it('Tests gives it every case, and each result to its case', async () => {
@@ -243,4 +250,157 @@ describe('what a run is given', () => {
     await tick();
     expect(requests()[0].cases).toEqual(['two']);
   });
+});
+
+describe('Input and the cases in one run', () => {
+  const inputs = ['one', 'two'];
+  const given = (values: string[]) =>
+    server.fake.cases.set(
+      'a.py',
+      values.map((input, i) => ({ id: `${i}`, input, expected: '' })),
+    );
+  const outcome = (at: number) => {
+    const entry = fileCases('a.py');
+    return entry?.outcomes.get(entry.cases[at].id);
+  };
+  const shownInInput = () => outputOf('a.py', 'input').last?.result;
+  const result = (status: RunResult['status']) => localResult(status, '');
+  beforeEach(() => {
+    screen.panels = ['input', 'tests'];
+    given(inputs);
+    setStdin('a.py', '5 6');
+  });
+
+  it('sends the Input box first, and gives each its own output and result', async () => {
+    await start('a.py');
+    expect(requests()[0]).toMatchObject({ cases: ['5 6', 'one', 'two'], stdin: '', interactive: false });
+    send({ type: 'output', stream: 'compile', data: 'careful' });
+    send({ type: 'caseStart', case: 0 });
+    send({ type: 'output', stream: 'stdout', data: 'eleven', case: 0 });
+    send({ type: 'caseResult', case: 0, result: { ...result('time_limit_exceeded'), runTimeMs: 5000 } });
+    send({ type: 'caseStart', case: 1 });
+    // Input has its own ending while the cases go on.
+    expect(shownInInput()).toMatchObject({ status: 'time_limit_exceeded', runTimeMs: 5000 });
+    expect(runOf('a.py').running).toBe(true);
+    expect(outcome(0)?.state).toBe('running');
+    send({ type: 'output', stream: 'stdout', data: 'first', case: 1 });
+    send({ type: 'caseResult', case: 1, result: result('success') });
+    send({ type: 'caseResult', case: 2, result: result('success') });
+    send({ type: 'result', result: { ...result('success'), compileTimeMs: 120 } });
+    await tick();
+    expect(printed('a.py')).toEqual(['compile:careful', 'stdout:eleven']);
+    expect(fileCases('a.py')?.compile?.output).toBe('careful');
+    expect(outcome(0)).toMatchObject({ state: 'done', stdout: 'first' });
+    expect(shownInInput()).toMatchObject({ status: 'time_limit_exceeded', runTimeMs: 5000, compileTimeMs: 120 });
+  });
+
+  it('a compile error shows in both', async () => {
+    await start('a.py');
+    send({ type: 'output', stream: 'compile', data: 'bad code' });
+    send({ type: 'result', result: result('compile_error') });
+    await tick();
+    expect(shownInInput()?.status).toBe('compile_error');
+    expect(fileCases('a.py')?.compile).toMatchObject({ output: 'bad code', failure: { status: 'compile_error' } });
+  });
+
+  it('Stop leaves what was done, and marks the rest', async () => {
+    await start('a.py');
+    send({ type: 'caseResult', case: 0, result: result('success') });
+    send({ type: 'caseStart', case: 1 });
+    stopRun('a.py');
+    await tick();
+    expect(shownInInput()?.status).toBe('success');
+    expect(outcome(0)?.result?.status).toBe('stopped');
+    expect(outcome(1)).toBeUndefined();
+    await start('a.py');
+    stopRun('a.py');
+    await tick();
+    expect(shownInInput()?.status).toBe('stopped');
+  });
+
+  it('runs a full set of cases and the Input box', async () => {
+    given(Array.from({ length: MAX_TEST_CASES }, (_, i) => `${i}`));
+    await start('a.py');
+    expect(requests()[0].cases).toHaveLength(MAX_TEST_CASES + 1);
+    send({ type: 'output', stream: 'stdout', data: 'last', case: MAX_TEST_CASES });
+    expect(outcome(MAX_TEST_CASES - 1)?.stdout).toBe('last');
+  });
+
+  it('leaves an empty Input out', async () => {
+    setStdin('a.py', '');
+    await start('a.py');
+    expect(requests()[0].cases).toEqual(inputs);
+  });
+
+  it('runs Input alone when the file has no cases', async () => {
+    given([]);
+    setStdin('a.py', '');
+    await start('a.py');
+    expect(requests()[0].cases).toBeUndefined();
+    expect(requests()[0].stdin).toBe('');
+  });
+});
+
+describe('the case shown after a run of them all', () => {
+  const ending = async (results: RunResult['status'][], pick: number) => {
+    server.fake.cases.set(
+      'a.py',
+      results.map((_, i) => ({ id: `${i}`, input: `${i}`, expected: '' })),
+    );
+    setLayout({ testCases: true });
+    await ensureCases('a.py');
+    selectCase('a.py', fileCases('a.py')?.cases[pick].id ?? '');
+    await start('a.py');
+    for (const [i, status] of results.entries()) send({ type: 'caseResult', case: i, result: localResult(status, '') });
+    ends();
+    await tick();
+    return pickedCaseAt('a.py');
+  };
+
+  it('is the first that failed, when the picked one passed', async () => {
+    expect(await ending(['success', 'runtime_error', 'runtime_error'], 0)).toBe(1);
+  });
+
+  it('stays when it failed itself, or when none did', async () => {
+    expect(await ending(['success', 'runtime_error', 'runtime_error'], 2)).toBe(2);
+    resetCases();
+    expect(await ending(['success', 'success'], 1)).toBe(1);
+  });
+});
+
+describe('a run that waits for its cases', () => {
+  it("doesn't start beside the one another file started meanwhile", async () => {
+    setLayout({ testCases: true });
+    const release = server.fake.hold('getTestCases');
+    await start('a.py');
+    setLayout({ ioMode: 'console' });
+    await start('b.py');
+    expect(requests().map((r) => r.path)).toEqual(['b.py']);
+    setLayout({ ioMode: 'io' });
+    release();
+    await tick();
+    expect(requests().map((r) => r.path)).toEqual(['b.py']);
+    expect(note()).toMatchObject({ message: 'b.py is still running.', action: { label: 'Stop it and run' } });
+    note()?.action?.run();
+    await tick();
+    expect(requests().map((r) => r.path)).toEqual(['b.py', 'a.py']);
+    expect(runningPath()).toBe('a.py');
+  });
+});
+
+it("a stopped run that hadn't started doesn't clear the next one's cases", async () => {
+  server.fake.cases.set(
+    'a.py',
+    ['one', 'two'].map((input, i) => ({ id: `${i}`, input, expected: '' })),
+  );
+  setLayout({ testCases: true });
+  const release = server.fake.hold('startRun');
+  await start('a.py');
+  stopRun('a.py');
+  await start('a.py');
+  const outcomes = () => fileCases('a.py')?.outcomes.size;
+  expect(outcomes()).toBe(2);
+  release();
+  await tick();
+  expect(outcomes()).toBe(2);
 });

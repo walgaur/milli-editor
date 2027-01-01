@@ -1,12 +1,12 @@
-// The output area of one right-panel tab (I/O or Console) for the active file. Every file
-// keeps its own output per tab; switching files redraws it from that file's buffer.
+// What the active file's program printed, as the Console and Output show it. Every file keeps
+// its own output for each of them; switching files redraws it from that file's buffer.
 // Streamed output is appended once per screen frame (plain text nodes); run-state changes only
 // touch the chrome.
-import type { IOMode, RunResult, RunStatus } from '../api/types';
+import type { RunResult, RunStatus } from '../api/types';
 import { type AppState, idleRun, type RunState, runOf, showToast, store } from '../state/appState';
 import { bindingFor, formatCombo } from '../state/keybindings';
 import { sendEOF, sendInput } from '../state/run';
-import { type OutputChunk, onConsole, outputOf } from '../state/runOutput';
+import { type OutputChunk, type OutputPanel, onConsole, outputOf } from '../state/runOutput';
 import { copyText } from '../state/workspace';
 import { clearChildren, h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
@@ -46,11 +46,13 @@ export function runStatus(run: RunState): { text: string; tone: Tone } {
 export interface RunView {
   /** Scrollable output area. */
   body: HTMLElement;
-  /** Status label and timing for the tab's header. */
+  /** Status label and timing for the panel's heading. */
   status: HTMLElement;
   meta: HTMLElement;
   /** The program's output as shown (stdout and stderr together), for Copy. */
   outputText(): string;
+  /** Puts the keyboard in the line for input, or in the output. */
+  focus(): void;
 }
 
 /** The output header's Copy button: copies what `text` gives (the output as shown). */
@@ -74,10 +76,10 @@ export function copyOutputButton(text: () => string): HTMLButtonElement {
   return button;
 }
 
-export function createRunView(mode: IOMode): RunView {
+export function createRunView(panel: OutputPanel): RunView {
   const status = h('span', { class: 'run-status' });
   const meta = h('span', { class: 'run-meta' });
-  const body = h('div', { class: `output-body ${mode === 'console' ? 'console-body' : ''}` });
+  const body = h('div', { class: `output-body ${panel === 'console' ? 'console-body' : ''}`, attrs: { tabindex: '-1' } });
 
   const messages = h('div', { class: 'output-messages' });
   const compilePre = h('pre', { class: 'output-pre warn' });
@@ -106,7 +108,7 @@ export function createRunView(mode: IOMode): RunView {
   const noOutput = h('div', { class: 'case-box-empty output-none', attrs: { 'aria-label': 'No output' } });
   // The console before anything ran: what it is, and how to start.
   const idle = h('div', { class: 'panel-empty console-idle' });
-  if (mode === 'console') {
+  if (panel === 'console') {
     const run = formatCombo(bindingFor('run'));
     idle.append(
       h('div', { class: 'panel-empty-icon' }, [icon('prompt', 30)]),
@@ -122,10 +124,10 @@ export function createRunView(mode: IOMode): RunView {
   let consoleEmpty = true;
   setIdle(true);
 
-  /** Before anything ran: the console's empty state (Input mode's output stays blank). */
+  /** Before anything ran: the console's empty state (Output stays blank). */
   function setIdle(on: boolean): void {
-    idle.hidden = !on || mode !== 'console';
-    body.classList.toggle('idle', on && mode === 'console');
+    idle.hidden = !on || panel !== 'console';
+    body.classList.toggle('idle', on && panel === 'console');
   }
 
   function endInput(): void {
@@ -167,7 +169,7 @@ export function createRunView(mode: IOMode): RunView {
   // someone who typed on after pressing Run (while it compiled): that would go to the program.
   let typedAt = 0;
   let focusBefore: HTMLElement | null = null;
-  if (mode === 'console') {
+  if (panel === 'console') {
     document.addEventListener(
       'keydown',
       (e) => {
@@ -234,17 +236,17 @@ export function createRunView(mode: IOMode): RunView {
   });
 
   onConsole((chunk) => {
-    if (chunk.mode !== mode || chunk.path !== store.get().activePath) return; // buffered for later
+    if (chunk.panel !== panel || chunk.path !== store.get().activePath) return; // buffered for later
     if (chunk.kind === 'reset') clearOutput();
+    else if (chunk.kind === 'ended') render(chunk.run);
     else output.push(chunk);
   });
 
-  /** What this tab shows for the active file: its live run if in this mode, else its last run here. */
+  /** What's shown for the active file: the last run here once it ended, else the one that fills this. */
   function shown(s: AppState): RunState {
     const run = runOf(s.activePath, s);
     if (s.activePath === null) return run;
-    if (run.mode === mode && !run.cases && (run.running || run.needsLanguage)) return run;
-    return outputOf(s.activePath, mode).last ?? (run.mode === mode && !run.cases ? run : idleRun(s.activePath));
+    return outputOf(s.activePath, panel).last ?? (run.fills[panel] ? run : idleRun(s.activePath));
   }
 
   // Elapsed-time ticker while the shown run is going (declared before the first render below).
@@ -256,7 +258,7 @@ export function createRunView(mode: IOMode): RunView {
     (s) => s.activePath,
     (path) => {
       clearOutput();
-      if (path !== null) for (const c of outputOf(path, mode).chunks) append(c);
+      if (path !== null) for (const c of outputOf(path, panel).chunks) append(c);
       render(shown(store.get()));
       body.scrollTop = body.scrollHeight;
     },
@@ -361,7 +363,9 @@ export function createRunView(mode: IOMode): RunView {
     return consolePre.textContent ?? '';
   }
 
-  return { body, status, meta, outputText };
+  const focus = (): void => (inputRow.hidden ? body : inputField).focus({ preventScroll: true });
+
+  return { body, status, meta, outputText, focus };
 }
 
 function isScrolledToBottom(el: HTMLElement): boolean {

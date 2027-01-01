@@ -2,21 +2,37 @@
 // its output: runOutput; its STDIN: stdin). Every file has its own output and STDIN, but one
 // program runs at a time: running another file offers to stop it. Stop asks the server to stop it
 // (it ends the whole process tree); closing a file's tab or reloading the page stops its run.
-// The right panel's tab decides the input: I/O sends the file's STDIN up front and closes
-// input; Console keeps input open so it can be typed while it runs.
+// What's on screen decides what a run fills (runFills.ts): Input sends the file's STDIN up front
+// and closes it; the Console keeps it open so it can be typed while it runs; the test cases each
+// have an input of their own. Input and the cases can be filled by one run.
 import * as api from '../api/client';
-import { ErrorCode, type IOMode, MAX_TEST_BYTES, type RunEvent, type RunRequest, type RunResult, type StdinRequest } from '../api/types';
+import { ErrorCode, MAX_TEST_BYTES, type RunEvent, type RunRequest, type RunResult, type StdinRequest, type TestCase } from '../api/types';
+import type { PanelId } from '../dock/panels';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { kilobytes, overTestLimit } from '../util/size';
-import { activeFile, dismissToast, fileAt, runningPath, runOf, setRun, showToast, store } from './appState';
+import { activeFile, dismissToast, fileAt, fileById, runningPath, runOf, setRun, showToast, store } from './appState';
 import { activateFile, isUnsaved, saveFile } from './codeFiles';
 import { getContent } from './documents';
 import { onFileClosed, onFileMoved } from './files';
 import { effectiveLanguage, refreshLanguages } from './languages';
+import { visiblePanels } from './panels';
 import { localResult, streamRun } from './runEvents';
-import { emitConsole, forgetOutput, outputOf, renameOutput } from './runOutput';
+import { fillsFor, NOTHING, type RunFills } from './runFills';
+import { emitConsole, forgetOutput, type OutputPanel, outputOf, renameOutput } from './runOutput';
 import { forgetStdin, renameStdin, stdinOf } from './stdin';
-import { caseCompileOutput, caseFinished, caseOutput, caseRunFinished, caseRunStarted, caseStarted, ensureCases } from './testcases';
+import {
+  caseCompileOutput,
+  caseFinished,
+  caseOutput,
+  caseRunFinished,
+  caseRunStarted,
+  caseStarted,
+  ensureCases,
+  type FileCases,
+  fileCases,
+  hasCases,
+  pickFailedCase,
+} from './testcases';
 
 /**
  * Runs in flight from this page. `ref.path` follows renames, so a run that is going when its
@@ -80,15 +96,13 @@ function failure(err: unknown): RunResult {
 
 /** How a run is shown, and what its own events do. */
 interface Follow {
-  mode: IOMode;
-  interactive: boolean;
-  cases: boolean;
+  fills: RunFills;
   /** Its events other than started, phase and result. */
   onEvent(path: string, event: RunEvent): void;
   /** It ended (not stopped), and the file's run state says so. */
   onEnd(path: string, result: RunResult): void;
-  /** It was stopped while the request was going (the run state already says "Stopped"). */
-  onStopped?(path: string): void;
+  /** It was stopped (the run state already says so), and no newer run of the file has started. */
+  onStopped(path: string): void;
 }
 
 /**
@@ -98,16 +112,15 @@ interface Follow {
 async function follow(path: string, req: RunRequest, f: Follow): Promise<void> {
   const run = begin(path);
   setRun(path, {
-    mode: f.mode,
+    fills: f.fills,
     running: true,
     result: null,
     startedAt: performance.now(),
     needsLanguage: false,
     runId: null,
     phase: null,
-    interactive: f.interactive,
-    stdinOpen: f.interactive,
-    cases: f.cases,
+    interactive: f.fills.console,
+    stdinOpen: f.fills.console,
   });
   let result: RunResult | null = null;
   const finish = (final: RunResult): void => {
@@ -128,7 +141,7 @@ async function follow(path: string, req: RunRequest, f: Follow): Promise<void> {
     finish(result ?? localResult('internal_error', 'The run ended unexpectedly.'));
   } catch (err) {
     if (!current(run)) {
-      f.onStopped?.(run.ref.path);
+      if (!inFlight.has(run.ref.path)) f.onStopped(run.ref.path);
       return;
     }
     finish(failure(err));
@@ -137,61 +150,32 @@ async function follow(path: string, req: RunRequest, f: Follow): Promise<void> {
   }
 }
 
+interface RunChoice {
+  /** Compile even when the program was built before from the same code ("Compile and run"). */
+  rebuild?: boolean;
+  /** The panel with the keyboard, which then runs alone (null: the code or the top bar). */
+  only?: PanelId | null;
+}
+
 /**
- * Saves the active tab and runs its current editor content. The save runs alongside the run
- * (the run sends the editor text, so it never waits for the disk); a failed save is reported
- * but doesn't stop the run. `rebuild` compiles even when the program was built before from the
- * same code ("Compile and run").
+ * Saves the active file and runs what the editor shows, filling what's on screen (fillsFor).
+ * The save runs alongside (the run sends the editor's text, so it never waits for the disk); a
+ * failed save is reported but doesn't stop the run.
  */
-export async function runActive(rebuild = false): Promise<void> {
+export async function runActive(choice: RunChoice = {}): Promise<void> {
   const file = activeFile();
   if (file?.status !== 'ready' || runOf(file.path).running) return;
   if (isUnsaved(file)) void saveFile(file.path);
 
-  const mode = store.get().layout.ioMode;
-  const testCases = mode === 'io' && store.get().layout.testCases;
-  const language = effectiveLanguage(file.path);
-  if (!language) {
-    if (!testCases) emitConsole({ kind: 'reset', path: file.path, mode });
-    setRun(file.path, { needsLanguage: true, result: null, mode, cases: testCases });
-    return;
-  }
-  if (otherRunning(file.path, () => void runActive(rebuild))) return;
-  if (testCases) {
-    await runCases(file.path, language.id, null, rebuild);
-    return;
-  }
-
-  const interactive = mode === 'console';
-  if (!interactive && overTestLimit(stdinOf(file.path))) {
-    showToast(`The input is over ${kilobytes(MAX_TEST_BYTES)}; shorten it to run.`);
-    return;
-  }
-  emitConsole({ kind: 'reset', path: file.path, mode });
-  // Output is streamed to the file's console (kept there once); the result carries the totals.
-  await follow(
-    file.path,
-    {
-      fileName: basename(file.path),
-      language: language.id,
-      content: getContent(file.path) ?? '',
-      stdin: interactive ? '' : stdinOf(file.path),
-      interactive,
-      rebuild,
-      path: file.path,
-    },
-    {
-      mode,
-      interactive,
-      cases: false,
-      onEvent: (path, event) => {
-        if (event.type === 'output') emitConsole({ kind: 'output', path, mode, stream: event.stream, data: event.data });
-      },
-      onEnd: (path) => {
-        outputOf(path, mode).last = runOf(path);
-      },
-    },
-  );
+  const visible = visiblePanels();
+  const fills = (path: string, entry?: FileCases): RunFills =>
+    fillsFor(visible, { hasInput: stdinOf(path) !== '', hasCases: !entry || hasCases(entry) }, choice.only ?? null);
+  // Whether the file has cases is known once they're loaded: a run that may fill them waits.
+  const entry = fills(file.path).cases ? await ensureCases(file.path) : undefined;
+  const path = fileById(file.id)?.path; // renamed or closed meanwhile
+  if (path === undefined) return;
+  const filled = fills(path, entry);
+  await run(path, filled, filled.cases && entry ? entry.cases : [], choice.rebuild === true, () => void runActive(choice));
 }
 
 /** Runs one test case of the active file (the ▶ on a case). */
@@ -199,56 +183,93 @@ export async function runOneCase(id: string): Promise<void> {
   const file = activeFile();
   if (file?.status !== 'ready' || runOf(file.path).running) return;
   if (isUnsaved(file)) void saveFile(file.path);
-  const language = effectiveLanguage(file.path);
-  if (!language) {
-    setRun(file.path, { needsLanguage: true, result: null, mode: 'io', cases: true });
-    return;
-  }
-  if (otherRunning(file.path, () => void runOneCase(id))) return;
-  await runCases(file.path, language.id, [id]);
+  const cases = fileCases(file.path)?.cases.filter((c) => c.id === id) ?? [];
+  await run(file.path, { ...NOTHING, cases: true }, cases, false, () => void runOneCase(id));
 }
 
 /**
- * Compiles once and runs the program per test case (all, or only `only`). Each case's
- * output and result go to its outcome in the test case state.
+ * Compiles the file once and runs it with each input there is to run: the Input box's first,
+ * then the cases'. What each one prints, and how it ends, goes to the panel or the case it's
+ * from. `again` starts the same run once another file's program is stopped for it.
  */
-async function runCases(path: string, language: string, only: string[] | null, rebuild = false): Promise<void> {
-  const entry = await ensureCases(path);
-  if (runOf(path).running) return;
-  const cases = entry.cases.filter((c) => !only || only.includes(c.id));
-  if (cases.length === 0) return;
-  const big = cases.findIndex((c) => overTestLimit(c.input));
-  if (big >= 0) {
-    showToast(`Case ${entry.cases.indexOf(cases[big]) + 1}'s input is over ${kilobytes(MAX_TEST_BYTES)}; shorten it to run.`);
+async function run(path: string, fills: RunFills, cases: TestCase[], rebuild: boolean, again: () => void): Promise<void> {
+  if (runOf(path).running) return; // started while this one waited for the cases
+  const panel: OutputPanel | null = fills.console ? 'console' : fills.input ? 'input' : null;
+  const language = effectiveLanguage(path);
+  if (!language) {
+    if (panel) emitConsole({ kind: 'reset', path, panel });
+    setRun(path, { needsLanguage: true, result: null, fills });
     return;
   }
-  const ids = cases.map((c) => c.id);
+  if (otherRunning(path, again)) return;
+  if (fills.cases && cases.length === 0) return; // they couldn't be loaded: Tests says so
+  const stdin = fills.input ? stdinOf(path) : '';
+  if (overTestLimit(stdin)) {
+    showToast(`The input is over ${kilobytes(MAX_TEST_BYTES)}; shorten it to run.`);
+    return;
+  }
+  const big = cases.find((c) => overTestLimit(c.input));
+  if (big) {
+    const at = (fileCases(path)?.cases.indexOf(big) ?? 0) + 1;
+    showToast(`Case ${at}'s input is over ${kilobytes(MAX_TEST_BYTES)}; shorten it to run.`);
+    return;
+  }
 
-  caseRunStarted(path, ids);
+  const ids = cases.map((c) => c.id);
+  const before = fills.input ? 1 : 0; // the Input box's own, ahead of the cases
+  const caseAt = (index: number | undefined): string | undefined => (index === undefined ? undefined : ids[index - before]);
+  if (panel) emitConsole({ kind: 'reset', path, panel });
+  if (fills.cases) caseRunStarted(path, ids);
   await follow(
     path,
-    { fileName: basename(path), language, content: getContent(path) ?? '', stdin: '', cases: cases.map((c) => c.input), rebuild, path },
     {
-      mode: 'io',
-      interactive: false,
-      cases: true,
+      fileName: basename(path),
+      language: language.id,
+      content: getContent(path) ?? '',
+      stdin: fills.cases ? '' : stdin,
+      interactive: fills.console,
+      ...(fills.cases ? { cases: [...(fills.input ? [stdin] : []), ...cases.map((c) => c.input)] } : {}),
+      rebuild,
+      path,
+    },
+    {
+      fills,
       onEvent: (p, event) => {
         if (event.type === 'output') {
-          if (event.case === undefined) {
-            if (event.stream === 'compile') caseCompileOutput(p, event.data);
-          } else if (ids[event.case]) {
-            caseOutput(p, ids[event.case], event.stream, event.data);
-          }
+          const id = caseAt(event.case);
+          if (event.stream === 'compile' && fills.cases) caseCompileOutput(p, event.data);
+          if (id) caseOutput(p, id, event.stream, event.data);
+          else if (panel) emitConsole({ kind: 'output', path: p, panel, stream: event.stream, data: event.data });
         } else if (event.type === 'caseStart') {
-          if (ids[event.case]) caseStarted(p, ids[event.case]);
+          const id = caseAt(event.case);
+          if (id) caseStarted(p, id);
         } else if (event.type === 'caseResult') {
-          if (ids[event.case]) caseFinished(p, ids[event.case], event.result);
+          const id = caseAt(event.case);
+          if (id) caseFinished(p, id, event.result);
+          else if (panel) endPanel(p, panel, event.result);
         }
       },
-      onEnd: (p, result) => caseRunFinished(p, result),
-      onStopped: (p) => caseRunFinished(p, localResult('stopped', 'Stopped')),
+      onEnd: (p, result) => {
+        if (panel) endPanel(p, panel, result);
+        if (!fills.cases) return;
+        caseRunFinished(p, result);
+        if (ids.length > 1) pickFailedCase(p);
+      },
+      onStopped: (p) => {
+        if (fills.cases) caseRunFinished(p, localResult('stopped', 'Stopped'));
+      },
     },
   );
+}
+
+/**
+ * How a panel's part of a run ended. Beside cases, its own result comes first; the run's, at
+ * the very end, then only adds the compile step.
+ */
+function endPanel(path: string, panel: OutputPanel, result: RunResult): void {
+  const own = outputOf(path, panel).last?.result;
+  const shown = own ? { ...own, compileTimeMs: result.compileTimeMs, buildReused: result.buildReused } : result;
+  emitConsole({ kind: 'ended', path, panel, run: { ...runOf(path), running: false, result: shown } });
 }
 
 /** The program input is being sent to, and its last send: each waits for the one before, so input arrives in order. */
@@ -261,17 +282,17 @@ function sendInOrder(runId: string, body: StdinRequest): void {
 
 /** Sends typed input to a file's running program (and echoes it in its console). */
 export function sendInput(path: string, text: string): void {
-  const { runId, stdinOpen, running, mode } = runOf(path);
+  const { runId, stdinOpen, running } = runOf(path);
   if (!running || !runId || !stdinOpen || text === '') return;
-  emitConsole({ kind: 'output', path, mode, stream: 'input', data: text });
+  emitConsole({ kind: 'output', path, panel: 'console', stream: 'input', data: text });
   sendInOrder(runId, { data: text });
 }
 
 /** Closes a file's program's stdin (end of input), sending `pending` text first. */
 export function sendEOF(path: string, pending = ''): void {
-  const { runId, stdinOpen, running, mode } = runOf(path);
+  const { runId, stdinOpen, running } = runOf(path);
   if (!running || !runId || !stdinOpen) return;
-  if (pending) emitConsole({ kind: 'output', path, mode, stream: 'input', data: pending });
+  if (pending) emitConsole({ kind: 'output', path, panel: 'console', stream: 'input', data: pending });
   setRun(path, { stdinOpen: false });
   sendInOrder(runId, { data: pending, eof: true });
 }
@@ -289,9 +310,11 @@ export function stopRun(path: string | null = store.get().activePath): void {
   if (!run) return;
   inFlight.delete(path);
   run.ctrl.abort();
-  const state = runOf(path);
-  setRun(path, { running: false, result: localResult('stopped', 'Stopped'), runId: null, stdinOpen: false });
-  if (!state.cases) outputOf(path, state.mode).last = runOf(path);
+  const stopped = localResult('stopped', 'Stopped');
+  setRun(path, { running: false, result: stopped, runId: null, stdinOpen: false });
+  const { fills } = runOf(path);
+  const panel = fills.console ? 'console' : fills.input ? 'input' : null;
+  if (panel) endPanel(path, panel, stopped);
 }
 
 /** Run or Stop for the active file. */
