@@ -7,6 +7,7 @@
 package terminal
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -164,11 +165,12 @@ func (m *Manager) CloseAll() { m.closeAll(false) }
 // session, so jobs that ignore the hang-up (nohup) don't outlive Milli.
 func (m *Manager) Shutdown() {
 	all := m.closeAll(true)
-	deadline := time.After(shutdownWait)
+	wait, cancel := context.WithTimeout(context.Background(), shutdownWait)
+	defer cancel()
 	for _, s := range all {
 		select {
 		case <-s.exited:
-		case <-deadline:
+		case <-wait.Done(): // for the next ones too
 		}
 	}
 	for _, s := range all {

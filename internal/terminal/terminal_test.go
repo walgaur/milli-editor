@@ -416,6 +416,21 @@ func TestShutdownKillsNohupJobs(t *testing.T) {
 	t.Fatalf("the nohup job (pid %d) outlived the shutdown", pid)
 }
 
+// Several shells that ignore the hang-up are waited for once, together.
+func TestShutdownWaitsOnce(t *testing.T) {
+	m := NewManager()
+	for i := range 2 {
+		p := connect(t, startShell(t, m), "c"+strconv.Itoa(i), true)
+		p.send("trap '' HUP; echo rea''dy; while :; do sleep 0.1; done\r")
+		p.waitFor("the loop", outputHas("ready"))
+	}
+	start := time.Now()
+	m.Shutdown()
+	if took := time.Since(start); took > shutdownWait+time.Second {
+		t.Fatalf("shutdown took %v", took)
+	}
+}
+
 func TestShellDirEnv(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "sub"), 0o755); err != nil {
