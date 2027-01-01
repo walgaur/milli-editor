@@ -20,7 +20,10 @@ import (
 // browser's session is still active, signing in asks first: SignIn hands out a ticket,
 // and TakeOver with it ends the other session (whose page is told where the new one came
 // from) and starts this one. A session ends when:
-//   - no page has it open for ClosedAfter (the tab or the browser was closed);
+//   - the last page with it open was closed (PageClosed), and none opened it again for
+//     ClosedAfter;
+//   - the last page with it open lost its connection, and none came back for the sign-out
+//     time (droppedAfter without a password): what was typed meanwhile is still only there;
 //   - with a password, it goes unused (no typing, clicking or scrolling reported) for the
 //     sign-out time set in Settings;
 //   - the page logs out, or `milli signout` or `milli password set` signs everyone out
@@ -35,7 +38,8 @@ type Sessions struct {
 	log          *slog.Logger
 	now          func() time.Time
 	closedAfter  time.Duration
-	limit        *limiter // password checks (limit.go)
+	droppedAfter time.Duration // without a password; the sign-out time with one
+	limit        *limiter      // password checks (limit.go)
 
 	mu   sync.Mutex
 	file settings.SessionFile
@@ -67,13 +71,22 @@ type live struct {
 	cancel context.CancelFunc
 	pages  int         // event streams open with this session
 	closed *time.Timer // ends the session once no page has had it for a while
+	// streams are the event streams open by page, closing the pages that said they're being
+	// closed while theirs was still open, and dropped the last page to go, if it didn't say
+	// so (its word may still be on the way).
+	streams map[string]int
+	closing map[string]bool
+	dropped string
 }
 
 const (
-	// ClosedAfter: a session no page has open for this long ends (the tab or the browser
-	// was closed). Long enough for a reload, a network blip or Milli restarting.
+	// ClosedAfter: a session whose last page was closed ends after this. Long enough for a
+	// reload.
 	ClosedAfter = time.Minute
-	// restartGrace is ClosedAfter right after Milli starts, so the page has time to come
+	// droppedAfter: without a password, a session whose last page lost its connection (or
+	// whose browser crashed) ends after this. With one, it's the sign-out time.
+	droppedAfter = 30 * time.Minute
+	// restartGrace is how long a page has to open the session after Milli starts, to come
 	// back after Milli (or the machine) restarted.
 	restartGrace = 5 * time.Minute
 	// activitySave: activity is written to session.toml at most this often.
@@ -111,16 +124,17 @@ type Other struct {
 
 // NewSessions loads the signed-in session (if any) from session.toml.
 func NewSessions(store *settings.Store, signOutAfter func() time.Duration, log *slog.Logger) (*Sessions, error) {
-	return newSessions(store, signOutAfter, log, time.Now, ClosedAfter, restartGrace)
+	return newSessions(store, signOutAfter, log, time.Now, ClosedAfter, droppedAfter, restartGrace)
 }
 
 func newSessions(store *settings.Store, signOutAfter func() time.Duration, log *slog.Logger,
-	now func() time.Time, closedAfter, grace time.Duration) (*Sessions, error) {
+	now func() time.Time, closedAfter, droppedAfter, grace time.Duration) (*Sessions, error) {
 	f, err := store.Session()
 	if err != nil {
 		return nil, err
 	}
-	s := &Sessions{store: store, signOutAfter: signOutAfter, log: log, now: now, closedAfter: closedAfter, limit: newLimiter(), file: f}
+	s := &Sessions{store: store, signOutAfter: signOutAfter, log: log, now: now, closedAfter: closedAfter,
+		droppedAfter: droppedAfter, limit: newLimiter(), file: f}
 	if f.Current != nil {
 		s.saved = f.Current.LastActive
 		s.startLocked(grace)
@@ -148,7 +162,7 @@ func (s *Sessions) Run(ctx context.Context) {
 // startLocked gives the current session its context and starts waiting for a page.
 func (s *Sessions) startLocked(wait time.Duration) {
 	ctx, cancel := context.WithCancel(context.Background())
-	s.live = &live{ctx: ctx, cancel: cancel}
+	s.live = &live{ctx: ctx, cancel: cancel, streams: map[string]int{}, closing: map[string]bool{}}
 	s.armLocked(wait)
 }
 
@@ -401,9 +415,11 @@ func (s *Sessions) LogOut(cookie string) bool {
 	return true
 }
 
-// Attach marks a page as having the session open (its event stream) until release is
-// called; a session no page has open ends after ClosedAfter.
-func (s *Sessions) Attach(cookie string) (release func()) {
+// Attach marks a page (by its id; "" for a stream that isn't a page's) as having the
+// session open (its event stream) until release is called. Once no page has it open, the
+// session ends after ClosedAfter if the last one was closed (PageClosed), and much later if
+// its connection was lost.
+func (s *Sessions) Attach(cookie, page string) (release func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.matchLocked(cookie) {
@@ -411,6 +427,8 @@ func (s *Sessions) Attach(cookie string) (release func()) {
 	}
 	l := s.live
 	l.pages++
+	l.streams[page]++
+	l.dropped = ""
 	if l.closed != nil {
 		l.closed.Stop()
 		l.closed = nil
@@ -420,11 +438,49 @@ func (s *Sessions) Attach(cookie string) (release func()) {
 		once.Do(func() {
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			if l.pages--; l.pages == 0 && s.live == l {
+			l.pages--
+			closed := page == "" || l.closing[page]
+			if l.streams[page]--; l.streams[page] == 0 {
+				delete(l.streams, page)
+				delete(l.closing, page)
+			}
+			switch {
+			case l.pages > 0 || s.live != l:
+			case closed:
 				s.armLocked(s.closedAfter)
+			default:
+				l.dropped = page
+				s.armLocked(s.droppedWaitLocked())
 			}
 		})
 	}
+}
+
+// PageClosed: the page says it's being closed or reloaded, before or after its event
+// stream ends.
+func (s *Sessions) PageClosed(cookie, page string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if page == "" || !s.matchLocked(cookie) {
+		return
+	}
+	l := s.live
+	switch {
+	case l.streams[page] > 0:
+		l.closing[page] = true
+	case l.dropped == page:
+		l.dropped = ""
+		s.armLocked(s.closedAfter)
+	}
+}
+
+// droppedWaitLocked is how long the session waits for a page that lost its connection.
+func (s *Sessions) droppedWaitLocked() time.Duration {
+	// When login.toml can't be read, it might have a password.
+	if l, err := s.store.Login(); err != nil || l.Password != nil {
+		return s.signOutAfter()
+	}
+	return s.droppedAfter
 }
 
 // Close cancels the current session's context (the server is stopping); the session

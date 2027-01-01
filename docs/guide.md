@@ -249,7 +249,7 @@ Open Milli's address: it asks for the password. A wrong one is refused without s
 
 - **One browser at a time.** Signing in from another browser while Milli is open in one asks first: **Open it here?** names the other browser's address and when it signed in. **Open here** closes Milli there (its unsaved changes are lost, and that page says where Milli was opened); **Cancel** leaves it be. If it wasn't you, change the password (below).
 - **Log out** is the icon at the right end of the top bar (and in Ctrl+K). With unsaved changes it asks first.
-- **Signed out by itself** about a minute after the last tab is closed (reopen it sooner and you're still in), and, with a password, after **30 minutes without typing, clicking or scrolling** in Milli (Settings → General → **Sign out after**, 5 to 1440 minutes). Restarting Milli, or an upgrade, keeps you signed in.
+- **Signed out by itself** about a minute after the last tab is closed (reopen it sooner and you're still in), and, with a password, after **30 minutes without typing, clicking or scrolling** in Milli (Settings → General → **Sign out after**, 5 to 1440 minutes). If only the connection drops, you stay signed in that long too (30 minutes without a password), and what you typed meanwhile is still there. Restarting Milli, or an upgrade, keeps you signed in.
 - **Signed out while working?** The page is cleared, unsaved changes too, so nothing of your code stays in that browser, and the sign-in screen says why. With autosave on (the default), there's rarely anything unsaved to lose.
 - **The terminal** is off in a browser on another machine until you turn on Settings → Terminal → **Allow in browsers on other machines** (also asked in `milli setup`).
 

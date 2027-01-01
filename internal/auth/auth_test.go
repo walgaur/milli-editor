@@ -89,7 +89,7 @@ func setUp(t *testing.T, s *settings.Store) {
 
 func newTestSessions(t *testing.T, s *settings.Store, c *clock, closedAfter time.Duration) *Sessions {
 	t.Helper()
-	ss, err := newSessions(s, thirtyMinutes, discard(), c.now, closedAfter, closedAfter)
+	ss, err := newSessions(s, thirtyMinutes, discard(), c.now, closedAfter, time.Hour, closedAfter)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,15 +307,59 @@ func TestClosedPageSignsOut(t *testing.T) {
 	c := &clock{t: time.Unix(1_800_000_000, 0)}
 	ss := newTestSessions(t, store, c, 50*time.Millisecond)
 	cookie := signInNow(t, ss, testPassword, "1.2.3.4")
-	release := ss.Attach(cookie)
+	release := ss.Attach(cookie, "a")
 	time.Sleep(150 * time.Millisecond)
 	if !signedIn(t, ss, cookie) {
 		t.Fatal("signed out while a page has the session open")
+	}
+	ss.PageClosed(cookie, "a")
+	time.Sleep(150 * time.Millisecond)
+	if !signedIn(t, ss, cookie) {
+		t.Fatal("signed out while the closing page's stream is open")
 	}
 	release()
 	time.Sleep(150 * time.Millisecond)
 	if _, ok, ended := ss.Check(cookie); ok || ended == nil || ended.Reason != settings.SignedOutClosed {
 		t.Errorf("no page for a while: ok=%v ended=%+v", ok, ended)
+	}
+}
+
+// A page that lost its connection (it never said it was closed) finds its session again,
+// with what was typed meanwhile; one that closes after all is forgotten soon.
+func TestLostConnectionKeepsTheSession(t *testing.T) {
+	store := storeIn(t)
+	setUp(t, store)
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	ss := newTestSessions(t, store, c, 50*time.Millisecond)
+	cookie := signInNow(t, ss, testPassword, "1.2.3.4")
+	ss.Attach(cookie, "a")() // dropped
+	time.Sleep(150 * time.Millisecond)
+	if !signedIn(t, ss, cookie) {
+		t.Fatal("signed out soon after the connection was lost")
+	}
+	release := ss.Attach(cookie, "a")
+	ss.PageClosed(cookie, "other") // a page without the session open says nothing about this one
+	release()
+	time.Sleep(150 * time.Millisecond)
+	if !signedIn(t, ss, cookie) {
+		t.Fatal("signed out soon after the connection was lost again")
+	}
+	ss.PageClosed(cookie, "a") // its word comes after its stream ended
+	time.Sleep(150 * time.Millisecond)
+	if signedIn(t, ss, cookie) {
+		t.Error("still signed in after the page was closed")
+	}
+
+	// It waits for the sign-out time with a password, and for droppedAfter without one.
+	wait := func() time.Duration { ss.mu.Lock(); defer ss.mu.Unlock(); return ss.droppedWaitLocked() }
+	if got := wait(); got != thirtyMinutes() {
+		t.Errorf("with a password: waits %s", got)
+	}
+	if err := store.UpdateLogin(func(l *settings.Login) error { l.Password, l.NoPassword = nil, true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := wait(); got != time.Hour {
+		t.Errorf("without one: waits %s", got)
 	}
 }
 

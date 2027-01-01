@@ -49,12 +49,12 @@ func (s *Server) pageEvents(w http.ResponseWriter, r *http.Request) {
 		defer unsub()
 		gitStatus = ch
 	}
-	// A session no page has open ends after a while (the browser was closed).
-	defer s.cfg.Auth.Attach(sessionCookie(r))()
 	var mine *page
 	var notify chan struct{}
 	var systemWish chan bool
 	client := q.Get("client")
+	// A session no page has open ends after a while (the browser was closed).
+	defer s.cfg.Auth.Attach(sessionCookie(r), client)()
 	if client != "" {
 		p, release := s.pages.attach(client)
 		defer release()
@@ -120,9 +120,10 @@ func (s *Server) pageSystem(r *http.Request, in api.PageSystemRequest) (int, any
 }
 
 // pageClose: a page is being closed or reloaded; it lets go at once (without waiting for
-// its event stream's grace period).
+// its event stream's grace period), and its session doesn't wait for it as for a lost one.
 func (s *Server) pageClose(w http.ResponseWriter, r *http.Request) {
 	client := r.PathValue("client")
+	s.cfg.Auth.PageClosed(sessionCookie(r), client)
 	s.pages.release(client) // a reload claims the editor again at once
 	s.pageLeft(client)
 	w.WriteHeader(http.StatusNoContent)
