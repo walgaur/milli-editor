@@ -351,6 +351,38 @@ func TestRunStreamCases(t *testing.T) {
 	}
 }
 
+// Every test case starts in a clean folder: what another wrote, changed or locked away isn't
+// there, and nothing is left afterwards.
+func TestCasesHaveTheirOwnFolder(t *testing.T) {
+	tests := []struct{ name, lang, file, content, want string }{
+		{"python", "python", "s.py", "import os\nprint(sorted(os.listdir()), len(open('s.py').read()) > 200)\n" +
+			"os.makedirs('d/e'); open('d/e/x', 'w').close(); os.chmod('d/e', 0); os.chmod('d', 0)\n" +
+			"open('out.txt', 'a').write('x')\nopen('s.py', 'w').close()\n", "['s.py'] True\n"},
+		{"c++", "cpp", "s.cpp", "#include <cstdio>\n#include <filesystem>\nint main(){int n=0;for(auto&e:std::filesystem::directory_iterator(\".\")){(void)e;n++;}" +
+			"std::printf(\"%d\\n\",n);std::fclose(std::fopen(\"out.txt\",\"a\"));std::remove(\"s\");}\n", "3\n"}, // the source, the program and Milli's helper
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireToolchain(t, tt.lang)
+			r := newTestRunner(t, nil)
+			rec, done := startStream(t, r, context.Background(), Request{FileName: tt.file, Content: tt.content, Cases: []string{"", "", ""}})
+			<-done
+			out := map[int]string{}
+			for _, e := range rec.events {
+				if e.Type == api.RunEventOutput && e.Case != nil {
+					out[*e.Case] += e.Data
+				}
+			}
+			for i := range 3 {
+				if out[i] != tt.want {
+					t.Errorf("case %d printed %q, want %q", i+1, out[i], tt.want)
+				}
+			}
+			assertTempEmpty(t, r)
+		})
+	}
+}
+
 func TestRunStreamCasesCompileErrorAndStop(t *testing.T) {
 	requireToolchain(t, "cpp")
 	r := newTestRunner(t, nil)

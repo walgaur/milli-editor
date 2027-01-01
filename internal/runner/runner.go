@@ -144,7 +144,7 @@ func (r *Runner) Run(ctx context.Context, req Request, obs Observer) api.RunResu
 	if err != nil {
 		return failure(api.StatusInternalError, fmt.Sprintf("create run dir: %v", err))
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = removeFolder(dir) }()
 
 	env := programEnv(environ(), def.Env)
 	plan := def.Plan(req.FileName, req.Content, flags, env)

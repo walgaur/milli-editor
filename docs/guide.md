@@ -346,6 +346,7 @@ The `.toml` files are plain text, easy to read and edit. Change settings in Sett
 
 Set in Settings → Running.
 
+- **Its own folder.** A program runs in a temporary folder with only its file in it, and each test case in a new one. Files it writes there are deleted when it ends; to keep one, write it to a full path, like `/home/you/out.txt`.
 - **Unchanged code isn't compiled again.** Compiled languages keep their last builds: running the same code again (▶ on one case, Run after editing only an input) runs that build at once, and its warnings show again. Any change to the file, the flags or the compiler builds anew; a header or library from another folder isn't looked at (**Compile and run** always compiles). Hover the output's time to see which it was.
 - **Time limit** (default 5 seconds, wall clock; 0 means none). A program that runs longer is stopped with **Time limit exceeded**, and the next test case still runs. It counts the program only, not compiling (a compiler gets 60 seconds), and never applies in **Console**, where the program may be waiting for you to type. **Stop** kills the whole process tree at any time, even during compilation.
 - **Memory limit** (default 1024 MB) applies to the program (with every process it starts), not the compiler; a compiler is stopped at 2 GB.

@@ -65,7 +65,8 @@ func runsRoot() (string, error) {
 	dir := filepath.Join(os.TempDir(), "milli-runs-"+strconv.Itoa(uid))
 	err := os.Mkdir(dir, 0o700)
 	if err == nil || (errors.Is(err, fs.ErrExist) && ownPrivateDir(dir, uid)) {
-		return dir, emptyDir(dir)
+		emptyDir(dir)
+		return dir, nil
 	}
 	if !errors.Is(err, fs.ErrExist) {
 		return "", fmt.Errorf("create the runs folder: %w", err)
@@ -88,16 +89,50 @@ func ownPrivateDir(dir string, uid int) bool {
 	return ok && int(st.Uid) == uid
 }
 
-// emptyDir removes everything inside dir, keeping dir itself.
-func emptyDir(dir string) error {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return fmt.Errorf("clean the runs folder: %w", err)
-	}
+// emptyDir removes everything inside dir, keeping dir itself. Something that can't be removed
+// stays: every run has a folder of its own, so it's in nobody's way.
+func emptyDir(dir string) {
+	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
-			return fmt.Errorf("clean the runs folder: %w", err)
-		}
+		_ = removeFolder(filepath.Join(dir, e.Name()))
 	}
-	return nil
 }
+
+// removeFolder removes a run's folder, also when the program closed a folder in it to
+// everybody (mode 0), itself included.
+func removeFolder(dir string) error {
+	if os.RemoveAll(dir) == nil {
+		return nil
+	}
+	_ = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		if err == nil && e.IsDir() {
+			_ = os.Chmod(path, 0o700) // before WalkDir reads it
+		}
+		return nil
+	})
+	return os.RemoveAll(dir)
+}
+
+// caseFolders gives each test case of a run a folder of its own, with only what the run
+// starts with: the source and what was built from it. They take turns at the same path,
+// which the program's command names.
+type caseFolders struct {
+	dir   string // the run's folder
+	clean string // what each case starts with
+}
+
+// newCaseFolders sets aside what's in the run's folder now. Call remove when done.
+func newCaseFolders(dir string) (*caseFolders, error) {
+	f := &caseFolders{dir: dir, clean: dir + "-clean"}
+	return f, os.Rename(f.dir, f.clean)
+}
+
+// next removes the folder of the case before and makes a new one.
+func (f *caseFolders) next() error {
+	if err := removeFolder(f.dir); err != nil {
+		return err
+	}
+	return copyTree(f.clean, f.dir)
+}
+
+func (f *caseFolders) remove() { _ = removeFolder(f.clean) }

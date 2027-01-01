@@ -148,10 +148,10 @@ The per-page events (`run`, `taken`, `handoff`) go through `server/pages.go`. Ea
 
 1. The page posts `POST /run/start` with the file, its text, test cases, input mode and its client id. `server/handlers_run.go` calls `runner.Start`, which registers the run before returning its id. A stop or a line of input sent right away therefore always finds the run.
 2. **Admission** (`runner/runs.go`): at most 7 runs per tab and 20 in total.
-3. **Work folder** (`runner/workdir.go`): the file alone, in a fresh folder under `$TMPDIR/milli-runs-<uid>/`. That folder is private to the user and cleaned afterwards and at startup.
+3. **Work folder** (`runner/workdir.go`): the file alone, in a fresh folder under `$TMPDIR/milli-runs-<uid>/`. That folder is private to the user and cleaned afterwards and at startup, also of folders the program closed to everybody (`removeFolder`).
 4. **Toolchain** (`toolchain`): the compiler or interpreter the user picked, or the newest one found. Version probes are run with a timeout, and their output is capped.
 5. **Build** (`runner/steps.go`): the language's build steps, once for all the test cases (or the kept build of the same code), under a 2 GB memory cap. Compiler output is streamed, with a cut-off note after 1 MB.
-6. **Run**: once, or once per test case. It runs under the user's memory and output limits, with input from the console (`POST /run/{id}/stdin`) or from the test case.
+6. **Run**: once, or once per test case. Of several test cases, each gets a new folder with a copy of the source and the build (`caseFolders`), so none sees what another wrote. It runs under the user's memory and output limits, with input from the console (`POST /run/{id}/stdin`) or from the test case.
 7. **Events**: every step reports to an `Observer` (`runner/observer.go`). `eventObserver` turns those reports into `api.RunEvent`s, and the server publishes each one to the page as a `run` event. Paths of the work folder are removed from the output.
 8. **Result**: one `result` event with the status (`success`, `compile_error`, `runtime_error`, `memory_limit_exceeded`, …), the exit code, time and peak memory.
 

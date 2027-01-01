@@ -34,6 +34,21 @@ func TestRunsRoot(t *testing.T) {
 		t.Fatalf("leftovers kept: %v", entries)
 	}
 
+	// Also of what a program closed to everybody, itself included.
+	locked := filepath.Join(dir, "run-1", "locked")
+	if err := os.MkdirAll(filepath.Join(locked, "in"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	if dir, err = runsRoot(); err != nil || dir != want {
+		t.Fatalf("with a locked folder: %q, %v", dir, err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("locked folder kept: %v", entries)
+	}
+
 	// A folder others can write to (or a symlink in its place) is never used.
 	if err := os.Chmod(want, 0o777); err != nil {
 		t.Fatal(err)

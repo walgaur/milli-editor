@@ -198,15 +198,29 @@ func buildResult(pr process.Result, timedOut bool) (res api.RunResult) {
 	return res
 }
 
-// runCases runs the compiled program once per test case, in order. A failing case doesn't
+// runCases runs the compiled program once per test case, in order, each in a folder of its
+// own (one alone has the run's). A failing case doesn't
 // stop the others; stopping the run does. The returned result carries the compile time and
 // the overall status: success once every case ran, stopped if the run was stopped.
 func (r *Runner) runCases(ctx context.Context, x execution, args []string, res api.RunResult) api.RunResult {
 	res.Status = api.StatusSuccess
+	var folders *caseFolders
+	if len(x.req.Cases) > 1 {
+		var err error
+		if folders, err = newCaseFolders(x.dir); err != nil {
+			return failure(api.StatusInternalError, fmt.Sprintf("test case folder: %v", err))
+		}
+		defer folders.remove()
+	}
 	for i, input := range x.req.Cases {
 		if ctx.Err() != nil {
 			res.Status = api.StatusStopped
 			return res
+		}
+		if folders != nil {
+			if err := folders.next(); err != nil {
+				return failure(api.StatusInternalError, fmt.Sprintf("test case folder: %v", err))
+			}
 		}
 		x.obs.CaseStart(i)
 		cr := r.runProgram(ctx, x, args, strings.NewReader(input))
