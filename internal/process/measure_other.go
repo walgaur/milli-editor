@@ -17,7 +17,8 @@ func init() {
 	}
 }
 
-func ownProgram() (string, error) { return os.Executable() }
+// OwnProgram is this process's own program.
+func OwnProgram() (string, error) { return os.Executable() }
 
 func helperAttr() *syscall.SysProcAttr { return &syscall.SysProcAttr{} }
 

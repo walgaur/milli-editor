@@ -174,7 +174,7 @@ func TestBuildSteps(t *testing.T) {
 		if res.Status != api.StatusSuccess || res.Stdout != "ok\n" || res.BuildReused != reused {
 			t.Fatalf("reused %v: %+v", reused, res)
 		}
-		if !strings.Contains(res.CompileOutput, "unused") || strings.Contains(res.CompileOutput, r.tempRoot) {
+		if !strings.Contains(res.CompileOutput, "unused") || strings.Contains(res.CompileOutput, r.root.dir) {
 			t.Errorf("reused %v, warnings: %s", reused, res.CompileOutput)
 		}
 	}

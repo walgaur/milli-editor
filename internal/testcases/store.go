@@ -196,6 +196,19 @@ func (s *Store) Delete(abs string) {
 	s.each(abs, func(name string, f file) { _ = s.remove(f.Path, name) })
 }
 
+// DeleteWhere removes the cases of every source file whose absolute path is one that gone
+// reports true for.
+func (s *Store) DeleteWhere(gone func(path string) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadIndex()
+	for path, name := range s.index {
+		if gone(path) {
+			_ = s.remove(path, name)
+		}
+	}
+}
+
 // orphans lists the saved cases under root whose file is gone (absolute paths).
 func (s *Store) orphans(root string) []api.OrphanFile {
 	s.mu.Lock()

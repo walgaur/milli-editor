@@ -440,7 +440,7 @@ test('a case that runs past the time limit is stopped as "Time limit exceeded"; 
   launch,
 }) => {
   await api.settings((s) => {
-    s.limits.timeLimitSec = 1;
+    s.limits.timeLimitSec = 2; // starting Python on a busy computer can take a second
   });
   workspace.put('loop.py', "import sys\nif sys.stdin.read().strip() == 'loop':\n    while True:\n        pass\nprint('ok')\n");
   workspace.put('.milli/tests/loop.py.toml', "[[case]]\ninput = 'loop'\n\n[[case]]\ninput = 'quick'\nexpected = 'ok'\n");

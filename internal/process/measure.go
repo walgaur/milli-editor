@@ -154,7 +154,7 @@ func noCoreDump() {
 // helper reports on (the caller closes both ends). It returns a nil command if milli's
 // own binary can't be found; the program then runs directly, without a peak.
 func helperCommand(args []string, stack int64) (cmd *exec.Cmd, reportR, reportW *os.File, err error) {
-	self, err := ownProgram()
+	self, err := OwnProgram()
 	if err != nil {
 		return nil, nil, nil, nil
 	}

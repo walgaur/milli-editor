@@ -376,7 +376,7 @@ func TestOutputPath(t *testing.T) {
 
 func assertTempEmpty(t *testing.T, r *Runner) {
 	t.Helper()
-	entries, err := os.ReadDir(r.tempRoot)
+	entries, err := os.ReadDir(r.root.dir)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,8 +7,50 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"syscall"
 )
+
+// runsFolder is the folder that holds each run's own folder. The system's cleaner of /tmp
+// deletes what nobody used for some days (10 on Fedora), this folder too; it leaves one
+// alone that's locked, so Milli holds a lock on it. Other cleaners may not look at the lock:
+// a folder that's gone is made again.
+type runsFolder struct {
+	mu   sync.Mutex
+	dir  string
+	lock *os.File // nil: Config.TempRoot, which is the caller's to look after
+}
+
+// open prepares the folder (runsRoot) and locks it. Called with mu held, or before use.
+func (f *runsFolder) open() error {
+	dir, err := runsRoot()
+	if err != nil {
+		return err
+	}
+	if f.lock != nil {
+		_ = f.lock.Close()
+	}
+	f.dir = dir
+	if f.lock, err = os.Open(dir); err != nil {
+		return fmt.Errorf("open the runs folder: %w", err)
+	}
+	// Shared: another Milli of this user's may hold it too. Without the lock Milli works.
+	_ = syscall.Flock(int(f.lock.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+	return nil
+}
+
+// newRun makes the folder of a new run.
+func (f *runsFolder) newRun() (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	// Gone, or another user's in its place.
+	if f.lock != nil && !ownPrivateDir(f.dir, os.Getuid()) {
+		if err := f.open(); err != nil {
+			return "", err
+		}
+	}
+	return os.MkdirTemp(f.dir, "run-")
+}
 
 // runsRoot prepares the folder that holds each run's files (the source, the compiled
 // program, files the program writes) and returns it. Leftovers of earlier runs are

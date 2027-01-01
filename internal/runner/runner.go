@@ -68,7 +68,7 @@ type Runner struct {
 	detector *toolchain.Detector
 	settings SettingsProvider
 	proc     *process.Runner
-	tempRoot string
+	root     runsFolder
 	builds   *buildCache
 
 	runs runTable       // runs started with Start
@@ -83,22 +83,20 @@ func New(cfg Config) (*Runner, error) {
 		detector: cfg.Detector,
 		settings: cfg.Settings,
 		proc:     cfg.Process,
-		tempRoot: cfg.TempRoot,
 		builds:   &buildCache{dir: cfg.BuildCache},
 	}
-	if r.tempRoot == "" {
-		root, err := runsRoot()
-		if err != nil {
+	if cfg.TempRoot == "" {
+		if err := r.root.open(); err != nil {
 			return nil, err
 		}
-		r.tempRoot = root
 	} else {
-		if err := os.RemoveAll(r.tempRoot); err != nil {
+		if err := os.RemoveAll(cfg.TempRoot); err != nil {
 			return nil, fmt.Errorf("clean temp run dir: %w", err)
 		}
-		if err := os.MkdirAll(r.tempRoot, 0o700); err != nil {
+		if err := os.MkdirAll(cfg.TempRoot, 0o700); err != nil {
 			return nil, fmt.Errorf("create temp run dir: %w", err)
 		}
+		r.root.dir = cfg.TempRoot
 	}
 	r.feed = newFeed(r)
 	return r, nil
@@ -140,7 +138,7 @@ func (r *Runner) Run(ctx context.Context, req Request, obs Observer) api.RunResu
 		return failure(api.StatusInvalidRequest, fmt.Sprintf("%s flags: %v", def.Name, err))
 	}
 
-	dir, err := os.MkdirTemp(r.tempRoot, "run-")
+	dir, err := r.root.newRun()
 	if err != nil {
 		return failure(api.StatusInternalError, fmt.Sprintf("create run dir: %v", err))
 	}

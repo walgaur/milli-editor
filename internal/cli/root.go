@@ -47,12 +47,17 @@ func (a *app) store() (*settings.Store, error) {
 
 // Execute runs the CLI and returns the process exit code.
 //
-// Ctrl+C or SIGTERM (how systemd stops the service) cancels the commands' context: Milli
-// stops its programs and terminals and exits. A second Ctrl+C ends it at once. When the
+// Ctrl+C, SIGTERM (how systemd stops the service) or closing the terminal (SIGHUP, unless
+// started with nohup) cancels the commands' context: Milli stops its programs and terminals
+// and exits. A second Ctrl+C ends it at once. When the
 // server or the tray stopped because its program file was replaced (restart.go), the new
 // version takes this process's place.
 func Execute(build about.Build) int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	stops := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) {
+		stops = append(stops, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), stops...)
 	defer stop()
 	context.AfterFunc(ctx, stop) // the next signal gets the default handling: exit now
 

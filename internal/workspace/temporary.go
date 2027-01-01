@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,12 +13,15 @@ import (
 // Temporary files: when no folder is chosen, files live in a private directory in the OS
 // temp dir that exists only while milli runs. Layout:
 //
-//	<tmp>/milli-temp-XXXX/       0700, removed when milli stops
+//	<tmp>/milli-temp-XXXX/       0700, removed when milli ends
 //	    owner                     PID of the milli process that owns it
 //	    files/                    the workspace root
 //
 // Milli restarting in place as a new version (internal/update) isn't a stop: the process
 // id stays, and the new version takes the folder over (ownTemporary).
+//
+// A milli that crashes can't remove its folder: its cleaner does (SetCleaner, internal/cli),
+// and the next start removes what even that left (cleanStaleTemporary).
 const (
 	tempPrefix    = "milli-temp-"
 	tempOwnerFile = "owner"
@@ -89,8 +93,47 @@ func privateDir(dir string) bool {
 	return err == nil && info.IsDir() && info.Mode().Perm()&0o077 == 0 && ownedByMe(info)
 }
 
+// KeptTemporary reports whether this process has a temporary folder from before it
+// restarted in place as a new version.
+func KeptTemporary() bool {
+	_, _, ok := ownTemporary()
+	return ok
+}
+
+// DeleteTemporary deletes the temporary folder base of the milli that had process id pid
+// and has ended. One that isn't there any more is no error.
+func DeleteTemporary(base string, pid int) error {
+	if _, err := os.Lstat(base); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	owner, err := os.ReadFile(filepath.Join(base, tempOwnerFile))
+	if !strings.HasPrefix(filepath.Base(base), tempPrefix) || !privateDir(base) ||
+		err != nil || strings.TrimSpace(string(owner)) != strconv.Itoa(pid) {
+		return fmt.Errorf("%s isn't the temporary folder of process %d", base, pid)
+	}
+	// A program that's just being ended may still write a file: try again.
+	for try := 1; ; try++ {
+		if err = os.RemoveAll(base); err == nil || try == 5 {
+			return err
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// TemporaryGone reports whether path is a file in a temporary folder that no longer exists.
+func TemporaryGone(path string) bool {
+	for dir := filepath.Dir(path); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if filepath.Base(dir) == tempFilesDir && strings.HasPrefix(filepath.Base(filepath.Dir(dir)), tempPrefix) {
+			_, err := os.Lstat(dir)
+			return errors.Is(err, os.ErrNotExist)
+		}
+	}
+	return false
+}
+
 // cleanStaleTemporary removes temporary folders left behind by a milli that didn't stop
-// cleanly (crash, kill, power loss). Folders of a running milli are kept.
+// cleanly and whose cleaner didn't either (both killed, power loss). Folders of a running
+// milli are kept.
 func cleanStaleTemporary() {
 	matches, _ := filepath.Glob(filepath.Join(os.TempDir(), tempPrefix+"*"))
 	for _, base := range matches {

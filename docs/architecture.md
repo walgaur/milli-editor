@@ -83,7 +83,7 @@ Every package starts with a doc comment that says what it does and how its files
 4. **Build** every part (`build.go`): runner, watcher, workspace, test cases, git tracker, terminals, samplers, and finally the `server.Server` with all of them in its `Config`.
 5. **Serve** until the context ends.
 
-One signal context covers every command (`cli/root.go`). Ctrl+C or SIGTERM (how systemd stops the service) cancels it, and Milli shuts down in this order:
+One signal context covers every command (`cli/root.go`). Ctrl+C, SIGTERM (how systemd stops the service) or SIGHUP (its terminal was closed; not with `nohup`) cancels it, and Milli shuts down in this order:
 
 1. The HTTP server stops taking requests.
 2. Runs are stopped; the server waits up to 2 s for them.
@@ -92,9 +92,11 @@ One signal context covers every command (`cli/root.go`). Ctrl+C or SIGTERM (how 
 
 A second Ctrl+C ends Milli at once.
 
-**Restarting as a new version.** A package upgrade replaces `/usr/bin/milli`, but a running program keeps running the old version, and the package doesn't know Milli's own user service or the tray. So both watch their program file (`update.Watch`, every 5 s). When it's replaced, the tray restarts at once. The server waits until no program is running (no run, and nothing in a terminal's foreground: a build, or the `dnf upgrade` itself, would be cut off), shuts down as above, and then runs the new version in the same process (`cli/restart.go`, `update.Restart`). Because the process id stays the same, systemd sees nothing, the cgroup scope is kept, and the temporary files are taken over (`workspace.ownTemporary`), not deleted. Terminals closed this way don't send "exit": the page gives each pane a new shell in its folder. The page itself is out of date once the server serves another `index.html` (its ETag, a hash naming every bundle file, works for source builds too); it checks when its event stream comes back and when it's shown again, and when a part it loads later is gone (`vite:preloadError`). It then saves what's waiting and reloads itself, or, with an unsaved edit, offers the reload (`state/pageVersion.ts`).
+**Restarting as a new version.** A package upgrade replaces `/usr/bin/milli`, but a running program keeps running the old version, and the package doesn't know Milli's own user service or the tray. So both watch their program file (`update.Watch`, every 5 s). When it's replaced, the tray restarts at once. The server waits until no program is running (no run, and nothing in a terminal's foreground: a build, or the `dnf upgrade` itself, would be cut off), shuts down as above, and then runs the new version in the same process (`cli/restart.go`, `update.Restart`). Because the process id stays the same, systemd sees nothing, the cgroup scope is kept, and the temporary files are taken over (`workspace.ownTemporary`), not deleted (their cleaner, below, keeps waiting). Terminals closed this way don't send "exit": the page gives each pane a new shell in its folder. The page itself is out of date once the server serves another `index.html` (its ETag, a hash naming every bundle file, works for source builds too); it checks when its event stream comes back and when it's shown again, and when a part it loads later is gone (`vite:preloadError`). It then saves what's waiting and reloads itself, or, with an unsaved edit, offers the reload (`state/pageVersion.ts`).
 
-**Restarting with new settings.** `milli setup` and `milli config set` send the running server SIGUSR1 (`restartRunning`) when where it listens changed. The server catches it from the first thing it does (`listenForRestart`), so one sent while it's still starting isn't lost. It restarts the same way at once, without waiting for programs to end, and `restartRunning` waits for the lock file to show the new start (`Info.Started`). SIGHUP isn't used: closing the terminal Milli runs in sends it, and that must stop Milli.
+**After a crash.** A crash or `kill -9` leaves Milli no chance to delete the temporary files, and it may never be started again. So their folder gets a cleaner when it's made (`cli/cleaner.go`): a small process, Milli's own program re-run, that waits for Milli to end and then deletes the folder and what's kept elsewhere about it (test cases, open tabs, STDIN texts). It's in a session of its own, so closing the terminal doesn't end it. It also keeps the folder locked (`flock`), so systemd's cleaner of `/tmp`, which deletes what wasn't used for 10 days, skips it; the runner locks the runs folder for the same reason. If the cleaner was killed too (systemd ends a crashed service's other processes), the next start deletes what's left.
+
+**Restarting with new settings.** `milli setup` and `milli config set` send the running server SIGUSR1 (`restartRunning`) when where it listens changed. The server catches it from the first thing it does (`listenForRestart`), so one sent while it's still starting isn't lost. It restarts the same way at once, without waiting for programs to end, and `restartRunning` waits for the lock file to show the new start (`Info.Started`). SIGHUP isn't used: closing the terminal Milli runs in sends it, and that stops Milli.
 
 ## A request's path
 
@@ -196,7 +198,7 @@ Milli stops reading the terminal while more than 2 MiB of output is unacknowledg
 | `~/.local/share/milli/cases/` | The temporary files' test cases, one JSON file per source file (named by a hash of its path). Cases an earlier Milli kept here for files in a folder move into the folder when first read. | `testcases` |
 | `~/.local/state/milli/serve.log` | The log of a Milli started by the tray. | `tray` |
 | `$TMPDIR/milli-runs-<uid>/` | Run work folders. | `runner` |
-| `$TMPDIR/milli-temp-…/` | The temporary files used when no folder is open. Deleted when Milli stops; a crashed Milli's are cleaned at the next start. | `workspace` |
+| `$TMPDIR/milli-temp-…/` | The temporary files used when no folder is open. Deleted when Milli ends, by its cleaner if it crashed (see "After a crash"); whatever is left even then, at the next start. | `workspace` |
 
 All writes go through `fsutil.WriteFile`: a temporary file, fsync, then rename. A crash or a full disk therefore never leaves a half-written file.
 

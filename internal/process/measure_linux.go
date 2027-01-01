@@ -10,9 +10,9 @@ import (
 // maxrssUnit: wait4's ru_maxrss is in kilobytes on Linux.
 const maxrssUnit = 1024
 
-// ownProgram is this process's own program: the one that's running even after an upgrade put
+// OwnProgram is this process's own program: the one that's running even after an upgrade put
 // another file in its place, whose helper may take other arguments.
-func ownProgram() (string, error) { return "/proc/self/exe", nil }
+func OwnProgram() (string, error) { return "/proc/self/exe", nil }
 
 // helperAttr: the helper is killed when Milli dies (so is the program, through it).
 func helperAttr() *syscall.SysProcAttr { return &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL} }

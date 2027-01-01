@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -48,5 +49,65 @@ func TestRunsRoot(t *testing.T) {
 	}
 	if dir, err = runsRoot(); err != nil || dir == want {
 		t.Fatalf("symlink: got %q, %v", dir, err)
+	}
+}
+
+// A cleaner of /tmp may delete the runs folder while Milli runs, and another user could put
+// theirs in its place: the next run gets a private one again.
+func TestRunsFolderComesBack(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	var f runsFolder
+	if err := f.open(); err != nil {
+		t.Fatal(err)
+	}
+	want := f.dir
+	newRun := func() string {
+		t.Helper()
+		dir, err := f.newRun()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ownPrivateDir(filepath.Dir(dir), os.Getuid()) {
+			t.Fatalf("%s isn't private", filepath.Dir(dir))
+		}
+		return dir
+	}
+	first := newRun()
+	if second := newRun(); filepath.Dir(second) != want {
+		t.Fatalf("moved to %s", second)
+	}
+	if _, err := os.Stat(first); err != nil {
+		t.Fatalf("a run emptied the folder: %v", err)
+	}
+
+	if err := os.RemoveAll(want); err != nil {
+		t.Fatal(err)
+	}
+	if dir := newRun(); filepath.Dir(dir) != want {
+		t.Fatalf("made again at %s, want %s", dir, want)
+	}
+
+	if err := os.Chmod(want, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if dir := newRun(); filepath.Dir(dir) == want {
+		t.Fatal("used a folder that's open to everybody")
+	}
+}
+
+// The system's cleaner of /tmp takes an exclusive lock on a folder before it looks inside.
+func TestRunsFolderIsLocked(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	var f runsFolder
+	if err := f.open(); err != nil {
+		t.Fatal(err)
+	}
+	other, err := os.Open(f.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if err := syscall.Flock(int(other.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+		t.Fatal("the runs folder isn't locked")
 	}
 }

@@ -72,7 +72,13 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	}
 	p.closers = append(p.closers, func() { _ = watcher.Close() })
 	ws := workspace.NewService(store, watcher)
-	p.keepTemporary = ws.KeepTemporary
+	kept := false
+	p.keepTemporary = func() { kept = true; ws.KeepTemporary() }
+	ws.SetCleaner(func(base string) {
+		if err := startCleaner(base); err != nil {
+			log.Warn("after a crash, the temporary files will stay until the next start", "err", err)
+		}
+	})
 	if cases, err := testcases.OpenDefault(log); err == nil {
 		// A folder keeps its files' test cases in itself (.milli/tests); the temporary
 		// files keep theirs in Milli's data folder.
@@ -85,8 +91,8 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	} else {
 		log.Warn("test cases won't be kept", "err", err)
 	}
-	if err := ws.Init(); err != nil {
-		return p, fmt.Errorf("open workspace: %w", err)
+	if err := openWorkspace(ws, log); err != nil {
+		return p, err
 	}
 	// Temporary files exist only while Milli runs.
 	p.closers = append(p.closers, func() {
@@ -96,6 +102,9 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 			log.Warn("couldn't delete the temporary files", "err", err)
 		case n > 0:
 			fmt.Printf("milli stopped: deleted %d temporary file(s)\n", n)
+		}
+		if !kept && err == nil {
+			forgetTemporary(log)
 		}
 	})
 
@@ -155,6 +164,19 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	// A build or `dnf upgrade` running in a terminal would end with Milli: wait for it too.
 	p.idle = func() bool { return run.Running() == 0 && terminals.Busy() == 0 }
 	return p, nil
+}
+
+// openWorkspace opens the last folder or temporary files, and clears away what a crashed
+// Milli left of its own.
+func openWorkspace(ws *workspace.Service, log *slog.Logger) error {
+	kept := workspace.KeptTemporary()
+	if err := ws.Init(); err != nil { // deletes the crashed one's folder
+		return fmt.Errorf("open workspace: %w", err)
+	}
+	if !kept {
+		forgetTemporary(log)
+	}
+	return nil
 }
 
 // signOutAfter reads how long a session may go unused (Settings → General, with a password).

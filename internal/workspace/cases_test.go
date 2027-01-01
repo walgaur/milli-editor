@@ -84,6 +84,7 @@ func TestSaveTestCasesChecksTheVersion(t *testing.T) {
 // A file renamed outside Milli leaves its cases behind; they're listed, and given to
 // another file or deleted.
 func TestOrphanTestCases(t *testing.T) {
+	isolateTemp(t)
 	root, svc := folderWithCases(t, "old.c", "gone.c", "new.c")
 	saveCases(t, svc, "old.c", "old")
 	saveCases(t, svc, "gone.c", "gone")

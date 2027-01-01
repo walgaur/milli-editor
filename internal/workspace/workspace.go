@@ -64,7 +64,8 @@ type Service struct {
 	store   FolderStore
 	watcher *Watcher
 	home    string
-	cases   CaseStores // nil: test cases aren't kept
+	cases   CaseStores        // nil: test cases aren't kept
+	cleaner func(base string) // starts a temporary folder's cleaner (SetCleaner); nil: none
 
 	tempMu  sync.Mutex // creating the temporary folder
 	boardMu sync.Mutex // a board's save: its check and its write
@@ -127,6 +128,10 @@ func (s *Service) Init() error {
 	}
 	return nil
 }
+
+// SetCleaner sets what starts a temporary folder's cleaner: a process that deletes the
+// folder should Milli end without doing so. Call it before Init.
+func (s *Service) SetCleaner(start func(base string)) { s.cleaner = start }
 
 // KeepTemporary makes Close leave the temporary files: Milli is restarting in place as a
 // new version, which takes them over.
@@ -198,7 +203,7 @@ func (s *Service) useTemporary() (kept bool, err error) {
 	s.mu.Lock()
 	root := s.tempRoot
 	s.mu.Unlock()
-	if root == "" {
+	if root == "" || !privateDir(root) { // none yet, or something deleted it
 		base, newRoot, ok := ownTemporary()
 		if !ok {
 			if base, newRoot, err = createTemporary(); err != nil {
@@ -210,6 +215,9 @@ func (s *Service) useTemporary() (kept bool, err error) {
 		s.tempBase, s.tempRoot = base, newRoot
 		s.mu.Unlock()
 		root = newRoot
+		if s.cleaner != nil {
+			s.cleaner(base)
+		}
 	}
 	s.setRoot(root, true)
 	return kept, nil

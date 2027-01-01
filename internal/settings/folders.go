@@ -103,6 +103,17 @@ func (s *Store) keepFolders(recent []string) {
 	}
 }
 
+// ForgetTemporary deletes what stateDir (DefaultStateDir) keeps about the temporary files:
+// what was open, with the STDIN texts. For when the files themselves are gone. It needs no
+// Store: the process that cleans up after a crashed Milli has none.
+func ForgetTemporary(stateDir string) error {
+	err := os.Remove(filepath.Join(stateDir, folderName("")))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 // withFolders fills in the folders' parts of st, from the files of the recent folders
 // and the temporary files. Called with stateMu held.
 func (s *Store) withFolders(st api.State) api.State {

@@ -391,3 +391,52 @@ func TestRestartTakesOnlyItsOwnPrivateFolder(t *testing.T) {
 		t.Fatalf("got %q %q %v, want its own %q", got, gotRoot, ok, base)
 	}
 }
+
+// DeleteTemporary only ever deletes the temporary folder of the process it's told.
+func TestDeleteTemporaryChecksTheFolder(t *testing.T) {
+	tmp := isolateTemp(t)
+	base, root, err := createTemporary()
+	must(t, err)
+	if err := DeleteTemporary(base, os.Getpid()+1); err == nil {
+		t.Fatal("deleted another process's")
+	}
+	other := filepath.Join(tmp, "project")
+	must(t, os.Mkdir(other, 0o700))
+	must(t, os.WriteFile(filepath.Join(other, tempOwnerFile), []byte(strconv.Itoa(os.Getpid())), 0o600))
+	if err := DeleteTemporary(other, os.Getpid()); err == nil {
+		t.Fatal("deleted a folder that isn't a temporary one")
+	}
+	file := filepath.Join(root, "graphs", "a.py")
+	if TemporaryGone(file) || TemporaryGone(filepath.Join(other, "a.py")) {
+		t.Fatal("gone while it's there")
+	}
+	must(t, DeleteTemporary(base, os.Getpid()))
+	must(t, DeleteTemporary(base, os.Getpid())) // nothing left: fine
+	if !TemporaryGone(file) {
+		t.Fatal("not gone after the folder was deleted")
+	}
+	if TemporaryGone(filepath.Join(tmp, "missing", "a.py")) {
+		t.Fatal("a missing folder that isn't a temporary one counts as one")
+	}
+}
+
+// Temporary files deleted from outside while Milli runs: choosing them again makes a new
+// folder, with a cleaner of its own.
+func TestTemporaryFolderDeletedOutside(t *testing.T) {
+	isolateTemp(t)
+	svc := NewService(&memStore{}, nil)
+	var cleaned []string
+	svc.SetCleaner(func(base string) { cleaned = append(cleaned, base) })
+	must(t, svc.Init())
+	defer svc.Close()
+	first := filepath.Dir(svc.Root())
+	must(t, svc.UseTemporary())
+	must(t, os.RemoveAll(first))
+	must(t, svc.UseTemporary())
+	second := filepath.Dir(svc.Root())
+	if second == first || !slices.Equal(cleaned, []string{first, second}) {
+		t.Fatalf("folders %s, %s; cleaners for %v", first, second, cleaned)
+	}
+	_, err := svc.CreateFile("a.py")
+	must(t, err)
+}
