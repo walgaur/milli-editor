@@ -30,6 +30,20 @@ let editor: EditorEvents = { taken: () => {}, handoff: () => {} };
 /** Longest wait before opening a stream the browser gave up on again. */
 const MAX_RETRY_MS = 30_000;
 
+/** A drop shorter than this isn't shown: the browser tries again after 1 s (a Milli restart). */
+const SHOW_DROP_MS = 2000;
+let dropTimer: ReturnType<typeof setTimeout> | undefined;
+
+function connectionLost(): void {
+  dropTimer ??= setTimeout(() => store.set({ disconnected: true }), SHOW_DROP_MS);
+}
+
+function connectionBack(): void {
+  clearTimeout(dropTimer);
+  dropTimer = undefined;
+  if (store.get().disconnected) store.set({ disconnected: false });
+}
+
 function connect(): void {
   close?.();
   clearTimeout(retryTimer);
@@ -44,6 +58,7 @@ function connect(): void {
     handoff: () => editor.handoff(),
     open: () => {
       retryDelay = 0;
+      connectionBack();
       if (!opened) {
         opened = true;
         return;
@@ -60,6 +75,7 @@ function connect(): void {
     },
     error: (closed) => {
       failed = true;
+      connectionLost();
       if (withSystem) systemStreamError();
       if (closed) retry();
     },
@@ -116,4 +132,5 @@ export function stopPageEvents(): void {
   clearTimeout(retryTimer);
   close?.();
   close = null;
+  connectionBack();
 }

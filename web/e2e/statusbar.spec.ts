@@ -3,6 +3,7 @@
 import type { Settings } from '../src/api/types';
 import { expect, test } from './fixtures';
 import { openFile } from './helpers';
+import { openTunnel } from './tunnel';
 
 test('choose what the status bar shows', async ({ app: page, api }) => {
   const engine = page.locator('.statusbar .status-engine');
@@ -92,4 +93,40 @@ test('Ctrl+K finds the terminal settings', async ({ app: page, api }) => {
   await input.fill('copy on select');
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await api.call<Settings>('GET', '/api/v1/settings')).terminal.copyOnSelect).toBe(true);
+});
+
+test('says Disconnected while Milli is away, but not for a short drop', async ({ api, launch }) => {
+  const page = await launch();
+  const tunnel = await openTunnel(api.origin);
+  try {
+    await page.goto(tunnel.url);
+    const sign = page.locator('.statusbar .status-disconnected');
+    await expect(page.locator('.statusbar')).toBeVisible();
+    await page.waitForTimeout(1500); // everything the page loads is there
+    await expect(sign).toHaveCount(0);
+
+    // As when Milli restarts: back before the page says anything.
+    await page.evaluate(() => {
+      const w = window as unknown as { shown: boolean };
+      w.shown = false;
+      new MutationObserver(() => {
+        if (document.querySelector('.status-disconnected')) w.shown = true;
+      }).observe(document.querySelector('.statusbar') as Element, { childList: true, subtree: true });
+    });
+    const back = page.waitForResponse((r) => r.url().includes('/api/v1/events'));
+    tunnel.cut();
+    await page.waitForTimeout(500);
+    tunnel.restore();
+    await back;
+    await page.waitForTimeout(2500);
+    expect(await page.evaluate(() => (window as unknown as { shown: boolean }).shown)).toBe(false);
+
+    tunnel.cut();
+    await expect(sign).toBeVisible();
+    await expect(sign).toHaveText('Disconnected');
+    tunnel.restore();
+    await expect(sign).toHaveCount(0);
+  } finally {
+    tunnel.close();
+  }
 });

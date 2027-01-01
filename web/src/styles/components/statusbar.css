@@ -40,6 +40,14 @@
   color: var(--text);
 }
 
+.status-disconnected,
+.status-disconnected:hover {
+  background: transparent;
+  color: var(--bad);
+  font-weight: 600;
+  cursor: default;
+}
+
 .save-indicator.unsaved {
   color: var(--warn);
 }

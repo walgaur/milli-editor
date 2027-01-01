@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -10,6 +11,10 @@ import (
 // sseHeartbeat: a comment sent this often keeps an idle event stream from being closed by
 // proxies and browsers.
 const sseHeartbeat = 20 * time.Second
+
+// sseRetry: how long a browser waits before it opens a dropped stream again (its own choice
+// is about 3 s). Short, so the page is back right after Milli restarts.
+const sseRetry = time.Second
 
 // streamSSE answers with a Server-Sent Events stream: next is called repeatedly to wait
 // for the next event and send it (as JSON in a "data:" line) until it returns false.
@@ -20,7 +25,7 @@ func streamSSE(w http.ResponseWriter, r *http.Request, next func(send func(event
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write([]byte(": connected\n\n")); err != nil || rc.Flush() != nil {
+	if _, err := fmt.Fprintf(w, "retry: %d\n\n", sseRetry.Milliseconds()); err != nil || rc.Flush() != nil {
 		return
 	}
 	var mu sync.Mutex // send and the heartbeat both write

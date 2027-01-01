@@ -42,7 +42,16 @@ function fill(el: HTMLElement, label: string, iconName?: IconName, menu = false)
 }
 
 export function mountStatusbar(parent: HTMLElement): void {
-  // --- Left: about the file ---
+  // --- Left: Milli can't be reached (always shown then: it can't be turned off), about the file ---
+  const disconnected = h('span', { class: 'status-item status-disconnected', title: "Milli can't be reached. Trying again…" }, [
+    icon('disconnected', 13),
+    h('span', { text: 'Disconnected' }),
+  ]);
+  const connection = h('div', { class: 'status-group', attrs: { role: 'status' } });
+  store.select(
+    (s) => s.disconnected,
+    (lost) => connection.replaceChildren(...(lost ? [disconnected] : [])),
+  );
   const save = item('save-indicator', '', () => saveActive());
   save.setAttribute('aria-live', 'polite');
   const cursor = item('status-cursor', '', () => runEditorAction('gotoLine'));
@@ -106,7 +115,7 @@ export function mountStatusbar(parent: HTMLElement): void {
   const runs = runsStatus();
   const font = h('div', { class: 'status-font', attrs: { role: 'group', 'aria-label': 'Font size' } }, [fontDown, fontSize, fontUp]);
   const bar = h('footer', { class: 'statusbar' }, [
-    h('div', { class: 'status-group' }, [save, cursor, tabSize]),
+    h('div', { class: 'status-group' }, [connection, save, cursor, tabSize]),
     h('div', { class: 'status-group' }, [runs, systemStatus(), engine, colorTheme, themeToggle, font]),
   ]);
   parent.append(bar);

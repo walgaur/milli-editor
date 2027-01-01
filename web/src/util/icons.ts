@@ -53,6 +53,8 @@ const ICONS = {
   file: '<path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/>',
   reset: '<path d="M13 5.5A5.5 5.5 0 1 0 13.5 9"/><path d="M13.5 2.5v3h-3"/>',
   minus: '<path d="M3.5 8h9"/>',
+  /** Milli can't be reached: a cloud, struck through. */
+  disconnected: '<path d="M6.3 4.2A3.6 3.6 0 0 1 11.4 7 2.6 2.6 0 0 1 13.4 11M10.5 12H5a3 3 0 0 1-.6-5.9M2.5 2.5l11 11"/>',
   warning: '<path d="M8 2.5l6 10.5H2z"/><path d="M8 6.5v3M8 11.5v.01"/>',
   stopwatch: '<circle cx="8" cy="9" r="5"/><path d="M8 6.5V9l1.5 1.5M6.5 2h3"/>',
   hourglass: '<path d="M4.5 2h7M4.5 14h7M5.5 2v2c0 2 5 2.5 5 4s-5 2-5 4v2M10.5 2v2c0 2-5 2.5-5 4s5 2 5 4v2"/>',

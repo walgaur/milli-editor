@@ -110,6 +110,8 @@ export interface ToastAction {
 export interface AppState {
   /** Signed out (or never signed in): the page stops talking to the server. */
   signedOut: boolean;
+  /** Milli hasn't been reachable for a moment (pageEvents): what's saved now fails. */
+  disconnected: boolean;
   /** Another folder is being opened: the tabs here are about to close, so nothing can be typed. */
   folderOpening: boolean;
   workspace: Workspace | null;
@@ -155,6 +157,7 @@ export const DEFAULT_LAYOUT: Layout = {
 
 export const store = new Store<AppState>({
   signedOut: false,
+  disconnected: false,
   folderOpening: false,
   workspace: null,
   languages: [],

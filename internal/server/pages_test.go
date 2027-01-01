@@ -54,7 +54,7 @@ func openEvents(t *testing.T, s *Server, ts *httptest.Server, query string) *eve
 		t.Fatalf("content type %q", ct)
 	}
 	es := &eventStream{body: resp.Body}
-	es.waitFor(t, ": connected\n\n")
+	es.waitFor(t, "retry: 1000\n\n")
 	return es
 }
 
