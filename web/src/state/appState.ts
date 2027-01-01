@@ -24,6 +24,7 @@ export type TabStatus = 'loading' | 'ready' | 'binary' | 'too_large' | 'error';
 export type TabNotice =
   | 'conflict' // a save was rejected because the file changed on disk
   | 'external' // the file changed on disk while the tab had unsaved changes
+  | 'readonly' // a save was refused because the file is read-only (shown while there are unsaved changes)
   | null;
 
 export interface Tab {

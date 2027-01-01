@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"milli/internal/api"
 	"milli/internal/fsutil"
 )
@@ -160,7 +162,9 @@ func saveTarget(root, abs, rel string) (string, error) {
 
 // writeFile saves data crash-safely (a temporary file renamed over the old one) and keeps
 // the file's permissions. A file with hard links is written in place instead, so the
-// other names keep seeing the same file.
+// other names keep seeing the same file; so is one where the temporary file can't be made (a
+// folder that can't be written to, a very long name). One that may not be written to is
+// ErrReadOnly: the rename would replace it all the same.
 func writeFile(path string, data []byte) error {
 	perm := fs.FileMode(0o644)
 	if info, err := os.Stat(path); err == nil {
@@ -170,10 +174,18 @@ func writeFile(path string, data []byte) error {
 		if !info.Mode().IsRegular() {
 			return ErrNotAFile // writing in place (hard links) would wait on a pipe
 		}
+		if err := unix.Access(path, unix.W_OK); errors.Is(err, fs.ErrPermission) || errors.Is(err, unix.EROFS) {
+			return ErrReadOnly
+		}
 		perm = info.Mode().Perm()
 		if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
 			return os.WriteFile(path, data, perm)
 		}
+		err := fsutil.WriteFile(path, data, perm)
+		if errors.Is(err, fs.ErrPermission) || errors.Is(err, unix.ENAMETOOLONG) {
+			return os.WriteFile(path, data, perm)
+		}
+		return err
 	}
 	return fsutil.WriteFile(path, data, perm)
 }
@@ -327,6 +339,8 @@ func mapFSError(err error, rel string) error {
 		return fmt.Errorf("%s: %w", rel, ErrTooLarge)
 	case errors.Is(err, ErrNotAFile):
 		return fmt.Errorf("%s: %w", rel, ErrNotAFile)
+	case errors.Is(err, ErrReadOnly):
+		return fmt.Errorf("%s: %w", rel, ErrReadOnly)
 	case errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("%s: %w", rel, ErrNotFound)
 	case errors.Is(err, fs.ErrExist):

@@ -26,6 +26,7 @@ const (
 	CodeRunNotFound     = "run_not_found"      // input for, or a stop of, a run that ended or never existed (404)
 	CodeStdinClosed     = "stdin_closed"       // stdin was already closed (EOF sent) (409)
 	CodeBinaryFile      = "binary_file"        // file is not text (422)
+	CodeReadOnly        = "read_only"          // the file may not be written to: it isn't saved (422)
 	CodeFileTooLarge    = "file_too_large"     // file exceeds 5 MB (422)
 	CodeCaseTooLarge    = "case_too_large"     // a test or STDIN text exceeds MaxTestBytes (413)
 	CodeCasesUnreadable = "cases_unreadable"   // a file's test case file can't be read: a typo, a merge conflict (422)

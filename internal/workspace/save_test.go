@@ -78,6 +78,51 @@ func TestSaveIsAtomicAndKeepsTheFile(t *testing.T) {
 	}
 }
 
+// A read-only file isn't saved, not even by replacing it, which the folder would allow.
+func TestSaveRefusesAReadOnlyFile(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root may write to any file")
+	}
+	root := newRoot(t)
+	f := Files{root: root}
+	path := filepath.Join(root, "notes.py")
+	must(t, os.WriteFile(path, []byte("old"), 0o444))
+	must(t, os.Symlink("notes.py", filepath.Join(root, "link.py")))
+	for _, name := range []string{"notes.py", "link.py"} {
+		if _, err := f.Save(name, "new", ""); !errors.Is(err, ErrReadOnly) {
+			t.Fatalf("save %s: %v, want ErrReadOnly", name, err)
+		}
+	}
+	if b, _ := os.ReadFile(path); string(b) != "old" {
+		t.Fatalf("notes.py = %q", b)
+	}
+	must(t, os.Chmod(path, 0o644))
+	if _, err := f.Save("notes.py", "new", ""); err != nil {
+		t.Fatalf("writable again: %v", err)
+	}
+}
+
+// Where no temporary file can be made beside it, a file is written in place.
+func TestSaveInPlace(t *testing.T) {
+	root := newRoot(t)
+	f := Files{root: root}
+	locked := filepath.Join(root, "locked")
+	must(t, os.Mkdir(locked, 0o755))
+	must(t, os.WriteFile(filepath.Join(locked, "a.py"), []byte("a longer old text"), 0o644))
+	must(t, os.Chmod(locked, 0o555))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	long := strings.Repeat("n", 247) + ".py"
+	must(t, os.WriteFile(filepath.Join(root, long), nil, 0o644))
+	for _, name := range []string{"locked/a.py", long} {
+		if _, err := f.Save(name, "new", ""); err != nil {
+			t.Fatalf("save %.20s: %v", name, err)
+		}
+		if b, _ := os.ReadFile(filepath.Join(root, name)); string(b) != "new" {
+			t.Fatalf("%.20s = %q", name, b)
+		}
+	}
+}
+
 // A symlink pointing outside the folder can be renamed and deleted (the link itself;
 // what it points to is untouched).
 func TestRenameAndDeleteOutsideSymlink(t *testing.T) {

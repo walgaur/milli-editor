@@ -260,7 +260,7 @@ export function mountEditor(parent: HTMLElement): void {
   store.select(
     () => {
       const tab = activeTab();
-      return tab ? `${tab.path}|${tab.notice ?? ''}|${tab.deletedOnDisk}` : '';
+      return tab ? `${tab.path}|${tab.notice ?? ''}|${tab.deletedOnDisk}|${tab.dirty}` : '';
     },
     () => renderNotice(notice, activeTab()),
   );
@@ -283,6 +283,9 @@ function renderNotice(el: HTMLElement, tab: Tab | undefined): void {
   } else if (tab.notice === 'external') {
     message = 'File changed on disk, and you have unsaved changes.';
     actions = [button('Keep mine', () => void keepMine(tab.path), true), button('Load from disk', () => void reloadFromDisk(tab.path))];
+  } else if (tab.notice === 'readonly' && tab.dirty) {
+    message = "This file is read-only, so your changes aren't saved.";
+    actions = [];
   } else if (tab.deletedOnDisk) {
     message = 'File was deleted on disk. Save to recreate it.';
     actions = [button('Save', saveActive, true)];

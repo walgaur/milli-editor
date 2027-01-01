@@ -30,6 +30,7 @@ var (
 	ErrTooLarge    = errors.New("file too large")
 	ErrNotDir      = errors.New("not a directory")
 	ErrIsDir       = errors.New("is a directory")
+	ErrReadOnly    = errors.New("the file is read-only")
 	// ErrNotAFile: a named pipe, a device or a socket. Milli opens only regular files:
 	// reading or writing a pipe would wait for ever for the other end.
 	ErrNotAFile = errors.New("not a file Milli can open (a named pipe or a device)")

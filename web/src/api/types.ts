@@ -32,6 +32,7 @@ export const ErrorCode = {
   Conflict: 'conflict',
   Exists: 'already_exists',
   BinaryFile: 'binary_file',
+  ReadOnly: 'read_only',
   FileTooLarge: 'file_too_large',
   CaseTooLarge: 'case_too_large',
   CasesUnreadable: 'cases_unreadable',

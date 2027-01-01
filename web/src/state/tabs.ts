@@ -136,6 +136,12 @@ async function saveNow(path: string, force: boolean): Promise<boolean> {
       // Nothing typed here (Run saves a file shown as deleted): just show what's there now.
       if (getTab(path)?.dirty) updateTab(path, { notice: 'conflict' });
       else void checkDiskChange(path);
+    } else if (api.isApiError(err, ErrorCode.ReadOnly)) {
+      // The notice bar says it, once: autosave tries again after every change. A file not
+      // shown (autosave as it's left) has no bar.
+      const told = getTab(path)?.notice === 'readonly';
+      updateTab(path, { notice: 'readonly' });
+      if (!told && store.get().activePath !== path) showToast(`${basename(path)} is read-only, so your changes aren't saved.`);
     } else {
       showToast(`Couldn't save ${basename(path)}: ${api.errorMessage(err)}`);
     }
