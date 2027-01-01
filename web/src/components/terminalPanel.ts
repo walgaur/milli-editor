@@ -57,6 +57,11 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     b.append(icon(name, 14));
     return b;
   };
+  /** What a button does now: its tooltip, and its name for a screen reader. */
+  const label = (b: HTMLButtonElement, text: string): void => {
+    b.title = text;
+    b.setAttribute('aria-label', text);
+  };
   const searchBtn = button('search', 'Find (Ctrl+Shift+F)', () => toggleSearch());
   const newBtn = button('plus', 'New terminal', () => void newTab());
   const splitRightBtn = button('splitRight', 'Split right', () => void splitPane('row'));
@@ -299,9 +304,9 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
     else root.style.height = layout.maximized ? '' : `${layout.panelHeight}px`;
     root.hidden = mode === 'panel' && !(layout.open && layout.tabs.length > 0);
     modeBtn.replaceChildren(icon(mode === 'dropdown' ? 'dockBottom' : 'dropdown', 14));
-    modeBtn.title = mode === 'dropdown' ? 'Dock below the editor' : 'Make it a drop-down';
+    label(modeBtn, mode === 'dropdown' ? 'Dock below the editor' : 'Make it a drop-down');
     maxBtn.replaceChildren(icon(layout.maximized ? 'restore' : 'maximize', 14));
-    maxBtn.title = layout.maximized ? 'Restore' : 'Maximize';
+    label(maxBtn, layout.maximized ? 'Restore' : 'Maximize');
     hideBtn.replaceChildren(icon(mode === 'dropdown' ? 'chevronUp' : 'chevronDown', 14));
     const full = (activeTabOf(layout) ? leaves(activeTabOf(layout)!.root).length : 0) >= 4;
     splitRightBtn.disabled = full;
