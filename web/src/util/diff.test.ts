@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CONTEXT, changedSpan, countChanges, type DiffLine, diffLines, type Fold, foldLines, splitLines, splitRows } from './diff';
+import {
+  CONTEXT,
+  changedSpan,
+  countChanges,
+  type DiffLine,
+  diffLines,
+  type Fold,
+  foldLines,
+  splitLines,
+  splitRows,
+  unseenChange,
+} from './diff';
 
 /** The old and new texts, put back together from a diff. */
 function rebuild(lines: DiffLine[]): { a: string[]; b: string[] } {
@@ -97,6 +108,16 @@ describe('foldLines', () => {
     b[0] = 'x';
     b[b.length - 1] = 'y';
     expect(foldLines(diffLines(a, b), new Set()).some((x) => 'fold' in x)).toBe(false);
+  });
+});
+
+describe('unseenChange', () => {
+  it('names what the lines don’t show', () => {
+    expect(unseenChange('a\nb\n', 'a\nb\n')).toBe('');
+    expect(unseenChange('a\nb\n', 'a\r\nb\r\n')).toBe('Only the line endings changed, from LF to CRLF.');
+    expect(unseenChange('a\r\nb\n', 'a\nb\n')).toBe('Only line endings changed.'); // were mixed
+    expect(unseenChange('a\nb', 'a\nb\n')).toBe('Only the newline at the end was added.');
+    expect(unseenChange('a\nb\n', 'a\r\nb')).toBe('Only the line endings and the newline at the end changed.');
   });
 });
 

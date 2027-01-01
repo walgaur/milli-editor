@@ -157,6 +157,14 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     await expect.poll(async () => (await rowInfo(page))['notes.txt']).toBe('git-M|M');
   });
 
+  await test.step('only the line endings changed: it says so', async () => {
+    ws.put('notes.txt', ws.git('show', 'HEAD:notes.txt').replaceAll('\n', '\r\n'));
+    await expect.poll(async () => (await rowInfo(page))['notes.txt']).toBe('git-M|M');
+    await showChanges(page, 'notes.txt');
+    await expect(visibleDiff(page).locator('.diff-message')).toHaveText('Only the line endings changed, from LF to CRLF.');
+    await page.keyboard.press('Escape');
+  });
+
   await test.step('turned off: no markers, no Show Changes', async () => {
     await api.settings((s) => {
       s.editor.gitChanges = false;

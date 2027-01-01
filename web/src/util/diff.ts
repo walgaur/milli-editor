@@ -1,6 +1,8 @@
 // Line diff (Myers' algorithm) and the rows a diff view shows: side by side or in one
 // column, with long unchanged stretches folded.
 
+import { splitContent } from './lineEndings';
+
 export type LineKind = 'same' | 'del' | 'add';
 
 export interface DiffLine {
@@ -206,6 +208,19 @@ export function changedSpan(oldText: string, newText: string): { old: [number, n
     en--;
   }
   return { old: [s, eo], new: [s, en] };
+}
+
+/**
+ * What differs between two texts whose lines are all the same, as a sentence ("" = nothing):
+ * the line endings, or the newline at the very end.
+ */
+export function unseenChange(a: string, b: string): string {
+  if (a === b) return '';
+  const [was, is] = [splitContent(a), splitContent(b)];
+  const newline = was.text !== is.text;
+  if (was.ending === is.ending && newline) return `Only the newline at the end was ${is.text.endsWith('\n') ? 'added' : 'removed'}.`;
+  if (newline) return 'Only the line endings and the newline at the end changed.';
+  return was.ending === is.ending ? 'Only line endings changed.' : `Only the line endings changed, from ${was.ending} to ${is.ending}.`;
 }
 
 export function countChanges(lines: DiffLine[]): { added: number; removed: number } {

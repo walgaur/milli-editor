@@ -4,10 +4,10 @@
 // Esc, ×, or opening another file; clicking a line goes there in the editor.
 import * as api from '../api/client';
 import type { GitOriginal } from '../api/types';
-import { activeTab, showToast, store } from '../state/appState';
+import { activeTab, getTab, showToast, store } from '../state/appState';
 import { getContent, onDocumentEdit } from '../state/documents';
 import { goTo } from '../state/editorBridge';
-import { gitStore } from '../state/git';
+import { gitCode, gitStore } from '../state/git';
 import { openFile } from '../state/tabs';
 import {
   changedSpan,
@@ -19,6 +19,7 @@ import {
   type SplitRow,
   splitLines,
   splitRows,
+  unseenChange,
 } from '../util/diff';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
@@ -151,7 +152,9 @@ export function mountDiffView(editorArea: HTMLElement): void {
     const { added, removed } = countChanges(lines);
     stats.replaceChildren(h('span', { class: 'diff-added', text: `+${added}` }), h('span', { class: 'diff-removed', text: `−${removed}` }));
     if (added === 0 && removed === 0) {
-      message('No changes since the last commit.');
+      // Asked of git too: it may be set to convert line endings, and then they're no change.
+      const changed = original.exists && (gitCode(path) !== '' || getTab(path)?.dirty);
+      message((changed && unseenChange(original.content, current)) || 'No changes since the last commit.');
       return;
     }
     const items = foldLines(lines, open);
