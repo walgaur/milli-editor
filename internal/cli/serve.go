@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -85,12 +84,12 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 	if _, err := store.Token(); err != nil { // the tray's, made the first time
 		return err
 	}
-	lock, ln, err := claim(store.Dir(), at, log)
+	lock, lns, err := claim(store.Dir(), at, log)
 	if err != nil {
 		return err
 	}
 	defer lock.Release()
-	defer ln.Close()
+	defer lns.Close()
 
 	parts, err := a.build(store, at, opts.webDir, log, recent)
 	defer parts.close()
@@ -115,7 +114,7 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 			}
 		}()
 	}
-	err = parts.server.Serve(ctx, ln, func() { printStartup(at, login.Password != nil, a.about.Version) })
+	err = parts.server.Serve(ctx, lns, func() { printStartup(at, login.Password != nil, a.about.Version) })
 	err = restartIfAsked(ctx, exe, err)
 	if _, ok := errors.AsType[*restartError](err); ok {
 		parts.keepTemporary() // not a stop: the new version takes the temporary files over
@@ -157,7 +156,7 @@ func listenAddress(store *settings.Store, opts serveOptions) (instance.Address, 
 
 // claim takes the one-per-user lock (before touching the workspace or the port), then
 // the port, and records the address in the lock file for `milli url` and the tray.
-func claim(dir string, at instance.Address, log *slog.Logger) (*instance.Lock, net.Listener, error) {
+func claim(dir string, at instance.Address, log *slog.Logger) (*instance.Lock, address.Listeners, error) {
 	lock, err := instance.Acquire(dir)
 	if running, ok := errors.AsType[*instance.RunningError](err); ok {
 		return nil, nil, alreadyRunning(running)
@@ -165,13 +164,13 @@ func claim(dir string, at instance.Address, log *slog.Logger) (*instance.Lock, n
 	if err != nil {
 		return nil, nil, err
 	}
-	ln, err := address.Listen(at.Host, at.Port)
+	lns, err := address.Listen(at.Host, at.Port)
 	if err != nil {
 		lock.Release()
-		switch {
-		case errors.Is(err, address.ErrPortInUse):
-			return nil, nil, portInUse(at.Host, at.Port)
-		case errors.Is(err, address.ErrNotLocalAddress):
+		if busy, ok := errors.AsType[*address.PortInUseError](err); ok {
+			return nil, nil, portInUse(at.Host, at.Port, busy.Addr)
+		}
+		if errors.Is(err, address.ErrNotLocalAddress) {
 			return nil, nil, notLocalAddress(at.Host)
 		}
 		return nil, nil, err
@@ -183,7 +182,7 @@ func claim(dir string, at instance.Address, log *slog.Logger) (*instance.Lock, n
 	if err := lock.Record(info); err != nil {
 		log.Warn("couldn't record the address in the lock file", "err", err)
 	}
-	return lock, ln, nil
+	return lock, lns, nil
 }
 
 // refreshServiceUnit brings the service's unit up to date when Milli runs as the service

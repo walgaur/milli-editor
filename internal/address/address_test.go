@@ -4,19 +4,23 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"strconv"
+	"strings"
 	"testing"
+
+	"milli/internal/testenv"
 )
 
 func TestListenPortInUse(t *testing.T) {
-	ln, err := Listen("", 0)
+	lns, err := Listen("", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
-	port := ln.Addr().(*net.TCPAddr).Port
+	defer lns.Close()
+	port := lns.Port()
 
-	if _, err := Listen("", port); !errors.Is(err, ErrPortInUse) {
-		t.Fatalf("Listen on a busy port: err = %v, want ErrPortInUse", err)
+	if _, err := Listen("", port); !isPortInUse(err) {
+		t.Fatalf("Listen on a busy port: err = %v, want a PortInUseError", err)
 	}
 	free := FreePort("", port)
 	if free <= port {
@@ -27,6 +31,59 @@ func TestListenPortInUse(t *testing.T) {
 		t.Fatalf("FreePort's port isn't free: %v", err)
 	}
 	other.Close()
+}
+
+func isPortInUse(err error) bool {
+	_, ok := errors.AsType[*PortInUseError](err)
+	return ok
+}
+
+// Where Milli's links say localhost, no other program can listen at localhost's other
+// address, ::1, on the same port.
+func TestListenHoldsBothLocalhosts(t *testing.T) {
+	if ln, err := net.Listen("tcp", "[::1]:0"); err != nil {
+		testenv.Need(t, "ipv6", "no IPv6 loopback address")
+	} else {
+		ln.Close()
+	}
+	for _, host := range []string{"", "127.0.0.1", "localhost", "0.0.0.0"} {
+		lns, err := Listen(host, 0)
+		if err != nil {
+			t.Fatalf("%q: %v", host, err)
+		}
+		for _, other := range []string{"127.0.0.1", "::1", "::"} {
+			if ln, err := net.Listen("tcp", net.JoinHostPort(other, strconv.Itoa(lns.Port()))); err == nil {
+				ln.Close()
+				t.Errorf("Milli on %q: another program can listen on %s", host, other)
+			}
+		}
+		lns.Close()
+	}
+	// One address of its own: only that one.
+	lns, err := Listen("127.0.0.2", 0)
+	if err != nil || len(lns) != 1 {
+		t.Errorf("127.0.0.2: %v, %v", lns, err)
+	}
+	lns.Close()
+
+	// Taken already: refused, naming it, and 127.0.0.1 is let go.
+	taken, err := net.Listen("tcp", "[::1]:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	port := taken.Addr().(*net.TCPAddr).Port
+	if _, err := Listen("", port); !isPortInUse(err) || !strings.Contains(err.Error(), "[::1]:") {
+		t.Fatalf("::1 taken: err = %v, want a PortInUseError for it", err)
+	}
+	four, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		t.Fatalf("127.0.0.1 is still held: %v", err)
+	}
+	four.Close()
+	if free := FreePort("", port-1); free == port {
+		t.Error("FreePort gives a port that's taken on ::1")
+	}
 }
 
 func TestListenNotLocalAddress(t *testing.T) {

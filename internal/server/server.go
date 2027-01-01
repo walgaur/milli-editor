@@ -153,8 +153,9 @@ func New(cfg Config) *Server {
 	return s
 }
 
-// Serve serves on ln (from Listen) until ctx is cancelled, then shuts down gracefully.
-func (s *Server) Serve(ctx context.Context, ln net.Listener, ready func()) error {
+// Serve serves on lns (from address.Listen) until ctx is cancelled, then shuts down
+// gracefully.
+func (s *Server) Serve(ctx context.Context, lns []net.Listener, ready func()) error {
 	srv := &http.Server{
 		Handler:           s.handler,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -166,8 +167,10 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, ready func()) error
 		ConnContext: withPeerInfo, // where each connection came from, and who opened it (onlyMe)
 		ErrorLog:    slog.NewLogLogger(s.cfg.Log.Handler(), slog.LevelWarn),
 	}
-	errCh := make(chan error, 1)
-	go func() { errCh <- srv.Serve(ln) }()
+	errCh := make(chan error, len(lns))
+	for _, ln := range lns {
+		go func() { errCh <- srv.Serve(ln) }()
+	}
 	if ready != nil {
 		ready()
 	}
@@ -182,9 +185,11 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, ready func()) error
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	err := srv.Shutdown(shutdownCtx)
-	// srv.Serve has returned, so the listener is closed, before the runs are stopped: when
-	// Shutdown came before that goroutine had started, the listener would still be open.
-	<-errCh
+	// Every srv.Serve has returned, so the listeners are closed, before the runs are stopped:
+	// when Shutdown came before those goroutines had started, they would still be open.
+	for range lns {
+		<-errCh
+	}
 	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("shutdown: %w", err)
 	}

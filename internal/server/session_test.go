@@ -485,21 +485,23 @@ func TestOnlyTheUserOverARealConnection(t *testing.T) {
 	cfg := s.cfg
 	cfg.PeerUID = nil // the real one
 	s = New(cfg)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	lns, err := address.Listen("", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- s.Serve(ctx, ln, nil) }()
+	go func() { done <- s.Serve(ctx, lns, nil) }()
 	t.Cleanup(func() { cancel(); <-done })
-	res, err := http.Get("http://" + ln.Addr().String() + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("the page, as the user running Milli: %d", res.StatusCode)
+	for _, ln := range lns { // 127.0.0.1, and ::1 where there is IPv6
+		res, err := http.Get("http://" + ln.Addr().String() + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Errorf("the page at %s, as the user running Milli: %d", ln.Addr(), res.StatusCode)
+		}
 	}
 }
 

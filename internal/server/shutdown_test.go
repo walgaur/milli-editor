@@ -77,7 +77,7 @@ func TestShutdownStopsProgramsAndTerminals(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- s.Serve(ctx, ln, nil) }()
+	go func() { done <- s.Serve(ctx, []net.Listener{ln}, nil) }()
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatal(err)

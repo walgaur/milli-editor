@@ -52,19 +52,20 @@ func TestClaim(t *testing.T) {
 	busyPort := busy.Addr().(*net.TCPAddr).Port
 
 	_, _, err = claim(dir, instance.Address{Host: "127.0.0.1", Port: busyPort}, log)
-	if err == nil || !strings.Contains(err.Error(), "already in use") || !strings.Contains(err.Error(), "--port") {
+	if err == nil || !strings.Contains(err.Error(), "already in use") || !strings.Contains(err.Error(), "--port") ||
+		!strings.Contains(err.Error(), "at 127.0.0.1:") {
 		t.Fatalf("busy port: %v", err)
 	}
 	if _, running := instance.Running(dir); running {
 		t.Fatal("the lock was kept after the port failed")
 	}
 
-	lock, ln, err := claim(dir, instance.Address{Host: "127.0.0.1", Port: 0}, log)
+	lock, lns, err := claim(dir, instance.Address{Host: "127.0.0.1", Port: 0}, log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lock.Release()
-	defer ln.Close()
+	defer lns.Close()
 	_, _, err = claim(dir, instance.Address{Host: "127.0.0.1", Port: 0}, log)
 	if err == nil || !strings.Contains(err.Error(), "already running") {
 		t.Fatalf("second: %v", err)

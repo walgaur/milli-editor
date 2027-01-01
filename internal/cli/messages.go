@@ -67,16 +67,17 @@ func alreadyRunning(r *instance.RunningError) error {
 		r, where)
 }
 
-// portInUse explains that another program has the port and how to choose another one.
-func portInUse(host string, port int) error {
+// portInUse explains that another program has the port (at busy, an address with the port)
+// and how to choose another one.
+func portInUse(host string, port int, busy string) error {
 	other := "<port>"
 	if p := address.FreePort(host, port); p != 0 {
 		other = strconv.Itoa(p)
 	}
-	return fmt.Errorf("port %d is already in use by another program.\n"+
+	return fmt.Errorf("port %d is already in use by another program, at %s.\n"+
 		"Start milli on another port:  milli serve --port %s\n"+
 		"To always use that port:      milli config set port %s",
-		port, other, other)
+		port, busy, other, other)
 }
 
 // notLocalAddress explains a --host that isn't an address of this machine.

@@ -181,7 +181,7 @@ The service is a normal systemd user unit, so `systemctl --user status milli` an
 
 Milli has no modes: where it listens and whether it has a password are your choices, made in `milli setup`.
 
-- **Where it listens.** **This machine only** (`127.0.0.1`, the default): only this computer can connect, directly. From elsewhere you reach it through a reverse proxy or an SSH tunnel on this machine. **Every network** (`0.0.0.0`): other machines connect directly, on your home network for instance.
+- **Where it listens.** **This machine only** (`127.0.0.1`, the default, and its IPv6 twin `::1`): only this computer can connect, directly. From elsewhere you reach it through a reverse proxy or an SSH tunnel on this machine. **Every network** (`0.0.0.0`): other machines connect directly, on your home network for instance.
 - **The password.** With one, every browser signs in with it. Without one, signing in is just pressing **Sign in**. Either way, on this machine only your own user can use Milli: other accounts on it (another login, a service, a container sharing the machine's network) are refused, unless Milli has a public URL (a reverse proxy in front runs as its own user). Without a password, from other machines (**every network**) anyone who can reach it can use it, and run anything as you: fine on a network you trust, and `milli setup` warns about it. A domain (a reverse proxy in front) needs a password.
 - **HTTPS** is up to you. Milli doesn't deal with certificates; put a reverse proxy in front for HTTPS. Over plain HTTP, the password and your code can be read by anyone on the network in between. On your home network, or through Tailscale or an SSH tunnel (both encrypt), plain HTTP is fine.
 
@@ -201,7 +201,7 @@ Milli has no modes: where it listens and whether it has a password are your choi
    ```
    # /etc/caddy/Caddyfile
    milli.example.com {
-       reverse_proxy localhost:7070 {
+       reverse_proxy 127.0.0.1:7070 {
            flush_interval -1
        }
    }
