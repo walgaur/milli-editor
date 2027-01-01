@@ -81,13 +81,18 @@ export class Controls {
   }
 
   toggle(get: (s: Settings) => boolean, set: (draft: Settings, value: boolean) => void): HTMLElement {
+    return this.switch(
+      () => get(store.get().settings),
+      (on) => updateSettings((d) => set(d, on)),
+    );
+  }
+
+  /** A switch for something that isn't among the settings. */
+  switch(get: () => boolean, set: (on: boolean) => void): HTMLElement {
     const sw = h('button', { class: 'switch', attrs: { role: 'switch' } }, [h('span', { class: 'switch-knob' })]);
-    sw.addEventListener('click', () => {
-      const on = !get(store.get().settings);
-      updateSettings((d) => set(d, on));
-    });
+    sw.addEventListener('click', () => set(!get()));
     this.syncers.push(() => {
-      const on = get(store.get().settings);
+      const on = get();
       sw.classList.toggle('on', on);
       sw.setAttribute('aria-checked', String(on));
     });

@@ -1,0 +1,348 @@
+/* The layouts as small pictures and the table of places (components/layouts.ts), in the Layout
+   button's menu and in Settings; and the top bar while it's hidden (components/hiddenBar.ts). */
+
+.layout-menu {
+  position: fixed;
+  z-index: var(--z-popover);
+  width: 354px;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 10px;
+  animation: pop-in var(--dur-fast) var(--ease);
+}
+
+.layout-menu .menu-separator {
+  margin: 8px 0 6px;
+}
+
+/* ---------- Pictures ---------- */
+
+.layouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.layout-list {
+  display: contents;
+}
+
+.layout-tile {
+  position: relative;
+}
+
+.layout-tile {
+  width: 76px;
+}
+
+.layout-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.layout-picture {
+  position: relative;
+  display: flex;
+  width: 76px;
+  height: 52px;
+  padding: 6px;
+  border-radius: var(--radius-control);
+  background: var(--field);
+  color: var(--muted);
+}
+
+.layout-pick:hover .layout-picture {
+  background: var(--hover);
+}
+
+.layout-pick:focus-visible {
+  outline: none;
+}
+
+.layout-pick:focus-visible .layout-picture {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 1px;
+}
+
+.layout-pick[aria-pressed="true"] .layout-picture {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.layout-save {
+  width: 76px;
+}
+
+.layout-save .layout-picture {
+  place-content: center;
+  align-items: center;
+}
+
+:is(.layout-row, .layout-col) {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  flex-basis: 0;
+}
+
+.layout-col {
+  flex-direction: column;
+}
+
+.layout-pane {
+  min-width: 3px;
+  min-height: 3px;
+  flex-basis: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 30%, transparent);
+}
+
+.layout-pane[data-kind="files"] {
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+}
+
+.layout-pane[data-kind="code"] {
+  background: var(--accent);
+}
+
+.layout-pane[data-kind="board"] {
+  background: color-mix(in srgb, var(--ok) 75%, transparent);
+}
+
+.layout-pane.folded {
+  flex: 0 0 3px !important;
+}
+
+.layout-pane.floating {
+  position: absolute;
+  box-shadow: 0 0 0 1px var(--raised);
+}
+
+.layout-name {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-xs-plus);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layout-pick[aria-pressed="true"] .layout-name,
+.layout-pick[aria-pressed="true"] ~ .layout-name {
+  color: var(--text);
+}
+
+button.layout-name {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  line-height: inherit;
+  cursor: text;
+}
+
+button.layout-name:is(:hover, :focus-visible) {
+  outline: none;
+  background: var(--hover);
+  color: var(--text);
+}
+
+.layout-tile .name-box {
+  width: 100%;
+  height: 22px;
+  margin-top: 2px;
+  padding: 0 4px;
+  font-size: var(--fs-xs-plus);
+  text-align: center;
+}
+
+.layout-remove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  color: var(--muted);
+  opacity: 0;
+}
+
+.layout-tile:hover .layout-remove,
+.layout-remove:focus-visible {
+  opacity: 1;
+}
+
+.layout-remove:hover {
+  color: var(--text);
+}
+
+@media (hover: none) {
+  .layout-remove {
+    opacity: 1;
+  }
+}
+
+/* ---------- The table ---------- */
+
+.layout-menu .places {
+  margin-top: 12px;
+}
+
+.places-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 46px 46px 46px 52px 56px;
+  align-items: center;
+  height: calc(34px + var(--ui-grow));
+}
+
+.places-head {
+  height: calc(20px + var(--ui-grow));
+  color: var(--faint);
+  font-size: 10px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.places-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 4px;
+}
+
+.places-name .icon {
+  color: var(--muted);
+}
+
+.places-row > [role="cell"] {
+  display: grid;
+  place-items: center;
+}
+
+.place {
+  display: grid;
+  width: 36px;
+  height: 26px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: color-mix(in srgb, var(--faint) 70%, transparent);
+}
+
+.place:is(:hover, :focus-visible) {
+  outline: none;
+  background: var(--hover);
+  color: var(--text);
+}
+
+.place[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+/* In Settings there's room. */
+.settings-pane .places {
+  max-width: 480px;
+}
+
+.settings-pane .places-row {
+  grid-template-columns: minmax(0, 1fr) repeat(5, 64px);
+}
+
+.settings-pane .places-head {
+  font-size: var(--fs-xs);
+}
+
+:is(.layouts, .places)[inert] {
+  opacity: 0.45;
+}
+
+/* ---------- The hidden top bar ---------- */
+
+.bar-hidden > .topbar {
+  display: none;
+}
+
+.bar-hidden.bar-out > .topbar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: var(--z-bar);
+  display: grid;
+  background: var(--canvas);
+  box-shadow: var(--shadow-pop);
+}
+
+.bar-hidden > .main {
+  padding-top: 8px;
+}
+
+.bar-handle {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  z-index: var(--z-bar);
+  display: none;
+  width: 72px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translateX(-50%);
+}
+
+.bar-hidden > .bar-handle {
+  display: block;
+}
+
+.bar-handle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 20px;
+  width: 32px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--grip);
+}
+
+.bar-handle:is(:hover, :focus-visible)::after {
+  background: var(--accent);
+}
+
+.bar-handle:focus-visible {
+  outline: none;
+}
+
+/* A time that runs (or waits) moves to the status bar meanwhile (timer.ts). */
+.status-timer {
+  display: flex;
+  align-items: center;
+}
+
+.status-timer:empty {
+  display: none;
+}
+
+.status-timer .timer {
+  height: 100%;
+}

@@ -20,6 +20,7 @@ import { colorThemeMenu } from './colorThemes';
 import { type MenuEntry, type MenuItem, showMenu, togglePicker } from './menu';
 import { runsStatus } from './runsStatus';
 import { systemStatus } from './systemStatus';
+import { timerSpot } from './timer';
 
 const LINE_ENDINGS: { id: LineEnding; hint: string }[] = [
   { id: 'LF', hint: 'Linux, macOS' },
@@ -132,7 +133,15 @@ export function mountStatusbar(parent: HTMLElement): void {
   const font = h('div', { class: 'status-font', attrs: { role: 'group', 'aria-label': 'Font size' } }, [fontDown, fontSize, fontUp]);
   const bar = h('footer', { class: 'statusbar' }, [
     h('div', { class: 'status-group' }, [connection, save, cursor, tabSize, lineEnding]),
-    h('div', { class: 'status-group' }, [runs, systemStatus(), engine, colorTheme, themeToggle, font]),
+    h('div', { class: 'status-group' }, [
+      timerSpot, // filled while the top bar is hidden
+      runs,
+      systemStatus(),
+      engine,
+      colorTheme,
+      themeToggle,
+      font,
+    ]),
   ]);
   parent.append(bar);
 

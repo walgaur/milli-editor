@@ -31,7 +31,7 @@ export function resetText(tab: SettingsTab): string {
 
 /** What Reset All changes, for its confirm dialog. */
 export const RESET_ALL_TEXT =
-  'Every tab goes back to its defaults: appearance, editor, running, language flags, the terminal, keyboard shortcuts and the status bar. Your compiler paths, skipped folders and picked versions stay.';
+  'Every tab goes back to its defaults: appearance, the layout, editor, running, language flags, the terminal, keyboard shortcuts and the status bar. Your saved layouts, compiler paths, skipped folders and picked versions stay.';
 
 /** Resets the given tabs' settings to their defaults, in one save. */
 export function resetTabs(tabs: SettingsTab[] = TABS.map((t) => t.id)): void {

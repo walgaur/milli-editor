@@ -16,7 +16,7 @@ interface SavedSplit {
   kids: SavedNode[];
   size?: number;
 }
-type SavedNode = SavedPane | SavedSplit;
+export type SavedNode = SavedPane | SavedSplit;
 /** What the board moved: a pane that's gone for now, with its tabs, or the number of one that's there. */
 type SavedUndoNode =
   | (SavedPane & { size: number })

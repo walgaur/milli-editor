@@ -24,6 +24,7 @@ export const ICONS = {
     '<path d="M2.5 1.5h10M2.5 13.5h10M3.5 1.5v1.8c0 .8.3 1.5.9 2l3.1 2.2 3.1-2.2c.6-.5.9-1.2.9-2V1.5M3.5 13.5v-1.8c0-.8.3-1.5.9-2l3.1-2.2 3.1 2.2c.6.5.9 1.2.9 2v1.8"/>',
   terminal: `${soft('M4 2.5h7A2.5 2.5 0 0 1 13.5 5v5a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 10V5A2.5 2.5 0 0 1 4 2.5z')}${box}<path d="M4.5 5.5l2 2-2 2M8.5 9.5h2"/>`,
   board: `${soft('M9.8 2.7l2.5 2.5-7.3 7.3-3 .5.5-3z')}<path d="M9.8 2.7l2.5 2.5-7.3 7.3-3 .5.5-3zM8 4.5l2.5 2.5"/>`,
+  layout: `${soft('M3 2.5h2A1.5 1.5 0 0 1 6.5 4v7A1.5 1.5 0 0 1 5 12.5H3A1.5 1.5 0 0 1 1.5 11V4A1.5 1.5 0 0 1 3 2.5z')}<rect x="1.5" y="2.5" width="5" height="10" rx="1.5"/><rect x="8.5" y="2.5" width="5" height="4" rx="1.5"/><rect x="8.5" y="8.5" width="5" height="4" rx="1.5"/>`,
   settings: `${soft('M9.5 2.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM5.5 8.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z')}<path d="M1.5 4.5h6M11.5 4.5h2M1.5 10.5h2M7.5 10.5h6"/><circle cx="9.5" cy="4.5" r="2"/><circle cx="5.5" cy="10.5" r="2"/>`,
   logout: '<path d="M5.5 2.5H4A1.5 1.5 0 0 0 2.5 4v7A1.5 1.5 0 0 0 4 12.5h1.5M6.5 7.5h7M10.5 4.5l3 3-3 3"/>',
   play: `<path d="M4 3.2v8.6c0 .8.9 1.3 1.6.8l6.5-4.3c.6-.4.6-1.2 0-1.6L5.6 2.4C4.9 1.9 4 2.4 4 3.2z" ${filled}/>`,
@@ -60,6 +61,8 @@ export const ICONS = {
   putBack: `${box}<path d="M8 7.5H3.5M5.5 5.5l-2 2 2 2M10.5 2.5v10"/>`,
   plLeft: `${box}<path d="M4 2.5h2.5v10H4A2.5 2.5 0 0 1 1.5 10V5A2.5 2.5 0 0 1 4 2.5z" ${filled}/>`,
   plRight: `${box}<path d="M8.5 2.5H11A2.5 2.5 0 0 1 13.5 5v5a2.5 2.5 0 0 1-2.5 2.5H8.5z" ${filled}/>`,
+  /** For hiding the top bar. */
+  plTop: `${box}<path d="M4 2.5h7A2.5 2.5 0 0 1 13.5 5v1h-12V5A2.5 2.5 0 0 1 4 2.5z" ${filled}/>`,
   plBottom: `${box}<path d="M1.5 8h12v2a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 10z" ${filled}/>`,
   plFloat: `${box}<rect x="6" y="6" width="5" height="4" rx="1" ${filled}/>`,
 

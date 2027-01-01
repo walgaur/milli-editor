@@ -7,6 +7,7 @@
 import type { Settings } from '../../api/types';
 import { store } from '../../state/appState';
 import { refreshLanguages } from '../../state/languages';
+import { resetPanes } from '../../state/presets';
 import { fieldOf, putSetting, settingAt } from '../../state/settingsDefaults';
 import type { NumberPath, SettingPath, TogglePath } from '../../state/settingsRules.gen';
 import type { SettingsTab } from './tabs';
@@ -108,6 +109,28 @@ export const SETTINGS = {
     label: 'App font size',
     hint: 'Menus, panels, buttons and tabs. The editor and the terminal each have their own size.',
     keywords: 'ui interface text bigger smaller zoom menus scale',
+  }),
+
+  // Layout (kept with the panes, not among the settings)
+  layouts: other(null, {
+    tab: 'layout',
+    label: 'Layouts',
+    hint: 'Your files stay open, and the terminals keep running.',
+    keywords: 'panes arrange arrangement default below board split mine save preset',
+    resetText: 'Where the panes are, and the top bar (the layouts you saved stay)',
+    afterReset: resetPanes,
+  }),
+  places: other(null, {
+    tab: 'layout',
+    label: 'Panels',
+    hint: 'Press a place to put the panel there, or to hide it.',
+    keywords: 'places left right bottom floating window drop-down dock move hide files console input output tests result terminal board',
+  }),
+  topBar: other(null, {
+    tab: 'layout',
+    label: 'Top bar',
+    hint: 'Hidden, it comes back while the pointer is at the top edge of the window.',
+    keywords: 'hide show header full screen space',
   }),
 
   // Editor

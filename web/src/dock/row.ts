@@ -9,9 +9,10 @@ import { testsDot } from '../components/testsDot';
 import { fileById, store } from '../state/appState';
 import { enterPane, focusFront, foldPane, hideTab, hideTerminals, maximizePane, putBackWindow, showTab } from '../state/dock';
 import { withShortcut } from '../state/keybindings';
+import { effectiveLanguage } from '../state/languages';
 import { newTerminal } from '../state/terminal';
 import { arrowKeys, h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
-import { icon } from '../util/icons';
+import { fileIcon, icon } from '../util/icons';
 import { type Kept, keyedList } from '../util/keyed';
 import { basename } from '../util/paths';
 import { onPress } from '../util/press';
@@ -37,6 +38,8 @@ export interface RowState {
   width: number;
   /** What the panel in front has for the end of the row. */
   buttons: HTMLElement | null;
+  /** The file a run panel is about, while more than one can be seen. */
+  about: string;
   /** The names that more than one open file has. */
   twice: ReadonlySet<string>;
 }
@@ -66,6 +69,7 @@ export function createRow(pane: PaneId): Row {
   const add = newFileButton();
   const addTerminal = h('button', { class: 'icon-btn tab-add', attrs: { type: 'button' } }, [icon('plus')]);
   addTerminal.addEventListener('click', () => void newTerminal('', isTerminal(front) ? front : undefined));
+  const about = h('span', { class: 'row-file' });
   const buttons = h('div', { class: 'pane-buttons' });
   const label = (b: HTMLButtonElement, text: string, title = text): void => {
     b.title = title;
@@ -85,7 +89,7 @@ export function createRow(pane: PaneId): Row {
   close.append(icon('close'));
   label(close, 'Close');
   const tools = h('div', { class: 'pane-tools' }, [fold, maximize, back, hide, close]);
-  const el = h('div', { class: 'pane-row' }, [list, add, addTerminal, h('span', { class: 'pane-gap' }), buttons, tools]);
+  const el = h('div', { class: 'pane-row' }, [list, add, addTerminal, h('span', { class: 'pane-gap' }), about, buttons, tools]);
   el.addEventListener('dblclick', (e) => {
     if (e.target !== el && !(e.target as Element).matches('.tab-list, .pane-gap')) return;
     if (folded) foldPane(pane);
@@ -146,7 +150,20 @@ export function createRow(pane: PaneId): Row {
         };
       });
       show(items);
-      list.dataset.fit = s.folded === 'upright' || alone ? '0' : String(stepFor(items, room));
+      const named = s.about !== '' && !folded;
+      const name = named ? basename(s.about) : '';
+      const whole = textWidth(name) + ROOM.mark;
+      // The first thing to go is this name; its language's mark stays.
+      const short = stepFor(items, room - whole) > 0;
+      about.hidden = !named || room < ROOM.heading;
+      const key = `${s.about}|${short}|${named && effectiveLanguage(s.about)?.id}`;
+      if (!about.hidden && about.dataset.key !== key) {
+        about.dataset.key = key;
+        about.title = name;
+        about.replaceChildren(fileIcon(effectiveLanguage(s.about)?.id), ...(short ? [] : [h('span', { text: name })]));
+      }
+      const left = about.hidden ? room : room - (short ? ROOM.mark : whole);
+      list.dataset.fit = s.folded === 'upright' || alone ? '0' : String(stepFor(items, left));
 
       // The tab in front is kept in view, when there are more than fit.
       const now = `${s.front}\n${s.tabs.length}\n${s.width}`;
@@ -188,7 +205,7 @@ function createTab({ key, file }: Item): Kept<Item> {
 
 // ---------------------------------------------------------------- what a row has room for
 
-const ROOM = { edges: 12, add: 32, button: 29, tools: 58, heading: 40 };
+const ROOM = { mark: 30, edges: 12, add: 32, button: 29, tools: 58, heading: 40 };
 /** The gap after a tab, and the most a file's tab takes (row.css). */
 const BETWEEN = 2;
 const WIDEST = 220;

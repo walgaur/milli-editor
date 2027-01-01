@@ -63,6 +63,18 @@
   flex: none;
 }
 
+/* The file a run panel is about, while more than one is on screen. */
+.row-file {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin: 0 6px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
 .part-buttons {
   display: flex;
   gap: 1px;

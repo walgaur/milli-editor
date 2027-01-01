@@ -1,10 +1,11 @@
 // The Settings window's sections.
 
 /** The Settings window's tabs. */
-export type SettingsTab = 'appearance' | 'editor' | 'running' | 'languages' | 'terminal' | 'keyboard' | 'general';
+export type SettingsTab = 'appearance' | 'layout' | 'editor' | 'running' | 'languages' | 'terminal' | 'keyboard' | 'general';
 
 export const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'appearance', label: 'Appearance' },
+  { id: 'layout', label: 'Layout' },
   { id: 'editor', label: 'Editor' },
   { id: 'running', label: 'Running' },
   { id: 'languages', label: 'Languages' },

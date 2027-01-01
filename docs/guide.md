@@ -3,6 +3,7 @@
 Everything Milli does, in detail. For a quick start, see the [README](../README.md).
 
 - [Files and folders](#files-and-folders)
+- [Layout](#layout)
 - [Editing](#editing)
 - [Running](#running)
 - [Test cases](#test-cases)
@@ -24,8 +25,24 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 - **Temporary files** (no folder): files live in a private folder in the system's temp directory. They survive page reloads but are **deleted when Milli stops**, even if it crashes or you close its terminal window; the explorer says so. **Save to a Folder…** moves them into a folder you pick (asking before replacing files there), and Milli keeps saving there.
 - **Where a file is saved is always visible.** The explorer shows the folder's name and path (click the path to copy it), hovering a file or a tab shows its full name and folder (a long name also scrolls to show the rest), and the folder menu (click the folder name) has Open Folder, recent folders, Copy Path and Open in File Manager. Right-click a file, or its tab, for Copy Path / Open in File Manager; a tab's menu also renames the file in place and closes it, the others, the ones to its right, or all.
 - **Open in one place at a time.** One browser tab, in any browser or on any device. Anywhere else, Milli offers **Use here**, which brings over your open files, unsaved changes and STDIN text (programs running in the old tab stop).
-- **Git changes.** In a git repository, files changed since the last commit are marked in the explorer: **M** modified, **U** new (not in git yet), **A** added, **R** renamed, **C** (red) for a conflict, and a dot on folders with changes inside. Right-click a changed file for **Show Changes**: the file next to what it was in the last commit, side by side (or **Inline**, and in one column on narrow windows). It includes unsaved edits and follows them as you type; click a line to edit it there, Esc goes back. The markers follow commits and checkouts made in a terminal too. That's all on purpose: for history, branches and the rest, use git in the terminal. Settings → General → **Git changes** turns it off.
+- **Git changes.** In a git repository, files changed since the last commit are marked in the explorer: **M** modified, **U** new (not in git yet), **A** added, **R** renamed, **C** (red) for a conflict, and a dot on folders with changes inside. Right-click a changed file for **Show Changes**: the file next to what it was in the last commit, side by side (or **Inline**, and in one column on narrow windows). It includes unsaved edits and follows them as you type; click a line to go to it in the editor, Esc closes the changes. The markers follow commits and checkouts made in a terminal too. That's all on purpose: for history, branches and the rest, use git in the terminal. Settings → General → **Git changes** turns it off.
 - **Duplicate** (right-click a file or folder) makes `bfs_copy.cpp` (then `bfs_copy2.cpp`, …) or `graphs_copy/` next to the original. The copy opens with its name ready to edit (Escape keeps `_copy`). Test cases and language choices are copied too, and a file with unsaved edits is copied as shown in the editor. Nothing existing is ever overwritten.
+
+## Layout
+
+The code, Files, Console, Input, Tests, the terminals and the board are tabs in panes, and every one of them can be moved.
+
+- **Drag a tab** between other tabs, into the middle of a pane, to one side of it, or to an edge of the page. An outline shows where it will land; <kbd>Esc</kbd> leaves it where it was. The empty part of a row of tabs drags the whole pane. Files can be dragged out of the Files tree, and Output and a case's result by their headings: each is then a tab of its own.
+- **Hold <kbd>Shift</kbd> while dragging** to make it a window that floats over the rest. Drag its edges to resize it; **Put back** in its row returns it.
+- **Or right-click a tab:** the pictures on top send it to the left, the bottom, the right or into a window; a file is split off to that side.
+- **<kbd>Ctrl</kbd>+<kbd>\</kbd>** shows the same file beside itself, each side with its own cursor and scroll. With two files on screen, the line under the name in the accent colour is the one Run runs, and the panels say which file they're about.
+- **Resize** by dragging the gap between two panes; a double-click makes them even. Pushed far enough, a pane folds to its names, and a click on one opens it. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> makes a pane fill the window and brings the rest back.
+- **Ready-made layouts** are in the **Layout** menu in the top bar (and in Settings → Layout): *Default*, *Below*, *Cases left*, *Two files*, *Board*, and *Everything* in a window at least 1900 px wide. **Save** keeps the one you have as *Mine*; click its name to rename it. Your files stay open whichever you pick, and terminals keep running.
+- **The table below them** says where each panel is: press another place to put it there, or the same one to hide it.
+- **More room:** <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> hides the top bar. It comes back over the panes while the pointer is at the top edge of the window; the small handle there shows it for good. A running stopwatch or timer moves to the status bar meanwhile.
+- **Without a mouse:** <kbd>F6</kbd> and <kbd>Shift</kbd>+<kbd>F6</kbd> go from pane to pane, and the command bar (<kbd>Ctrl</kbd>+<kbd>K</kbd>) has every layout and place: type "tests: bottom" or "layout: two files".
+
+Milli remembers all of it, for small and for big windows separately. Below 760 px there is one column instead, with the code on top.
 
 ## Editing
 
@@ -39,7 +56,7 @@ Everything Milli does, in detail. For a quick start, see the [README](../README.
 | <kbd>Ctrl</kbd>+click, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> | Add a cursor |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Add the next occurrence / select all occurrences |
 
-Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a test case's input and expected output), with the same shortcuts. Shortcuts can be changed in Settings → Keyboard and work the same in every engine (in a browser on a Mac, Ctrl is ⌘).
+Moving, copying and deleting lines also work in the panels' boxes (STDIN, a test case's input and expected output), with the same shortcuts. Shortcuts can be changed in Settings → Keyboard and work the same in every engine (in a browser on a Mac, Ctrl is ⌘).
 
 **Autosave** (Settings → Editor, on by default): **After a delay** saves a file a moment after you stop typing (1 second; **Autosave delay** changes it), **When focus leaves** saves it when you switch to another file, tab or window, and **Off** leaves saving to <kbd>Ctrl</kbd>+<kbd>S</kbd> (Run saves too). With either of the first two, hiding the tab or switching windows saves at once. A file that changed or was deleted on disk meanwhile isn't saved by itself: the notice above the editor asks what to keep.
 
@@ -57,7 +74,7 @@ Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a te
 
 **Quick settings** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>): a search box like VS Code's command palette. Type to find a setting (loose matching: "wwr" finds Word wrap). Enter toggles a switch, opens a choice (theme, colour theme, font, editor engine, tab size) or takes a number. Escape goes back a step, then closes. <kbd>Ctrl</kbd>+<kbd>,</kbd> opens the full Settings with its search box ready.
 
-**Settings** has tabs (Appearance, Editor, Running, Languages, Terminal, Keyboard, General) and a search box that finds any setting, including shortcuts. **Reset this tab** resets only that tab; General → Reset All resets everything.
+**Settings** has tabs (Appearance, Layout, Editor, Running, Languages, Terminal, Keyboard, General) and a search box that finds any setting, including shortcuts. **Reset this tab** resets only that tab; General → Reset All resets everything.
 
 ## Running
 
@@ -67,21 +84,21 @@ Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles a
 
 - **The same environment every time.** A program gets Milli's environment, made steady whatever terminal or service Milli was started from: no colour forced on (Console shows plain text, not escape codes), `NO_COLOR=1`, `TERM=dumb`, a UTF-8 locale when none is set, and none of systemd's variables.
 - **Every file has its own input, output and console,** and one program runs at a time. Running another file while one is still going (waiting for input, say) offers **Stop it and run**. A running file's tab shows a spinner. Closing a file's tab stops its program; closing or reloading the browser tab stops all of its programs. So does losing the connection to another computer (its lid is closed, Wi-Fi is gone): Milli notices within about a minute, or when your reverse proxy does. A drop of a few seconds stops nothing.
-- **I/O tab** (default): what you type in STDIN is the program's entire input, up to 16 KB (a longer one turns red, its size shows, and it isn't saved or run until it's shorter). Empty STDIN means end-of-input right away (`input()` raises `EOFError`). Each file's STDIN is kept: a reload or a restart brings it back.
+- **Input tab** (in front at first): what you type in STDIN is the program's entire input, up to 16 KB (a longer one turns red, its size shows, and it isn't saved or run until it's shorter). Empty STDIN means end-of-input right away (`input()` raises `EOFError`). Each file's STDIN is kept: a reload or a restart brings it back.
 - **Console tab:** a simple terminal. Type under the output while the program runs and press Enter; **EOF** (or <kbd>Ctrl</kbd>+<kbd>D</kbd>) ends input. Several lines pasted are sent line by line; a last line without a line break waits for Enter.
 - **Which compiler or interpreter runs:** Milli finds every one installed: on your PATH (`python3.14`, `g++-14`, `clang++`, …) and in the usual install folders (pyenv, uv, mise, nvm, fnm, Volta, SDKMAN, `/usr/lib/jvm`). It runs the newest (for C/C++, the newest GCC; Clang is listed too). The version shows next to the language in the top bar: pick another there and it stays picked until you change it; **Latest** goes back to the newest. If a picked version is removed, Milli says so and uses the latest. **↻** looks again after you install one. Milli doesn't install them: install them the usual way for your system.
 - **Settings → Languages:** each language's versions, its flags, and **Your paths**: add a program Milli didn't find (a virtualenv's Python, a JDK in `/opt`), one path each. It's listed with the rest, and replaces a found one with the same version. Several virtualenvs of the same Python are listed side by side, each with its own packages. **Skip folders** stops Milli listing what's in a folder (say `~/.local/share/uv`), including links into it; each shows how many versions it hides. Patterns work too: `*` matches part of a name and `**` any folders, and one without a leading `/` or `~/` matches anywhere (`uv` or `*/uv/*` skips every `uv` folder; `/usr/lib/jvm/java-1*` skips Java 11 to 19; `python3.9` skips that program). Your paths are always listed. Python 2 and Java before 11 aren't listed (Java also needs `javac` next to `java`: a runtime alone can't run `.java` files).
 - **JavaScript** runs with Node.js. Read all of STDIN with `require('fs').readFileSync(0, 'utf8')`, or use `readline` in the console. `.js` files may use `import`; `.mjs` files are always modules.
 - **Java** (11 or newer, with the JDK) is compiled once, then run, or run once per test case; the times shown are the program's own. The file name doesn't have to match the class, helper classes can come before the one with `main`, nothing is left behind, and Java 25's short `void main() { … }` works. The flags in Settings go to `java` (`-Xss512m`, `-ea`). With flags the compiler needs too (`-cp`, `--enable-preview`, `--source`, …) or a `CLASSPATH`, Milli runs `java File.java` instead, which compiles again on every run and test case.
 - **Go** compiles one file with `go build`: it needs `package main`, and the standard library only (there's no `go.mod`, so no other packages). The first run ever takes a few seconds, while Go compiles its own library; after that about a tenth of a second. A file named `x_test.go` runs as a program too. Go files are indented with tabs, as `gofmt` does. The flags in Settings go to `go build` (`-race`).
-- **Output streams live,** with stderr in red. C/C++ output appears line by line; in the console, prompts without a newline (`printf("n: ")`) appear before the program waits. C++ that calls `sync_with_stdio(false)` keeps its fast buffer in I/O runs: print `std::endl` or `std::flush` to see output immediately.
+- **Output streams live,** with stderr in red. C/C++ output appears line by line; in the console, prompts without a newline (`printf("n: ")`) appear before the program waits. C++ that calls `sync_with_stdio(false)` keeps its fast buffer in runs from Input: print `std::endl` or `std::flush` to see output immediately.
 - **Time and memory:** when a program ends, the output header shows how long it ran and its peak memory: the most it held at once, like a judge measures it (`ran 41 ms · memory 64 MB`). Python, Node and Java include their runtime (Python starts at about 10 MB). A program using only a few MB shows `≤ 3 MB`: that's as small as Milli can measure. A stopped program shows no memory.
 - **Running programs** show in the status bar (`▶ solve.py 0:12`). Click for every program running on this Milli, with CPU, memory and a Stop button.
 - **Stopwatch and timer** (the first icon on the right of the top bar): two tools with a time of their own; starting one pauses the other. Once started, the time stands beside the icon: press the icon to pause or go on, the time to open the panel, where you switch between the two. The timer counts down from 15, 30, 45 or 60 minutes, or your own: `25` is minutes, `1:30` hours and minutes, and `1h30`, `90s` and `0:05:30` work too. You can change it while it runs. It turns amber in the last minute; then it says **Time's up**, offers five more minutes, and counts on in red. In the panel, <kbd>Enter</kbd> or <kbd>Space</kbd> starts and pauses, <kbd>←</kbd> and <kbd>→</kbd> switch, and typing a number sets the timer's length. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> starts and pauses from anywhere, and `timer 25` in the command bar starts a timer of 25 minutes. Both times stay across reloads and restarts.
 
 ## Test cases
 
-Pick **Tests** at the top of the run panel (or Settings → Running) to give a file several inputs, like LeetCode. Each case has an input and an optional **expected output**.
+Open the **Tests** tab to give a file several inputs, like LeetCode. Each case has an input and an optional **expected output**.
 
 - **Run** (Ctrl+Enter) compiles once and runs every case in order; **▶ Run** at the bottom of the case runs only that case, and only its result changes. A failing case doesn't stop the others.
 - The cases are numbered pills in one row that scrolls sideways (the arrow keys move between them). A pill's dot is **green** when its case passed, **red** when it gave a wrong answer or failed, and hollow until it runs. When they don't fit, the count after them (`12 / 16 ▾`, the passed ones in green) shows them all, wrapped onto rows; Milli remembers. Hover a pill for its time, memory and note; hover the count for the slowest time and the most memory. A red dot on **Tests** itself says a case failed, from any mode.
@@ -122,23 +139,22 @@ bob 50
 
 <kbd>Ctrl</kbd>+<kbd>`</kbd> opens a terminal in the open folder: your own shell (`$SHELL`), with colours, `vim`, `htop` and the rest.
 
-- **Drop-down or bottom panel** (Settings → Terminal → Mode, or the button in its header). The drop-down slides down over the editor and <kbd>Ctrl</kbd>+<kbd>`</kbd> hides it again (when it has focus; otherwise it focuses it). The bottom panel sits below the editor. Drag the edge to resize; ⤢ fills the window.
-- **Tabs and splits:** <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>`</kbd> opens a new tab, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> splits the terminal you're in (the buttons split right or down), up to 4 in a tab. A split starts in the same folder. A tab is named after what runs in it (`bash`, `vim`, `python3`).
-- **It keeps running.** Hiding it, reloading the page or **Use here** in another tab don't stop anything: the same shells come back with what they showed. A shell that exits closes its pane. If Milli restarts, the tabs and splits come back with new shells in the same folders.
+- **A drop-down, or a tab like any other.** It slides down over the panes, and <kbd>Ctrl</kbd>+<kbd>`</kbd> hides it again (when the keyboard is in it; otherwise it goes there). Drag its lower edge to resize it. Right-click a terminal's tab to put it at the left, the right, the bottom or in a window of its own instead, or back into the drop-down.
+- **Tabs and splits:** <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>`</kbd> opens another terminal, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> one beside the terminal you're in, in the same folder; up to 10 at a time. A tab is named after what runs in it (`bash`, `vim`, `python3`) until you give it a name of its own (double-click it).
+- **It keeps running.** Hiding it, reloading the page or **Use here** in another tab don't stop anything: the same shells come back with what they showed. A shell that exits closes its tab. If Milli restarts, the terminals come back with new shells in the same folders.
 - **Connected to the editor.** The folder the terminal is in is marked in the explorer, right-click a folder (or file) for **Open in Terminal**, and clicking a file path in the output (`main.cpp:12:5`, from a compiler or `grep -n`) opens it at that line.
 - **Keys go to the shell:** <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd> and the rest do what they do in any terminal. Copy and paste are <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> / <kbd>V</kbd>, find is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>, <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>-</kbd> / <kbd>0</kbd> change the terminal's font size. Milli's terminal shortcuts, Run, Settings and Quick settings still work.
-- **Settings → Terminal:** mode, colour theme (**Match editor**, or One Dark, Dracula, Tokyo Night, Nord, Gruvbox, Solarized, GitHub Light), font and size (the editor's by default), cursor, copy on select, scrollback and the shell to run. If that shell can't start (a wrong option, say), Milli shows what it said.
+- **Settings → Terminal:** colour theme (**Match editor**, or One Dark, Dracula, Tokyo Night, Nord, Gruvbox, Solarized, GitHub Light), font and size (the editor's by default), cursor, copy on select, scrollback and the shell to run. If that shell can't start (a wrong option, say), Milli shows what it said.
 - **Fast with lots of output:** it draws with the graphics card, and a program that prints faster than the page can show is paused for a moment instead of freezing the page.
 - **From other machines:** in a browser on another machine (or through a reverse proxy), the terminal is off until **Allow in browsers on other machines** is on: it's a shell on the computer Milli runs on. In a browser on that computer it always works. It can also be turned off altogether.
 
 ## Board
 
-<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (or the board button in the top bar) drops an [Excalidraw](https://excalidraw.com) board down from under the top bar, covering everything below it: draw with a mouse or a pen tablet, add shapes, arrows and text. The same key, the board button or the ⌃ button on the board hides it again. The top bar stays, but its middle (the file, its version and Run) steps aside so it doesn't crowd Excalidraw's toolbar; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> still runs the file.
+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (or the board button in the top bar) opens an [Excalidraw](https://excalidraw.com) board beside the code: draw with a mouse or a pen tablet, add shapes, arrows and text. The same key or button hides it again. In a smaller window the panels at the right go under the code meanwhile, and come back when the board goes. Like any panel it can be put elsewhere, or fill the window (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>).
 
 - **One board per folder, kept in it:** `.milli/board.excalidraw`, a plain Excalidraw file that excalidraw.com opens too. It's saved a moment after each change, and made only once you draw something. Whether it goes into git is up to you. With the temporary files there's no folder to keep it in, so the board offers to open one.
 - **Its own light or dark:** Excalidraw's menu (☰) or <kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd>, kept in the board's file. It doesn't change Milli's Light/Dark or the editor's theme, and they don't change it; a new board starts in Milli's.
 - **Keys go to Excalidraw** while the board has focus (<kbd>1</kbd>–<kbd>0</kbd> pick tools, <kbd>Ctrl</kbd>+<kbd>K</kbd> adds a link, <kbd>Ctrl</kbd>+<kbd>=</kbd> zooms). Milli's board key, Run, Save, Go to file, Settings, the timer and the terminal still work.
-- **One drop-down at a time:** opening the board hides the terminal's drop-down, and the other way round. A terminal docked below the editor stays.
 - **Changed outside Milli** (a `git pull`, say): the board shows the file as it is on disk the next time it opens. If you drew something meanwhile, your drawing stays and Milli asks whether to keep yours or load the one on disk.
 - **Offline:** its fonts come with Milli; Chinese and Japanese text uses your system's fonts. There's no collaboration, shared links or library browsing: nothing leaves your computer.
 
@@ -337,7 +353,7 @@ These are what you'd copy to another computer, or keep with your dotfiles. What 
 
 | File | Contents |
 |---|---|
-| `state.toml` | Last folder, the 30 recent folders, language overrides, panel sizes, the timer, the terminal's tabs and splits, whether the board shows |
+| `state.toml` | Last folder, the 30 recent folders, language overrides, where every panel is, your saved layouts, the timer |
 | `folders/` | One file per recent folder: its recent files, the folders open in Files, the files open in tabs (with each one's picked test case) and their STDIN texts. A folder that falls off the recent list loses its file. |
 | `session.toml` | The signed-in browser (Milli keeps only a hash of its cookie) |
 | `serve.log` | The log of a Milli started from the top bar icon (`serve.log.1`: the run before) |

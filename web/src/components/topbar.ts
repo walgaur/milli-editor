@@ -1,6 +1,6 @@
 // The top row: on the left the logo, the Files toggle and the folder; in the middle the
 // island (the file, the version it runs with, Run); on the right the timer, the terminal,
-// the board, Settings and Log out. The island is the one place to look for "what runs, and how".
+// the board, Layout, Settings and Log out. The island is the one place to look for "what runs, and how".
 import type { Language } from '../api/types';
 import { type Dock, seenTabs, seesTerminal } from '../dock/moves';
 import { type AppState, activeFile, activeRun, store } from '../state/appState';
@@ -9,12 +9,15 @@ import { bindingFor, formatCombo, withShortcut } from '../state/keybindings';
 import { detectLanguage, effectiveLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
 import { toggleExplorer } from '../state/layout';
 import { setLanguageOverride } from '../state/overrides';
+import { toggleBar } from '../state/presets';
 import { runActive, toggleRun } from '../state/run';
 import { showOrHideTerminals } from '../state/terminal';
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, type IconName, icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
+import { hiddenBar } from './hiddenBar';
+import { layoutMenu } from './layouts';
 import { closeMenu, type MenuEntry, menuOpenFor, showMenu, togglePicker } from './menu';
 import { openSettings } from './settings';
 import { logOut } from './signIn';
@@ -71,9 +74,12 @@ export function mountTopbar(parent: HTMLElement): void {
   // --- Right ---
   const termBtn = iconBtn('terminal', 'Terminal', showOrHideTerminals);
   const boardBtn = iconBtn('board', 'Board', () => togglePanel(':board'));
+  const layoutBtn = iconBtn('layout', 'Layout', () => openLayouts());
+  const openLayouts = layoutMenu(layoutBtn);
   // As Ctrl+, does: it checks for compilers installed since.
   const settingsBtn = iconBtn('settings', 'Settings', () => openSettings());
-  const right = h('div', { class: 'top-right' }, [timerChip(), termBtn, boardBtn, settingsBtn]);
+  const timer = timerChip(() => parent.classList.contains('bar-hidden'));
+  const right = h('div', { class: 'top-right' }, [timer.el, termBtn, boardBtn, layoutBtn, settingsBtn]);
   // One click to log out (on a computer that isn’t yours, say).
   right.append(iconBtn('logout', 'Log out', () => void logOut()));
   // Shortcuts as set (Settings → Keyboard), ⌘ on a Mac.
@@ -88,7 +94,14 @@ export function mountTopbar(parent: HTMLElement): void {
   };
   store.select((s) => s.settings.keybindings, labelShortcuts);
 
-  parent.append(h('header', { class: 'topbar' }, [left, island, right]));
+  const bar = h('header', { class: 'topbar' }, [left, island, right]);
+  parent.append(bar);
+  const bringOut = hiddenBar(parent, bar, timer.settle);
+  bar.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const label = store.get().barHidden ? 'Show the top bar' : 'Hide the top bar';
+    showMenu([{ label: withShortcut(label, 'toggleBar'), run: toggleBar }], e.clientX, e.clientY);
+  });
 
   // Pressed while what it shows can be seen.
   const shows = (button: HTMLElement, test: (d: Dock) => boolean): void => {
@@ -246,7 +259,10 @@ export function mountTopbar(parent: HTMLElement): void {
   store.select(
     (s) => activeRun(s).needsLanguage,
     (needs) => {
-      if (needs && fileBtn.getAttribute('aria-expanded') !== 'true') openLanguages();
+      if (needs && fileBtn.getAttribute('aria-expanded') !== 'true') {
+        bringOut(); // it may be hidden
+        openLanguages();
+      }
     },
   );
 }

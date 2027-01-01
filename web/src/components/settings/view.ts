@@ -3,6 +3,7 @@
 // at once. The controls are built by controls.ts; the Languages pane by languages.ts.
 import { hasPassword } from '../../state/access';
 import { store } from '../../state/appState';
+import { setBarHidden } from '../../state/dock';
 import { bindingFor, formatCombo, isCapturingShortcut } from '../../state/keybindings';
 import { AUTO_SAVES, TAB_SIZES } from '../../state/settingsDefaults';
 import { h } from '../../util/dom';
@@ -10,6 +11,7 @@ import { icon } from '../../util/icons';
 import { type Modal, openModal } from '../../util/modal';
 import { confirmDialog } from '../confirmDialog';
 import { fontPicker } from '../fontPicker';
+import { layoutPictures, placesTable } from '../layouts';
 import { shortcutsEditor } from '../shortcutsEditor';
 import { aboutBlock } from './about';
 import { SETTINGS, type SettingDef } from './catalog';
@@ -82,6 +84,20 @@ export class SettingsView {
       this.setting(SETTINGS.appFont, this.c.appFontSelect()),
       this.setting(SETTINGS.appFontSize),
     ]);
+    const layouts = layoutPictures();
+    const places = placesTable();
+    this.syncers.push(layouts.sync, places.sync);
+    this.addPane('layout', [
+      this.block(SETTINGS.layouts, layouts.el),
+      this.block(SETTINGS.places, places.el),
+      this.setting(
+        SETTINGS.topBar,
+        this.c.switch(
+          () => !store.get().barHidden,
+          (on) => setBarHidden(!on),
+        ),
+      ),
+    ]);
     this.addPane('editor', [
       this.setting(SETTINGS.engine, this.c.engineSelect()),
       this.setting(SETTINGS.colorTheme, this.c.colorThemeSelect()),
@@ -108,13 +124,7 @@ export class SettingsView {
         ),
       ),
       this.setting(SETTINGS.autoSaveDelay),
-      h('div', { class: 'settings-block', dataset: { keywords: SETTINGS.editorFont.keywords } }, [
-        h('div', { class: 'settings-label' }, [
-          h('span', { text: SETTINGS.editorFont.label }),
-          h('small', { text: SETTINGS.editorFont.hint }),
-        ]),
-        this.fonts.element,
-      ]),
+      this.block(SETTINGS.editorFont, this.fonts.element),
     ]);
     this.addPane('running', [
       this.setting(SETTINGS.timeLimit),
@@ -152,13 +162,7 @@ export class SettingsView {
     this.addPane('keyboard', [this.shortcuts.element]);
     this.addPane('general', [
       this.setting(SETTINGS.systemUsage),
-      h('div', { class: 'settings-block', dataset: { keywords: SETTINGS.statusBar.keywords } }, [
-        h('div', { class: 'settings-label' }, [
-          h('span', { text: SETTINGS.statusBar.label }),
-          h('small', { text: SETTINGS.statusBar.hint }),
-        ]),
-        this.c.statusItems(),
-      ]),
+      this.block(SETTINGS.statusBar, this.c.statusItems()),
       this.setting(SETTINGS.gitChanges),
       ...(hasPassword() ? [this.setting(SETTINGS.signOutAfter)] : []),
       aboutBlock(),
@@ -211,7 +215,7 @@ export class SettingsView {
     this.search.addEventListener('input', () => this.applySearch());
     this.frame = openModal(this.modal, {
       dismiss: close,
-      escapeTaken: () => isCapturingShortcut() || this.fonts.handlesEscape(),
+      escapeTaken: () => isCapturingShortcut() || this.fonts.handlesEscape() || document.activeElement?.matches('.name-box') === true,
       // The first Escape clears the search (back to the tab); the next one closes.
       escapeFirst: () => {
         if (!this.search.value) return false;
@@ -247,6 +251,14 @@ export class SettingsView {
     if (!el && def.kind === 'number') el = this.c.numberInput(def.min, def.max, def.get, def.set);
     if (!el) throw new Error(`${def.label}: no control`);
     return this.c.row(def.label, el, def.hint, def.keywords);
+  }
+
+  /** A setting whose control takes the whole width, under its label. */
+  private block(def: SettingDef, control: HTMLElement): HTMLElement {
+    return h('div', { class: 'settings-block', dataset: { keywords: def.keywords } }, [
+      h('div', { class: 'settings-label' }, [h('span', { text: def.label }), def.hint ? h('small', { text: def.hint }) : null]),
+      control,
+    ]);
   }
 
   private addPane(tab: SettingsTab, children: HTMLElement[]): void {

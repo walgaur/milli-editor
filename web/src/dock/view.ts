@@ -31,7 +31,7 @@ import { makeResizable } from '../util/resize';
 import { fontChanged } from '../util/textWidth';
 import { initDragging } from './drag';
 import type { Divider, PaneId, Placed, Rect, TabKey } from './layout';
-import { type Dock, fileOf, holderOf, inDrop, isFileTab, isTerminal, isTextTab, type Pane, paneOf, shownTabs } from './moves';
+import { type Dock, fileOf, holderOf, inDrop, isFileTab, isTerminal, isTextTab, type Pane, paneOf, seenTabs, shownTabs } from './moves';
 import { PANELS, type PanelId } from './panels';
 import { createRow, type Row, tabsKey } from './row';
 import type { Grip } from './windows';
@@ -227,6 +227,9 @@ export function mountDock(parent: HTMLElement): void {
   function drawRows(): void {
     const { dock: d, files } = store.get();
     const names = files.map((f) => basename(f.path));
+    // Which file the run panels are about, when that isn't plain to see.
+    const onScreen = new Set(seenTabs(d).filter(isTextTab).map(fileOf));
+    const about = onScreen.size > 1 ? (store.get().activePath ?? '') : '';
     const twice = new Set(names.filter((name, i) => names.indexOf(name) !== i));
     const { panes: main } = layoutNow();
     const { panes: down } = dropNow();
@@ -254,6 +257,7 @@ export function mountDock(parent: HTMLElement): void {
         floating: window !== undefined,
         width: shown.w,
         buttons: front?.buttons ?? null,
+        about: RUN_PANELS.has(pane.front) ? about : '',
         twice,
       });
     }
@@ -418,6 +422,9 @@ const GRIPS: readonly Grip[] = [
   { x: -1, y: 1 },
   { x: 1, y: 1 },
 ];
+
+/** The panels that are about the current file. */
+const RUN_PANELS = new Set<string>([':console', ':input', ':output', ':tests', ':result']);
 
 /** What it shows belongs to the tab: made with it, and gone with it. */
 const hasOwn = (tab: TabKey): boolean => isFileTab(tab) || isTerminal(tab);

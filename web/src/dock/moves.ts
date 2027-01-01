@@ -199,6 +199,14 @@ export function placeOf(d: Dock, pane: PaneId): Place | 'top' | 'code' {
   return node.dir === 'row' ? (after ? 'right' : 'left') : after ? 'bottom' : 'top';
 }
 
+/** The place a panel can be seen at, of those it can be sent to ('': none, or among the code). */
+export function shownAt(d: Dock, tab: TabKey): Place | '' {
+  const pane = paneOf(d, tab);
+  if (!pane || d.hidden.includes(tab) || (inDrop(d, pane) && !d.drop.open)) return '';
+  const at = placeOf(d, pane);
+  return at === 'code' || at === 'top' ? '' : at;
+}
+
 /** Where a tab of this pane goes when it's put back from a window. */
 export function homeOf(d: Dock, pane: PaneId, tab: TabKey): Place {
   const window = d.floating.find((f) => f.pane === pane);
@@ -568,6 +576,16 @@ export function focus(from: Dock, pane: PaneId): Dock {
   return tidy(d);
 }
 
+/** Puts the keyboard in the next open pane, or the one before: the tree's, the drop-down's, then the windows. */
+export function focusNext(from: Dock, desk: Desk, by: 1 | -1): Dock {
+  return change(from, desk, ({ d }) => {
+    d.max = '';
+    const all = [...panesIn(d.tree), ...panesIn(d.drop.tree), ...d.floating.map((f) => f.pane).sort()].filter((p) => isSeen(d, p));
+    d.focus = all[(all.indexOf(d.focus) + by + all.length) % all.length];
+    raise(d, d.focus);
+  });
+}
+
 /** Folds a pane to its names, or opens it again. */
 export function fold(from: Dock, desk: Desk, pane: PaneId): Dock {
   return change(from, desk, (c) => {
@@ -708,7 +726,7 @@ function joinOrStandBeside(c: Change, mate: PaneId, tab: TabKey, where: 'left' |
 
 // ---------------------------------------------------------------- terminals
 
-const terminalsOf = (d: Dock): TerminalKey[] => Object.values(d.panes).flatMap((p) => p.tabs.filter(isTerminal));
+export const terminalsOf = (d: Dock): TerminalKey[] => Object.values(d.panes).flatMap((p) => p.tabs.filter(isTerminal));
 
 /** Whether a terminal can be seen. */
 export const seesTerminal = (d: Dock): boolean => seenTabs(d).some(isTerminal);
@@ -747,6 +765,17 @@ export function showTerminals(from: Dock, desk: Desk, tab: TerminalKey): Dock {
     if (!pane) return;
     wake(c, pane);
     front(d, pane, tab);
+  });
+}
+
+/** Sends all of them to one place, with `tab` in front. Those there already only come back. */
+export function placeTerminals(from: Dock, desk: Desk, tab: TerminalKey, where: Place): Dock {
+  const pane = paneOf(from, tab);
+  if (!pane || placeOf(from, pane) === where) return showTerminals(from, desk, tab);
+  return change(place(from, desk, tab, where), desk, (c) => {
+    const there = paneOf(c.d, tab) as PaneId;
+    const others = terminalsOf(c.d).filter((k) => paneOf(c.d, k) !== there);
+    if (others.length > 0) join(c, there, others, tab);
   });
 }
 

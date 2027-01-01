@@ -162,6 +162,7 @@
   --z-carried: 41; /* a window while it's moved */
   --z-drop-mark: 42; /* where a dragged tab would land */
   /* Over the page: */
+  --z-bar: 45; /* the hidden top bar while it's out, and its handle */
   --z-panel: 60; /* status-bar panels (system usage, running programs) */
   --z-modal: 100;
   --z-palette: 120; /* the command bar and quick open */

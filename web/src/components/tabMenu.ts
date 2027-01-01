@@ -2,7 +2,7 @@
 // the file's own actions (as in Files).
 
 import type { TabKey, TerminalKey } from '../dock/layout';
-import { fileOf, holderOf, isFileTab, isTerminal, isTextTab, type Place, paneOf, placeOf, shownTabs } from '../dock/moves';
+import { fileOf, holderOf, isFileTab, isTerminal, isTextTab, paneOf, placeOf, shownTabs } from '../dock/moves';
 import { PANELS, type PanelId } from '../dock/panels';
 import { absolutePath, fileById, store } from '../state/appState';
 import { closeTabs } from '../state/codeFiles';
@@ -11,24 +11,15 @@ import { canShowChanges } from '../state/git';
 import { withShortcut } from '../state/keybindings';
 import { closeTerminal, renameTerminal, terminalOf } from '../state/terminal';
 import { copyText, revealInFileManager } from '../state/workspace';
-import type { IconName } from '../util/icons';
 import { showChanges } from './changes';
+import { PLACES } from './layouts';
 import type { MenuEntry, MenuPictures } from './menu';
-
-/** Where a panel can go. */
-const PLACES: readonly [Place, string, IconName][] = [
-  ['left', 'Left', 'plLeft'],
-  ['bottom', 'Bottom', 'plBottom'],
-  ['right', 'Right', 'plRight'],
-  ['float', 'Floating', 'plFloat'],
-  ['drop', 'Drop-down', 'dropdown'],
-];
 
 export function tabMenu(tab: TabKey, rename?: () => void): (MenuEntry | MenuPictures)[] {
   const { dock } = store.get();
   const pane = paneOf(dock, tab);
   const at = pane && placeOf(dock, pane);
-  const places = PLACES.filter(([where]) => where !== 'drop' || isTerminal(tab)).map(([where, label, icon]) => ({
+  const places = PLACES.filter(({ place }) => place !== 'drop' || isTerminal(tab)).map(({ place: where, label, icon }) => ({
     label,
     icon,
     on: at === where,

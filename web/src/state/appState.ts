@@ -2,6 +2,7 @@
 import type { CaseHeights, CasePanel, Language, OpenFiles, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
 import type { FileKey } from '../dock/layout';
 import type { Dock } from '../dock/moves';
+import type { Preset } from '../dock/presets';
 import { DEFAULT_LAYOUT as DEFAULT_DOCK, loadLayout, type SavedTerminal } from '../dock/saved';
 import type { Indentation } from '../util/indentation';
 import type { LineEnding } from '../util/lineEndings';
@@ -132,6 +133,10 @@ export interface AppState {
   dock: Dock;
   /** The terminals; each has a tab in the dock. Changed by state/dock.ts too. */
   terminals: Terminal[];
+  /** The layouts someone saved. By state/dock.ts as well. */
+  presets: Preset[];
+  /** The top bar is hidden, and comes only while the pointer is at the window's top edge. And this. */
+  barHidden: boolean;
   tree: TreeState;
   /** The files open in the editor. (The order of their tabs is the dock's.) */
   files: CodeFile[];
@@ -171,6 +176,8 @@ export const store = new Store<AppState>({
   layout: { ...DEFAULT_LAYOUT },
   dock: loadLayout(DEFAULT_DOCK, []),
   terminals: [],
+  presets: [],
+  barHidden: false,
   tree: { children: {}, expanded: {} },
   files: [],
   activePath: null,

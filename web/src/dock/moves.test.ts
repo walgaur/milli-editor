@@ -11,6 +11,7 @@ import {
   type Dock,
   even,
   focus,
+  focusNext,
   fold,
   giveTabs,
   hide,
@@ -26,6 +27,7 @@ import {
   paneOf,
   place,
   placeOf,
+  placeTerminals,
   resize,
   seenTabs,
   show,
@@ -33,6 +35,7 @@ import {
   showTerminals,
   split,
 } from './moves';
+import { arrange, isSame, presetOf, readyMade } from './presets';
 import { DEFAULT_LAYOUT, loadLayout, type Row, type SavedDock, saveLayout, saveRows } from './saved';
 import { layOutWindows, putBack, resizeWindow } from './windows';
 
@@ -628,6 +631,17 @@ it.each([
         return fresh ? addTerminal(d, k, fresh as ':term1', near as ':term1', pick([undefined, 'right', 'bottom'] as const)) : d;
       },
       () => (d.floating.length ? putBack(d, k, pick(d.floating).pane) : d),
+      () => focusNext(d, k, pick([1, -1] as const)),
+      () => (paneOf(d, ':term1') ? placeTerminals(d, k, ':term1', pick(['drop', 'bottom', 'right', 'float'] as const)) : d),
+      () => (roll(4) === 0 ? arrange(d, k, pick(readyMade(2560))) : d),
+      () => {
+        // As one of someone's own, used at once: nothing moves but what was hidden.
+        const own = { name: 'Mine', ...presetOf(d) };
+        const same = arrange(d, k, own);
+        const views = tabs.filter((t) => isFileTab(t)).length;
+        if (views > 0) expect(isSame(presetOf(same), own), `${text(d)} as a layout: ${text(same)}`).toBe(true);
+        return roll(4) === 0 ? same : d;
+      },
       () => {
         if (d.floating.length === 0) return d;
         const grip = { x: pick([-1, 0, 1] as const), y: pick([-1, 0, 1] as const) };
@@ -654,7 +668,7 @@ it.each([
         const to = aim(d, k, held, spot, rowsNow, roll(5) === 0);
         return to ? land(d, k, held, to) : d;
       }),
-    ][roll(21)]();
+    ][roll(25)]();
     expect(JSON.stringify(d), 'the old layout is left alone').toBe(before);
     try {
       check(next, k);

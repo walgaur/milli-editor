@@ -143,7 +143,7 @@ export const panesNow = (page: Page): Promise<string[]> =>
     panes
       .map((p) => {
         const r = p.getBoundingClientRect();
-        const names = [...p.querySelectorAll('[role=tab]')].map(
+        const names = [...p.querySelectorAll('.pane-row [role=tab]')].map(
           (t) => `${t.querySelector('.tab-name, .panel-name')?.textContent}${t.classList.contains('front') ? '*' : ''}`,
         );
         return `${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}: ${names.join(' ')}`;
@@ -171,8 +171,20 @@ export function stopButton(page: Page): Locator {
 }
 
 /** A button at either end of the top bar. */
-export function topButton(page: Page, name: 'Files' | 'Terminal' | 'Board' | 'Settings' | 'Log out'): Locator {
+export function topButton(page: Page, name: 'Files' | 'Terminal' | 'Board' | 'Layout' | 'Settings' | 'Log out'): Locator {
   return page.locator(`.top-btn[aria-label="${name}"]`);
+}
+
+/** A layout in the Layout menu or in Settings. */
+export function layoutNamed(page: Page, name: string): Locator {
+  return page.locator('.layout-tile .layout-pick').and(page.getByRole('button', { name, exact: true }));
+}
+
+/** Runs the first thing the command bar finds. */
+export async function command(page: Page, text: string): Promise<void> {
+  await page.keyboard.press('Control+k');
+  await page.locator('.qs-input').fill(text);
+  await page.keyboard.press('Enter');
 }
 
 /** Whether the top bar has more in it than fits. */

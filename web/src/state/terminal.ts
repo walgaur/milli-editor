@@ -4,10 +4,11 @@
 // when its shell has to be started again.
 import * as api from '../api/client';
 import type { TerminalKey } from '../dock/layout';
+import type { Place } from '../dock/moves';
 import { isTerminal, paneOf, seenTabs, seesTerminal } from '../dock/moves';
 import { relPath } from '../util/paths';
 import { showToast, store, type Terminal } from './appState';
-import { addTerminal, hideTerminals, setTerminals, showTerminals, tabOfTerminal } from './dock';
+import { addTerminal, hideTerminals, putTerminals, setTerminals, showTerminals, tabOfTerminal } from './dock';
 
 /** As many as the server runs. */
 const MAX_TERMINALS = 10;
@@ -156,6 +157,20 @@ async function start(cwd: string, near = lastUsed(), side?: 'right' | 'bottom'):
 /** A new terminal in `cwd` (absolute, or relative to the open folder; "" = the open folder). */
 export async function newTerminal(cwd = '', near?: TerminalKey): Promise<void> {
   if (await ensureChecked()) await start(cwd, near);
+}
+
+/** Starts one where there's none, without showing it: something is about to give it a place. */
+export async function ensureTerminal(): Promise<void> {
+  if (all().length > 0 || !store.get().settings.terminal.enabled || !(await ensureChecked()) || all().length > 0) return;
+  const shell = await startShell('');
+  if (shell) setTerminals([{ id: 1, name: '', ...shell }]);
+}
+
+/** Sends every terminal to one place (starting one if there is none). */
+export async function placeTerminals(where: Place): Promise<void> {
+  await ensureTerminal();
+  const tab = lastUsed();
+  if (tab) putTerminals(tab, where);
 }
 
 /** Another terminal beside this one (or the one used last), or below it, in the same folder. */

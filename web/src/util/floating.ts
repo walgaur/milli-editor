@@ -60,6 +60,7 @@ export function openFloating(el: HTMLElement, opts: FloatingOptions = {}): Float
     if (!el.contains(target) && !anchor?.contains(target) && !within?.contains(target)) close('outside');
   };
   const onKey = (e: KeyboardEvent): void => {
+    if (e.target instanceof Element && e.target.matches('.name-box')) return; // a name being typed has the keys
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

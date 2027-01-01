@@ -37,6 +37,7 @@ describe('the settings catalog', () => {
 
   it('says what each tab’s Reset changes, from the entries on it', () => {
     expect(resetText('appearance')).toBe('Theme, accent colour, app font and app font size');
+    expect(resetText('layout')).toBe('Where the panes are, and the top bar (the layouts you saved stay)');
     expect(resetText('running')).toBe('Time limit, memory limit and output limit');
     expect(resetText('general')).toBe('System usage, the status bar’s items, git changes and the sign-out time');
   });

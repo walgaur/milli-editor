@@ -2,7 +2,9 @@
 // started the time stands beside it. Pressing the icon then pauses or goes on, pressing the
 // time opens the panel: a switch between the two, the time, Reset and Start or Pause, and for
 // the timer how far it is and its length. A timer that's over says "Time's up" and counts on.
+// While the top bar is hidden, a time that was started stands in the status bar.
 import { dismissToast, showToast, store } from '../state/appState';
+import { focusFront } from '../state/dock';
 import { withShortcut } from '../state/keybindings';
 import {
   addFiveMinutes,
@@ -62,7 +64,11 @@ function clockParts(text: string): Node[] {
   return text.split(/(:)/).map((part) => (part === ':' ? h('span', { class: 'timer-colon', text: ':' }) : document.createTextNode(part)));
 }
 
-export function timerChip(): HTMLElement {
+/** Its place in the status bar. */
+export const timerSpot = h('div', { class: 'status-timer' });
+
+/** The icon and the time, in their place in the top bar. `settle` is for when that bar hides or shows. */
+export function timerChip(barHidden: () => boolean): { el: HTMLElement; settle(): void } {
   // --- In the bar ---
   const watchIcon = icon('stopwatch');
   const hand = watchIcon.querySelector('.stopwatch-hand');
@@ -88,6 +94,7 @@ export function timerChip(): HTMLElement {
     on: { click: () => flipPanel() },
   });
   const chip = h('div', { class: 'timer' }, [toggle, time]);
+  const home = h('div', { class: 'timer-home' }, [chip]);
   const toggleShown = (): void => toggleClock(timer().shown);
 
   // --- The panel (built once, opened and closed) ---
@@ -175,12 +182,21 @@ export function timerChip(): HTMLElement {
         // What opened it may be gone by now: the time goes with a reset.
         if (reason === 'escape' || document.activeElement === document.body)
           (chip.classList.contains('started') ? time : toggle).focus({ preventScroll: true });
+        if (document.activeElement === document.body) focusFront(); // it went into the hidden bar
       },
-      place: () => placeNear(panel, chip, 'below', 'end'),
+      place,
     });
     render();
-    placeNear(panel, chip, 'below', 'end'); // with what render put in it
+    place(); // with what render put in it
     focusPanel();
+  }
+  const place = (): void => placeNear(panel, chip, chip.parentElement === timerSpot ? 'above' : 'below', 'end');
+
+  /** Puts the chip where it can be seen; not from under its panel. */
+  function settle(): void {
+    if (floating) return;
+    const spot = barHidden() && chip.classList.contains('started') ? timerSpot : home;
+    if (chip.parentElement !== spot) spot.append(chip);
   }
 
   /** Shows the other half. Only a look: what runs goes on. */
@@ -296,6 +312,7 @@ export function timerChip(): HTMLElement {
       toggle.setAttribute('aria-expanded', String(floating !== null));
     }
     if (floating) renderPanel();
+    else settle();
   }
 
   function renderPanel(): void {
@@ -368,5 +385,11 @@ export function timerChip(): HTMLElement {
     },
   );
   store.select((s) => s.settings.keybindings, render);
-  return chip;
+  return {
+    el: home,
+    settle: () => {
+      floating?.close();
+      settle();
+    },
+  };
 }

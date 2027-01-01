@@ -1,26 +1,30 @@
 // What the command bar offers: the settings (from the settings catalog), things to do (run,
 // new scratch files, the terminal, Files, Show Changes) and the open folder's files.
 import type { EditorEngineId, Settings } from '../../api/types';
+import { PANELS, type PanelId } from '../../dock/panels';
 import { colorThemeName } from '../../engines/themes';
 import { hasPassword } from '../../state/access';
 import { activeFile, activeRun, store } from '../../state/appState';
 import { openFile } from '../../state/codeFiles';
-import { togglePanel } from '../../state/dock';
+import { canArrange, focusFront, maximizePane, placePanel, splitCurrent, togglePanel } from '../../state/dock';
 import { installedFonts } from '../../state/fonts';
 import { canShowChanges } from '../../state/git';
 import { effectiveLanguage } from '../../state/languages';
 import { toggleExplorer } from '../../state/layout';
+import { mine, pickPreset, ready, toggleBar } from '../../state/presets';
 import { runActive, toggleRun } from '../../state/run';
 import { newScratch } from '../../state/scratch';
 import { previewSettings, updateSettings } from '../../state/settings';
 import { ACCENT_PRESETS, AUTO_SAVES, EDITOR_ENGINES, engineName, TERMINAL_THEMES } from '../../state/settingsDefaults';
 import { tabSizeChoices } from '../../state/tabSize';
-import { newTerminal, showOrHideTerminals } from '../../state/terminal';
+import { newTerminal, placeTerminals, showOrHideTerminals } from '../../state/terminal';
 import { type Clock, parseLength, readClock, resetClock, startTimerOf, timer, toggleClock } from '../../state/timer';
 import { formatClock } from '../../util/format';
+import type { IconName } from '../../util/icons';
 import { basename, dirname } from '../../util/paths';
 import { showChanges } from '../changes';
 import { colorThemeMenu } from '../colorThemes';
+import { PLACES } from '../layouts';
 import { toggleQuickOpen } from '../quickOpen';
 import { openSettings, type SettingsTab } from '../settings';
 import { type NumberSetting, quickLabel, SETTINGS, type SettingDef, type ToggleSetting } from '../settings/catalog';
@@ -52,7 +56,13 @@ export type Item =
   | (Base & { kind: 'toggle'; get: () => boolean; set: (on: boolean) => void })
   | (Base & { kind: 'choice'; value: () => string; options: () => Option[] | Promise<Option[]> })
   | (Base & { kind: 'number'; value: () => number; unit: string; min: number; max: number; set: (n: number) => void })
-  | (Base & { kind: 'action'; run: () => void });
+  | (Base & {
+      kind: 'action';
+      run: () => void;
+      icon?: IconName;
+      /** Shown only when searched for: one of many of its kind. */
+      quiet?: boolean;
+    });
 
 const s = (): Settings => store.get().settings;
 
@@ -308,48 +318,77 @@ export const ITEMS: Item[] = [
 
 /** Things to do: run, new scratch files, the terminal, the board, Files, the stopwatch and timer, Show Changes. */
 export function actionItems(): Item[] {
-  const action = (label: string, keywords: string, run: () => void): Item => ({
+  const action = (icon: IconName, label: string, keywords: string, run: () => void, quiet = false): Item => ({
     kind: 'action',
+    icon,
     label,
     tab: '',
     keywords,
     run,
+    quiet,
   });
   const path = store.get().activePath;
   const items: Item[] = [];
   if (path) {
     const running = activeRun().running;
-    items.push(action(`${running ? 'Stop' : 'Run'} ${basename(path)}`, 'run execute compile start', toggleRun));
+    items.push(action(running ? 'stop' : 'play', `${running ? 'Stop' : 'Run'} ${basename(path)}`, 'run execute compile start', toggleRun));
     if (!running && effectiveLanguage(path)?.kind === 'compiled')
       items.push(
-        action(`Compile and run ${basename(path)}`, 'rebuild build again fresh recompile', () => void runActive({ rebuild: true })),
+        action('play', `Compile and run ${basename(path)}`, 'rebuild build again fresh recompile', () => void runActive({ rebuild: true })),
       );
   }
   for (const lang of store.get().languages) {
-    items.push(action(`New ${lang.name} file`, `scratch create ${lang.extensions.join(' ')}`, () => void newScratch(lang.id)));
+    items.push(action('newFile', `New ${lang.name} file`, `scratch create ${lang.extensions.join(' ')}`, () => void newScratch(lang.id)));
   }
   items.push(
-    action('Go to a file…', 'open find search quick', toggleQuickOpen),
-    action('Show or hide the terminal', 'shell console', showOrHideTerminals),
-    action('New terminal', 'shell tab', () => void newTerminal()),
-    action('Show or hide the board', 'draw drawing sketch whiteboard excalidraw pen diagram', () => togglePanel(':board')),
-    action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
+    action('search', 'Go to a file…', 'open find search quick', toggleQuickOpen),
+    action('terminal', 'Show or hide the terminal', 'shell console', showOrHideTerminals),
+    action('terminal', 'New terminal', 'shell tab', () => void newTerminal()),
+    action('board', 'Show or hide the board', 'draw drawing sketch whiteboard excalidraw pen diagram', () => togglePanel(':board')),
+    action('explorer', 'Show or hide Files', 'explorer tree sidebar', toggleExplorer),
+    ...layoutItems(action),
     ...(['stopwatch', 'timer'] as Clock[]).flatMap((clock) => {
       const { running, started } = readClock(timer(), clock);
+      const drawing = clock === 'timer' ? 'hourglass' : 'stopwatch';
       const keywords = clock === 'timer' ? 'countdown time clock length' : 'time clock';
       return [
-        action(`${running ? 'Pause' : started ? 'Resume' : 'Start'} the ${clock}`, keywords, () => toggleClock(clock)),
-        ...(started ? [action(`Reset the ${clock}`, keywords, () => resetClock(clock))] : []),
+        action(drawing, `${running ? 'Pause' : started ? 'Resume' : 'Start'} the ${clock}`, keywords, () => toggleClock(clock)),
+        ...(started ? [action('reset', `Reset the ${clock}`, keywords, () => resetClock(clock))] : []),
       ];
     }),
-    action('About Milli', 'version build author license website report problem bug issues', () => openSettings('general')),
-    action(SETTINGS.orphanCases.label, SETTINGS.orphanCases.keywords, () => openSettings('running')),
-    action(`${quickLabel(SETTINGS.shell)}…`, SETTINGS.shell.keywords, () => openSettings('terminal')),
+    action('file', 'About Milli', 'version build author license website report problem bug issues', () => openSettings('general')),
+    action('tests', SETTINGS.orphanCases.label, SETTINGS.orphanCases.keywords, () => openSettings('running')),
+    action('terminal', `${quickLabel(SETTINGS.shell)}…`, SETTINGS.shell.keywords, () => openSettings('terminal')),
   );
-  items.push(action('Log out', 'sign out signout logout leave', () => void logOut()));
+  items.push(action('logout', 'Log out', 'sign out signout logout leave', () => void logOut()));
   if (path && canShowChanges(path))
-    items.push(action(`Show Changes of ${basename(path)}`, 'git diff compare commit', () => void showChanges(path)));
+    items.push(action('changes', `Show Changes of ${basename(path)}`, 'git diff compare commit', () => void showChanges(path)));
   return items;
+}
+
+type Action = (icon: IconName, label: string, keywords: string, run: () => void, quiet?: boolean) => Item;
+
+/** The top bar, and where panes can be put: each panel's places and each layout only when searched for. */
+function layoutItems(action: Action): Item[] {
+  const bar = store.get().barHidden ? 'Show the top bar' : 'Hide the top bar';
+  if (!canArrange()) return [];
+  return [
+    ...(activeFile() ? [action('splitRight', 'Split right', 'same file beside editor pane two', splitCurrent)] : []),
+    action('maximize', 'Maximize or restore the pane', 'full screen zoom bigger', () => maximizePane()),
+    action('plTop', bar, 'header full screen space', toggleBar),
+    action('layout', `${quickLabel(SETTINGS.layouts)}…`, SETTINGS.layouts.keywords, () => openSettings('layout')),
+    ...[...ready(), ...mine()].map((p) =>
+      action('layout', `Layout: ${p.name}`, 'panes arrange arrangement', () => void pickPreset(p), true),
+    ),
+    ...PLACES.flatMap(({ place, label, icon }) => {
+      const put = (name: string, run: () => void): Item =>
+        action(icon, `${name}: ${label.toLowerCase()}`, 'move place panel pane', run, true);
+      return [
+        ...(place === 'drop' ? [] : Object.entries(PANELS).map(([id, p]) => put(p.title, () => placePanel(`:${id as PanelId}`, place)))),
+        ...(s().terminal.enabled ? [put('Terminal', () => void placeTerminals(place).then(focusFront))] : []),
+      ];
+    }),
+  ];
 }
 
 /** "timer 25", "timer 1:30": starts the timer with that length. Null for anything else. */

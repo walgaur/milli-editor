@@ -11,6 +11,7 @@ import { aim, type Held, heldWindow, land, type TabRows, type Target } from '../
 import type { Divider, FileKey, PaneId, PanelKey, Placed, Rect, Spread, TabKey, TerminalKey } from '../dock/layout';
 import * as moves from '../dock/moves';
 import { BIG, type Desk, type Dock, DROP_HEIGHT, fileOf, isFileTab, isTerminal, isTextTab, type Place, type Side } from '../dock/moves';
+import { arrange, type Preset, readPresets } from '../dock/presets';
 import {
   DEFAULT_LAYOUT,
   fromOld,
@@ -184,6 +185,36 @@ export function placePanel(tab: TabKey, where: Place): void {
   go(moves.place(dock(), desk, tab, where));
 }
 
+/** The same from a list of places: the keyboard stays in the list. */
+export function putPanel(tab: TabKey, where: Place): void {
+  commit(moves.place(dock(), desk, tab, where));
+}
+
+export function takePanelAway(tab: TabKey): void {
+  commit(moves.hide(dock(), desk, tab));
+}
+
+// ---------------------------------------------------------------- whole layouts, and the top bar
+
+/** Puts everything where a layout has it. */
+export function usePreset(preset: Preset): void {
+  const was = dock();
+  const open = allTabs();
+  const next = arrange(was, desk, preset);
+  commit(next);
+  for (const k of allTabs())
+    if (isTextTab(k) && !open.includes(k) && isTextTab(was.current)) copyPlace(pathOf(k), was.current as TabKey, k);
+  forgetPlaces(open);
+}
+
+export function setPresets(presets: Preset[]): void {
+  commit(dock(), { presets });
+}
+
+export function setBarHidden(barHidden: boolean): void {
+  commit(dock(), { barHidden });
+}
+
 // ---------------------------------------------------------------- dragging, and floating windows
 
 /** What a held tab is over (dock/aim.ts). */
@@ -245,6 +276,11 @@ export function hideTerminals(): void {
   go(moves.hideTerminals(dock(), desk));
 }
 
+/** Sends all of them to one place. */
+export function putTerminals(tab: TerminalKey, where: Place): void {
+  commit(moves.placeTerminals(dock(), desk, tab, where));
+}
+
 /** The drop-down's height, in pixels. */
 export function setDropHeight(px: number): void {
   const percent = Math.round((px / Math.max(1, desk.box.h)) * 1000) / 10;
@@ -268,6 +304,11 @@ export function focusPane(pane: PaneId): void {
 /** Puts the keyboard into a pane. */
 export function enterPane(pane: PaneId): void {
   go(moves.focus(dock(), pane));
+}
+
+/** Puts the keyboard into the next pane that's open, or the one before. */
+export function enterNextPane(by: 1 | -1): void {
+  go(moves.focusNext(dock(), desk, by));
 }
 
 export function foldPane(pane: PaneId): void {
@@ -317,7 +358,8 @@ let saved = '';
 const persist = debounce(() => {
   keep();
   const terminals = store.get().terminals.map(({ id, session, cwd, name }): SavedTerminal => ({ id, session, cwd, name }));
-  const text = JSON.stringify({ v: 1, ...kept, terminals });
+  const { presets: mine, barHidden } = store.get();
+  const text = JSON.stringify({ v: 1, ...kept, terminals, ...(mine.length > 0 ? { mine } : {}), ...(barHidden ? { barHidden } : {}) });
   if (held || text === saved) return;
   saved = text;
   saveLocal(text);
@@ -349,21 +391,35 @@ function saveLocal(text: string): void {
 interface Saved {
   layouts: typeof kept;
   terminals: SavedTerminal[];
+  presets: Preset[];
+  barHidden: boolean;
   /** All of it as it was last saved (not made from what an older Milli knew). */
   asSaved: boolean;
 }
 
 function read(text: string): Saved {
   try {
-    const { v, small, big, terminals, from } = JSON.parse(text) as { v?: number; terminals?: unknown; from?: OldLayout } & typeof kept;
+    const { v, small, big, terminals, mine, barHidden, from } = JSON.parse(text) as {
+      v?: number;
+      terminals?: unknown;
+      mine?: unknown;
+      barHidden?: unknown;
+      from?: OldLayout;
+    } & typeof kept;
     const layouts = v === 1 ? { ...(small?.tree ? { small } : {}), ...(big?.tree ? { big } : {}) } : {};
     if (v === 1 && Array.isArray(terminals)) {
-      return { layouts, terminals: terminals.filter((t) => Number.isInteger((t as SavedTerminal | null)?.id)), asSaved: true };
+      return {
+        layouts,
+        terminals: terminals.filter((t) => Number.isInteger((t as SavedTerminal | null)?.id)),
+        presets: readPresets(mine),
+        barHidden: barHidden === true,
+        asSaved: true,
+      };
     }
     if (from && Object.keys(layouts).length === 0) layouts.small = fromOld(from);
-    return { layouts, terminals: from ? oldTerminals(from) : [], asSaved: false };
+    return { layouts, terminals: from ? oldTerminals(from) : [], presets: [], barHidden: false, asSaved: false };
   } catch {
-    return { layouts: {}, terminals: [], asSaved: false };
+    return { layouts: {}, terminals: [], presets: [], barHidden: false, asSaved: false };
   }
 }
 
@@ -383,12 +439,14 @@ export function applyDock({ layout }: State): void {
   if (!layout || layout !== saved) use(layout, read(layout));
 }
 
-function use(text: string, { layouts, terminals, asSaved }: Saved): void {
+function use(text: string, { layouts, terminals, presets, barHidden, asSaved }: Saved): void {
   saved = asSaved ? text : '';
   kept = layouts;
   const known = store.get().terminals;
   const title = (session: string): string => known.find((t) => t.session === session)?.title ?? '';
   store.set({
+    presets,
+    barHidden,
     terminals: terminals.map(({ id, session = '', cwd = '', name = '' }) => ({ id, session, cwd, name, title: title(session) })),
   });
   restore();
