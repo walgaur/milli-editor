@@ -15,7 +15,7 @@ import { activateFile, isUnsaved, saveFile } from './codeFiles';
 import { getContent } from './documents';
 import { onFileClosed, onFileMoved } from './files';
 import { effectiveLanguage, refreshLanguages } from './languages';
-import { visiblePanels } from './panels';
+import { revealFills, visiblePanels } from './panels';
 import { localResult, streamRun } from './runEvents';
 import { fillsFor, NOTHING, type RunFills } from './runFills';
 import { emitConsole, forgetOutput, type OutputPanel, outputOf, renameOutput } from './runOutput';
@@ -202,6 +202,7 @@ async function run(path: string, fills: RunFills, cases: TestCase[], rebuild: bo
     return;
   }
   if (otherRunning(path, again)) return;
+  revealFills(fills); // a result is useless unseen
   if (fills.cases && cases.length === 0) return; // they couldn't be loaded: Tests says so
   const stdin = fills.input ? stdinOf(path) : '';
   if (overTestLimit(stdin)) {

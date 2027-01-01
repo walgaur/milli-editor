@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './fixtures';
-import { chord, editorEnd, openFile, sel, statusItem, unsavedTabs } from './helpers';
+import { chord, editorEnd, openFile, panelPane, sel, statusItem, unsavedTabs } from './helpers';
 
 test('an open file follows the disk: from Quick Open, and after its folder was deleted and came back', async ({
   workspace: ws,
@@ -12,7 +12,7 @@ test('an open file follows the disk: from Quick Open, and after its folder was d
   const page = await launch();
   const editor = page.locator('.editor-host');
   const notice = page.locator('.editor-area .notice-text');
-  const output = page.locator('.iopanel');
+  const output = panelPane(page, 'input');
 
   await test.step('opened with Quick Open, its folder never shown in Files', async () => {
     await chord(page, 'Control', 'p');

@@ -2,6 +2,7 @@
 // reload brings back.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeServer } from '../testing/fakeServer';
+import { noFiles } from '../testing/noFiles';
 
 const server = vi.hoisted(() => ({ fake: undefined as unknown as FakeServer }));
 vi.mock('../api/client', async (importOriginal) => {
@@ -34,7 +35,7 @@ beforeEach(async () => {
   server.fake.files = new Map(names.map((n) => [n, n]));
   server.fake.stdin = new Map();
   server.fake.cases = new Map();
-  store.set({ workspace: ws, files: [], activePath: null, openFiles: {}, toasts: [] });
+  store.set({ workspace: ws, ...noFiles(), openFiles: {}, toasts: [] });
   await restoreOpenFiles(ws);
   for (const n of names) await openFile(n);
   await flushOpenFiles();
@@ -120,7 +121,7 @@ describe('a reload', () => {
     await flushOpenFiles();
     const openFiles = { '/w': remembered() ?? { files: [], active: '' } };
     resetCases();
-    store.set({ files: [], activePath: null, openFiles });
+    store.set({ ...noFiles(), openFiles });
     for (const n of names) setStdin(n, '');
     await restoreOpenFiles(ws);
   };

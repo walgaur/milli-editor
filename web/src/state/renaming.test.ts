@@ -2,6 +2,7 @@
 // Whatever order the answers come in, it ends under the new name, and nothing is lost.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeServer } from '../testing/fakeServer';
+import { noFiles } from '../testing/noFiles';
 
 const server = vi.hoisted(() => ({ fake: undefined as unknown as FakeServer }));
 vi.mock('../api/client', async (importOriginal) => {
@@ -43,7 +44,7 @@ beforeEach(() => {
     ['src/b.py', 'b'],
   ]);
   server.fake.cases = new Map([['a.py', structuredClone(saved)]]);
-  store.set({ workspace: ws, files: [], activePath: null, toasts: [] });
+  store.set({ workspace: ws, ...noFiles(), toasts: [] });
 });
 
 describe('a save', () => {

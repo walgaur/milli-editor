@@ -534,10 +534,11 @@ export function createTests(resultPart: PartView): PartView {
     resizeLayout({ casePanel: { ...store.get().layout.casePanel, ...patch } });
   }
 
-  /** The height the card and the result share, below the pills. */
+  /** The height the card and the result share, below the pills (less the line between them, shown or not). */
   function room(): number {
     const css = getComputedStyle(scroller);
-    return scroller.clientHeight - Number.parseFloat(css.paddingBottom) - splitter.offsetHeight;
+    const line = Number.parseFloat(getComputedStyle(splitter).height);
+    return scroller.clientHeight - Number.parseFloat(css.paddingBottom) - line;
   }
 
   /**
@@ -557,13 +558,14 @@ export function createTests(resultPart: PartView): PartView {
     cardFold.setAttribute('aria-expanded', String(!cardFolded));
 
     card.style.height = '';
+    const across = getComputedStyle(scroller).flexDirection === 'row'; // side by side: nothing to share
     const shown = result.childElementCount > 0 && !resultFolded;
     const space = room();
-    const split = shown && !cardFolded && space >= 2 * MIN_PART;
+    const split = shown && !cardFolded && !across && space >= 2 * MIN_PART;
     splitter.hidden = !split;
     scroller.classList.toggle('split', split);
     // The result fills what's left: beside the dragged card, or under the folded one.
-    scroller.classList.toggle('fills', split || (shown && cardFolded && space >= MIN_PART));
+    scroller.classList.toggle('fills', split || (shown && (cardFolded || across) && space >= MIN_PART));
     if (!split) return;
     const want = cardHeight > 0 ? cardHeight : Math.min(card.offsetHeight, Math.round(space * 0.6));
     card.style.height = `${clamp(want, MIN_PART, space - MIN_PART)}px`;

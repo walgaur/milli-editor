@@ -14,6 +14,7 @@ import { overTestLimit } from '../util/size';
 import { dismissToast, showToast } from './appState';
 import { onFileClosed, onFileDeleted, onFileMoved } from './files';
 import { savesHeld } from './holdSaves';
+import { visiblePanels } from './panels';
 import { stdinOf } from './stdin';
 
 export type OutputSegment = { stream: Exclude<OutputStream, 'compile'>; data: string };
@@ -168,7 +169,8 @@ async function loadCases(path: string, entry: FileCases): Promise<FileCases> {
   }
   let cases = saved?.cases ?? [];
   if (cases.length === 0) {
-    cases = [emptyCase(stdinOf(path))];
+    // What's in the Input box is the first one's, unless Input is there beside Tests: a run fills both.
+    cases = [emptyCase(visiblePanels().has('input') ? '' : stdinOf(path))];
     if (cases[0].input) scheduleSave(entry);
   }
   entry.cases = cases;

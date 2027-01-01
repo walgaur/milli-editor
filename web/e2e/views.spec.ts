@@ -58,6 +58,12 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
   test.describe(engine, () => {
     test.beforeEach(({ page }) => open(page, engine));
 
+    test("indents by the file's own size, set before it had a view", async ({ page }) => {
+      await go(page, 'a', 4, 1);
+      await page.keyboard.press('Tab');
+      expect(await text(page)).toBe(`${TEXT}  `);
+    });
+
     test('typing in either is in both, and undo is the same in both', async ({ page }) => {
       await go(page, 'b', 2, 2); // t|wo
       await go(page, 'a', 1, 4);

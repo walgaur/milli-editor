@@ -15,7 +15,7 @@
 /* Drop-down: slides down from under the top bar, over the cards. */
 .terminal.mode-dropdown {
   position: absolute;
-  inset: 0 10px auto;
+  inset: 0 8px auto;
   z-index: var(--z-dropdown);
   max-height: 100%;
   box-shadow: var(--shadow-pop);
@@ -79,12 +79,12 @@
   display: none;
 }
 
-.center.terminal-maximized > :not(.terminal) {
+.main.terminal-maximized > :not(.terminal) {
   display: none;
 }
 
 /* terminalPanel.ts clears the inline height while maximized, so no !important is needed. */
-.center.terminal-maximized > .terminal {
+.main.terminal-maximized > .terminal {
   flex: 1;
   height: auto;
   margin-top: 0;

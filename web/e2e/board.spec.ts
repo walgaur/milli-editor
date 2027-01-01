@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { type Api, expect, test } from './fixtures';
-import { openFile, openTerminal, scribble, sel, terminalScreen, themeToggle, topButton } from './helpers';
+import { openFile, openTerminal, panelPane, scribble, sel, terminalScreen, themeToggle, topButton } from './helpers';
 
 const FILE = path.join('.milli', 'board.excalidraw');
 
@@ -200,7 +200,7 @@ test('while the board is open the top bar’s island steps aside, and Ctrl+Enter
   await boardBtn(page).click();
   await expect(island).toBeVisible();
   expect(await island.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
-  await expect(page.locator('.iopanel')).toContainText('hi from the board');
+  await expect(panelPane(page, 'input')).toContainText('hi from the board');
 });
 
 test('pasted text that looks like Mermaid is pasted as text (its import is left out)', async ({ api, workspace: ws, launch }) => {

@@ -82,13 +82,13 @@ export interface Desk {
 }
 
 /** From this width on there's room for the board beside the panels. */
-const BIG = 1700;
+export const BIG = 1700;
 
 // ---------------------------------------------------------------- what a tab is
 
 export const isFileTab = (k: TabKey | ''): boolean => k !== '' && k[0] !== ':';
 /** A view of a file's text (not its changes). */
-const isTextTab = (k: TabKey | ''): boolean => isFileTab(k) && !k.endsWith('^');
+export const isTextTab = (k: TabKey | ''): boolean => isFileTab(k) && !k.endsWith('^');
 /** The file a tab belongs to: "f7~2" → "f7". */
 export const fileOf = (k: TabKey): FileKey => k.replace(/[~^].*$/, '') as FileKey;
 const isLarge = (k: TabKey): boolean => isFileTab(k) || k === ':board';
@@ -296,6 +296,9 @@ function take(d: Dock, tab: TabKey): PaneId | undefined {
 
 function neighbour(d: Dock, pane: PaneId, tab: TabKey): TabKey | '' {
   const shown = d.panes[pane].tabs.filter((k) => k === tab || !d.hidden.includes(k));
+  // From a file's changes one goes back to the file.
+  const own = isFileTab(tab) && !isTextTab(tab) && shown.find((k) => isTextTab(k) && fileOf(k) === fileOf(tab));
+  if (own) return own;
   const at = shown.indexOf(tab);
   return shown[at + 1] ?? shown[at - 1] ?? '';
 }
@@ -438,6 +441,25 @@ export function open(from: Dock, desk: Desk, file: FileKey): Dock {
     const { tabs, front: now } = d.panes[pane];
     front(d, pane, view(now) ? (now as TabKey) : (tabs.find(view) as TabKey));
   });
+}
+
+/** Shows a file's changes: in the tab they have, or in a new one right after the file's. */
+export function openChanges(from: Dock, desk: Desk, file: FileKey): Dock {
+  const tab: TabKey = `${file}^`;
+  if (paneOf(from, tab)) return show(from, desk, tab);
+  const next = open(from, desk, file);
+  return change(next, desk, (c) => {
+    const at = c.d.panes[c.d.focus].tabs.indexOf(c.d.panes[c.d.focus].front as TabKey);
+    put(c, c.d.focus, tab, at + 1);
+  });
+}
+
+/** Makes a file the current one, without bringing it in front of a panel that lies over it. */
+export function setCurrent(from: Dock, desk: Desk, file: FileKey): Dock {
+  if (from.current && fileOf(from.current) === file) return from;
+  const pane = from.panes[from.code];
+  const tab = pane.tabs.find((k) => isTextTab(k) && fileOf(k) === file);
+  return tab && !isFileTab(pane.front) ? { ...from, current: tab } : open(from, desk, file);
 }
 
 /** Where a new file's tab goes in a pane: after its other files, before the panels that follow them. */

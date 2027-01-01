@@ -1,7 +1,9 @@
 /* Show Changes (diff view): its header, the layout switch, and the split / inline grids. */
 
 .diff-view {
-  background: var(--editor-bg);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .diff-header {
@@ -77,21 +79,6 @@
 /* Too narrow for side by side: one column, whatever was chosen. */
 .diff-view.narrow .diff-layout {
   display: none;
-}
-
-.diff-close {
-  display: inline-flex;
-  padding: 4px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.diff-close:hover {
-  background: var(--hover);
-  color: var(--text);
 }
 
 .diff-body {

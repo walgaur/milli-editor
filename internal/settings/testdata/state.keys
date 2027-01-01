@@ -1,4 +1,4 @@
-format 3
+format 4
 board table
 board.open bool
 case_heights table
@@ -17,6 +17,7 @@ io_panel_collapsed bool
 io_panel_width int
 language_overrides map[string]string
 last_folder string
+layout string
 output_collapsed bool
 recent_folders []string
 stdin_collapsed bool

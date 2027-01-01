@@ -186,7 +186,7 @@ test('a reload brings back the open files, the one shown, its picked test case a
   await openFile(page, 'c.py');
   await fileTab(page, 'b.py').click();
   await expect
-    .poll(async () => JSON.stringify(await saved()))
+    .poll(async () => JSON.stringify({ ...(await saved()), panes: undefined }))
     .toBe(JSON.stringify({ files: [{ path: 'a.py' }, { path: 'b.py', case: 2 }, { path: 'c.py' }], active: 'b.py' }));
   await expect.poll(() => savedStdin(api, ws.dir)).toEqual({ 'a.py': '5 7' });
 
@@ -267,7 +267,7 @@ test("a test case's input or expected output over 16 KB is red and says so", asy
 });
 
 test('Files shown or hidden stays that way after a reload', async ({ app: page }) => {
-  const files = page.locator('.explorer');
+  const files = page.locator(sel.files);
   await expect(files).toBeVisible();
   await topButton(page, 'Files').click();
   await expect(files).toBeHidden();

@@ -16,7 +16,8 @@ import (
 
 // FolderStore persists the folder to reopen and the recently opened folders.
 type FolderStore interface {
-	State() (api.State, error)
+	// RecentFolders are the opened folders, most recent first, and the one to reopen.
+	RecentFolders() (recent []string, last string, err error)
 	// SetLastFolder records the folder to reopen ("" = temporary files) and, for a
 	// folder, puts it first in the recent folders.
 	SetLastFolder(path string) error
@@ -107,13 +108,13 @@ func (s *Service) caseStore() CaseStore {
 // the folder is gone) it starts with temporary files and asks the user (Info.Prompt).
 func (s *Service) Init() error {
 	cleanStaleTemporary()
-	st, err := s.store.State()
+	_, last, err := s.store.RecentFolders()
 	if err != nil {
 		return err
 	}
-	if st.LastFolder != "" {
-		if info, err := os.Stat(st.LastFolder); err == nil && info.IsDir() {
-			return s.Open(st.LastFolder)
+	if last != "" {
+		if info, err := os.Stat(last); err == nil && info.IsDir() {
+			return s.Open(last)
 		}
 	}
 	kept, err := s.useTemporary()
@@ -123,7 +124,7 @@ func (s *Service) Init() error {
 	if !kept { // after a restart as a new version the user was already working here
 		s.mu.Lock()
 		s.prompt = true
-		s.missing = st.LastFolder
+		s.missing = last
 		s.mu.Unlock()
 	}
 	return nil
@@ -313,8 +314,8 @@ func (s *Service) Info() api.Workspace {
 	if ws.Temporary {
 		ws.Name = "Temporary files"
 	}
-	if st, err := s.store.State(); err == nil {
-		for _, p := range st.RecentFolders {
+	if recent, _, err := s.store.RecentFolders(); err == nil {
+		for _, p := range recent {
 			if len(ws.Recent) == maxRecentShown {
 				break
 			}

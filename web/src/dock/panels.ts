@@ -3,6 +3,8 @@
 
 interface Panel {
   title: string;
+  /** What it's for, where the name alone doesn't say. */
+  hint?: string;
   icon: 'explorer' | 'prompt' | 'stdin' | 'stdout' | 'tests' | 'result' | 'board';
   /** The side it goes to when it never had a place. */
   usual: 'left' | 'right';
@@ -12,10 +14,10 @@ interface Panel {
 
 export const PANELS = {
   files: { title: 'Files', icon: 'explorer', usual: 'left' },
-  console: { title: 'Console', icon: 'prompt', usual: 'right' },
-  input: { title: 'Input', icon: 'stdin', usual: 'right' },
+  console: { title: 'Console', hint: 'type input while the program runs', icon: 'prompt', usual: 'right' },
+  input: { title: 'Input', hint: 'give all the input up front', icon: 'stdin', usual: 'right' },
   output: { title: 'Output', icon: 'stdout', usual: 'right', partOf: 'input' },
-  tests: { title: 'Tests', icon: 'tests', usual: 'right' },
+  tests: { title: 'Tests', hint: 'several inputs, each with its own result', icon: 'tests', usual: 'right' },
   result: { title: 'Result', icon: 'result', usual: 'right', partOf: 'tests' },
   board: { title: 'Board', icon: 'board', usual: 'right' },
 } as const satisfies Record<string, Panel>;

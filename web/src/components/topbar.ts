@@ -2,6 +2,7 @@
 // island (the file, the version it runs with, Run); on the right the timer, the terminal,
 // the board, Settings and Log out. The island is the one place to look for "what runs, and how".
 import type { Language } from '../api/types';
+import { seenTabs } from '../dock/moves';
 import { type AppState, activeFile, activeRun, store } from '../state/appState';
 import { boardStore, toggleBoard } from '../state/board';
 import { bindingFor, formatCombo, withShortcut } from '../state/keybindings';
@@ -90,7 +91,7 @@ export function mountTopbar(parent: HTMLElement): void {
   parent.append(h('header', { class: 'topbar' }, [left, island, right]));
 
   store.select(
-    (s) => s.layout.explorerVisible,
+    (s) => seenTabs(s.dock).includes(':files'),
     (on) => {
       filesBtn.classList.toggle('on', on);
       filesBtn.setAttribute('aria-pressed', String(on));

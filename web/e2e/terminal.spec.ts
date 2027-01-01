@@ -147,10 +147,10 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
   await test.step('bottom panel, saved as the mode; maximize', async () => {
     if ((await openTerminal(page).count()) === 0) await page.keyboard.press('Control+Backquote');
     await terminalButton(page, 'Dock below').click();
-    await expect(page.locator('.center > .terminal.mode-panel.open')).toHaveCount(1);
+    await expect(page.locator('.main > .terminal.mode-panel.open')).toHaveCount(1);
     await expect.poll(async () => (await api.call<{ terminal: { mode: string } }>('GET', '/api/v1/settings')).terminal.mode).toBe('panel');
     await terminalButton(page, 'Maximize').click();
-    await expect(page.locator('.center.terminal-maximized')).toHaveCount(1);
+    await expect(page.locator('.main.terminal-maximized')).toHaveCount(1);
     await expect(page.locator('.editor-area')).toBeHidden();
     await terminalButton(page, 'Restore').click();
   });

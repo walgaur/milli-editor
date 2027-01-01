@@ -10,7 +10,7 @@
 
 :root,
 :root[data-theme="dark"],
-:root[data-editor-theme="dark"] :is(.editor-area, .diff-view),
+:root[data-editor-theme="dark"] .editor-area,
 .terminal[data-theme="dark"] {
   color-scheme: dark;
   /* Sections (Files, the editor, the run panel) are one tone, a clear step up from the
@@ -38,6 +38,7 @@
   --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
   --backdrop: rgba(5, 6, 8, 0.55);
   --scrollbar: rgba(255, 255, 255, 0.14);
+  --grip: #3f4148; /* the handles between panes, on the page */
   /* A card inside a panel (a test case, an output box): a clear step up, with an edge; the
      fields in it go back down to the panel's colour, so they read as set into it. */
   --card: #26272c;
@@ -48,7 +49,7 @@
 }
 
 :root[data-theme="light"],
-:root[data-editor-theme="light"] :is(.editor-area, .diff-view),
+:root[data-editor-theme="light"] .editor-area,
 .terminal[data-theme="light"] {
   color-scheme: light;
   --canvas: #e2e2de;
@@ -58,6 +59,7 @@
   --control: #ebebe7; /* white on white wouldn't show */
   --chip: #ffffff;
   --hover: rgba(0, 0, 0, 0.075);
+  --grip: #aeaeaa;
   --press: rgba(0, 0, 0, 0.12);
   --select: color-mix(in oklab, var(--accent) 30%, transparent);
   --line: rgba(0, 0, 0, 0.11);
@@ -81,7 +83,7 @@
   --accent-fg: color-mix(in oklab, var(--accent) 80%, black);
 }
 
-:root[data-editor-theme] :is(.editor-area, .diff-view) {
+:root[data-editor-theme] .editor-area {
   --surface: var(--editor-bg);
   --surface-2: color-mix(in srgb, var(--editor-fg) 5%, var(--editor-bg));
   --raised: color-mix(in srgb, var(--editor-fg) 8%, var(--editor-bg));

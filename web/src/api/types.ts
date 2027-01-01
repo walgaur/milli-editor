@@ -162,6 +162,8 @@ export interface State {
   openFiles: Record<string, OpenFiles> | null;
   /** Absolute file path → language id. */
   languageOverrides: Record<string, string>;
+  /** Where every panel is (JSON, dock/saved.ts). '' until it's first saved: then the fields below say it. */
+  layout: string;
   explorerWidth: number;
   /** Files hidden (Ctrl+B). */
   explorerHidden: boolean;
@@ -311,6 +313,8 @@ export type IOMode = 'io' | 'console';
 export interface OpenFiles {
   files: OpenFile[];
   active: string;
+  /** Which pane shows which of them (JSON, state/dock.ts). Without it: all in one. */
+  panes?: string;
 }
 
 /** An open file, with the test case picked in it (its position). Its STDIN text is kept on its own. */
@@ -341,6 +345,7 @@ export interface StatePatch {
   expandedFolders?: Record<string, string[]>;
   /** Replaces what's open in each folder given (no files removes it). */
   openFiles?: Record<string, OpenFiles>;
+  layout?: string;
   explorerWidth?: number;
   explorerHidden?: boolean;
   ioPanelWidth?: number;

@@ -217,6 +217,9 @@ func cleanOpen(open api.OpenFiles) api.OpenFiles {
 			kept.Active = f.Path
 		}
 	}
+	if validLayout(open.Panes) {
+		kept.Panes = open.Panes
+	}
 	return kept
 }
 

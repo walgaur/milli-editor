@@ -1,0 +1,452 @@
+/* Panes: their cards, the rows of tabs (files and panels) on top, folded ones, and the gaps
+   between them, which are dragged. Where each one is comes from dock/view.ts; the widths of
+   tabs here are what dock/row.ts counts with. */
+
+.dock {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* (No transform, filter, clip-path or contain on a pane: Monaco's menus would be cut off at it.) */
+.pane {
+  position: absolute;
+}
+
+.pane.editor-area {
+  background: var(--editor-bg);
+}
+
+.pane-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* What's in front in the pane fills it. */
+.pane-body > * {
+  flex: 1;
+  min-height: 0;
+  outline: none;
+}
+
+/* ---------- The row ---------- */
+
+.pane-row {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: calc(36px + var(--ui-grow));
+  padding: 0 4px;
+  user-select: none;
+}
+
+.tab-list {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: none; /* the wheel moves it, and the tab in front is kept in view */
+}
+
+.pane-gap {
+  flex: 1;
+  align-self: stretch;
+}
+
+.pane-buttons {
+  flex: none;
+}
+
+.pane-row .icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+
+/* Fold and Maximize: on hover, in room that's always theirs. */
+.pane-tools {
+  display: flex;
+  flex: none;
+  opacity: 0;
+}
+
+.pane:hover > .pane-row > .pane-tools,
+.pane-tools:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .pane-tools {
+    opacity: 1;
+  }
+}
+
+/* ---------- Tabs ---------- */
+
+.tab,
+.panel-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: calc(28px + var(--ui-grow));
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  cursor: pointer;
+  outline-offset: -2px;
+}
+
+.tab:hover,
+.panel-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tab.front,
+.panel-tab.front {
+  color: var(--text);
+}
+
+/* A file in front has a line under its name: the accent for the one that Run runs. */
+.tab.front::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.tab.front.active::after {
+  background: var(--accent);
+}
+
+/* A panel in front that shares its row is a pill, a little stronger where the keyboard is. */
+.panel-tab.front {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.pane.focused .panel-tab.front {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+
+/* Alone in its pane, it's a heading. */
+.pane .pane-row.alone .panel-tab.front,
+.files-drawer .panel-tab {
+  padding-left: 10px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: default;
+}
+
+.pane-row.alone .panel-tab > .icon {
+  display: none;
+}
+
+.panel-tab {
+  gap: 7px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.panel-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.panel-dot.ok {
+  background: var(--ok);
+}
+
+.panel-dot.error {
+  background: var(--bad);
+}
+
+.tab {
+  gap: 7px;
+  max-width: 220px;
+  padding: 0 4px 0 10px;
+}
+
+.tab-name,
+.tab-dir {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-dir {
+  flex: 0 1 auto;
+  min-width: 2ch;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+
+.tab-dot,
+.tab-close {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.tab:hover .tab-close,
+.tab.front .tab-close,
+.tab-close:focus-visible {
+  opacity: 1;
+}
+
+.tab-close:hover {
+  background: var(--press);
+  color: var(--text);
+}
+
+/* Unsaved: a dot in place of the close button until hovered. */
+.tab-dot {
+  display: none;
+  place-items: center;
+}
+
+.tab-dot::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.tab.unsaved:not(:hover, :focus-within) .tab-dot {
+  display: grid;
+}
+
+.tab.unsaved:not(:hover, :focus-within) .tab-close {
+  display: none;
+}
+
+/* ---------- A row that runs out of room (dock/row.ts stepFor) ---------- */
+
+.tab-list[data-fit]:not([data-fit="0"]) > .tab:not(.front) {
+  padding-right: 10px;
+}
+
+/* The close button lies over the name's end, only while hovered. */
+.tab-list[data-fit]:not([data-fit="0"]) > .tab:not(.front) .tab-close {
+  position: absolute;
+  right: 4px;
+  background: var(--surface-2);
+}
+
+.tab-list[data-fit]:not([data-fit="0"]) > .tab:not(.front, :hover) .tab-close {
+  visibility: hidden;
+}
+
+.tab-list:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) > .panel-tab > .icon {
+  display: none;
+}
+
+.tab-list:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) > .tab:not(.front) {
+  max-width: 72px;
+}
+
+.tab-list:is([data-fit="4"], [data-fit="5"]) > .panel-tab:not(.front) > .icon {
+  display: block;
+}
+
+.tab-list:is([data-fit="4"], [data-fit="5"]) > .panel-tab:not(.front) > :not(.icon) {
+  display: none;
+}
+
+.tab-list[data-fit="5"] > .tab:not(.front) > :not(.file-icon, .tab-running) {
+  display: none;
+}
+
+/* ---------- Naming a file ---------- */
+
+.tab-new {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.tab-add {
+  margin: 0 2px;
+}
+
+.tab-input-wrap {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+}
+
+.tab-name-input {
+  width: 130px;
+  min-width: 0;
+  height: calc(26px + var(--ui-grow));
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  outline: none;
+  user-select: text;
+}
+
+.tab-rename-input {
+  cursor: text;
+}
+
+.tab-name-input.invalid {
+  border-color: var(--bad);
+}
+
+.tab-input-wrap[data-error]:not([data-error=""])::after {
+  content: attr(data-error);
+  margin-left: 8px;
+  color: var(--bad);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+/* ---------- Folded ---------- */
+
+/* Below or above its neighbour only the row is left; beside it, the names stand upright. */
+.pane[data-folded="upright"] > .pane-row {
+  flex: 1;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  padding: 4px 0;
+}
+
+.pane[data-folded="upright"] .tab-list {
+  flex: 0 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: auto;
+  overflow: hidden auto;
+}
+
+.pane[data-folded="upright"] :is(.tab, .panel-tab) {
+  width: calc(28px + var(--ui-grow));
+  height: auto;
+  min-height: 34px;
+  max-height: 180px;
+  padding: 10px 0;
+  writing-mode: vertical-rl;
+}
+
+.pane:not([data-folded=""]) :is(.tab-close, .tab-dot, .tab-dir) {
+  display: none;
+}
+
+/* Which one was in front isn't shown: none is open. */
+.pane:not([data-folded=""]) .tab.front::after {
+  display: none;
+}
+
+.pane:not([data-folded=""]) .panel-tab.front:not(:hover) {
+  background: none;
+  color: var(--muted);
+}
+
+.pane[data-folded="upright"] .pane-tools .icon {
+  transform: scaleX(-1);
+}
+
+/* ---------- The gaps ---------- */
+
+.divider {
+  position: absolute;
+  z-index: var(--z-handle);
+  outline: none;
+  touch-action: none;
+}
+
+.divider[data-dir="row"] {
+  cursor: col-resize;
+}
+
+.divider[data-dir="col"] {
+  cursor: row-resize;
+}
+
+/* A short grip at rest; the whole edge lights up under the pointer. */
+.divider::before,
+.divider::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 2px;
+}
+
+.divider[data-dir="row"]::before {
+  width: 3px;
+  height: 32px;
+  background: var(--grip);
+}
+
+.divider[data-dir="col"]::before {
+  width: 32px;
+  height: 3px;
+  background: var(--grip);
+}
+
+.divider::after {
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.divider[data-dir="row"]::after {
+  width: 3px;
+}
+
+.divider[data-dir="col"]::after {
+  height: 3px;
+}
+
+.divider:hover::after {
+  opacity: 1;
+  transition-delay: 60ms;
+}
+
+.divider:is(.active, :focus-visible)::after {
+  opacity: 1;
+}
+
+/* ---------- Files as a drawer (phones) ---------- */
+
+.files-drawer {
+  position: absolute;
+  z-index: var(--z-drawer);
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: min(280px, 80vw);
+  box-shadow: var(--shadow-pop);
+  animation: drawer-in var(--dur-slow) var(--ease);
+}

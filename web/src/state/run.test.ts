@@ -3,21 +3,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Language, MAX_TEST_CASES, type RunEvent, type RunResult } from '../api/types';
 import type { FakeServer } from '../testing/fakeServer';
+import { noFiles } from '../testing/noFiles';
 
 const server = vi.hoisted(() => ({ fake: undefined as unknown as FakeServer }));
-/** What's on screen (null: what the layout says). */
-const screen = vi.hoisted(() => ({ panels: null as string[] | null }));
-vi.mock('./panels', async (importOriginal) => {
-  const real = await importOriginal<typeof import('./panels')>();
-  return { visiblePanels: () => (screen.panels ? new Set(screen.panels) : real.visiblePanels()) };
-});
 vi.mock('../api/client', async (importOriginal) => {
   const { FakeServer } = await import('../testing/fakeServer');
   server.fake = new FakeServer();
   return server.fake.client(await importOriginal<typeof import('../api/client')>());
 });
 
-const { runningPath, runOf, setLayout, store } = await import('./appState');
+const { runningPath, runOf, store } = await import('./appState');
+const { placePanel, showTab } = await import('./dock');
 const { setEditedContent } = await import('./documents');
 const { runActive, runOneCase, sendInput, stopRun, toggleRun } = await import('./run');
 const { dispatchRunEvent, localResult } = await import('./runEvents');
@@ -54,7 +50,6 @@ const note = () => store.get().toasts.at(-1);
 
 beforeEach(async () => {
   for (const path of Object.keys(store.get().runs)) stopRun(path);
-  screen.panels = null;
   resetCases();
   server.fake.runs = [];
   server.fake.files = new Map([
@@ -63,8 +58,7 @@ beforeEach(async () => {
     ['notes', 'text'],
   ]);
   server.fake.cases = new Map();
-  store.set({ workspace: ws, languages: [python], files: [], activePath: null, runs: {}, toasts: [] });
-  setLayout({ ioMode: 'io', testCases: false });
+  store.set({ workspace: ws, languages: [python], ...noFiles(), runs: {}, toasts: [] });
   for (const path of ['a.py', 'b.py']) {
     setStdin(path, '');
     await openFile(path);
@@ -211,7 +205,7 @@ describe('while it runs', () => {
 
 describe('what a run is given', () => {
   it('Console keeps its input open for what is typed', async () => {
-    setLayout({ ioMode: 'console' });
+    showTab(':console');
     setStdin('a.py', 'not this');
     await start('a.py');
     expect(requests()[0]).toMatchObject({ interactive: true, stdin: '' });
@@ -224,7 +218,7 @@ describe('what a run is given', () => {
   it('Tests gives it every case, and each result to its case', async () => {
     const cases = ['one', 'two', 'three'].map((input, i) => ({ id: `${i}`, input, expected: '' }));
     server.fake.cases.set('a.py', cases);
-    setLayout({ testCases: true });
+    showTab(':tests');
     await start('a.py');
     expect(requests()[0]).toMatchObject({ cases: ['one', 'two', 'three'], stdin: '' });
     send({ type: 'caseStart', case: 1 });
@@ -266,7 +260,8 @@ describe('Input and the cases in one run', () => {
   const shownInInput = () => outputOf('a.py', 'input').last?.result;
   const result = (status: RunResult['status']) => localResult(status, '');
   beforeEach(() => {
-    screen.panels = ['input', 'tests'];
+    placePanel(':tests', 'bottom');
+    showTab(':input');
     given(inputs);
     setStdin('a.py', '5 6');
   });
@@ -347,7 +342,7 @@ describe('the case shown after a run of them all', () => {
       'a.py',
       results.map((_, i) => ({ id: `${i}`, input: `${i}`, expected: '' })),
     );
-    setLayout({ testCases: true });
+    showTab(':tests');
     await ensureCases('a.py');
     selectCase('a.py', fileCases('a.py')?.cases[pick].id ?? '');
     await start('a.py');
@@ -370,13 +365,13 @@ describe('the case shown after a run of them all', () => {
 
 describe('a run that waits for its cases', () => {
   it("doesn't start beside the one another file started meanwhile", async () => {
-    setLayout({ testCases: true });
+    showTab(':tests');
     const release = server.fake.hold('getTestCases');
     await start('a.py');
-    setLayout({ ioMode: 'console' });
+    showTab(':console');
     await start('b.py');
     expect(requests().map((r) => r.path)).toEqual(['b.py']);
-    setLayout({ ioMode: 'io' });
+    showTab(':tests');
     release();
     await tick();
     expect(requests().map((r) => r.path)).toEqual(['b.py']);
@@ -393,7 +388,7 @@ it("a stopped run that hadn't started doesn't clear the next one's cases", async
     'a.py',
     ['one', 'two'].map((input, i) => ({ id: `${i}`, input, expected: '' })),
   );
-  setLayout({ testCases: true });
+  showTab(':tests');
   const release = server.fake.hold('startRun');
   await start('a.py');
   stopRun('a.py');

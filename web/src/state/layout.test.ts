@@ -18,7 +18,6 @@ const { applyServerState, flushLayout, resizeLayout } = await import('./layout')
 function changed(value: unknown): unknown {
   if (typeof value === 'boolean') return !value;
   if (typeof value === 'number') return value + 7;
-  if (typeof value === 'string') return 'console'; // the run panel's tab, the only text
   return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, changed(v)]));
 }
 

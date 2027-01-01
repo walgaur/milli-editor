@@ -2,6 +2,7 @@
 // disk, and neither side's text is ever lost without a question.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeServer } from '../testing/fakeServer';
+import { noFiles } from '../testing/noFiles';
 
 const server = vi.hoisted(() => ({ fake: undefined as unknown as FakeServer }));
 vi.mock('../api/client', async (importOriginal) => {
@@ -20,7 +21,7 @@ const disk = () => server.fake.files.get(path);
 const edit = (text: string) => setEditedContent(path, text);
 
 beforeEach(async () => {
-  store.set({ files: [], activePath: null });
+  store.set(noFiles());
   server.fake.files = new Map([[path, 'v1']]);
   await openFile(path);
 });
@@ -100,7 +101,7 @@ it('a deleted file is made again by Save', async () => {
 
 describe('line endings', () => {
   const start = async (content: string) => {
-    store.set({ files: [], activePath: null });
+    store.set(noFiles());
     server.fake.files.set(path, content);
     await openFile(path);
   };
@@ -146,7 +147,7 @@ describe('line endings', () => {
 
 describe('indentation', () => {
   const start = async (content: string) => {
-    store.set({ files: [], activePath: null });
+    store.set(noFiles());
     server.fake.files.set(path, content);
     await openFile(path);
   };

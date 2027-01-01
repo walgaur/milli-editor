@@ -2,6 +2,7 @@
 // new folder is open), and nothing of the old folder is saved into the new one.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeServer } from '../testing/fakeServer';
+import { noFiles } from '../testing/noFiles';
 
 const server = vi.hoisted(() => ({ fake: undefined as unknown as FakeServer }));
 vi.mock('../api/client', async (importOriginal) => {
@@ -57,7 +58,7 @@ beforeEach(async () => {
   server.fake.folders = new Map([['/new', other]]);
   server.fake.stdin = new Map();
   server.fake.cases = new Map([['c.py', [{ id: '1', input: 'one', expected: '' }]]]);
-  store.set({ workspace: ws, files: [], activePath: null, openFiles: {}, toasts: [] });
+  store.set({ workspace: ws, ...noFiles(), openFiles: {}, toasts: [] });
   await restoreOpenFiles(ws);
   for (const n of names) await openFile(n);
   setStdin('a.py', '5 6 7');

@@ -1,5 +1,17 @@
 import { expect, test } from './fixtures';
-import { closeTab, currentTab, currentTabName, openFile, sel, statusItem, topButton, topbarOverflows } from './helpers';
+import {
+  closeTab,
+  currentTab,
+  currentTabName,
+  dividerLeftOf,
+  openFile,
+  panel,
+  panelPane,
+  sel,
+  statusItem,
+  topButton,
+  topbarOverflows,
+} from './helpers';
 
 test('opens a file from the tree and runs it', { tag: '@quick' }, async ({ app, workspace }) => {
   workspace.put('hello.py', 'print("hello from milli")\n');
@@ -8,7 +20,7 @@ test('opens a file from the tree and runs it', { tag: '@quick' }, async ({ app, 
   // Run once the file is open (on a cold start the editor takes a moment to load).
   await expect(currentTabName(app)).toHaveText('hello.py');
   await app.keyboard.press('Control+Enter');
-  await expect(app.locator('.iopanel')).toContainText('hello from milli');
+  await expect(panelPane(app, 'input')).toContainText('hello from milli');
 });
 
 test('Start: pick a language, and a ready-to-run file opens', { tag: '@quick' }, async ({ app: page, workspace }) => {
@@ -17,7 +29,7 @@ test('Start: pick a language, and a ready-to-run file opens', { tag: '@quick' },
   await expect(currentTabName(page)).toHaveText('scratch.py');
   expect(workspace.read('scratch.py')).toBe('print("Hello")\n');
   await page.keyboard.press('Control+Enter');
-  await expect(page.locator('.iopanel')).toContainText('Hello');
+  await expect(panelPane(page, 'input')).toContainText('Hello');
 
   // Another one gets the next name.
   await closeTab(page);
@@ -53,38 +65,40 @@ test('Ctrl+K: files, actions and settings in one search', async ({ app: page, wo
 test('narrow windows: the run panel goes below; on a phone, Files is a drawer', async ({ app: page, workspace }) => {
   workspace.put('n.py', 'print(1)\n');
   await page.reload();
-  await page.setViewportSize({ width: 760, height: 760 });
+  await page.setViewportSize({ width: 740, height: 760 });
   const editor = await page.locator('.editor-area').boundingBox();
-  const panel = await page.locator('.iopanel').boundingBox();
+  const panel = await panelPane(page, 'input').boundingBox();
   expect(panel?.y ?? 0).toBeGreaterThan((editor?.y ?? 0) + (editor?.height ?? 0) - 1);
   expect(editor?.width ?? 0).toBeGreaterThan(400);
 
   await page.setViewportSize({ width: 400, height: 760 });
-  await expect(page.locator('.explorer')).toBeHidden();
+  await expect(page.locator(sel.files)).toBeHidden();
   expect(await topbarOverflows(page)).toBe(false);
   await topButton(page, 'Files').click();
-  await expect(page.locator('.explorer')).toBeVisible();
+  await expect(page.locator(sel.files)).toBeVisible();
   await page.locator('.tree-name', { hasText: /^n\.py$/ }).click();
   await expect(currentTabName(page)).toHaveText('n.py');
-  await expect(page.locator('.explorer')).toBeHidden();
+  await expect(page.locator(sel.files)).toBeHidden();
 
   // Back on a wide window, Files is still where it was.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.locator('.explorer')).toBeVisible();
+  await expect(page.locator(sel.files)).toBeVisible();
 });
 
-test('the run panel keeps its gap from the editor, open or folded to a rail', async ({ app: page }) => {
+test('the run panel keeps its gap from the editor, open or folded', async ({ app: page }) => {
+  const run = panelPane(page, 'input');
   const gap = async () => {
-    const center = await page.locator('.center').boundingBox();
-    const panel = await page.locator('.iopanel').boundingBox();
-    return Math.round(panel!.x - (center!.x + center!.width));
+    const code = await page.locator(sel.editorArea).boundingBox();
+    const panel = await run.boundingBox();
+    return Math.round(panel!.x - (code!.x + code!.width));
   };
   expect(await gap()).toBe(8);
-  await page.locator('.io-hide-panel').click();
-  await expect(page.locator('.io-rail')).toBeVisible();
+  await run.hover();
+  await run.getByRole('button', { name: 'Fold' }).click();
+  await expect(run).toHaveAttribute('data-folded', 'upright');
   expect(await gap()).toBe(8);
-  await page.locator('.io-rail').click();
-  await expect(page.locator('.io-rail')).toBeHidden();
+  await panel(page, 'input');
+  await expect(run).toHaveAttribute('data-folded', '');
   expect(await gap()).toBe(8);
 });
 
@@ -95,9 +109,9 @@ for (const mode of ['panel', 'dropdown'] as const) {
     });
     const page = await launch();
     await page.setViewportSize({ width: 1400, height: 800 });
-    const width = async () => Math.round((await page.locator('.iopanel').boundingBox())!.width);
+    const width = async () => Math.round((await panelPane(page, 'input').boundingBox())!.width);
     const drag = async (dx: number) => {
-      const b = (await page.locator('.main > .resize-handle.resize-x').last().boundingBox())!;
+      const b = (await (await dividerLeftOf(page, panelPane(page, 'input'))).boundingBox())!;
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
       await page.mouse.down();
       await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2, { steps: 8 });
@@ -108,9 +122,9 @@ for (const mode of ['panel', 'dropdown'] as const) {
     await expect.poll(width).toBe(start + 120);
     await drag(80);
     await expect.poll(width).toBe(start + 40);
-    // As wide as it goes, the editor keeps its room.
-    await drag(-2000);
-    await expect.poll(async () => (await page.locator('.center').boundingBox())!.width).toBeGreaterThanOrEqual(320);
+    // As wide as it goes, the editor keeps its room (pushed much further, it folds: dock.spec.ts).
+    await drag(-450);
+    await expect.poll(async () => (await page.locator(sel.editorArea).boundingBox())!.width).toBeGreaterThanOrEqual(320);
     expect(await width()).toBeGreaterThan(start + 40);
   });
 }

@@ -5,6 +5,7 @@ import { isMac } from '../util/dom';
 import { isLineAction, textareaLineAction } from '../util/textareaLines';
 import { store } from './appState';
 import { isInBoard, toggleBoard } from './board';
+import { maximizePane, splitCurrent } from './dock';
 import { isInEditor, runEditorAction } from './editorBridge';
 import { updateSettings } from './settings';
 import { defaultSettings, defaultTerminal, FONT_SIZE_MAX, FONT_SIZE_MIN } from './settingsDefaults';
@@ -44,14 +45,16 @@ export type AppActionId =
   | 'toggleTerminal'
   | 'newTerminal'
   | 'splitTerminal'
-  | 'toggleBoard';
+  | 'toggleBoard'
+  | 'splitEditor'
+  | 'maximizePane';
 
 export type ActionId = AppActionId | EditorActionId;
 
 export interface ActionDef {
   id: ActionId;
   label: string;
-  group: 'General' | 'Terminal' | 'Editing' | 'Multiple cursors' | 'Search';
+  group: 'General' | 'Layout' | 'Terminal' | 'Editing' | 'Multiple cursors' | 'Search';
   scope: 'app' | 'editor';
   /** Default combo ("" = unbound by default). "Mod" is Ctrl, or Cmd on macOS. */
   defaultKey: string;
@@ -75,6 +78,8 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'newTerminal', label: 'New terminal tab', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+`' },
   { id: 'splitTerminal', label: 'Split the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+5' },
   { id: 'toggleBoard', label: 'Show or hide the board', group: 'General', scope: 'app', defaultKey: 'Alt+Shift+B' },
+  { id: 'splitEditor', label: 'Split the editor: the same file beside itself', group: 'Layout', scope: 'app', defaultKey: 'Mod+\\' },
+  { id: 'maximizePane', label: 'Maximize the pane, or bring the rest back', group: 'Layout', scope: 'app', defaultKey: 'Mod+Shift+M' },
   { id: 'moveLineUp', label: 'Move line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowUp' },
   { id: 'moveLineDown', label: 'Move line down', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowDown' },
   { id: 'copyLineUp', label: 'Copy line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+Shift+ArrowUp' },
@@ -339,6 +344,8 @@ export function installKeybindings(app: AppActionHandlers): void {
     newTerminal: () => void newTab(),
     splitTerminal: () => void splitPane('row'),
     toggleBoard: () => toggleBoard(),
+    splitEditor: splitCurrent,
+    maximizePane: () => maximizePane(),
   };
 
   window.addEventListener(
@@ -425,6 +432,7 @@ const TERMINAL_KEYS = new Set<ActionId>([
   'toggleTimer',
   'run',
   'compileRun',
+  'maximizePane',
 ]);
 
 /** App actions that work while the board has focus (the rest of the keys go to Excalidraw). */
@@ -438,6 +446,7 @@ const BOARD_KEYS = new Set<ActionId>([
   'openSettings',
   'toggleTimer',
   'toggleTerminal',
+  'maximizePane',
 ]);
 
 /** Changes the terminal's own font size by `delta` (0 = reset); the editor's stays as it is. */

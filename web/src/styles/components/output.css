@@ -2,8 +2,11 @@
    live console. */
 
 .run-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--fs-sm);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .run-status.ok {

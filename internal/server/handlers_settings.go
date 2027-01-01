@@ -64,8 +64,7 @@ func terminalsTurnedOff(before, after api.TerminalSettings) bool {
 func (s *Server) getState(*http.Request) (api.State, error) { return s.cfg.Settings.State() }
 
 func (s *Server) patchState(_ *http.Request, in api.StatePatch) (int, any, error) {
-	st, err := s.cfg.Settings.PatchState(in)
-	return http.StatusOK, st, err
+	return http.StatusNoContent, nil, s.cfg.Settings.PatchState(in)
 }
 
 func (s *Server) getStdin(r *http.Request) (api.StdinTexts, error) {

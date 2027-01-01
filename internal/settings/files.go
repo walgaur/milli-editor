@@ -191,7 +191,7 @@ func (s *Store) statFile(name string) (stamp, bool) {
 // formats are the format numbers of the files that carry one (tomldoc): what this Milli
 // writes. Bump one for any key added, renamed or changed in type (TestFormatKeys says so).
 // (A folder's file, folders/<hash>.toml, is under foldersDir.)
-var formats = map[string]int{settingsFile: 1, stateFile: 3, foldersDir: 1}
+var formats = map[string]int{settingsFile: 1, stateFile: 4, foldersDir: 2}
 
 // migrations upgrade a file by one format each.
 var migrations = map[string][]tomldoc.Migration{
@@ -201,6 +201,12 @@ var migrations = map[string][]tomldoc.Migration{
 		func(map[string]any) {},
 		// 2 → 3: one timer, a stopwatch or a countdown, became a stopwatch and a timer.
 		splitTimer,
+		// 3 → 4: the layout was added.
+		func(map[string]any) {},
+	},
+	foldersDir: {
+		// 1 → 2: which pane shows which file was added.
+		func(map[string]any) {},
 	},
 }
 
@@ -222,12 +228,13 @@ func splitTimer(keys map[string]any) {
 	}
 }
 
-// formatOf is the format a file is written at (0: none).
-func formatOf(name string) int {
+// kindOf is the name a file goes by in formats, migrations and headers: a folder's file
+// goes by foldersDir.
+func kindOf(name string) string {
 	if filepath.Dir(name) == foldersDir {
-		return formats[foldersDir]
+		return foldersDir
 	}
-	return formats[name]
+	return name
 }
 
 // decode parses TOML over v. A mistake is reported with the file, line and column.
@@ -240,9 +247,9 @@ func (s *Store) decode(name string, data []byte, v any) error {
 func (s *Store) readDoc(name string, v any) (tomldoc.Doc, error) {
 	data, _, exists, err := s.readFile(name)
 	if err != nil || !exists {
-		return tomldoc.Doc{Format: formatOf(name)}, err
+		return tomldoc.Doc{Format: formats[kindOf(name)]}, err
 	}
-	doc, err := tomldoc.Read(data, v, migrations[name])
+	doc, err := tomldoc.Read(data, v, migrations[kindOf(name)])
 	return doc, s.decodeError(name, data, err)
 }
 
@@ -296,12 +303,8 @@ func (s *Store) write(name string, v any) ([]byte, stamp, error) {
 	if err != nil {
 		return nil, stamp{}, fmt.Errorf("encode %s: %w", name, err)
 	}
-	header := headers[name]
-	if filepath.Dir(name) == foldersDir {
-		header = headers[foldersDir]
-	}
-	header += "\n"
-	if n := formatOf(name); n > 0 {
+	header := headers[kindOf(name)] + "\n"
+	if n := formats[kindOf(name)]; n > 0 {
 		header += tomldoc.FormatLine(n) + "\n"
 	}
 	data = append([]byte(header), data...)

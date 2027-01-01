@@ -71,27 +71,25 @@ const ACTION_IDS: Record<EditorActionId, string> = {
 
 let uriSeq = 0;
 
-/**
- * Bracket-pair colorization is on in VS Code by default; in Monaco it's a per-model option
- * (the editor option doesn't reach models).
- */
-function applyBracketColors(model: monaco.editor.ITextModel): void {
-  model.updateOptions({ bracketColorizationOptions: { enabled: true, independentColorPoolPerBracketType: false } });
-}
-
 class MonacoSession implements EditorSession {
   readonly model: monaco.editor.ITextModel;
   readonly places = new Set<MonacoPlace>();
-  private readonly subscription: monaco.IDisposable;
+  private readonly subscriptions: monaco.IDisposable[];
 
-  constructor(content: string, languageId: string, indentation: Indentation, onChange: () => void) {
+  constructor(
+    content: string,
+    languageId: string,
+    private indentation: Indentation,
+    onChange: () => void,
+  ) {
     // Opaque unique URIs: renames never collide with existing models.
     const uri = monaco.Uri.from({ scheme: 'milli', path: `/${++uriSeq}` });
     this.model = monaco.editor.createModel(content, languageId, uri);
     this.model.setEOL(monaco.editor.EndOfLineSequence.LF); // a single line would get the browser's system's
-    applyBracketColors(this.model);
-    this.setIndentation(indentation);
-    this.subscription = this.model.onDidChangeContent(onChange);
+    this.applyOptions();
+    // Monaco gives every model its defaults again when one of its settings changes (a new view
+    // can do that), and Tab would put in four spaces whatever the file has.
+    this.subscriptions = [this.model.onDidChangeContent(onChange), this.model.onDidChangeOptions(() => this.applyOptions())];
   }
 
   getValue(): string {
@@ -111,8 +109,20 @@ class MonacoSession implements EditorSession {
     monaco.editor.setModelLanguage(this.model, languageId);
   }
 
-  setIndentation({ tabs, size }: Indentation): void {
-    this.model.updateOptions({ insertSpaces: !tabs, tabSize: size, indentSize: size });
+  setIndentation(indentation: Indentation): void {
+    this.indentation = indentation;
+    this.applyOptions();
+  }
+
+  /** (Bracket colours are an option of the model too: on, as in VS Code.) */
+  private applyOptions(): void {
+    const { tabs, size } = this.indentation;
+    this.model.updateOptions({
+      insertSpaces: !tabs,
+      tabSize: size,
+      indentSize: size,
+      bracketColorizationOptions: { enabled: true, independentColorPoolPerBracketType: false },
+    });
   }
 
   place(from?: EditorPlace): EditorPlace {
@@ -121,7 +131,7 @@ class MonacoSession implements EditorSession {
 
   dispose(): void {
     for (const place of this.places) place.dispose();
-    this.subscription.dispose();
+    for (const s of this.subscriptions) s.dispose();
     this.model.dispose();
   }
 }

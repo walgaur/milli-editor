@@ -11,12 +11,13 @@ import (
 // Milli started later. A field is named in several places (StatePatch, PatchState,
 // patchesGlobal, State); one forgotten there is lost without a word.
 func TestEveryStateFieldIsKept(t *testing.T) {
-	yes, width, console := true, 321, "console"
+	yes, width, console, layout := true, 321, "console", `{"v":1}`
 	samples := api.StatePatch{
 		LanguageOverrides: map[string]string{"/a/x.txt": "cpp"},
 		RecentFiles:       map[string][]string{"/a": {"x.c"}},
 		ExpandedFolders:   map[string][]string{"/a": {"src"}},
-		OpenFiles:         map[string]api.OpenFiles{"/a": {Files: []api.OpenFile{{Path: "x.c", Case: 2}}, Active: "x.c"}},
+		OpenFiles:         map[string]api.OpenFiles{"/a": {Files: []api.OpenFile{{Path: "x.c", Case: 2}}, Active: "x.c", Panes: `{"small":[]}`}},
+		Layout:            &layout,
 		ExplorerWidth:     &width,
 		ExplorerHidden:    &yes,
 		IOPanelWidth:      &width,
@@ -50,7 +51,7 @@ func TestEveryStateFieldIsKept(t *testing.T) {
 			}
 			var patch api.StatePatch
 			reflect.ValueOf(&patch).Elem().Field(i).Set(sample)
-			if _, err := st.PatchState(patch); err != nil {
+			if err := st.PatchState(patch); err != nil {
 				t.Fatal(err)
 			}
 			later, err := NewStore(st.Dir(), st.StateDir(), testLangs)

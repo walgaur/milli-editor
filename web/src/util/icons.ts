@@ -39,15 +39,17 @@ export const ICONS = {
     '<path d="M12.5 6.5V6A1.5 1.5 0 0 0 11 4.5H7.6L6.4 3a1.5 1.5 0 0 0-1.1-.5H3A1.5 1.5 0 0 0 1.5 4v7"/><path d="M1.5 11l1.6-3.6a1.5 1.5 0 0 1 1.4-.9h8.2a1 1 0 0 1 .9 1.4l-1.5 3.7a1.5 1.5 0 0 1-1.4.9H3A1.5 1.5 0 0 1 1.5 11z"/>',
   up: '<path d="M7.5 12.5v-9M4 7l3.5-3.5L11 7"/>',
 
-  // The run panel: Console (a prompt), Input (a field with its cursor), Test cases (a flask).
+  // The panels: Console (a prompt), Input (a field with its cursor), Tests (a flask) …
   prompt: '<path d="M2.5 4l3.5 3.5L2.5 11M7.5 11.5h5"/>',
   stdin: '<rect x="1.5" y="3.5" width="12" height="8" rx="2.5"/><path d="M4.5 6v3"/>',
   tests:
     '<path d="M4.5 1.5h6M5.5 1.5v3.9c0 .3-.1.6-.2.8l-3 5.2a1.4 1.4 0 0 0 1.2 2.1h8a1.4 1.4 0 0 0 1.2-2.1l-3-5.2a1.5 1.5 0 0 1-.2-.8V1.5M4 9.5h7"/>',
-  panelHide: '<path d="M4 4.5l3 3-3 3M8 4.5l3 3-3 3"/>',
-  panelShow: '<path d="M7 4.5l-3 3 3 3M11 4.5l-3 3 3 3"/>',
+  stdout: '<path d="M2.5 3.5h10M2.5 7.5h10M2.5 11.5h5"/>',
+  result: '<circle cx="7.5" cy="7.5" r="6"/><path d="M4.9 7.7l1.8 1.8 3.4-3.7"/>',
+  changes: '<path d="M7.5 2.5v6M4.5 5.5h6M4.5 11.5h6"/>',
 
-  // The terminal: side by side / stacked, maximise / restore, where it opens.
+  // Panes: fold, maximise / restore, side by side / stacked, and where one can be put.
+  fold: '<path d="M2.5 2.5v10M10.5 4.5l-3 3 3 3"/>',
   splitRight: `${box}<path d="M7.5 2.5v10"/>`,
   splitDown: `${box}<path d="M1.5 7.5h12"/>`,
   maximize:
@@ -55,7 +57,9 @@ export const ICONS = {
   restore:
     '<path d="M5.5 2.5V4A1.5 1.5 0 0 1 4 5.5H2.5M9.5 2.5V4A1.5 1.5 0 0 0 11 5.5h1.5M5.5 12.5V11A1.5 1.5 0 0 0 4 9.5H2.5M9.5 12.5V11A1.5 1.5 0 0 1 11 9.5h1.5"/>',
   dropdown: `${box}<path d="M4 2.5h7A2.5 2.5 0 0 1 13.5 5v1h-12V5A2.5 2.5 0 0 1 4 2.5z" ${filled}/><path d="M6 8.5L7.5 10 9 8.5"/>`,
-  dockBottom: `${box}<path d="M1.5 8h12v2a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 10z" ${filled}/>`,
+  plLeft: `${box}<path d="M4 2.5h2.5v10H4A2.5 2.5 0 0 1 1.5 10V5A2.5 2.5 0 0 1 4 2.5z" ${filled}/>`,
+  plRight: `${box}<path d="M8.5 2.5H11A2.5 2.5 0 0 1 13.5 5v5a2.5 2.5 0 0 1-2.5 2.5H8.5z" ${filled}/>`,
+  plBottom: `${box}<path d="M1.5 8h12v2a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 10z" ${filled}/>`,
 
   // Small marks.
   close: '<path d="M4 4l7 7M11 4l-7 7"/>',

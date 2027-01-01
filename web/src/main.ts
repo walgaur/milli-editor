@@ -4,12 +4,9 @@ import './theme/theme.css';
 import './styles/index.css';
 
 import { mountBoard } from './components/boardPanel';
-import { mountCodeEditor } from './components/codeEditor';
 import { toggleQuickSettings } from './components/commandBar/palette';
 import { installPrompts } from './components/confirmDialog';
-import { mountDiffView } from './components/diffView';
-import { mountExplorer } from './components/explorer';
-import { mountIOPanel } from './components/iopanel';
+import { mountFilesDrawer } from './components/filesDrawer';
 import { mountOpenFolderDialog } from './components/openFolderDialog';
 import { showOpenElsewhere } from './components/pageScreens';
 import { panelPart } from './components/panels';
@@ -18,13 +15,15 @@ import { mountRunAnnouncer } from './components/runAnnouncer';
 import { mountSettingsModal, openSettings } from './components/settings';
 import { showSignIn } from './components/signIn';
 import { mountStatusbar } from './components/statusbar';
-import { mountTabs } from './components/tabs';
 import { mountTerminal } from './components/terminalPanel';
 import { mountToast } from './components/toast';
 import { mountTopbar } from './components/topbar';
+import { mountDock } from './dock/view';
 import { activeRun, store } from './state/appState';
 import { saveActive } from './state/codeFiles';
+import { applyLocalDock } from './state/dock';
 import { installKeybindings, isShortcutLabel } from './state/keybindings';
+import { focusedPanel } from './state/panels';
 import { initReopen } from './state/reopen';
 import { runActive } from './state/run';
 import { startSession } from './state/session';
@@ -39,21 +38,9 @@ function buildShell(root: HTMLElement): void {
 
   const main = h('div', { class: 'main' });
   root.append(main);
-  mountExplorer(main, panelPart('files'));
-
-  // The middle column: the editor's card (with Show Changes beside it when open), and the
-  // terminal's card below.
-  const center = h('div', { class: 'center' });
-  const editorArea = h('div', { class: 'editor-area card' });
-  const editorRow = h('div', { class: 'editor-row' }, [editorArea]);
-  center.append(editorRow);
-  main.append(center);
-  mountTabs(editorArea);
-  mountCodeEditor(editorArea);
-  mountDiffView(editorArea);
-
-  mountIOPanel(main);
-  mountTerminal(main, center);
+  mountDock(main);
+  mountFilesDrawer(main);
+  mountTerminal(main);
   mountStatusbar(root);
   mountBoard(root, panelPart('board'));
   mountSettingsModal();
@@ -82,10 +69,10 @@ function bindGlobalShortcuts(): void {
     quickSettings: () => toggleQuickSettings('settings'),
     openSettings: () => openSettings(),
     run: () => {
-      if (!activeRun().running) void runActive();
+      if (!activeRun().running) void runActive({ only: focusedPanel() });
     },
     compileRun: () => {
-      if (!activeRun().running) void runActive({ rebuild: true });
+      if (!activeRun().running) void runActive({ rebuild: true, only: focusedPanel() });
     },
   });
 }
@@ -107,8 +94,9 @@ function applyTitle(): void {
 
 const root = document.getElementById('app');
 if (!root) throw new Error('#app element missing');
-// The browser's copy of the settings first, so the page doesn't flash the defaults.
+// The browser's copy of the settings and the layout first, so the page doesn't flash the defaults.
 applyLocalSettings();
+applyLocalDock();
 applyAppearance(store);
 installHints(isShortcutLabel);
 void startSession({

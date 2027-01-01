@@ -31,7 +31,7 @@ window.start = async (id, text) => {
   const factory = await loadEngine(id);
   await new Promise<void>((themed) => {
     const engine = factory({ settings, onThemeApplied: themed });
-    const session = engine.createSession(text, 'plaintext', { tabs: false, size: 4 }, () => window.two.changes++);
+    const session = engine.createSession(text, 'plaintext', { tabs: false, size: 2 }, () => window.two.changes++);
     const view = (host: 'a' | 'b'): EditorView =>
       engine.createView(document.getElementById(host)!, () => window.two && window.two.cursors++);
     const two: TwoViews = {

@@ -7,7 +7,6 @@
 import type { Settings } from '../../api/types';
 import { store } from '../../state/appState';
 import { refreshLanguages } from '../../state/languages';
-import { resizeLayout } from '../../state/layout';
 import { fieldOf, putSetting, settingAt } from '../../state/settingsDefaults';
 import type { NumberPath, SettingPath, TogglePath } from '../../state/settingsRules.gen';
 import type { SettingsTab } from './tabs';
@@ -172,15 +171,6 @@ export const SETTINGS = {
   }),
 
   // Running
-  testCases: other(null, {
-    // part of the layout, not the settings
-    tab: 'running',
-    label: 'Test cases',
-    hint: 'I/O tab: several inputs per file, each with its own output and an optional expected output to check it against. Same as the switch above the panel.',
-    keywords: 'leetcode expected output input stdin',
-    resetText: 'Test cases (off)',
-    afterReset: () => resizeLayout({ testCases: false }),
-  }),
   orphanCases: other(null, {
     tab: 'running',
     label: 'Test cases whose file is gone',

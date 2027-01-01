@@ -1,4 +1,4 @@
-format 1
+format 2
 expanded_folders []string
 folder string
 open table
@@ -6,5 +6,6 @@ open.active string
 open.files []table
 open.files.case int
 open.files.path string
+open.panes string
 recent_files []string
 stdin map[string]string

@@ -1,5 +1,5 @@
-// What's open is remembered for each folder (by the server): the files in their tabs, the
-// one shown, the test case picked in each, and each one's STDIN text (saved on its own as
+// What's open is remembered for each folder (by the server): the files, which pane shows which,
+// the current one, the test case picked in each, and each one's STDIN text (saved on its own as
 // it's typed, so a save stays small however many tabs are open). A reload, a restart or
 // coming back to the folder brings it back; run results don't come back.
 import * as api from '../api/client';
@@ -7,6 +7,7 @@ import type { OpenFile, OpenFiles, Workspace } from '../api/types';
 import { overTestLimit } from '../util/size';
 import { fileAt, showToast, store } from './appState';
 import { reopenFiles } from './codeFiles';
+import { holdDock, savePanes } from './dock';
 import { onStdinEdit, onStdinTaken, stdinOf, takeStdin } from './stdin';
 import { onCasesChange, pickCaseAt, pickedCaseAt } from './testcases';
 
@@ -33,7 +34,7 @@ function openNow(): OpenFiles {
       if (position > 0) saved.case = position;
       return saved;
     });
-  return { files, active: activePath && files.some((f) => f.path === activePath) ? activePath : '' };
+  return { files, active: activePath && files.some((f) => f.path === activePath) ? activePath : '', panes: savePanes() };
 }
 
 function current(): string | null {
@@ -100,10 +101,12 @@ export async function flushOpenFiles(): Promise<void> {
 export async function switchingFolders<T>(run: () => Promise<T>): Promise<T> {
   await flushOpenFiles();
   switching = true;
+  holdDock(true); // nor are they a change of the layout
   try {
     return await run();
   } finally {
     switching = false;
+    holdDock(false);
     scheduleSave();
   }
 }
@@ -125,12 +128,11 @@ export async function restoreOpenFiles(ws: Workspace): Promise<void> {
   );
   if (saved) for (const f of saved.files) if (f.case) pickCaseAt(f.path, f.case);
   await Promise.all([
-    saved
-      ? reopenFiles(
-          saved.files.map((f) => f.path),
-          saved.active || null,
-        ).catch(() => {})
-      : null,
+    reopenFiles(
+      (saved?.files ?? []).map((f) => f.path),
+      saved?.active || null,
+      saved?.panes,
+    ).catch(() => {}),
     stdin,
   ]);
   const now = store.get().workspace;
@@ -152,6 +154,7 @@ function stdinEdited(path: string): void {
 /** Saves what's open as it changes (call once). */
 export function initReopen(): void {
   store.select((s) => `${s.files.map((f) => `${f.path}|${f.status === 'error'}`).join('\n')}\u0000${s.activePath ?? ''}`, scheduleSave);
+  store.select((s) => s.dock.panes, scheduleSave);
   onCasesChange((change) => {
     if (change.kind === 'cases') scheduleSave();
   });

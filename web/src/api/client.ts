@@ -267,7 +267,7 @@ export function getState(): Promise<State> {
   return request('GET', '/state');
 }
 
-export function patchState(patch: StatePatch): Promise<State> {
+export function patchState(patch: StatePatch): Promise<void> {
   return request('PATCH', '/state', patch);
 }
 

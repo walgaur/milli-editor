@@ -18,7 +18,7 @@ test('the app font size changes the app, not the editor or the icons', async ({ 
 
   // The default, 13 px: the app as it has always been drawn.
   expect(await px(page, 'body', 'fontSize')).toBe(13);
-  expect(await px(page, '.tab', 'height')).toBe(32);
+  expect(await px(page, '.tab', 'height')).toBe(28);
   const editorSize = await px(page, '.monaco-editor .view-lines', 'fontSize');
   const iconSize = await px(page, '.top-btn svg', 'width');
 
@@ -31,7 +31,7 @@ test('the app font size changes the app, not the editor or the icons', async ({ 
   await page.keyboard.press('Escape');
 
   await expect.poll(() => px(page, 'body', 'fontSize')).toBe(18);
-  expect(await px(page, '.tab', 'height')).toBeGreaterThan(32); // tabs grow to hold the text
+  expect(await px(page, '.tab', 'height')).toBeGreaterThan(28); // tabs grow to hold the text
   expect(await px(page, '.monaco-editor .view-lines', 'fontSize')).toBe(editorSize);
   expect(await px(page, '.top-btn svg', 'width')).toBe(iconSize);
   expect((await api.call<{ editor: { uiFontSize: number } }>('GET', '/api/v1/settings')).editor.uiFontSize).toBe(18);

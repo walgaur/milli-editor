@@ -31,3 +31,8 @@ export function panelPart(id: PanelId): PartView {
   }
   return part;
 }
+
+/** A panel's content if it was made already. */
+export function madePart(id: PanelId): PartView | undefined {
+  return parts.get(id);
+}

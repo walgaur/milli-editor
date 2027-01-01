@@ -194,11 +194,6 @@ func TestTestCasesAPI(t *testing.T) {
 	if rec = do(t, s, req{method: "GET", path: "/api/v1/cases?path=../etc/passwd"}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("escape: %d", rec.Code)
 	}
-	// State remembers the test case mode.
-	rec = do(t, s, req{method: "PATCH", path: "/api/v1/state", body: `{"testCases":true}`})
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"testCases":true`) {
-		t.Fatalf("state: %d %s", rec.Code, rec.Body)
-	}
 }
 
 // GET /fs/file with the version the page has: 304 without the content when it's unchanged.

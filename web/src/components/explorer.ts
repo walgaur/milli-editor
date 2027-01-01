@@ -9,7 +9,7 @@ import { absolutePath, showToast, store } from '../state/appState';
 import { openFile } from '../state/codeFiles';
 import { canShowChanges, GIT_LABELS, gitCode, gitFolderChanged, gitStore } from '../state/git';
 import { effectiveLanguage } from '../state/languages';
-import { onFilesDrawer, resizeLayout, setFilesDrawer } from '../state/layout';
+import { setFilesDrawer } from '../state/layout';
 import { newTab, terminalFolder, terminalStore } from '../state/terminal';
 import {
   copyText,
@@ -27,15 +27,12 @@ import { clearChildren, h } from '../util/dom';
 import { fileIcon, folderIcon, icon } from '../util/icons';
 import { marqueeName, marqueeOnHover } from '../util/marquee';
 import { basename, dirname, isWithin, validateName } from '../util/paths';
-import { clamp, makeResizable } from '../util/resize';
+import { showChanges } from './changes';
 import { confirmDialog } from './confirmDialog';
-import { showChanges } from './diffView';
 import { type MenuEntry, showMenu } from './menu';
 import type { PartView } from './part';
 import { workspaceInfo } from './workspaceHeader';
 
-const MIN_WIDTH = 160;
-const MAX_WIDTH = 640;
 const INDENT_PX = 12;
 /** Rows drawn above and below the ones on screen, so a quick scroll doesn't show blanks. */
 const OVERSCAN = 12;
@@ -435,7 +432,7 @@ export function createFiles(): PartView {
       { label: 'Delete', danger: true, run: () => void confirmDelete(entry) },
     ];
     const changes: MenuEntry[] =
-      entry.type !== 'dir' && canShowChanges(entry.path) ? [{ label: 'Show Changes', run: () => showChanges(entry.path) }, null] : [];
+      entry.type !== 'dir' && canShowChanges(entry.path) ? [{ label: 'Show Changes', run: () => void showChanges(entry.path) }, null] : [];
     if (entry.type !== 'dir') return [...changes, ...where, null, ...common];
     return [
       { label: 'New File', run: () => void startEdit({ kind: 'newFile', dir: entry.path }) },
@@ -508,41 +505,4 @@ export function createFiles(): PartView {
   }
 
   return { el, buttons, focus: () => tree.focus({ preventScroll: true }) };
-}
-
-/** Files beside the code: its heading, and the edge that's dragged. On a phone it's a drawer. */
-export function mountExplorer(parent: HTMLElement, files: PartView): void {
-  const header = h('div', { class: 'explorer-header card-head' }, [h('span', { class: 'card-title', text: 'Files' }), files.buttons]);
-  const panel = h('aside', { class: 'explorer card' }, [header, files.el]);
-  const handle = h('div', { class: 'resize-handle resize-x', attrs: { 'aria-hidden': 'true' } });
-  parent.append(panel, handle);
-
-  // A tap outside the drawer (or its button) closes it.
-  const closeOutside = (e: PointerEvent): void => {
-    const t = e.target as Element | null;
-    if (t?.closest('.explorer, .top-btn[aria-label="Files"], .context-menu')) return;
-    setFilesDrawer(false);
-  };
-  onFilesDrawer((open) => {
-    document.body.classList.toggle('files-drawer', open);
-    document.removeEventListener('pointerdown', closeOutside, true);
-    if (open) document.addEventListener('pointerdown', closeOutside, true);
-  });
-  store.select(
-    (s) => s.layout.explorerVisible,
-    (visible) => {
-      panel.hidden = !visible;
-      handle.hidden = !visible;
-    },
-  );
-  store.select(
-    (s) => s.layout.explorerWidth,
-    (width) => panel.style.setProperty('--explorer-w', `${width}px`), // a variable: narrow widths override it
-  );
-  let startWidth = 0;
-  makeResizable(handle, {
-    axis: 'x',
-    onStart: () => (startWidth = store.get().layout.explorerWidth),
-    onDrag: (delta) => resizeLayout({ explorerWidth: clamp(startWidth + delta, MIN_WIDTH, MAX_WIDTH) }),
-  });
 }

@@ -19,13 +19,17 @@ type State struct {
 	OpenFiles map[string]OpenFiles `json:"openFiles" toml:"-"`
 	// LanguageOverrides maps an absolute file path to a language id.
 	LanguageOverrides map[string]string `json:"languageOverrides" toml:"language_overrides"`
-	ExplorerWidth     int               `json:"explorerWidth" toml:"explorer_width"`
-	ExplorerHidden    bool              `json:"explorerHidden" toml:"explorer_hidden"` // Files hidden (Ctrl+B)
-	IOPanelWidth      int               `json:"ioPanelWidth" toml:"io_panel_width"`
-	StdinHeight       int               `json:"stdinHeight" toml:"stdin_height"`
-	IOPanelCollapsed  bool              `json:"ioPanelCollapsed" toml:"io_panel_collapsed"` // right panel folded to a rail
-	StdinCollapsed    bool              `json:"stdinCollapsed" toml:"stdin_collapsed"`
-	OutputCollapsed   bool              `json:"outputCollapsed" toml:"output_collapsed"`
+	// Layout is where every panel is, for small and for big windows: JSON that only the page
+	// understands (web/src/dock/saved.ts). "" until it's first saved: the fields below are then
+	// what an older Milli knew of it.
+	Layout           string `json:"layout" toml:"layout"`
+	ExplorerWidth    int    `json:"explorerWidth" toml:"explorer_width"`
+	ExplorerHidden   bool   `json:"explorerHidden" toml:"explorer_hidden"` // Files hidden (Ctrl+B)
+	IOPanelWidth     int    `json:"ioPanelWidth" toml:"io_panel_width"`
+	StdinHeight      int    `json:"stdinHeight" toml:"stdin_height"`
+	IOPanelCollapsed bool   `json:"ioPanelCollapsed" toml:"io_panel_collapsed"` // right panel folded to a rail
+	StdinCollapsed   bool   `json:"stdinCollapsed" toml:"stdin_collapsed"`
+	OutputCollapsed  bool   `json:"outputCollapsed" toml:"output_collapsed"`
 	// IOMode is the right panel's tab: "io" (STDIN up front, read-only output) or
 	// "console" (type input while the program runs). "" means the default ("io").
 	IOMode string `json:"ioMode" toml:"io_mode"`
@@ -50,6 +54,9 @@ type State struct {
 type OpenFiles struct {
 	Files  []OpenFile `json:"files" toml:"files"`
 	Active string     `json:"active" toml:"active"` // "" = none
+	// Panes is which pane shows which of them, in which order: JSON that only the page
+	// understands. "" = all in one.
+	Panes string `json:"panes,omitempty" toml:"panes,omitempty"`
 }
 
 // OpenFile is an open file (relative to the folder), with the test case picked in it (its
@@ -58,6 +65,9 @@ type OpenFile struct {
 	Path string `json:"path" toml:"path"`
 	Case int    `json:"case,omitempty" toml:"case,omitempty"`
 }
+
+// MaxLayoutBytes is how long a State.Layout or an OpenFiles.Panes may be.
+const MaxLayoutBytes = 64 << 10
 
 // MaxOpenFiles is how many open files are remembered in a folder.
 const MaxOpenFiles = 100
@@ -160,6 +170,7 @@ type StatePatch struct {
 	ExpandedFolders map[string][]string `json:"expandedFolders,omitempty"`
 	// OpenFiles replaces what's open in each folder given (no files removes it).
 	OpenFiles        map[string]OpenFiles `json:"openFiles,omitempty"`
+	Layout           *string              `json:"layout,omitempty"`
 	ExplorerWidth    *int                 `json:"explorerWidth,omitempty"`
 	ExplorerHidden   *bool                `json:"explorerHidden,omitempty"`
 	IOPanelWidth     *int                 `json:"ioPanelWidth,omitempty"`

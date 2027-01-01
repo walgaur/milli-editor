@@ -1,9 +1,12 @@
 // The files open in the editor: opening, saving, closing, and what happens when they change on
-// disk. (files.ts tells the rest of the page what moved, closed or went.)
+// disk. (files.ts tells the rest of the page what moved, closed or went; where their tabs are is
+// dock.ts's. Every open file has one at least.)
 import * as api from '../api/client';
 import { ErrorCode, type FileContent, NO_FILE } from '../api/types';
+import type { FileKey, TabKey } from '../dock/layout';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { type CodeFile, fileAt, fileById, showToast, store, updateFile } from './appState';
+import { dropFiles, dropTabs, filesOnlyIn, isVisible, restorePanes, showFile } from './dock';
 import {
   createDocument,
   disposeDocument,
@@ -46,34 +49,36 @@ function newFile(path: string): CodeFile {
   };
 }
 
+/** Shows an open file and makes it the current one. */
 export function activateFile(path: string): void {
-  if (fileAt(path)) store.set({ activePath: path });
+  const file = fileAt(path);
+  if (file) showFile(file.id);
 }
 
-/** Opens a file in a tab, or focuses it if it is already open. */
+function addFiles(files: CodeFile[]): void {
+  store.update((s) => ({ files: [...s.files, ...files] }));
+}
+
+/** Opens a file in a tab, or shows it if it is already open. */
 export async function openFile(path: string): Promise<void> {
-  if (fileAt(path)) {
-    activateFile(path);
-    return;
-  }
-  const file = newFile(path);
-  store.update((s) => ({ files: [...s.files, file], activePath: path }));
-  await loadFile(file.id);
+  const open = fileAt(path);
+  const file = open ?? newFile(path);
+  if (!open) addFiles([file]);
+  showFile(file.id);
+  if (!open) await loadFile(file.id);
 }
 
 /**
- * Opens files in tabs after the open ones and shows `active` (what was open before a
- * reload). Files that can't be opened any more are left out, without a word.
+ * Opens files beside the open ones, each where it was (`panes`, from savePanes), and shows
+ * `active`: what was open before a reload. Files that can't be opened any more are left out,
+ * without a word.
  */
-export async function reopenFiles(paths: string[], active: string | null): Promise<void> {
+export async function reopenFiles(paths: string[], active: string | null, panes: string | undefined): Promise<void> {
   const fresh = paths.filter((p, i) => !fileAt(p) && paths.indexOf(p) === i).map(newFile);
-  const show = active && (fileAt(active) || fresh.some((f) => f.path === active)) ? active : null;
-  store.update((s) => ({ files: [...s.files, ...fresh], activePath: show ?? s.activePath ?? fresh[0]?.path ?? null }));
+  addFiles(fresh);
+  restorePanes(panes, active);
   await Promise.all(fresh.map((f) => loadFile(f.id)));
-  for (const { id } of fresh) {
-    const file = fileById(id);
-    if (file?.status === 'error') removeFile(file.path);
-  }
+  removeFiles(fresh.map((f) => f.id).filter((id) => fileById(id)?.status === 'error'));
 }
 
 async function loadFile(id: string): Promise<void> {
@@ -165,7 +170,7 @@ async function saveNow(id: string, force: boolean): Promise<boolean> {
       // shown (autosave as it's left) has no bar.
       const told = fileAt(path)?.notice === 'readonly';
       updateFile(path, { notice: 'readonly' });
-      if (!told && store.get().activePath !== path) showToast(`${basename(path)} is read-only, so your changes aren't saved.`);
+      if (!told && !isVisible(path)) showToast(`${basename(path)} is read-only, so your changes aren't saved.`);
     } else {
       showToast(`Couldn't save ${basename(path)}: ${api.errorMessage(err)}`);
     }
@@ -178,20 +183,14 @@ export function saveActive(): void {
   if (path) void saveFile(path);
 }
 
-/** Closes a file without prompting; the one beside it is shown in its place. */
-function removeFile(path: string): void {
-  fileClosed(path); // stops its program, drops its output, STDIN and test case results
-  disposeDocument(path);
-  store.update((s) => {
-    const index = s.files.findIndex((f) => f.path === path);
-    const files = s.files.filter((f) => f.path !== path);
-    let activePath = s.activePath;
-    if (activePath === path) {
-      const next = files[Math.min(index, files.length - 1)];
-      activePath = next ? next.path : null;
-    }
-    return { files, activePath };
-  });
+/** Closes files without prompting, with every tab they have. */
+function removeFiles(ids: readonly FileKey[]): void {
+  const paths = ids.flatMap((id) => fileById(id)?.path ?? []);
+  if (paths.length === 0) return;
+  for (const path of paths) fileClosed(path); // stops its program, drops its output, STDIN and test case results
+  dropFiles(ids);
+  store.update((s) => ({ files: s.files.filter((f) => !ids.includes(f.id)) }));
+  for (const path of paths) disposeDocument(path); // last: no view shows it any more
 }
 
 /** Closes a file, asking Save / Don't Save / Cancel for unsaved changes. Returns false if cancelled. */
@@ -199,7 +198,7 @@ export async function closeFile(path: string): Promise<boolean> {
   return closeFiles([path]);
 }
 
-const idsOf = (paths: string[]): string[] => paths.flatMap((p) => fileAt(p)?.id ?? []);
+const idsOf = (paths: string[]): FileKey[] => paths.flatMap((p) => fileAt(p)?.id ?? []);
 
 /**
  * Asks about every unsaved file of these, then saves the ones to save. Returns false on a
@@ -244,18 +243,29 @@ export function closeAllFiles(): Promise<boolean> {
 export async function closeFiles(paths: string[]): Promise<boolean> {
   const ids = idsOf(paths);
   if (!(await readyToClose(paths))) return false;
-  for (const id of ids) {
-    const file = fileById(id);
-    if (file) removeFile(file.path);
-  }
+  removeFiles(ids);
+  return true;
+}
+
+/**
+ * Closes tabs. A file closes with the last tab that shows its text, and only then is it asked
+ * about; a Cancel closes none (false).
+ */
+export async function closeTabs(tabs: readonly TabKey[]): Promise<boolean> {
+  const closing = filesOnlyIn(tabs).flatMap((id) => fileById(id)?.path ?? []);
+  if (!(await closeFiles(closing))) return false;
+  dropTabs(tabs);
   return true;
 }
 
 /** Closes the files at or under `path` ("" = all) without prompting: the person was asked already. */
 export function discardFilesWithin(path: string): void {
-  for (const file of store.get().files) {
-    if (isWithin(file.path, path)) removeFile(file.path);
-  }
+  removeFiles(
+    store
+      .get()
+      .files.filter((f) => isWithin(f.path, path))
+      .map((f) => f.id),
+  );
 }
 
 /** The open files follow the rename of a file or folder from `from` to `to`. */
@@ -386,8 +396,10 @@ export async function openWithEdits(path: string, content: string, baseVersion: 
   if (fileAt(path)) {
     replaceContent(path, onDisk);
   } else {
-    store.update((s) => ({ files: [...s.files, newFile(path)] }));
+    const file = newFile(path);
+    addFiles([file]);
     createDocument(path, onDisk, highlightLanguageId(path));
+    showFile(file.id);
   }
   setEditedContent(path, content);
   const changedSince = disk !== null && baseVersion !== '' && disk.version !== baseVersion && content !== onDisk;

@@ -187,6 +187,20 @@ export function getPlace(path: string, tab: string): EditorPlace | null {
   return place;
 }
 
+/** A second view of a file starts where the first one is. */
+export function copyPlace(path: string, from: string, to: string): void {
+  const doc = docs.get(path);
+  const place = doc?.places.get(from);
+  if (doc?.session && place) doc.places.set(to, doc.session.place(place));
+}
+
+/** A tab closed (no view shows its place any more). */
+export function dropPlace(path: string, tab: string): void {
+  const places = docs.get(path)?.places;
+  places?.get(tab)?.dispose();
+  places?.delete(tab);
+}
+
 export function getContent(path: string): string | undefined {
   const doc = docs.get(path);
   return doc ? contentOf(doc) : undefined;

@@ -4,7 +4,7 @@
 import type { Page } from '@playwright/test';
 import type { Language } from '../src/api/types';
 import { expect, test } from './fixtures';
-import { fileTab, openFile, sel, statusItem } from './helpers';
+import { fileTab, openFile, panelPane, sel, statusItem } from './helpers';
 
 const PLAIN: string[] = []; // "ace:zig"
 
@@ -117,5 +117,5 @@ test('Go: a new file runs', async ({ launch }) => {
   await page.locator('.start-lang', { has: page.locator('.start-name', { hasText: /^Go$/ }) }).click();
   await expect(page.locator(sel.tabName, { hasText: /^scratch\.go$/ })).toBeVisible();
   await page.keyboard.press('Control+Enter');
-  await expect(page.locator('.iopanel')).toContainText('Hello', { timeout: 30_000 });
+  await expect(panelPane(page, 'input')).toContainText('Hello', { timeout: 30_000 });
 });

@@ -12,6 +12,7 @@ vi.mock('../api/client', async (importOriginal) => {
 
 const { ApiError } = await import('../api/client');
 const { store } = await import('./appState');
+const { showTab } = await import('./dock');
 const { setStdin } = await import('./stdin');
 const cases = await import('./testcases');
 
@@ -63,6 +64,7 @@ it('a Run, or coming back to the file, tries again', async () => {
 });
 
 it('a file without cases still starts with one holding its STDIN, also after a failed load', async () => {
+  showTab(':tests');
   server.fake.cases.clear();
   server.fake.down = true;
   await cases.ensureCases(path);

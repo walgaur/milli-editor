@@ -6,7 +6,6 @@ import { colorThemeId } from '../../engines/themes';
 import { store } from '../../state/appState';
 import { installedFonts } from '../../state/fonts';
 import { changeFontSize } from '../../state/keybindings';
-import { resizeLayout } from '../../state/layout';
 import { updateSettings } from '../../state/settings';
 import { ACCENT_PRESETS, EDITOR_ENGINES, FONT_SIZE_MAX, FONT_SIZE_MIN, STATUS_ITEMS, TERMINAL_THEMES } from '../../state/settingsDefaults';
 import { h } from '../../util/dom';
@@ -89,20 +88,6 @@ export class Controls {
     });
     this.syncers.push(() => {
       const on = get(store.get().settings);
-      sw.classList.toggle('on', on);
-      sw.setAttribute('aria-checked', String(on));
-    });
-    return sw;
-  }
-
-  /** Test case mode is panel state (not a setting), shared with the switch in the I/O tab. */
-  testCasesToggle(): HTMLElement {
-    const sw = h('button', { class: 'switch', attrs: { role: 'switch', 'aria-label': 'Test cases' } }, [
-      h('span', { class: 'switch-knob' }),
-    ]);
-    sw.addEventListener('click', () => resizeLayout({ testCases: !store.get().layout.testCases }));
-    this.syncers.push(() => {
-      const on = store.get().layout.testCases;
       sw.classList.toggle('on', on);
       sw.setAttribute('aria-checked', String(on));
     });

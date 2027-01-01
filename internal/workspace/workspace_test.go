@@ -297,7 +297,9 @@ func expectEvent(t *testing.T, ch <-chan api.FSEvent, want api.FSEvent) {
 
 type memStore struct{ st api.State }
 
-func (m *memStore) State() (api.State, error)    { return m.st, nil }
+func (m *memStore) RecentFolders() ([]string, string, error) {
+	return m.st.RecentFolders, m.st.LastFolder, nil
+}
 func (m *memStore) SetLastFolder(p string) error { m.st.LastFolder = p; return nil }
 
 func must(t *testing.T, err error) {

@@ -1,6 +1,7 @@
 // The layout's rules: what each change does, in numbers, and that no row of changes, however
 // odd, leaves a layout that breaks the rules that always hold.
 import { describe, expect, it } from 'vitest';
+import { dockText as text } from '../testing/dockText';
 import { type Divider, type FileKey, isSplit, leaves, type Node, type PaneId, panesIn, type TabKey } from './layout';
 import {
   close,
@@ -16,6 +17,7 @@ import {
   layOutDrop,
   maximize,
   open,
+  openChanges,
   type Place,
   paneOf,
   place,
@@ -35,18 +37,6 @@ const rows = (...files: TabKey[][]): Row[] => files.map((tabs) => ({ tabs, front
 const start = (saved: SavedDock = DEFAULT_LAYOUT, ...files: TabKey[][]): Dock =>
   loadLayout(saved, rows(...(files.length ? files : [['f1' as TabKey]])));
 
-/** "row(:files | f1* | :console :input*)": the tabs shown, the one in front marked; folded panes in []. */
-function text(d: Dock, node: Node | null = d.tree): string {
-  if (!node) return '';
-  if (isSplit(node)) {
-    const kids = node.kids.map((k) => text(d, k)).filter(Boolean);
-    return kids.length > 1 ? `${node.dir}(${kids.join(' | ')})` : (kids[0] ?? '');
-  }
-  const names = shownTabs(d, node.pane)
-    .map((k) => (k === d.panes[node.pane].front ? `${k}*` : k))
-    .join(' ');
-  return node.folded ? `[${names}]` : names || (d.panes[node.pane].code ? 'empty' : '');
-}
 const at = (d: Dock, tab: TabKey): PaneId => {
   const pane = paneOf(d, tab);
   if (!pane) throw new Error(`${tab} is nowhere in ${text(d)}`);
@@ -379,6 +369,15 @@ describe('files', () => {
     expect(text(none)).toBe('row(:files* | empty | :console :input* :tests)');
     expect(none.current).toBe('');
     expect(text(open(none, LAPTOP, 'f9'))).toBe('row(:files* | f9* | :console :input* :tests)');
+  });
+
+  it('show their changes in a tab right after theirs; closed, it goes back to the file', () => {
+    const d = start(DEFAULT_LAYOUT, ['f1', 'f2', 'f3']);
+    const changes = openChanges(d, LAPTOP, 'f1');
+    expect(text(changes)).toBe('row(:files* | f1 f1^* f2 f3 | :console :input* :tests)');
+    expect(changes.current).toBe('f1^');
+    expect(openChanges(show(changes, LAPTOP, 'f3'), LAPTOP, 'f1')).toMatchObject({ current: 'f1^' });
+    expect(text(close(changes, LAPTOP, ['f1^']))).toBe('row(:files* | f1* f2 f3 | :console :input* :tests)');
   });
 
   it('stay the one Run runs while a panel is in front of them', () => {

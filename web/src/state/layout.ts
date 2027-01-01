@@ -1,24 +1,20 @@
-// Panel sizes: applied instantly, persisted to server state in the background.
+// The sizes and folds inside the panels: applied instantly, persisted to server state in the
+// background. (Where the panels are is the dock's: dock.ts.) And the phone's Files drawer.
 import * as api from '../api/client';
 import type { State } from '../api/types';
 import { debounce } from '../util/debounce';
 import { createEmitter } from '../util/emitter';
 import { DEFAULT_LAYOUT, DEFAULT_TIMER, type Layout, setLayout, store } from './appState';
 import { applyBoardLayout } from './board';
+import { applyDock, togglePanel } from './dock';
 import { applyTerminalLayout } from './terminal';
 
 const persist = debounce((layout: Layout) => {
   api
     .patchState({
-      explorerWidth: layout.explorerWidth,
-      explorerHidden: !layout.explorerVisible,
-      ioPanelWidth: layout.ioPanelWidth,
       stdinHeight: layout.stdinHeight,
-      ioPanelCollapsed: layout.ioPanelCollapsed,
       stdinCollapsed: layout.stdinCollapsed,
       outputCollapsed: layout.outputCollapsed,
-      ioMode: layout.ioMode,
-      testCases: layout.testCases,
       casesAllShown: layout.casesAllShown,
       caseHeights: layout.caseHeights,
       casePanel: layout.casePanel,
@@ -47,12 +43,13 @@ const PHONE = '(max-width: 600px)';
 let drawerOpen = false;
 const drawer = createEmitter<boolean>();
 
+/** Shows Files, or hides it. */
 export function toggleExplorer(): void {
   if (window.matchMedia(PHONE).matches) {
     setFilesDrawer(!drawerOpen);
     return;
   }
-  resizeLayout({ explorerVisible: !store.get().layout.explorerVisible });
+  togglePanel(':files');
 }
 
 /** Opens or closes the Files drawer (phone widths only; it closes after a file is picked). */
@@ -71,15 +68,9 @@ export function onFilesDrawer(listener: (open: boolean) => void): () => void {
 /** Applies layout and overrides from server state (values of 0 mean "unset"). */
 export function applyServerState(state: State): void {
   setLayout({
-    explorerWidth: state.explorerWidth > 0 ? state.explorerWidth : DEFAULT_LAYOUT.explorerWidth,
-    explorerVisible: state.explorerHidden !== true,
-    ioPanelWidth: state.ioPanelWidth > 0 ? state.ioPanelWidth : DEFAULT_LAYOUT.ioPanelWidth,
     stdinHeight: state.stdinHeight > 0 ? state.stdinHeight : DEFAULT_LAYOUT.stdinHeight,
-    ioPanelCollapsed: state.ioPanelCollapsed === true,
     stdinCollapsed: state.stdinCollapsed === true,
     outputCollapsed: state.outputCollapsed === true,
-    ioMode: state.ioMode === 'console' ? 'console' : 'io',
-    testCases: state.testCases === true,
     casesAllShown: state.casesAllShown === true,
     caseHeights: { ...DEFAULT_LAYOUT.caseHeights, ...(state.caseHeights ?? {}) },
     casePanel: { ...DEFAULT_LAYOUT.casePanel, ...(state.casePanel ?? {}) },
@@ -91,6 +82,7 @@ export function applyServerState(state: State): void {
     openFiles: { ...(state.openFiles ?? {}) },
     timer: { ...DEFAULT_TIMER, ...state.timer, length: state.timer?.length || DEFAULT_TIMER.length },
   });
+  applyDock(state);
   applyTerminalLayout(state.terminal);
   applyBoardLayout(state.board);
 }

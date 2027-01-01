@@ -40,6 +40,7 @@ interface Fixtures {
 /** The fields PATCH /state accepts (StatePatch in internal/api/state.go). */
 const PATCHABLE = [
   'languageOverrides',
+  'layout',
   'explorerWidth',
   'explorerHidden',
   'ioPanelWidth',

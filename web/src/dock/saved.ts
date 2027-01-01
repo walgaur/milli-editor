@@ -1,7 +1,7 @@
 // A layout as it's kept: the tree with its panes' tabs in place, and panes named by their number.
 // It says where code goes ('code'), not which files: those belong to the folder (Row).
 import { type FileKey, isSplit, type Node, type PaneId, panesIn, shapeOf, type TabKey } from './layout';
-import { type Dock, fileOf, isFileTab, type Place, prune, tidy, type Undo } from './moves';
+import { type Dock, fileOf, isFileTab, type Place, prune, seenTabs, tidy, type Undo } from './moves';
 import { PANELS } from './panels';
 
 interface SavedPane {
@@ -53,6 +53,57 @@ export const DEFAULT_LAYOUT: SavedDock = {
   focus: 1,
   code: 1,
 };
+
+/** What an older Milli knew of its layout. */
+export interface OldLayout {
+  explorerWidth: number;
+  explorerHidden: boolean;
+  ioPanelWidth: number;
+  ioPanelCollapsed: boolean;
+  ioMode: string;
+  testCases: boolean;
+}
+
+/** The layout someone had before panels could be moved: Files, the code, and the run panel's three. */
+export function fromOld(old: OldLayout): SavedDock {
+  return {
+    tree: {
+      dir: 'row',
+      kids: [
+        { tabs: [':files'], size: old.explorerWidth || 232, ...(old.explorerHidden ? { hidden: [':files'] } : {}) },
+        { tabs: ['code'], size: 744 },
+        {
+          tabs: [':console', ':input', ':tests'],
+          front: old.ioMode === 'console' ? ':console' : old.testCases ? ':tests' : ':input',
+          size: old.ioPanelWidth || 424,
+          ...(old.ioPanelCollapsed ? { folded: true } : {}),
+        },
+      ],
+    },
+    focus: 1,
+    code: 1,
+  };
+}
+
+/**
+ * For a narrow window: one column, the code over every other panel that's there. Files stands
+ * beside it, or not at all (a phone has it in a drawer).
+ */
+export function oneColumn(d: Dock, files: boolean): SavedDock {
+  const all = [...new Set([...order(d).flatMap((p) => d.panes[p].tabs), ':console', ':input', ':tests'])];
+  const panels = all.filter((k) => k[0] === ':' && k !== ':files' && !d.hidden.includes(k as TabKey));
+  const front = seenTabs(d).find((k) => panels.includes(k)) ?? ':input';
+  const column: SavedNode = {
+    dir: 'col',
+    kids: [
+      { tabs: ['code'], size: 620 },
+      { tabs: panels, front, size: 380 },
+    ],
+  };
+  const tree: SavedNode = files ? { dir: 'row', kids: [{ tabs: [':files'], size: 180 }, column] } : column;
+  const code = files ? 1 : 0;
+  return { tree, focus: code, code };
+}
 
 const order = (d: Dock): PaneId[] => [...panesIn(d.tree), ...panesIn(d.drop.tree), ...d.floating.map((f) => f.pane)];
 

@@ -4,8 +4,9 @@
 import type { EditorEngineId } from '../api/types';
 import { cleanFamily, type EditorEngine, editorFontFamily } from '../engines/engine';
 import { loadEngine } from '../engines/load';
-import { activeFile, showToast, store } from '../state/appState';
+import { showToast, store } from '../state/appState';
 import { publishCursor } from '../state/cursor';
+import { focusFront, showCurrent } from '../state/dock';
 import { attachEngine, setDocumentLanguage, tabSizeChanged } from '../state/documents';
 import { connectEditor } from '../state/editorBridge';
 import { setEditorColors } from '../state/editorColors';
@@ -16,28 +17,38 @@ import { engineName } from '../state/settingsDefaults';
 import { isDark } from '../util/color';
 import { type CodePane, createCodePane } from './codePane';
 
-export function mountCodeEditor(parent: HTMLElement): void {
+export interface CodeEditor {
+  /** One more pane (until its dispose). */
+  createPane(): CodePane;
+  /** The pane used last: shortcuts run in it, and the status bar says where its cursor is. */
+  setCurrent(pane: CodePane | null): void;
+}
+
+export function createCodeEditor(): CodeEditor {
   let engine: EditorEngine | null = null;
+  const panes = new Set<CodePane>();
+  let current: CodePane | null = null;
+  /** What the panes say in place of the code while there's no engine. */
+  let status: string | null = null;
+  const setStatus = (next: string | null): void => {
+    status = next;
+    for (const p of panes) p.setStatus(next);
+  };
   // Cursor position for the status bar, at most once per frame.
   let cursorFrame = 0;
   function cursorActivity(): void {
     if (cursorFrame) return;
     cursorFrame = requestAnimationFrame(() => {
       cursorFrame = 0;
-      publishCursor(current().view()?.cursorPosition() ?? null);
+      publishCursor(current?.view()?.cursorPosition() ?? null);
     });
   }
-
-  const pane = createCodePane({ parent, file: activeFile, onCursorActivity: cursorActivity });
-  const panes: CodePane[] = [pane];
-  /** The pane used last: shortcuts run in it, and the status bar says where its cursor is. */
-  const current = (): CodePane => pane;
 
   let loadSeq = 0;
 
   async function switchEngine(id: EditorEngineId): Promise<void> {
     const seq = ++loadSeq;
-    for (const p of panes) p.setStatus(`Loading the ${engineName(id)} editor…`);
+    setStatus(`Loading the ${engineName(id)} editor…`);
     try {
       const factory = await loadEngine(id);
       if (seq !== loadSeq) return; // a newer switch won
@@ -51,19 +62,20 @@ export function mountCodeEditor(parent: HTMLElement): void {
       for (const p of panes) p.setEngine(null);
       attachEngine(next); // moves open documents over and disposes the previous engine
       engine = next;
+      status = null;
       for (const p of panes) p.setEngine(next);
       applyEditorColors();
       void document.fonts.ready.then(() => next.refreshFonts());
     } catch (err) {
       if (seq !== loadSeq) return;
       // The editor in use stays (it still has every file): typing goes on.
-      if (engine) for (const p of panes) p.setStatus(null);
+      if (engine) setStatus(null);
       const why = await partFailed(`the ${engineName(id)} editor`, err, () => {
         if (seq === loadSeq) void switchEngine(id);
       });
       if (seq !== loadSeq || !why) return;
       if (engine) showToast(`${why} Still using the one you had.`);
-      else for (const p of panes) p.setStatus(why);
+      else setStatus(why);
     }
   }
 
@@ -135,10 +147,16 @@ export function mountCodeEditor(parent: HTMLElement): void {
   // The rest of the page reaches the editor through the bridge (shortcuts run in the active
   // engine; nothing happens while one loads).
   connectEditor({
-    contains: (node) => panes.some((p) => p.contains(node)),
-    goTo: (line, column) => current().view()?.goTo(line, column),
-    focus: () => current().view()?.focus(),
-    runAction: (id) => void current().view()?.runAction(id),
+    contains: (node) => [...panes].some((p) => p.contains(node)),
+    goTo: (line, column) => {
+      showCurrent();
+      current?.view()?.goTo(line, column);
+    },
+    focus: focusFront,
+    runAction: (id) => {
+      showCurrent();
+      current?.view()?.runAction(id);
+    },
   });
 
   // Languages or overrides changed → refresh each open document's highlighting.
@@ -151,4 +169,29 @@ export function mountCodeEditor(parent: HTMLElement): void {
     },
     (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2],
   );
+
+  return {
+    createPane() {
+      let made: CodePane | null = null; // (it draws at once, before there's a pane to compare)
+      const pane = createCodePane(() => {
+        if (made && made === current) cursorActivity();
+      });
+      made = pane;
+      panes.add(pane);
+      if (engine && status === null) pane.setEngine(engine);
+      else pane.setStatus(status);
+      const { dispose } = pane;
+      pane.dispose = () => {
+        panes.delete(pane);
+        if (current === pane) current = null;
+        dispose();
+      };
+      return pane;
+    },
+    setCurrent(pane) {
+      if (pane === current) return;
+      current = pane;
+      cursorActivity();
+    },
+  };
 }

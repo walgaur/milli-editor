@@ -46,8 +46,8 @@ func init() {
 
 type noFolder struct{}
 
-func (noFolder) State() (api.State, error)  { return api.State{}, nil }
-func (noFolder) SetLastFolder(string) error { return nil }
+func (noFolder) RecentFolders() ([]string, string, error) { return nil, "", nil }
+func (noFolder) SetLastFolder(string) error               { return nil }
 
 // Milli is killed and never started again: its temporary files go all the same, and so do
 // their test cases and STDIN texts. A folder's stay.

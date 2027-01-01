@@ -329,10 +329,18 @@ func TestTokenStable(t *testing.T) {
 	}
 }
 
+// patched changes the state and reads it back.
+func patched(st *Store, p api.StatePatch) (api.State, error) {
+	if err := st.PatchState(p); err != nil {
+		return api.State{}, err
+	}
+	return st.State()
+}
+
 func TestPatchState(t *testing.T) {
 	st := newTestStore(t)
 	w := 300
-	if _, err := st.PatchState(api.StatePatch{
+	if err := st.PatchState(api.StatePatch{
 		ExplorerWidth:     &w,
 		LanguageOverrides: map[string]string{"/a/x.c": "cpp", "/a/y.txt": "python"},
 	}); err != nil {
@@ -343,13 +351,13 @@ func TestPatchState(t *testing.T) {
 	}
 	yes := true
 	console, bogus := "console", "bogus"
-	if _, err := st.PatchState(api.StatePatch{IOPanelCollapsed: &yes, OutputCollapsed: &yes, IOMode: &console}); err != nil {
+	if err := st.PatchState(api.StatePatch{IOPanelCollapsed: &yes, OutputCollapsed: &yes, IOMode: &console}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.PatchState(api.StatePatch{IOMode: &bogus}); err != nil {
+	if err := st.PatchState(api.StatePatch{IOMode: &bogus}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := st.PatchState(api.StatePatch{LanguageOverrides: map[string]string{"/a/x.c": ""}})
+	got, err := patched(st, api.StatePatch{LanguageOverrides: map[string]string{"/a/x.c": ""}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +385,7 @@ func TestRecentFiles(t *testing.T) {
 	for i := range 30 {
 		many = append(many, fmt.Sprintf("f%d.py", i))
 	}
-	got, err := st.PatchState(api.StatePatch{RecentFiles: map[string][]string{"/a": many, "/tmp/milli-123": {"t.py"}}})
+	got, err := patched(st, api.StatePatch{RecentFiles: map[string][]string{"/a": many, "/tmp/milli-123": {"t.py"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +395,7 @@ func TestRecentFiles(t *testing.T) {
 	if _, ok := got.RecentFiles["/tmp/milli-123"]; ok {
 		t.Error("kept the recent files of a folder that isn't a recent one")
 	}
-	if got, _ = st.PatchState(api.StatePatch{RecentFiles: map[string][]string{"/a": {}}}); len(got.RecentFiles) != 0 {
+	if got, _ = patched(st, api.StatePatch{RecentFiles: map[string][]string{"/a": {}}}); len(got.RecentFiles) != 0 {
 		t.Errorf("an empty list doesn't remove it: %v", got.RecentFiles)
 	}
 }
@@ -401,7 +409,7 @@ func TestExpandedFolders(t *testing.T) {
 	for i := range 600 {
 		many = append(many, fmt.Sprintf("d%d", i))
 	}
-	got, err := st.PatchState(api.StatePatch{ExpandedFolders: map[string][]string{"/a": many, "/tmp/milli-123": {"x"}}})
+	got, err := patched(st, api.StatePatch{ExpandedFolders: map[string][]string{"/a": many, "/tmp/milli-123": {"x"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,7 +422,7 @@ func TestExpandedFolders(t *testing.T) {
 	if again, _ := st.State(); len(again.ExpandedFolders["/a"]) != 500 {
 		t.Error("not saved")
 	}
-	if got, _ = st.PatchState(api.StatePatch{ExpandedFolders: map[string][]string{"/a": {}}}); len(got.ExpandedFolders) != 0 {
+	if got, _ = patched(st, api.StatePatch{ExpandedFolders: map[string][]string{"/a": {}}}); len(got.ExpandedFolders) != 0 {
 		t.Errorf("an empty list doesn't remove it: %v", got.ExpandedFolders)
 	}
 }
@@ -434,7 +442,7 @@ func TestOpenFiles(t *testing.T) {
 	for i := range api.MaxOpenFiles + 5 {
 		files = append(files, api.OpenFile{Path: fmt.Sprintf("f%d.py", i)})
 	}
-	_, err := st.PatchState(api.StatePatch{OpenFiles: map[string]api.OpenFiles{
+	err := st.PatchState(api.StatePatch{OpenFiles: map[string]api.OpenFiles{
 		"/a":             {Files: files, Active: "y.py"},
 		"":               {Files: []api.OpenFile{{Path: "scratch.py"}}, Active: "gone.py"},
 		"/tmp/milli-123": {Files: []api.OpenFile{{Path: "t.py"}}},
@@ -462,14 +470,14 @@ func TestOpenFiles(t *testing.T) {
 	if _, ok := got.OpenFiles["/tmp/milli-123"]; ok {
 		t.Error("kept the open files of a folder that isn't a recent one")
 	}
-	if got, _ = st.PatchState(api.StatePatch{OpenFiles: map[string]api.OpenFiles{"/a": {}}}); len(got.OpenFiles) != 1 {
+	if got, _ = patched(st, api.StatePatch{OpenFiles: map[string]api.OpenFiles{"/a": {}}}); len(got.OpenFiles) != 1 {
 		t.Errorf("no files doesn't remove it: %v", got.OpenFiles)
 	}
 }
 
 func TestPatchStateTimer(t *testing.T) {
 	st := newTestStore(t)
-	got, err := st.PatchState(api.StatePatch{Timer: &api.Timer{Shown: "timer", StartedAt: 1700000000000, Stopwatch: 5000, Timer: 7000, Length: 30 * 60 * 1000}})
+	got, err := patched(st, api.StatePatch{Timer: &api.Timer{Shown: "timer", StartedAt: 1700000000000, Stopwatch: 5000, Timer: 7000, Length: 30 * 60 * 1000}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,10 +487,10 @@ func TestPatchStateTimer(t *testing.T) {
 	}
 	// Other changes keep it; nonsense is put back in range.
 	w := 200
-	if got, _ = st.PatchState(api.StatePatch{ExplorerWidth: &w}); got.Timer != want {
+	if got, _ = patched(st, api.StatePatch{ExplorerWidth: &w}); got.Timer != want {
 		t.Fatalf("timer lost: %+v", got.Timer)
 	}
-	got, _ = st.PatchState(api.StatePatch{Timer: &api.Timer{Shown: "bogus", StartedAt: -5, Stopwatch: 1 << 50, Timer: -1, Length: -1}})
+	got, _ = patched(st, api.StatePatch{Timer: &api.Timer{Shown: "bogus", StartedAt: -5, Stopwatch: 1 << 50, Timer: -1, Length: -1}})
 	if got.Timer != (api.Timer{Shown: "stopwatch", Stopwatch: maxTimer}) {
 		t.Fatalf("timer not cleaned: %+v", got.Timer)
 	}
@@ -653,7 +661,7 @@ func TestTerminalTabName(t *testing.T) {
 func TestCasesAllShown(t *testing.T) {
 	st := newTestStore(t)
 	on := true
-	got, err := st.PatchState(api.StatePatch{CasesAllShown: &on})
+	got, err := patched(st, api.StatePatch{CasesAllShown: &on})
 	if err != nil || !got.CasesAllShown {
 		t.Fatalf("got %v, %v", got.CasesAllShown, err)
 	}
@@ -662,7 +670,7 @@ func TestCasesAllShown(t *testing.T) {
 // Whether the board shows is remembered.
 func TestBoardLayout(t *testing.T) {
 	st := newTestStore(t)
-	got, err := st.PatchState(api.StatePatch{Board: &api.BoardLayout{Open: true}})
+	got, err := patched(st, api.StatePatch{Board: &api.BoardLayout{Open: true}})
 	if err != nil || !got.Board.Open {
 		t.Fatalf("got %+v, %v", got.Board, err)
 	}
@@ -671,7 +679,7 @@ func TestBoardLayout(t *testing.T) {
 // The heights the test case boxes were dragged to are remembered, kept in range.
 func TestCaseHeights(t *testing.T) {
 	st := newTestStore(t)
-	got, err := st.PatchState(api.StatePatch{CaseHeights: &api.CaseHeights{Note: 60, Input: 240, Expected: -5}})
+	got, err := patched(st, api.StatePatch{CaseHeights: &api.CaseHeights{Note: 60, Input: 240, Expected: -5}})
 	if err != nil || got.CaseHeights != (api.CaseHeights{Note: 60, Input: 240}) {
 		t.Fatalf("got %+v, %v", got.CaseHeights, err)
 	}
@@ -680,11 +688,11 @@ func TestCaseHeights(t *testing.T) {
 // How the case's card and its result share the Tests panel is remembered, kept in range.
 func TestCasePanel(t *testing.T) {
 	st := newTestStore(t)
-	got, err := st.PatchState(api.StatePatch{CasePanel: &api.CasePanel{CardHeight: -3, CardFolded: true}})
+	got, err := patched(st, api.StatePatch{CasePanel: &api.CasePanel{CardHeight: -3, CardFolded: true}})
 	if err != nil || got.CasePanel != (api.CasePanel{CardFolded: true}) {
 		t.Fatalf("got %+v, %v", got.CasePanel, err)
 	}
-	got, err = st.PatchState(api.StatePatch{CasePanel: &api.CasePanel{CardHeight: 260, ResultFolded: true}})
+	got, err = patched(st, api.StatePatch{CasePanel: &api.CasePanel{CardHeight: 260, ResultFolded: true}})
 	if err != nil || got.CasePanel != (api.CasePanel{CardHeight: 260, ResultFolded: true}) {
 		t.Fatalf("got %+v, %v", got.CasePanel, err)
 	}
@@ -702,7 +710,7 @@ func TestStdin(t *testing.T) {
 		for _, p := range paths {
 			files = append(files, api.OpenFile{Path: p})
 		}
-		if _, err := st.PatchState(api.StatePatch{OpenFiles: map[string]api.OpenFiles{folder: {Files: files}}}); err != nil {
+		if err := st.PatchState(api.StatePatch{OpenFiles: map[string]api.OpenFiles{folder: {Files: files}}}); err != nil {
 			t.Fatal(err)
 		}
 	}

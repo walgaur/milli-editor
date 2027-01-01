@@ -2,7 +2,7 @@
 // commit, including unsaved edits), and nothing at all when turned off or outside a repo.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { clickTree, escapeRegExp, fileTab, sel, statusItem, unsavedTabs } from './helpers';
+import { changesTab, clickTree, escapeRegExp, fileTab, sel, statusItem, tabNames, unsavedTabs } from './helpers';
 
 /** name → "git classes|badge" for every visible tree row. */
 const rowInfo = (page: Page): Promise<Record<string, string>> =>
@@ -81,10 +81,9 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     await page.setViewportSize({ width: 1920, height: 900 });
     await showChanges(page, 'main.cpp');
     await expect(page.locator('.diff-grid.split')).toBeVisible();
-    // To the right of the editor: the code stays where it was.
-    const editorBox = await page.locator('.editor-area').boundingBox();
-    const diffBox = await visibleDiff(page).boundingBox();
-    expect(diffBox && editorBox && diffBox.x > editorBox.x).toBe(true);
+    // A tab of its own, after the file's.
+    expect(await tabNames(page)).toEqual(['main.cpp', 'main.cpp']);
+    await expect(changesTab(page, 'main.cpp')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('.diff-stats')).toHaveText('+2−1');
     await expect(page.locator('.diff-text.del')).toHaveText(['  puts("hi");']);
     await expect(page.locator('.diff-text.add')).toHaveText(['  puts("hello");', '  int x = 42;']);
@@ -96,10 +95,12 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     expect(await page.locator('.diff-text.same').count()).toBeGreaterThan(60);
   });
 
-  await test.step('inline; beside the editor; clicking a line goes there', async () => {
+  await test.step('inline; beside the code; clicking a line goes there', async () => {
     await page.locator('.diff-layout-btn', { hasText: 'Inline' }).click();
     await expect(page.locator('.diff-grid.inline')).toBeVisible();
-    await expect(page.locator('.editor-area')).toBeVisible();
+    await changesTab(page, 'main.cpp').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Split right' }).click();
+    await expect(page.locator('.pane.editor-area')).toHaveCount(2);
     await page.locator('.diff-text.add', { hasText: 'int x' }).click();
     await expect(visibleDiff(page)).toHaveCount(1);
     await expect(statusItem(page, 'cursor')).toHaveText(/^Ln 64,/);
@@ -110,6 +111,7 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     await expect(page.locator('.diff-text.add', { hasText: 'typed, not saved' })).toHaveCount(1);
     await page.locator('.diff-body').focus();
     await page.keyboard.press('Escape');
+    await expect(page.locator('.pane.editor-area')).toHaveCount(1);
     await showChanges(page, 'main.cpp');
     await expect(page.locator('.diff-grid.inline')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -136,7 +138,7 @@ test('git changes: markers and Show Changes', async ({ app: page, api, workspace
     await showChanges(page, 'main.cpp');
     await page.locator('.diff-layout-btn', { hasText: 'Side by side' }).click();
     await page.keyboard.press('Escape');
-    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setViewportSize({ width: 1000, height: 800 });
     await showChanges(page, 'main.cpp');
     await expect(page.locator('.diff-view.narrow .diff-grid.inline')).toBeVisible();
     await page.keyboard.press('Escape');

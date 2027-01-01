@@ -7,7 +7,7 @@
 import { cancelPreview } from '../state/settings';
 import { h } from '../util/dom';
 import { type Floating, openFloating, placeAt, placeNear } from '../util/floating';
-import { icon } from '../util/icons';
+import { type IconName, icon } from '../util/icons';
 
 export interface MenuItem {
   label: string;
@@ -28,6 +28,11 @@ export interface MenuHeading {
   heading: string;
 }
 
+/** A few choices beside each other, as small pictures (only in a menu). */
+export interface MenuPictures {
+  pictures: { label: string; icon: IconName /** It's so now. */; on?: boolean; run(): void }[];
+}
+
 /** `null` is a separator line. */
 export type MenuEntry = MenuItem | MenuHeading | null;
 
@@ -46,24 +51,44 @@ export function menuOpenFor(anchor: HTMLElement): boolean {
  * A menu of actions at (x, y). With `anchor` (the button that opened it), a press on that
  * button doesn't close it first, so the button can toggle it (see menuOpenFor).
  */
-export function showMenu(entries: MenuEntry[], x: number, y: number, anchor?: HTMLElement): void {
+export function showMenu(entries: (MenuEntry | MenuPictures)[], x: number, y: number, anchor?: HTMLElement): void {
   closeMenu();
   const buttons: HTMLButtonElement[] = [];
+  /** First: focus goes back where it was, then the action may move it. */
+  const pick = (run: () => void): void => {
+    closeMenu();
+    run();
+  };
   const rows = entries.map((entry) => {
     if (entry === null) return h('div', { class: 'menu-separator', attrs: { role: 'separator' } });
     if ('heading' in entry) return h('div', { class: 'menu-heading', attrs: { role: 'presentation' }, text: entry.heading });
+    if ('pictures' in entry) {
+      const pictures = entry.pictures.map((p) =>
+        h(
+          'button',
+          {
+            class: `menu-picture${p.on ? ' on' : ''}`,
+            title: p.label,
+            attrs: {
+              type: 'button',
+              ...(p.on === undefined ? { role: 'menuitem' } : { role: 'menuitemradio', 'aria-checked': String(p.on) }),
+              'aria-label': p.label,
+            },
+            on: { click: () => pick(p.run) },
+          },
+          [icon(p.icon)],
+        ),
+      );
+      buttons.push(...pictures);
+      return h('div', { class: 'menu-pictures', attrs: { role: 'group' } }, pictures);
+    }
     const checkable = entry.checked !== undefined;
     const button = h('button', {
       class: `menu-item${entry.danger ? ' danger' : ''}${checkable ? ' checkable' : ''}${entry.checked ? ' checked' : ''}`,
       text: entry.label,
       title: entry.title ?? '',
       attrs: checkable ? { role: 'menuitemcheckbox', 'aria-checked': String(entry.checked) } : { role: 'menuitem' },
-      on: {
-        click: () => {
-          closeMenu(); // first: focus goes back where it was, then the action may move it
-          entry.run();
-        },
-      },
+      on: { click: () => pick(entry.run) },
     });
     buttons.push(button);
     return button;

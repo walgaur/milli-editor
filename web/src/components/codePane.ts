@@ -1,8 +1,11 @@
 // One pane of code: an editor view showing a file, or what's shown in its place (the Start
 // screen, a file that loads or can't be opened), the notice bar above it and the minimap.
-// What exists once for all panes (the engine, its colours and settings) is in codeEditor.ts.
+// What exists once for all panes (the engine, its colours and settings) is in codeEditor.ts;
+// which tab is in front is the dock's business (dock/view.ts).
+import type { TabKey } from '../dock/layout';
+import { fileOf } from '../dock/moves';
 import type { EditorEngine, EditorView } from '../engines/engine';
-import { type CodeFile, store } from '../state/appState';
+import { type CodeFile, fileById, store } from '../state/appState';
 import { keepMine, overwriteDisk, reloadFromDisk, saveFile } from '../state/codeFiles';
 import type { CursorPosition } from '../state/cursor';
 import { getContent, getPlace, onDocumentEdit } from '../state/documents';
@@ -16,6 +19,13 @@ import { renderStart } from './start';
 import { renderWelcome } from './welcome';
 
 export interface CodePane {
+  el: HTMLElement;
+  /** Shows a file's tab (null = the Start screen). */
+  show(tab: TabKey | null): void;
+  /** Shows nothing for now: another pane is about to show what's here (a place is in one view at a time). */
+  letGo(): void;
+  /** Puts the keyboard in the code, or in what's in its place. */
+  focus(): void;
   /** The view, while it can be used (null while an engine loads). */
   view(): EditorView | null;
   contains(node: Node): boolean;
@@ -26,23 +36,20 @@ export interface CodePane {
   /** The editor's settings changed. */
   settingsChanged(): void;
   colorsChanged(): void;
+  dispose(): void;
 }
 
-interface CodePaneOptions {
-  parent: HTMLElement;
-  /** The file in front in this pane. */
-  file(): CodeFile | undefined;
-  /** The cursor may have moved, or there's none now. Cheap. */
-  onCursorActivity(): void;
-}
-
-export function createCodePane({ parent, file, onCursorActivity }: CodePaneOptions): CodePane {
+/** `onCursorActivity`: the cursor may have moved, or there's none now. Cheap. */
+export function createCodePane(onCursorActivity: () => void): CodePane {
   const notice = h('div', { class: 'notice-bar' });
   notice.hidden = true;
   const host = h('div', { class: 'editor-host' });
-  const placeholder = h('div', { class: 'editor-placeholder' });
+  const placeholder = h('div', { class: 'editor-placeholder', attrs: { tabindex: '-1' } });
   const body = h('div', { class: 'editor-body' }, [host, placeholder]);
-  parent.append(notice, body);
+  const el = h('div', { class: 'code-pane' }, [notice, body]);
+
+  let tab: TabKey | null = null;
+  const file = (): CodeFile | undefined => (tab ? fileById(fileOf(tab)) : undefined);
 
   let engine: EditorEngine | null = null;
   let view: EditorView | null = null;
@@ -52,7 +59,7 @@ export function createCodePane({ parent, file, onCursorActivity }: CodePaneOptio
    * Where the file shown was in the engine before: the next one starts it at the top. The scroll
    * is a part of the whole height, since each engine's lines are a little taller or shorter.
    */
-  let left: { id: string; cursor: CursorPosition; scrolled: number } | null = null;
+  let left: { tab: TabKey; cursor: CursorPosition; scrolled: number } | null = null;
 
   // Shared minimap for engines without a built-in one.
   const minimap = createMinimap(() => {
@@ -60,25 +67,32 @@ export function createCodePane({ parent, file, onCursorActivity }: CodePaneOptio
     return shown?.status === 'ready' ? (getContent(shown.path) ?? null) : null;
   });
   host.append(minimap.element);
-  onDocumentEdit((path) => {
-    if (path === file()?.path) minimap.textChanged();
-  });
+  const ends: (() => void)[] = [
+    onDocumentEdit((path) => {
+      if (path === file()?.path) minimap.textChanged();
+    }),
+  ];
 
-  /** Shows the file in front, or what's in its place. */
+  const focus = (): void => {
+    if (view && !host.hidden) view.focus();
+    else placeholder.focus({ preventScroll: true });
+  };
+
+  /** Shows the file in front, or what's in its place. The keyboard stays here if it was. */
   function show(): void {
     const shown = file();
-    // A file's tab is the file's id, as long as it has one tab.
-    const place = view && status === null && shown?.status === 'ready' ? getPlace(shown.path, shown.id) : null;
+    const had = body.contains(document.activeElement);
+    const place = tab && view && status === null && shown?.status === 'ready' ? getPlace(shown.path, tab) : null;
     host.hidden = !place;
     placeholder.hidden = !!place;
     view?.show(place);
     if (!view || !place) {
       onCursorActivity();
       renderPlaceholder(placeholder, shown, status);
+      if (had) focus();
       return;
     }
-    // Not while the open files are looked through with the arrow keys (arrowKeys).
-    if (!document.activeElement?.matches('.tab:focus-visible')) view.focus();
+    if (had) focus();
     minimap.textChanged(true);
   }
 
@@ -90,51 +104,59 @@ export function createCodePane({ parent, file, onCursorActivity }: CodePaneOptio
     minimap.setView(shared ? view : null);
   }
 
-  // The Start screen lists the languages, which arrive after the page.
-  store.select(
-    (s) => s.languages,
-    () => {
-      if (!file() && !placeholder.hidden) renderPlaceholder(placeholder, undefined, status);
-    },
-  );
-
-  // The file in front, or its readiness, changed; and the placeholder is refreshed (startup
-  // question, temporary-files note) when the workspace changes.
-  store.select(
-    (s) => {
-      const shown = file();
-      const ws = s.workspace;
-      return `${shown?.path ?? ''}\u0000${shown?.status ?? ''}\u0000${ws ? `${ws.root}|${ws.temporary}|${ws.prompt}` : ''}`;
-    },
-    () => show(),
-  );
-
-  store.select(
-    (s) => file()?.indentation.size ?? s.settings.editor.tabSize,
-    (size) => minimap.setTabSize(size),
+  ends.push(
+    // The Start screen lists the languages, which arrive after the page.
+    store.select(
+      (s) => s.languages,
+      () => {
+        if (!file() && !placeholder.hidden) renderPlaceholder(placeholder, undefined, status);
+      },
+    ),
+    // The file's name or its readiness changed; and the placeholder is refreshed (startup
+    // question, temporary-files note) when the workspace changes.
+    store.select(
+      (s) => {
+        const shown = file();
+        const ws = s.workspace;
+        return `${shown?.path ?? ''}\u0000${shown?.status ?? ''}\u0000${ws ? `${ws.root}|${ws.temporary}|${ws.prompt}` : ''}`;
+      },
+      () => show(),
+    ),
+    store.select(
+      (s) => file()?.indentation.size ?? s.settings.editor.tabSize,
+      (size) => minimap.setTabSize(size),
+    ),
+    // Notice bar for conflicts / external changes / deletion of the file.
+    store.select(
+      () => {
+        const shown = file();
+        return shown ? `${shown.path}|${shown.notice ?? ''}|${shown.deletedOnDisk}|${shown.dirty}` : '';
+      },
+      () => renderNotice(notice, file()),
+    ),
   );
 
   // Ctrl+wheel (and trackpad pinch) changes the editor's font size; the terminal has its own.
   onWheelZoom(body, changeFontSize);
 
-  // Notice bar for conflicts / external changes / deletion of the file.
-  store.select(
-    () => {
-      const shown = file();
-      return shown ? `${shown.path}|${shown.notice ?? ''}|${shown.deletedOnDisk}|${shown.dirty}` : '';
-    },
-    () => renderNotice(notice, file()),
-  );
-
   return {
+    el,
+    show(next) {
+      if (next === tab) return;
+      tab = next;
+      show();
+      renderNotice(notice, file());
+      minimap.setTabSize(file()?.indentation.size ?? store.get().settings.editor.tabSize);
+    },
+    letGo: () => view?.show(null),
+    focus,
     view: () => (status === null ? view : null),
     contains: (node) => body.contains(node),
     setStatus(next) {
       if (view && status === null && next !== null) {
         const cursor = view.cursorPosition();
         const scroll = view.scrollMetrics();
-        const id = file()?.id;
-        left = cursor && scroll && id ? { id, cursor, scrolled: scroll.top / scroll.height } : null;
+        left = cursor && scroll && tab ? { tab, cursor, scrolled: scroll.top / scroll.height } : null;
       }
       status = next;
       show();
@@ -152,7 +174,7 @@ export function createCodePane({ parent, file, onCursorActivity }: CodePaneOptio
       applyMinimap();
       status = null;
       show();
-      if (left && left.id === file()?.id && !host.hidden) {
+      if (left && left.tab === tab && !host.hidden) {
         view.goTo(left.cursor.line, left.cursor.column);
         view.scrollTo(left.scrolled * (view.scrollMetrics()?.height ?? 0));
       }
@@ -160,6 +182,13 @@ export function createCodePane({ parent, file, onCursorActivity }: CodePaneOptio
     },
     settingsChanged: applyMinimap,
     colorsChanged: () => minimap.themeChanged(),
+    dispose() {
+      for (const end of ends) end();
+      minimap.setView(null);
+      view?.dispose();
+      view = null;
+      el.remove();
+    },
   };
 }
 

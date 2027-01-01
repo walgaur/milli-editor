@@ -12,6 +12,7 @@ import {
   fileTab,
   hint,
   openFile,
+  panelPane,
   renameBox,
   sel,
   statusItem,
@@ -38,7 +39,7 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
     await expect.poll(() => ws.read('seven.py')).toBe('n = 11\nprint(n * 7)\n');
     await expect(unsavedTabs(page)).toHaveCount(0);
     await page.keyboard.press('Control+Enter');
-    await expect(page.locator('.iopanel')).toContainText('77');
+    await expect(panelPane(page, 'input')).toContainText('77');
   });
 }
 
@@ -166,6 +167,8 @@ test("a tab's right-click menu is Milli's: rename; close others, to the right, a
   // The last tab has nothing to its right.
   await fileTab(page, 'c.py').click({ button: 'right' });
   await expect(page.locator('.context-menu .menu-item')).toHaveText([
+    'Maximize (Ctrl+Shift+M)',
+    'Fold',
     'Close',
     'Close Others',
     'Close All',
@@ -221,7 +224,7 @@ test('the tab bar lines up: "+" and the new-file box are centred on the tabs', a
   await expect.poll(() => offset('.tab .tab-close')).toBeLessThanOrEqual(1);
   await expect.poll(() => offset(sel.newFile)).toBeLessThanOrEqual(1);
   await page.locator(sel.newFile).click();
-  await expect.poll(() => offset('.tab-name-input')).toBeLessThanOrEqual(1);
+  await expect.poll(() => offset('.tab-name-input:visible')).toBeLessThanOrEqual(1);
 });
 
 for (const [target, theme, final] of [

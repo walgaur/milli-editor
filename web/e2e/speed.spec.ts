@@ -149,7 +149,9 @@ test('dragging the edge of a panel, with a terminal open', { tag: '@speed' }, as
   await expect(openTerminal(page)).toBeVisible();
   await expect(page.locator(sel.editorArea)).toContainText('one_0');
   await page.waitForTimeout(700);
-  const box = (await page.locator('.main > .resize-handle.resize-x').last().boundingBox())!;
+  // (The second one is where a build from before the dock has it.)
+  const edge = page.locator('.dock > .divider[data-dir="row"], .main > .resize-handle.resize-x').last();
+  const box = (await edge.boundingBox())!;
   const y = box.y + 200;
   await page.mouse.move(box.x + 3, y);
   await page.mouse.down();

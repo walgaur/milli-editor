@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 
@@ -36,6 +37,15 @@ func (s *Store) State() (api.State, error) {
 	return s.withFolders(st), nil
 }
 
+// RecentFolders returns the opened folders, most recent first, and the one to reopen. (State
+// reads a file for each folder too.)
+func (s *Store) RecentFolders() (recent []string, last string, err error) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	st, _, err := s.stateDocLocked()
+	return st.RecentFolders, st.LastFolder, err
+}
+
 // stateDocLocked reads state.toml (not the folders' parts) leniently: a bad value is left at its default (Milli's
 // own file: the next save puts it right). Doc.Newer: written by a newer Milli, so it isn't
 // saved over (this Milli then remembers nothing new until it's updated).
@@ -57,19 +67,19 @@ func (s *Store) writeState(st api.State, doc tomldoc.Doc) error {
 	return err
 }
 
-// PatchState applies a partial update and returns the resulting state.
-func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
+// PatchState applies a partial update.
+func (s *Store) PatchState(p api.StatePatch) error {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	st, doc, err := s.stateDocLocked()
 	if err != nil {
-		return api.State{}, err
+		return err
 	}
 	if err := s.patchFolders(p, st.RecentFolders); err != nil {
-		return api.State{}, err
+		return err
 	}
 	if !patchesGlobal(p) {
-		return s.withFolders(st), nil // a folder's change writes only its file
+		return nil // a folder's change writes only its file
 	}
 	for path, lang := range p.LanguageOverrides {
 		if lang == "" {
@@ -77,6 +87,9 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 		} else {
 			st.LanguageOverrides[path] = lang
 		}
+	}
+	if p.Layout != nil && validLayout(*p.Layout) {
+		st.Layout = *p.Layout
 	}
 	setIf(&st.ExplorerWidth, p.ExplorerWidth)
 	setIf(&st.ExplorerHidden, p.ExplorerHidden)
@@ -95,16 +108,17 @@ func (s *Store) PatchState(p api.StatePatch) (api.State, error) {
 	setIf(&st.Timer, p.Timer)
 	setIf(&st.Terminal, p.Terminal)
 	setIf(&st.Board, p.Board)
-	st = cleanState(st)
-	if err := s.writeState(st, doc); err != nil {
-		return api.State{}, err
-	}
-	return s.withFolders(st), nil
+	return s.writeState(cleanState(st), doc)
+}
+
+// validLayout reports whether a text can be kept as a layout: what's in it is the page's.
+func validLayout(text string) bool {
+	return len(text) <= api.MaxLayoutBytes && (text == "" || json.Valid([]byte(text)))
 }
 
 // patchesGlobal reports whether a patch changes state.toml (not only folders' files).
 func patchesGlobal(p api.StatePatch) bool {
-	return len(p.LanguageOverrides) > 0 || p.ExplorerWidth != nil || p.ExplorerHidden != nil || p.IOPanelWidth != nil ||
+	return len(p.LanguageOverrides) > 0 || p.Layout != nil || p.ExplorerWidth != nil || p.ExplorerHidden != nil || p.IOPanelWidth != nil ||
 		p.StdinHeight != nil || p.IOPanelCollapsed != nil || p.StdinCollapsed != nil || p.OutputCollapsed != nil ||
 		p.IOMode != nil || p.TestCases != nil || p.CasesAllShown != nil || p.CaseHeights != nil || p.CasePanel != nil ||
 		p.Timer != nil || p.Terminal != nil || p.Board != nil
@@ -144,6 +158,9 @@ func cleanState(st api.State) api.State {
 		}
 	}
 	st.RecentFolders = recent
+	if !validLayout(st.Layout) {
+		st.Layout = ""
+	}
 	st.ExplorerWidth = clamp(st.ExplorerWidth, 0, maxPanelSize)
 	st.IOPanelWidth = clamp(st.IOPanelWidth, 0, maxPanelSize)
 	st.StdinHeight = clamp(st.StdinHeight, 0, maxPanelSize)

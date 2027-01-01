@@ -9,11 +9,13 @@ export const sel = {
   treeRow: '.tree-row',
   treeName: '.tree-name',
   tabName: '.tab-name',
-  tabRow: '.tab-list',
+  tabRow: '.editor-area .tab-list',
   renameBox: '.tab-rename-input',
-  newFile: '.tab-add',
+  newFile: '.tab-add:visible',
   stdin: '.stdin-input:not(.case-input):not(.case-expected)',
   editorArea: '.editor-area',
+  /** The tree of files, wherever it is. */
+  files: '.tree',
 };
 
 /** The hint showing for what the pointer is on (Milli's own, in place of the browser's tooltip). */
@@ -48,6 +50,11 @@ export function tabNames(page: Page): Promise<string[]> {
   return fileTab(page).locator(sel.tabName).allTextContents();
 }
 
+/** The tab with a file's changes. */
+export function changesTab(page: Page, name: string): Locator {
+  return page.locator('.tab[data-tab$="^"]', { hasText: name });
+}
+
 /** The tab of the current file: the one Run runs. */
 export function currentTab(page: Page): Locator {
   return page.locator('.tab.active');
@@ -64,7 +71,9 @@ export function unsavedTabs(page: Page): Locator {
 
 /** Presses × on a file's tab (the current one's without a name). */
 export async function closeTab(page: Page, name?: string | RegExp): Promise<void> {
-  await (name === undefined ? currentTab(page) : fileTab(page, name)).locator('.tab-close').click();
+  const tab = name === undefined ? currentTab(page) : fileTab(page, name);
+  await tab.hover(); // (unsaved, it has a dot in its place until then)
+  await tab.locator('.tab-close').click();
 }
 
 /** The box a file's name becomes while it's renamed in its tab. */
@@ -74,16 +83,29 @@ export function renameBox(page: Page): Locator {
 
 // ---------------------------------------------------------------- the panels beside the code
 
-type PanelName = 'console' | 'input' | 'tests';
+type PanelName = 'files' | 'console' | 'input' | 'tests';
 
 /** What's pressed to see a panel. */
 export function panelTab(page: Page, name: PanelName): Locator {
-  return page.locator(`.io-mode-btn[data-mode="${name}"]`);
+  return page.locator(`.panel-tab[data-panel="${name}"]`);
 }
 
 /** The dot on a panel's tab that says how its last run went. */
 export function panelDot(page: Page, name: PanelName): Locator {
-  return panelTab(page, name).locator('.io-mode-dot');
+  return panelTab(page, name).locator('.panel-dot');
+}
+
+/** The pane a panel is in. */
+export function panelPane(page: Page, name: PanelName): Locator {
+  return page.locator('.pane:visible', { has: page.locator(`.panel-tab[data-panel="${name}"]`) });
+}
+
+/** The gap to the left of a pane, which is dragged to make it wider or narrower. */
+export async function dividerLeftOf(page: Page, pane: Locator): Promise<Locator> {
+  const edge = (await pane.boundingBox())!.x;
+  const dividers = page.locator('.dock > .divider[data-dir="row"]');
+  const at = await dividers.evaluateAll((all, x) => all.findIndex((d) => Math.abs(d.getBoundingClientRect().right - x) < 1), edge);
+  return dividers.nth(at);
 }
 
 /** Shows a panel: Console, Input or Tests. */

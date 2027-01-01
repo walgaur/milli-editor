@@ -101,20 +101,20 @@ func TestStateFormat(t *testing.T) {
 		t.Fatalf("bad value: %d %d, %v", got.ExplorerWidth, got.IOPanelWidth, err)
 	}
 	w := 250
-	if _, err := st.PatchState(api.StatePatch{ExplorerWidth: &w}); err != nil {
+	if err := st.PatchState(api.StatePatch{ExplorerWidth: &w}); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "format = 3\n") || !strings.Contains(string(data), "explorer_width = 250") {
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "format = 4\n") || !strings.Contains(string(data), "explorer_width = 250") {
 		t.Fatalf("saved:\n%s", data)
 	}
 
 	// Written by a newer Milli: read, never saved over.
-	newer := "format = 4\nexplorer_width = 300\nsomething_new = 'kept'\n"
+	newer := "format = 99\nexplorer_width = 300\nsomething_new = 'kept'\n"
 	put(newer)
 	if got, err = st.State(); err != nil || got.ExplorerWidth != 300 {
 		t.Fatalf("newer: %d, %v", got.ExplorerWidth, err)
 	}
-	if _, err := st.PatchState(api.StatePatch{ExplorerWidth: &w}); err != nil {
+	if err := st.PatchState(api.StatePatch{ExplorerWidth: &w}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SetLastFolder("/a"); err != nil {
@@ -217,7 +217,7 @@ files = [{path = 't.py'}]
 			t.Errorf("%s left in the config folder", old)
 		}
 	}
-	if data, _ := os.ReadFile(filepath.Join(stateDir, stateFile)); !strings.Contains(string(data), "format = 3\n") || strings.Contains(string(data), "recent_files") {
+	if data, _ := os.ReadFile(filepath.Join(stateDir, stateFile)); !strings.Contains(string(data), "format = 4\n") || strings.Contains(string(data), "recent_files") {
 		t.Fatalf("state.toml:\n%s", data)
 	}
 	// A second start finds nothing to move.
@@ -226,6 +226,46 @@ files = [{path = 't.py'}]
 	}
 	if again, _ := st.State(); !reflect.DeepEqual(again, got) {
 		t.Fatal("changed by a second start")
+	}
+}
+
+// A folder's file of format 1 (without panes) is read, and saved again: taken for a newer
+// Milli's, it would never change any more.
+func TestFolderFormat1(t *testing.T) {
+	st := newTestStore(t)
+	if err := st.SetLastFolder("/a"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(st.StateDir(), folderName("/a"))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := "format = 1\nfolder = '/a'\n[open]\nactive = 'x.cpp'\n[[open.files]]\npath = 'x.cpp'\n"
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.State()
+	if err != nil || got.OpenFiles["/a"].Active != "x.cpp" {
+		t.Fatalf("read: %+v, %v", got.OpenFiles, err)
+	}
+	open := got.OpenFiles["/a"]
+	open.Panes = `{"small":[{"tabs":[{"file":"x.cpp"}]}]}`
+	if got, err = patched(st, api.StatePatch{OpenFiles: map[string]api.OpenFiles{"/a": open}}); err != nil || got.OpenFiles["/a"].Panes != open.Panes {
+		t.Fatalf("saved: %+v, %v", got.OpenFiles, err)
+	}
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "format = 2\n") {
+		t.Fatalf("saved:\n%s", data)
+	}
+}
+
+// A layout is the page's own text: kept as it is, unless it can't be one.
+func TestLayout(t *testing.T) {
+	st := newTestStore(t)
+	good := `{"v":1,"small":{"tree":{"tabs":["code"]}}}`
+	for _, text := range []string{good, "{", `"` + strings.Repeat("x", api.MaxLayoutBytes) + `"`} {
+		if got, err := patched(st, api.StatePatch{Layout: &text}); err != nil || got.Layout != good {
+			t.Errorf("sent %.20q…: kept %q, %v", text, got.Layout, err)
+		}
 	}
 }
 
@@ -238,7 +278,7 @@ func TestFolderChangeWritesOnlyItsFile(t *testing.T) {
 	state := filepath.Join(st.StateDir(), stateFile)
 	before, _ := os.Stat(state)
 	open := map[string]api.OpenFiles{"/a": {Files: []api.OpenFile{{Path: "x.cpp"}}}}
-	if _, err := st.PatchState(api.StatePatch{OpenFiles: open, RecentFiles: map[string][]string{"/a": {"x.cpp"}}}); err != nil {
+	if err := st.PatchState(api.StatePatch{OpenFiles: open, RecentFiles: map[string][]string{"/a": {"x.cpp"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SetStdin(api.SaveStdin{Folder: "/a", Path: "x.cpp", Text: "5"}); err != nil {

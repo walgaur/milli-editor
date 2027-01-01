@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './fixtures';
-import { currentTab, fileTab, openFile, panel, panelDot, panelTab, runButton, sel, stopButton } from './helpers';
+import { currentTab, fileTab, openFile, panel, panelDot, panelPane, panelTab, runButton, sel, stopButton } from './helpers';
 
 const casesFile = '.milli/tests/sum.py.toml';
 const input = 'textarea.case-input';
@@ -389,7 +389,7 @@ test('Copy copies the output as shown', async ({ workspace, launch }) => {
   await panel(page, 'input');
   await page.locator(sel.stdin).fill('typed');
   await page.keyboard.press('Control+Enter');
-  await expect(page.locator('.iopanel')).toContainText('out typed');
+  await expect(panelPane(page, 'input')).toContainText('out typed');
   await page.locator('.output-section .output-copy').click();
   // Two pipes: "err" may come before the first line's end.
   await expect.poll(clipboard).toContain('out typed');
@@ -450,7 +450,7 @@ test('a wrong answer far down scrolls only the output to it, not the panel aroun
     });
   await expect.poll(lineInBox).toBe(true);
   // ...and nothing around it moves: the panel can't be scrolled back by hand (overflow: hidden).
-  expect(await page.locator('aside.test-cases').evaluate((e) => e.scrollTop)).toBe(0);
+  expect(await page.locator('.cases-view').evaluate((e) => e.scrollTop)).toBe(0);
   await expect(panelTab(page, 'tests')).toBeInViewport();
 });
 
@@ -459,12 +459,18 @@ test('in a short Tests panel, a run brings its verdict into view', async ({ work
   workspace.put('.milli/tests/echo.py.toml', "[[case]]\ninput = 'seven'\nexpected = 'eight'\n");
   const page = await launch();
   const inPanel = async (selector: string) => {
-    const panel = (await page.locator('aside.iopanel').boundingBox())!;
+    const panel = (await panelPane(page, 'input').boundingBox())!;
     const box = await page.locator(selector).boundingBox();
     return !!box && box.height > 0 && box.y >= panel.y - 1 && box.y + box.height <= panel.y + panel.height + 1;
   };
-  for (const height of [600, 380]) {
-    await page.setViewportSize({ width: 900, height }); // the panel goes below the editor
+  // Beside the code; and below it, in a narrow window.
+  for (const [width, height] of [
+    [900, 600],
+    [900, 380],
+    [740, 600],
+    [740, 380],
+  ]) {
+    await page.setViewportSize({ width, height });
     await openFile(page, 'echo.py');
     await panel(page, 'tests');
     await page.locator('.cases-scroll').evaluate((el) => (el.scrollTop = 0));

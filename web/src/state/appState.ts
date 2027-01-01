@@ -1,17 +1,8 @@
 // The central application state and the single store instance.
-import type {
-  CaseHeights,
-  CasePanel,
-  IOMode,
-  Language,
-  OpenFiles,
-  RunPhase,
-  RunResult,
-  Settings,
-  Timer,
-  TreeEntry,
-  Workspace,
-} from '../api/types';
+import type { CaseHeights, CasePanel, Language, OpenFiles, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
+import type { FileKey } from '../dock/layout';
+import type { Dock } from '../dock/moves';
+import { DEFAULT_LAYOUT as DEFAULT_DOCK, loadLayout } from '../dock/saved';
 import type { Indentation } from '../util/indentation';
 import type { LineEnding } from '../util/lineEndings';
 import { absPath } from '../util/paths';
@@ -31,7 +22,7 @@ export type FileNotice =
 /** A file open in the editor. */
 export interface CodeFile {
   /** Its identity while it's open: a rename changes the path, never this. Work that waits holds it. */
-  id: string;
+  id: FileKey;
   /** Workspace-relative, "/"-separated path. */
   path: string;
   status: FileStatus;
@@ -77,21 +68,13 @@ export interface TreeState {
   expanded: Record<string, boolean>;
 }
 
+/** The sizes and folds inside the panels. Where the panels themselves are is the dock's. */
 export interface Layout {
-  explorerVisible: boolean;
-  explorerWidth: number;
-  ioPanelWidth: number;
   stdinHeight: number;
-  /** Right panel folded to a thin rail. */
-  ioPanelCollapsed: boolean;
   /** STDIN section folded to its header. */
   stdinCollapsed: boolean;
   /** STDOUT section folded to its header. */
   outputCollapsed: boolean;
-  /** Right panel tab; decides how the next run gets its input. */
-  ioMode: IOMode;
-  /** I/O tab shows per-file test cases instead of one STDIN box. */
-  testCases: boolean;
   /** Tests: every case's pill shown at once (wrapped), instead of one row that scrolls. */
   casesAllShown: boolean;
   /** Tests: the heights the case boxes were dragged to (0 = not dragged). */
@@ -140,9 +123,12 @@ export interface AppState {
   /** Folder ("" = temporary files) → what was open there (kept by the server). */
   openFiles: Record<string, OpenFiles>;
   layout: Layout;
+  /** Where every tab is. Only state/dock.ts changes it, together with activePath. */
+  dock: Dock;
   tree: TreeState;
-  /** The files open in the editor, in the order of their tabs. */
+  /** The files open in the editor. (The order of their tabs is the dock's.) */
   files: CodeFile[];
+  /** The current file: its tab was in front last in the code pane used last. */
   activePath: string | null;
   /** Per file (workspace-relative path): its current or last run. */
   runs: Record<string, RunState>;
@@ -156,15 +142,9 @@ export interface AppState {
 export const DEFAULT_TIMER: Timer = { shown: 'stopwatch', startedAt: 0, stopwatch: 0, timer: 0, length: 30 * 60_000 };
 
 export const DEFAULT_LAYOUT: Layout = {
-  explorerVisible: true,
-  explorerWidth: 240,
-  ioPanelWidth: 420,
   stdinHeight: 160,
-  ioPanelCollapsed: false,
   stdinCollapsed: false,
   outputCollapsed: false,
-  ioMode: 'io',
-  testCases: false,
   casesAllShown: false,
   caseHeights: { note: 0, input: 0, expected: 0 },
   casePanel: { cardHeight: 0, cardFolded: false, resultFolded: false },
@@ -182,6 +162,7 @@ export const store = new Store<AppState>({
   expandedFolders: {},
   openFiles: {},
   layout: { ...DEFAULT_LAYOUT },
+  dock: loadLayout(DEFAULT_DOCK, []),
   tree: { children: {}, expanded: {} },
   files: [],
   activePath: null,

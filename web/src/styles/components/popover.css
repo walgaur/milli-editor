@@ -150,6 +150,36 @@
   font-weight: 600;
 }
 
+/* Where a tab can go, as small pictures in one row. */
+.menu-pictures {
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+}
+
+.menu-picture {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  height: 34px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+}
+
+.menu-picture:hover,
+.menu-picture:focus-visible {
+  outline: none;
+  background: var(--hover);
+  color: var(--text);
+}
+
+.menu-picture.on {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
 .menu-item {
   position: relative;
   display: block;

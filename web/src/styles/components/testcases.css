@@ -782,3 +782,38 @@
   color: var(--muted);
   font: var(--fs-xs) var(--font-mono);
 }
+
+/* ---------- A wide, low pane (dock/view.ts): the case at the left, its result at the right ---------- */
+
+.sideways .cases-scroll:not(:has(> .case-card.folded)) {
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.sideways .case-card:not(.folded) {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.sideways .case-card:not(.folded) + .case-split + .case-result {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+/* The input beside the expected output. */
+.sideways .case-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+}
+
+/* (The note, "+ Note" and the warning have the whole width.) */
+.sideways .case-fields > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+.sideways .case-add-note {
+  justify-self: start;
+}

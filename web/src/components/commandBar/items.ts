@@ -9,7 +9,7 @@ import { openFile } from '../../state/codeFiles';
 import { installedFonts } from '../../state/fonts';
 import { canShowChanges } from '../../state/git';
 import { effectiveLanguage } from '../../state/languages';
-import { resizeLayout, toggleExplorer } from '../../state/layout';
+import { toggleExplorer } from '../../state/layout';
 import { runActive, toggleRun } from '../../state/run';
 import { newScratch } from '../../state/scratch';
 import { previewSettings, updateSettings } from '../../state/settings';
@@ -19,8 +19,8 @@ import { newTab, showOrHideTerminal } from '../../state/terminal';
 import { type Clock, parseLength, readClock, resetClock, startTimerOf, timer, toggleClock } from '../../state/timer';
 import { formatClock } from '../../util/format';
 import { basename, dirname } from '../../util/paths';
+import { showChanges } from '../changes';
 import { colorThemeMenu } from '../colorThemes';
-import { showChanges } from '../diffView';
 import { toggleQuickOpen } from '../quickOpen';
 import { openSettings, type SettingsTab } from '../settings';
 import { type NumberSetting, quickLabel, SETTINGS, type SettingDef, type ToggleSetting } from '../settings/catalog';
@@ -283,13 +283,6 @@ export const ITEMS: Item[] = [
     ...texts(SETTINGS.autoSaveDelay),
     ...numberOf(SETTINGS.autoSaveDelay),
   },
-  toggle(
-    quickLabel(SETTINGS.testCases),
-    tabLabel(SETTINGS.testCases.tab),
-    SETTINGS.testCases.keywords,
-    () => store.get().layout.testCases,
-    (on) => resizeLayout({ testCases: on }),
-  ),
   {
     kind: 'number',
     ...texts(SETTINGS.timeLimit),
@@ -371,7 +364,7 @@ export function actionItems(): Item[] {
   );
   items.push(action('Log out', 'sign out signout logout leave', () => void logOut()));
   if (path && canShowChanges(path))
-    items.push(action(`Show Changes of ${basename(path)}`, 'git diff compare commit', () => showChanges(path)));
+    items.push(action(`Show Changes of ${basename(path)}`, 'git diff compare commit', () => void showChanges(path)));
   return items;
 }
 

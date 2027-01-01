@@ -2,6 +2,7 @@
 // page meanwhile warns.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeServer } from '../testing/fakeServer';
+import { noFiles } from '../testing/noFiles';
 
 const server = vi.hoisted(() => ({ fake: undefined as unknown as FakeServer }));
 vi.mock('../api/client', async (importOriginal) => {
@@ -38,7 +39,7 @@ beforeEach(async () => {
   server.fake.stdin = new Map();
   server.fake.cases = new Map([[path, ['one', 'two'].map((input, i) => ({ id: `${i}`, input, expected: '' }))]]);
   setStdin(path, '');
-  store.set({ workspace: ws, files: [], activePath: null, openFiles: {}, toasts: [] });
+  store.set({ workspace: ws, ...noFiles(), openFiles: {}, toasts: [] });
   await restoreOpenFiles(ws);
   await openFile(path);
   await ensureCases(path);

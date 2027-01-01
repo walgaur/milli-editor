@@ -117,6 +117,9 @@
   display: flex;
   align-items: center;
   gap: 2px;
+  /* Always as wide, so Run is always in the same place. */
+  width: calc(460px * var(--ui-scale));
+  min-width: 0;
   height: calc(40px + var(--ui-grow));
   padding: 4px;
   border-radius: var(--radius-card);
@@ -157,7 +160,8 @@
 }
 
 .island-file {
-  max-width: 280px;
+  flex: 1;
+  min-width: 0;
   font-weight: 550;
 }
 
@@ -198,6 +202,8 @@
 }
 
 .version-btn {
+  flex: 0 1 auto;
+  max-width: 50%;
   gap: 6px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -214,8 +220,14 @@
 /* Run, and for compiled languages the arrow with Compile and run: one button in two parts. */
 .run-split {
   display: inline-flex;
+  flex: none;
   gap: 1px;
-  margin-left: 4px;
+  width: calc(148px * var(--ui-scale));
+}
+
+.run-split > .btn-run {
+  flex: 1;
+  min-width: 0;
 }
 
 .run-split:has(.run-more:not([hidden])) > .btn-run {
@@ -276,6 +288,7 @@
 }
 
 .run-key {
+  white-space: nowrap;
   padding: 2px 6px;
   border-radius: 5px;
   background: color-mix(in oklab, var(--on-accent) 14%, transparent);
