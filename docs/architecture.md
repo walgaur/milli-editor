@@ -174,7 +174,7 @@ Either way, the run's top process gets `Pdeathsig=SIGKILL`, so programs never ou
 
 ## Terminals (`internal/terminal`)
 
-`POST /terminals` starts a shell on a new pseudo-terminal, in its own session. Up to 10 can run at once. A shell that exits immediately (a wrong shell setting) is reported as an error, and no tab is made for it.
+`POST /terminals` starts a shell on a new pseudo-terminal, in its own session. Up to 10 can run at once. A shell that exits within 50 ms (a wrong shell setting) is reported as an error with the first line it printed, and no tab is made for it (`endedAtOnce`). One that takes a little longer is replaced once at most: a terminal that's gone normally means Milli restarted.
 
 `GET /terminals/{id}/connect` upgrades to a WebSocket:
 

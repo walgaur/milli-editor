@@ -22,7 +22,7 @@ var errorCodes = []struct {
 	code   string
 }{
 	{[]error{errBadRequest, settings.ErrInvalid, workspace.ErrNotTemporary, workspace.ErrNoFolder, workspace.ErrNotDir, workspace.ErrIsDir,
-		testcases.ErrTooMany, testcases.ErrBadID}, http.StatusBadRequest, api.CodeBadRequest},
+		testcases.ErrTooMany, testcases.ErrBadID, terminal.ErrEnded}, http.StatusBadRequest, api.CodeBadRequest},
 	{[]error{workspace.ErrInvalidPath, git.ErrInvalidPath}, http.StatusBadRequest, api.CodeInvalidPath},
 	{[]error{errTooLarge, runner.ErrStdinFull}, http.StatusRequestEntityTooLarge, api.CodeBadRequest},
 	{[]error{workspace.ErrNotFound, errNoStream}, http.StatusNotFound, api.CodeNotFound},

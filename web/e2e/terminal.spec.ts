@@ -432,3 +432,43 @@ test('shortcuts work in the terminal find box', async ({ api, launch }) => {
   await page.keyboard.press('Control+KeyP');
   await expect(page.locator('.qs-layer')).toHaveCount(1);
 });
+
+/** Opens the terminal with this shell; returns how many times the page has started one. */
+async function openWith(shell: string, api: Api, launch: () => Promise<Page>): Promise<{ page: Page; starts: () => number }> {
+  await api.settings((s) => {
+    s.terminal = { ...s.terminal, enabled: true, mode: 'dropdown', shell };
+  });
+  const st = await api.call<{ terminal: object }>('GET', '/api/v1/state');
+  await api.call('PATCH', '/api/v1/state', { terminal: { ...st.terminal, open: false, tabs: [], active: 0 } });
+  const page = await launch();
+  let starts = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/v1/terminals')) starts++;
+  });
+  // The terminal's part of the page loads slowly: a shell that ends soon is gone before it's connected to.
+  await page.route('**/assets/*.js', async (route) => {
+    await new Promise((r) => setTimeout(r, 500));
+    await route.continue();
+  });
+  await page.keyboard.press('Control+Backquote');
+  return { page, starts: () => starts };
+}
+
+test('a shell that ends at once: its own message, and no pane', async ({ api, launch }) => {
+  const { page, starts } = await openWith('bash --no-such-option', api, launch);
+  await expect(page.locator('.toast')).toContainText('--no-such-option: invalid option');
+  await expect(isOpen(page)).toHaveCount(0);
+  await page.waitForTimeout(3000);
+  expect(starts()).toBe(1);
+});
+
+test('a shell that ends a moment later is not started again and again', async ({ api, workspace: ws, launch }) => {
+  const shell = path.join(ws.dir, 'slow-shell');
+  fs.writeFileSync(shell, '#!/bin/sh\nsleep 0.1\n', { mode: 0o755 });
+  const { page, starts } = await openWith(shell, api, launch);
+  await expect(page.locator('.toast')).toContainText('ended as soon as it started', { timeout: 15_000 });
+  await expect(isOpen(page)).toHaveCount(0);
+  await page.waitForTimeout(3000);
+  expect(starts()).toBe(2);
+  expect(await terminals(api)).toEqual([]);
+});

@@ -57,10 +57,17 @@ type Manager struct {
 // NewManager returns an empty Manager.
 func NewManager() *Manager { return &Manager{sessions: map[string]*Session{}} }
 
+// ErrEnded: the shell ended as soon as it started, as with a wrong shell setting.
+var ErrEnded = errors.New("ended as soon as it started")
+
 //lint:ignore ST1005 the page shows it as is; Milli is a name
 var errStopping = errors.New("Milli is stopping")
 
-// Start starts a shell on a new pseudo-terminal.
+// startWait is how long Start waits for a shell that ends at once (within a few ms).
+const startWait = 50 * time.Millisecond
+
+// Start starts a shell on a new pseudo-terminal. One that ends at once is ErrEnded, with
+// what it said.
 func (m *Manager) Start(spec Spec) (*Session, error) {
 	if len(spec.Shell) == 0 {
 		return nil, errors.New("no shell")
@@ -78,6 +85,9 @@ func (m *Manager) Start(spec Spec) (*Session, error) {
 	m.mu.Unlock()
 
 	s, err := start(spec, func(s *Session) { m.remove(s.ID) })
+	if err == nil {
+		err = s.endedAtOnce()
+	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -86,8 +96,8 @@ func (m *Manager) Start(spec Spec) (*Session, error) {
 		return nil, err
 	}
 	select {
-	case <-s.exited: // a shell that ends at once (a wrong shell setting) isn't listed
-		return nil, fmt.Errorf("%s ended as soon as it started (Settings → Terminal)", s.shell)
+	case <-s.done: // ended since: remove has run already, or is about to, and finds nothing
+		return nil, fmt.Errorf("%s %w (Settings → Terminal)", s.shell, ErrEnded)
 	default:
 	}
 	if m.closed {

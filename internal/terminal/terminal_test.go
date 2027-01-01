@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -304,23 +305,45 @@ func TestHistoryKeepsTheEnd(t *testing.T) {
 	}
 }
 
-// A shell that ends as soon as it starts (a wrong shell setting) is an error, and isn't
-// listed as a terminal.
+// A shell that ends as soon as it starts (a wrong shell setting) is an error that says what
+// the shell said, and isn't listed as a terminal.
 func TestShellThatEndsAtOnce(t *testing.T) {
 	m := NewManager()
 	sh, err := exec.LookPath("true")
 	if err != nil {
 		testenv.Need(t, "true", "no true")
 	}
-	for range 20 { // it must end before Start returns, which takes a few tries at most
-		if _, err := m.Start(Spec{Shell: []string{sh}, Dir: t.TempDir(), Cols: 80, Rows: 24}); err != nil {
-			break
+	for _, c := range []struct {
+		shell []string
+		want  string
+	}{
+		{[]string{sh}, "true ended as soon as it started (Settings → Terminal)"},
+		{[]string{shell(t)[0], "--no-such-option"}, "--no-such-option: invalid option (Settings → Terminal)"},
+	} {
+		for range 10 {
+			_, err := m.Start(Spec{Shell: c.shell, Dir: t.TempDir(), Cols: 80, Rows: 24})
+			if !errors.Is(err, ErrEnded) || !strings.HasSuffix(err.Error(), c.want) {
+				t.Fatalf("%v: %v", c.shell, err)
+			}
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
-	time.Sleep(500 * time.Millisecond) // anything listed has ended by now and is removed
 	if got := m.List(); len(got) != 0 {
 		t.Fatalf("listed: %+v", got)
+	}
+}
+
+func TestFirstLine(t *testing.T) {
+	for out, want := range map[string]string{
+		"":                                      "",
+		"\r\n  \r\nno sessions\r\nmore\r\n":     "no sessions",
+		"\x1b[1;31merror:\x1b[0m bad\tflag\r\n": "error: bad flag",
+		"\x1b]0;title\x07\x1b[?2004hoops":       "oops",
+		"caf\xc3\xa9 \xff!":                     "café !",
+		strings.Repeat("é", 500):                strings.Repeat("é", 200) + "…",
+	} {
+		if got := firstLine([]byte(out)); got != want {
+			t.Errorf("firstLine(%q) = %q, want %q", out, got, want)
+		}
 	}
 }
 

@@ -6,10 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/creack/pty"
 
@@ -106,6 +109,43 @@ func start(spec Spec, onExit func(*Session)) (*Session, error) {
 		onExit(s)
 	}()
 	return s, nil
+}
+
+// endedAtOnce waits startWait to see whether the shell ends, and then says so (ErrEnded).
+func (s *Session) endedAtOnce() error {
+	select {
+	case <-s.exited:
+	case <-time.After(startWait):
+		return nil
+	}
+	<-s.done // its output is read
+	s.mu.Lock()
+	said := firstLine(s.history)
+	s.mu.Unlock()
+	if said != "" {
+		return fmt.Errorf("%s %w: %s (Settings → Terminal)", s.shell, ErrEnded, said)
+	}
+	return fmt.Errorf("%s %w (Settings → Terminal)", s.shell, ErrEnded)
+}
+
+// escapes are the sequences a program sends for colours, titles and modes.
+var escapes = regexp.MustCompile(`\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)?|[^\[\]])`)
+
+// firstLine is the first line of a terminal's output with text in it, as plain text: where
+// programs say what's wrong (their usage follows).
+func firstLine(out []byte) string {
+	const most = 200 // characters
+	text := escapes.ReplaceAllString(strings.ToValidUTF8(string(out), ""), "")
+	for line := range strings.Lines(text) {
+		line = strings.Join(strings.FieldsFunc(line, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+		if r := []rune(line); len(r) > most {
+			return string(r[:most]) + "…"
+		}
+		if line != "" {
+			return line
+		}
+	}
+	return ""
 }
 
 func exitCode(ps *os.ProcessState, err error) int {

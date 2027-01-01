@@ -152,9 +152,27 @@ export function setInfo(session: string, title: string, cwd: string): void {
   }
 }
 
+/** When this page started each terminal. */
+const startedAt = new Map<string, number>();
+const startedWithin = (id: string, ms: number): boolean => Date.now() - (startedAt.get(id) ?? 0) < ms;
+
+/** A shell nobody can have ended yet by typing: it ends by itself (a wrong shell setting). */
+const ENDS_BY_ITSELF_MS = 1000;
+/**
+ * Terminals started in place of one that was gone. One that's gone again this soon isn't
+ * replaced once more: Milli would start a shell that ends by itself for ever.
+ */
+const replacements = new Set<string>();
+const REPLACED_ONCE_MS = 10_000;
+
+function sayShellEnds(): void {
+  showToast('The shell ended as soon as it started (Settings → Terminal).');
+}
+
 async function startTerminal(cwd: string): Promise<string | null> {
   try {
     const t = await api.newTerminal(cwd, 100, 30);
+    startedAt.set(t.id, Date.now());
     setInfo(t.id, t.title, t.cwd);
     return t.id;
   } catch (err) {
@@ -208,7 +226,10 @@ async function check(): Promise<boolean> {
         shown.add(id);
         continue;
       }
-      const fresh = await startTerminal(leaf.cwd ?? '');
+      const ends = replacements.has(id) && startedWithin(id, REPLACED_ONCE_MS);
+      if (ends) sayShellEnds();
+      const fresh = ends ? null : await startTerminal(leaf.cwd ?? '');
+      if (fresh) replacements.add(fresh);
       root = root && replaceLeaf(root, id, (p) => (fresh ? { session: fresh, cwd: p.cwd } : null));
       if (fresh) shown.add(fresh);
     }
@@ -453,6 +474,7 @@ export function setPanelHeight(px: number): void {
 
 /** The shell ended: its pane closes. */
 export function terminalEnded(session: string): void {
+  if (startedWithin(session, ENDS_BY_ITSELF_MS)) sayShellEnds();
   closePane(session, false);
 }
 
