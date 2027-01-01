@@ -1,18 +1,39 @@
-// Starts milli for the whole run: its own home folder (settings, state, temp files), its
-// own port, the frontend from web/dist, set up without a password. It signs in once: the
-// tests share that session (Milli has one at a time), and an event stream kept open here
-// keeps it from ending between pages. Workers find it through MILLI_E2E_* variables.
+// Starts a milli per worker for the whole run: each with its own home folder (settings, state,
+// temp files), its own port and its own copy of the page (web/dist), set up without a password.
+// It signs in to each once: the worker's tests share that session (Milli has one at a time),
+// and an event stream kept open here keeps it from ending between pages. See servers.ts.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { FullConfig } from '@playwright/test';
+import { portOf, publish, type TestServer } from './servers';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 
-export default async function setup(): Promise<() => Promise<void>> {
+interface Started {
+  server: TestServer;
+  stop(): Promise<void>;
+}
+
+export default async function setup(config: FullConfig): Promise<() => Promise<void>> {
+  const all = await Promise.allSettled(Array.from({ length: config.workers }, (_, worker) => start(portOf(worker))));
+  const started = all.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  const stop = async (): Promise<void> => {
+    await Promise.all(started.map((s) => s.stop()));
+  };
+  const failed = all.find((r) => r.status === 'rejected');
+  if (failed) {
+    await stop();
+    throw failed.reason;
+  }
+  publish(started.map((s) => s.server));
+  return stop;
+}
+
+async function start(port: number): Promise<Started> {
   const bin = process.env.MILLI_E2E_BIN ?? path.join(root, 'bin', 'milli');
   if (!fs.existsSync(bin)) throw new Error(`${bin} is missing: run \`make build\` (or \`make e2e\`) first`);
-  const port = process.env.MILLI_E2E_PORT ?? '17399';
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'milli-e2e-'));
   const home = path.join(dir, 'home');
   for (const d of ['home/.config', 'home/.local/share', 'home/.local/state', 'home/.cache', 'run', 'tmp', 'work'])
@@ -34,8 +55,10 @@ export default async function setup(): Promise<() => Promise<void>> {
     SHELL: '/bin/sh', // terminal tests want a plain, quiet shell
   };
   execFileSync(bin, ['setup', '--defaults'], { env, stdio: 'ignore' });
-  const webDir = process.env.MILLI_E2E_WEB_DIR ?? path.join(root, 'web', 'dist');
-  const server: ChildProcess = spawn(bin, ['serve', '--port', port, '--web-dir', webDir], {
+  // A copy: upgrade.spec.ts changes it, which would reload the other workers' pages.
+  const webDir = path.join(dir, 'web');
+  fs.cpSync(process.env.MILLI_E2E_WEB_DIR ?? path.join(root, 'web', 'dist'), webDir, { recursive: true });
+  const server: ChildProcess = spawn(bin, ['serve', '--port', String(port), '--web-dir', webDir], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -88,17 +111,13 @@ export default async function setup(): Promise<() => Promise<void>> {
   });
   if (!put.ok) throw new Error(`turning autosave off: ${put.status} ${await put.text()}`);
 
-  process.env.MILLI_E2E_LINK = link;
-  process.env.MILLI_E2E_SESSION = session;
-  process.env.MILLI_E2E_DIR = dir;
-  process.env.MILLI_E2E_HOME = home;
-
-  return async () => {
+  const stop = async (): Promise<void> => {
     stream.abort();
     server.kill('SIGTERM');
     await new Promise((r) => server.once('exit', r));
     if (!process.env.MILLI_E2E_KEEP) fs.rmSync(dir, { recursive: true, force: true });
   };
+  return { server: { link, session, dir, home, webDir }, stop };
 }
 
 /**

@@ -25,7 +25,7 @@ const colours = (page: Page, line: string) =>
 const LINES = { monaco: '.view-line', codemirror: '.cm-line', ace: '.ace_text-layer .ace_line' } as const;
 
 for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
-  test(`${engine}: every language is coloured`, async ({ api, workspace: ws, launch }) => {
+  test(`${engine}: every language is coloured`, { tag: '@quick' }, async ({ api, workspace: ws, launch }) => {
     const languages = await api.call<Language[]>('GET', '/api/v1/languages');
     expect(languages.length).toBeGreaterThan(4);
     for (const l of languages) ws.put(`Main${l.extensions[0]}`, l.starter.replaceAll('{name}', 'Main'));

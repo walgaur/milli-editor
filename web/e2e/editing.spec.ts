@@ -7,7 +7,7 @@ import { expect, test } from './fixtures';
 import { openFile } from './helpers';
 
 for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
-  test(`${engine}: type, save and run`, async ({ api, workspace: ws, launch }) => {
+  test(`${engine}: type, save and run`, { tag: '@quick' }, async ({ api, workspace: ws, launch }) => {
     ws.put('seven.py', 'n = 1\nprint(n * 7)\n');
     await api.settings((s) => {
       s.editor.engine = engine;

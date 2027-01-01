@@ -16,7 +16,8 @@ make build          # frontend + a self-contained binary at bin/milli
 | `make dev` | Go API on :7071 (rebuilt on `.go` changes) + Vite on :5173 (hot reload, proxying to it). Open the link the Go server prints once (it sets the cookie), then use `http://localhost:5173`. Its config, state and data are its own, in `.dev/` (set up on the first run, no password), so your installed Milli on :7070 keeps running and your real `~/.config/milli` is never touched. `make dev PORT=…` picks another port; `rm -rf .dev` starts over |
 | `make test` | `go test -race ./...`, the frontend typecheck and unit tests (needs gcc, for the race detector). A test whose compiler or tool is missing (a language, git, cgroups) skips; `MILLI_TEST_REQUIRE=all make test` fails it instead, as CI does (`all,-cgroups` takes one out; see `internal/testenv`) |
 | `make test-short` | The quick check while working: `go test -short ./...` (no race detector; real programs aren't compiled and run) |
-| `make e2e` | Builds, then drives the real `milli` in Chrome with Playwright (`web/e2e`) |
+| `make e2e` | Builds, then drives the real `milli` in Chrome with Playwright (`web/e2e`), up to three at once, each with a Milli of its own. Leave the computer alone meanwhile: tests that time things can fail on a busy one. CI doesn't run it |
+| `make e2e-quick` | Only the main parts, in well under a minute after the build: typing, saving, running and colours in each editor, test cases, the terminal, the board (the tests tagged `@quick`) |
 | `make lint` | `gofmt`, `go vet`, staticcheck, `golangci-lint` if installed, and for the frontend Biome and knip (unused files, exports and dependencies) |
 | `make rules` | After a change in `internal/api` or `internal/settings/rules.go`: writes the page's copies of the settings rules and types (`web/src/state/settingsRules.gen.ts`, `web/src/api/settings.gen.ts`) and the check of its other API types (`web/src/api/shapes.gen.ts`); a test fails when they're stale |
 | `make snapshot` | Full local dry run of a GitHub release (binaries, `.tar.gz`, `.rpm`, `.deb`) into `dist/`. Needs [goreleaser](https://goreleaser.com/install/) |
@@ -27,14 +28,15 @@ make build          # frontend + a self-contained binary at bin/milli
 
 ## Releasing
 
-Push a version tag; GitHub Actions lints, tests, builds and creates a **draft** release with the `.rpm`, `.deb` and `.tar.gz` files (each with GitHub's build provenance, checked with `gh attestation verify <file> --repo walgaur/milli-editor`) and notes from the commit messages, which follow Conventional Commits (`feat(scope): …` → Features, `fix(scope): …` → Bug fixes, the rest → Other changes). Add highlights, then publish.
+First run `make e2e`: CI can't tell that typing or saving broke on the page. Then push a version tag; GitHub Actions lints, tests, builds and creates a **draft** release with the `.rpm`, `.deb` and `.tar.gz` files (each with GitHub's build provenance, checked with `gh attestation verify <file> --repo walgaur/milli-editor`) and notes from the commit messages, which follow Conventional Commits (`feat(scope): …` → Features, `fix(scope): …` → Bug fixes, the rest → Other changes). Add highlights, then publish.
 
 ```sh
+make e2e
 git tag -s v0.1.0 -m "Milli v0.1.0: …"
 git push origin v0.1.0
 ```
 
-The workflows' actions are pinned to commits (a tag can be moved to other code), and GoReleaser and govulncheck to versions. Dependabot opens a pull request a week for each of the actions, the Go modules and the npm packages, when there's something to update (`.github/dependabot.yml`); CI checks it, and merging it is the update.
+The workflows' actions are pinned to commits (a tag can be moved to other code), and GoReleaser and govulncheck to versions. Dependabot opens a pull request a week for each of the actions, the Go modules and the npm packages, when there's something to update (`.github/dependabot.yml`); CI checks it, and merging it is the update. For the npm one, run `make e2e-quick` on its branch first (`gh pr checkout <number>`): a new Monaco, CodeMirror, Ace, xterm or Excalidraw can build fine and still not type or save.
 
 ## Linux only, kept apart
 

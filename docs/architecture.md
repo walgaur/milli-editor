@@ -257,5 +257,5 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
   - `server_test.go` drives the real handler with fake services.
   - The runner and process tests run real programs. They skip languages whose compiler is missing, and test both memory-limit modes.
 - The page has unit tests (Vitest, `*.test.ts`).
-- `web/e2e` drives the real `milli` in Chrome with Playwright (`make e2e`).
+- `web/e2e` drives the real `milli` in Chrome with Playwright (`make e2e`; the main parts only: `make e2e-quick`). Each Playwright worker has a Milli of its own (`servers.ts`, `setup.ts`), since only one page may hold the editor at a time.
 - Run `make test` and `make lint` before sending a change.

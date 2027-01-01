@@ -3,7 +3,7 @@
 import { expect, test } from './fixtures';
 import { editorEnd, openFile } from './helpers';
 
-test('after a delay: saved a moment after typing stops', async ({ api, workspace, launch }) => {
+test('after a delay: saved a moment after typing stops', { tag: '@quick' }, async ({ api, workspace, launch }) => {
   workspace.put('a.py', 'print(1)\n');
   await api.settings((s) => {
     s.editor.autoSave = 'delay';

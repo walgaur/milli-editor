@@ -11,7 +11,7 @@ STATICCHECK_VERSION := 2026.2.2
 
 export CGO_ENABLED := 0
 
-.PHONY: all build web go dev test test-short e2e lint fmt rules icons snapshot clean
+.PHONY: all build web go dev test test-short e2e e2e-quick lint fmt rules icons snapshot clean
 
 all: build
 
@@ -48,9 +48,15 @@ test:
 	cd web && npm run typecheck && npm test
 
 ## e2e: build, then drive the real milli in Chrome (web/e2e). Needs Google Chrome installed,
-## or MILLI_E2E_BROWSER=/path/to/chromium. Report: web/e2e/.report
+## or MILLI_E2E_BROWSER=/path/to/chromium. Report: web/e2e/.report.
+## Close what keeps the machine busy first: tests that time things can fail.
 e2e: build
 	cd web && npm run e2e
+
+## e2e-quick: the main parts only (each editor, saving, running, the terminal, the board): for
+## package updates
+e2e-quick: build
+	cd web && npm run e2e -- --grep @quick
 
 ## test-short: the quick check while working: Go tests without the race detector, and
 ## without compiling and running real programs (-short)

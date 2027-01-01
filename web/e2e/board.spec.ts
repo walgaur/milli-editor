@@ -30,7 +30,7 @@ async function setBoard(api: Api, open: boolean): Promise<void> {
   await api.call('PATCH', '/api/v1/state', { board: { open } });
 }
 
-test('board, end to end', async ({ api, workspace: ws, launch }) => {
+test('board, end to end', { tag: '@quick' }, async ({ api, workspace: ws, launch }) => {
   test.setTimeout(120_000);
   await api.settings((s) => {
     s.terminal = { ...s.terminal, enabled: true, mode: 'dropdown', shell: 'bash --norc --noprofile' };

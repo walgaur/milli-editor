@@ -10,10 +10,11 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { ownPort, server as testServer } from './servers';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 const bin = process.env.MILLI_E2E_BIN ?? path.join(root, 'bin', 'milli');
-const port = Number(process.env.MILLI_E2E_PORT ?? '17399') + 1;
+const port = ownPort + 1;
 const proxyPort = port + 1;
 /** Through the proxy, over HTTPS (the usual way). */
 const origin = `https://localhost:${proxyPort}`;
@@ -89,8 +90,7 @@ test.beforeAll(async () => {
     XDG_STATE_HOME: path.join(dir, 'state'),
     TMPDIR: os.tmpdir(),
   };
-  const webDir = process.env.MILLI_E2E_WEB_DIR ?? path.join(root, 'web', 'dist');
-  server = spawn(bin, ['serve', '--web-dir', webDir], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  server = spawn(bin, ['serve', '--web-dir', testServer().webDir], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   await new Promise<void>((resolve, reject) => {
     let out = '';
     const timer = setTimeout(() => reject(new Error(`milli did not start:\n${out}`)), 15_000);

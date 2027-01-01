@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import type { Settings } from '../src/api/types';
 import { type Api, expect, test } from './fixtures';
 import { chord, clickTree, openFile, sel } from './helpers';
+import { server } from './servers';
 
 interface Term {
   id: string;
@@ -35,7 +36,7 @@ async function fileText(dir: string, name: string, timeout = 5000): Promise<stri
   return text.trim();
 }
 
-test('terminal, end to end', async ({ api, workspace: ws, launch }) => {
+test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, launch }) => {
   test.setTimeout(120_000);
   ws.put('main.cpp', '#include <cstdio>\nint main() {\n  puts("hi");\n}\n');
   fs.mkdirSync(path.join(ws.dir, 'sub'));
@@ -212,7 +213,7 @@ test('terminal: light theme, phone width, and Use here keeps the shell', async (
     const page2 = await context.newPage();
     const errors: string[] = [];
     page2.on('pageerror', (e) => errors.push(e.message));
-    await page2.goto(process.env.MILLI_E2E_LINK ?? '');
+    await page2.goto(server().link);
     await page2.getByRole('button', { name: /use here/i }).click();
     await expect(page2.locator('.terminal.open .xterm')).toBeVisible({ timeout: 10_000 });
     expect((await terminals(api)).map((t) => t.id)).toEqual([id]);

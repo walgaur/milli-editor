@@ -10,7 +10,7 @@ const casesFile = '.milli/tests/sum.py.toml';
 const input = 'textarea.case-input';
 const pill = (page: import('@playwright/test').Page, n: number) => page.locator('.case-pill', { hasText: new RegExp(`^${n}$`) });
 
-test('saved in the folder, in .milli/tests, which Files doesn’t show', async ({ workspace, launch }) => {
+test('saved in the folder, in .milli/tests, which Files doesn’t show', { tag: '@quick' }, async ({ workspace, launch }) => {
   workspace.put('sum.py', 'print(sum(map(int, input().split())))\n');
   const page = await launch();
   await openFile(page, 'sum.py');

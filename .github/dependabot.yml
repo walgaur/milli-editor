@@ -1,6 +1,7 @@
 # Dependabot proposes updates as pull requests, once a week, grouped so each ecosystem is one
 # PR: the GitHub Actions (pinned to commits in .github/workflows), the Go modules and the npm
-# packages of the page. CI checks each PR; merge it like any other.
+# packages of the page. CI checks each PR; merge it like any other, the npm one after
+# `make e2e-quick` on its branch (CI doesn't open the page).
 version: 2
 updates:
   - package-ecosystem: github-actions

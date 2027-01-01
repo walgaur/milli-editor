@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './fixtures';
 import { editorEnd, openFile } from './helpers';
+import { server } from './servers';
 
 const marked = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as { old?: boolean }).old === true);
 const mark = (page: import('@playwright/test').Page) =>
@@ -29,7 +30,7 @@ test('a page from before an upgrade reloads itself, or offers to with an unsaved
   });
 
   await test.step('the server serves another page (an upgrade restarted it): it reloads when shown again', async () => {
-    const index = path.join(process.env.MILLI_E2E_WEB_DIR ?? path.resolve('dist'), 'index.html');
+    const index = path.join(server().webDir, 'index.html');
     const before = fs.readFileSync(index, 'utf8');
     await mark(page);
     try {

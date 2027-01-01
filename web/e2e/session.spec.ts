@@ -3,6 +3,7 @@
 
 import { expect, test } from './fixtures';
 import { editorEnd, ioMode, openFile, sel } from './helpers';
+import { server } from './servers';
 
 test('one editor at a time, and "Use here" moves the session', async ({ app: A, workspace, context, browser }) => {
   workspace.put('a.cpp', 'int main() {}\n');
@@ -23,7 +24,7 @@ test('one editor at a time, and "Use here" moves the session', async ({ app: A, 
   await ioMode(A, 'input');
   await A.locator(sel.stdin).fill('5\n1 2 3 4 5');
 
-  const base = process.env.MILLI_E2E_LINK ?? '';
+  const base = server().link;
 
   // A second tab in the same browser is refused.
   const B = await context.newPage();

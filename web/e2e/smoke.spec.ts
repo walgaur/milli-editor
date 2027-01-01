@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { openFile } from './helpers';
 
-test('opens a file from the tree and runs it', async ({ app, workspace }) => {
+test('opens a file from the tree and runs it', { tag: '@quick' }, async ({ app, workspace }) => {
   workspace.put('hello.py', 'print("hello from milli")\n');
   await app.reload();
   await app.locator('.tree-name', { hasText: 'hello.py' }).click();
@@ -11,7 +11,7 @@ test('opens a file from the tree and runs it', async ({ app, workspace }) => {
   await expect(app.locator('.iopanel')).toContainText('hello from milli');
 });
 
-test('Start: pick a language, and a ready-to-run file opens', async ({ app: page, workspace }) => {
+test('Start: pick a language, and a ready-to-run file opens', { tag: '@quick' }, async ({ app: page, workspace }) => {
   await expect(page.locator('.start-title')).toHaveText('What do you want to try?');
   await page.locator('.start-lang', { hasText: 'Python' }).click();
   await expect(page.locator('.tab.active .tab-name')).toHaveText('scratch.py');

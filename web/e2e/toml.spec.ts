@@ -5,10 +5,11 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { Settings } from '../src/api/types';
 import { expect, test } from './fixtures';
+import { server } from './servers';
 
-const cfg = () => path.join(process.env.MILLI_E2E_HOME ?? '', '.config', 'milli');
+const cfg = () => path.join(server().home, '.config', 'milli');
 /** What Milli remembers is in the state folder, not with the settings. */
-const stateDir = () => path.join(process.env.MILLI_E2E_HOME ?? '', '.local', 'state', 'milli');
+const stateDir = () => path.join(server().home, '.local', 'state', 'milli');
 const read = (name: string) => {
   const p = path.join(name === 'state.toml' ? stateDir() : cfg(), name);
   return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : ''; // written on the first save

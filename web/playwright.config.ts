@@ -1,13 +1,16 @@
+import os from 'node:os';
 import { defineConfig } from '@playwright/test';
 
-// End-to-end tests: the real milli binary (bin/milli, serving web/dist) in a throwaway
-// home folder, driven through the installed Chrome. Run with `make e2e`.
+// End-to-end tests: the real milli binary (bin/milli, serving web/dist) in throwaway
+// home folders, driven through the installed Chrome. Run with `make e2e`; `make e2e-quick`
+// runs the ones tagged @quick.
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/setup.ts',
-  // One server, and only one page may hold the editor at a time: run tests in order.
-  workers: 1,
-  fullyParallel: false,
+  // A Milli per worker (setup.ts): only one page may hold the editor at a time. Not more
+  // than three: tests that time things fail on a busy machine.
+  workers: Math.max(1, Math.min(3, Math.floor(os.availableParallelism() / 2))),
+  fullyParallel: true,
   timeout: 60_000,
   expect: { timeout: 8_000 },
   reporter: process.env.CI ? 'line' : [['list'], ['html', { open: 'never', outputFolder: 'e2e/.report' }]],
