@@ -5,7 +5,7 @@
 // The right panel's tab decides the input: I/O sends the file's STDIN up front and closes
 // input; Console keeps input open so it can be typed while it runs.
 import * as api from '../api/client';
-import { ErrorCode, type IOMode, MAX_TEST_BYTES, type RunEvent, type RunRequest, type RunResult } from '../api/types';
+import { ErrorCode, type IOMode, MAX_TEST_BYTES, type RunEvent, type RunRequest, type RunResult, type StdinRequest } from '../api/types';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { kilobytes, overTestLimit } from '../util/size';
 import { activeTab, dismissToast, getTab, runningPath, runOf, setRun, showToast, store } from './appState';
@@ -251,12 +251,20 @@ async function runCases(path: string, language: string, only: string[] | null, r
   );
 }
 
+/** The program input is being sent to, and its last send: each waits for the one before, so input arrives in order. */
+let sending = { runId: '', last: Promise.resolve() };
+
+function sendInOrder(runId: string, body: StdinRequest): void {
+  const before = sending.runId === runId ? sending.last : Promise.resolve();
+  sending = { runId, last: before.then(() => api.sendStdin(runId, body)).catch(reportStdinError) };
+}
+
 /** Sends typed input to a file's running program (and echoes it in its console). */
 export function sendInput(path: string, text: string): void {
   const { runId, stdinOpen, running, mode } = runOf(path);
   if (!running || !runId || !stdinOpen || text === '') return;
   emitConsole({ kind: 'output', path, mode, stream: 'input', data: text });
-  api.sendStdin(runId, { data: text }).catch(reportStdinError);
+  sendInOrder(runId, { data: text });
 }
 
 /** Closes a file's program's stdin (end of input), sending `pending` text first. */
@@ -265,7 +273,7 @@ export function sendEOF(path: string, pending = ''): void {
   if (!running || !runId || !stdinOpen) return;
   if (pending) emitConsole({ kind: 'output', path, mode, stream: 'input', data: pending });
   setRun(path, { stdinOpen: false });
-  api.sendStdin(runId, { data: pending, eof: true }).catch(reportStdinError);
+  sendInOrder(runId, { data: pending, eof: true });
 }
 
 function reportStdinError(err: unknown): void {

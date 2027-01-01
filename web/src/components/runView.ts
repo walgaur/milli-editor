@@ -146,6 +146,23 @@ export function createRunView(mode: IOMode): RunView {
     }
   });
 
+  // Several lines pasted: a one-line field would join them. The whole lines are sent, as if
+  // typed; what comes after the last line break stays in the field.
+  inputField.addEventListener('paste', (e) => {
+    const pasted = (e.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n');
+    const path = store.get().activePath;
+    if (path === null || !pasted.includes('\n')) return;
+    e.preventDefault();
+    const { value, selectionStart, selectionEnd } = inputField;
+    const after = value.slice(selectionEnd ?? value.length);
+    const text = value.slice(0, selectionStart ?? value.length) + pasted + after;
+    const end = text.lastIndexOf('\n') + 1;
+    sendInput(path, text.slice(0, end));
+    inputField.value = text.slice(end);
+    const caret = inputField.value.length - after.length;
+    inputField.setSelectionRange(caret, caret);
+  });
+
   // A program that starts takes the keyboard, and gives it back when it ends. Not from
   // someone who typed on after pressing Run (while it compiled): that would go to the program.
   let typedAt = 0;
