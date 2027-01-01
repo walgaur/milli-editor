@@ -10,7 +10,7 @@ import { openFile } from '../state/codeFiles';
 import { canShowChanges, GIT_LABELS, gitCode, gitFolderChanged, gitStore } from '../state/git';
 import { effectiveLanguage } from '../state/languages';
 import { setFilesDrawer } from '../state/layout';
-import { newTab, terminalFolder, terminalStore } from '../state/terminal';
+import { newTerminal, terminalFolder } from '../state/terminal';
 import {
   copyText,
   createFile,
@@ -53,7 +53,7 @@ export function createFiles(): PartView {
     b.append(icon(name));
     return b;
   };
-  const buttons = h('div', { class: 'explorer-actions' }, [
+  const buttons = h('div', { class: 'part-buttons' }, [
     actionBtn('newFile', 'New File', () => startEdit({ kind: 'newFile', dir: targetDir() })),
     actionBtn('newFolder', 'New Folder', () => startEdit({ kind: 'newFolder', dir: targetDir() })),
     actionBtn('openFolder', 'Open Folder…', () => store.set({ modal: 'openFolder' })),
@@ -124,13 +124,10 @@ export function createFiles(): PartView {
   );
   // The folder the terminal is in (when it's in the open folder) is marked.
   let terminalHere: string | null = null;
-  terminalStore.select(
-    () => terminalFolder(),
-    (here) => {
-      terminalHere = here;
-      render();
-    },
-  );
+  store.select(terminalFolder, (here) => {
+    terminalHere = here;
+    render();
+  });
 
   function release(): void {
     pressed = false;
@@ -447,7 +444,7 @@ export function createFiles(): PartView {
   /** "Open in Terminal": a new terminal tab in that folder (when the terminal is on). */
   function terminalEntry(dir: string): MenuEntry[] {
     if (!store.get().settings.terminal.enabled) return [];
-    return [{ label: 'Open in Terminal', run: () => void newTab(dir) }];
+    return [{ label: 'Open in Terminal', run: () => void newTerminal(dir) }];
   }
 
   /** Copies it next to itself ("_copy"), opens a copied file, and offers to rename the copy. */

@@ -1,7 +1,7 @@
 // A layout as it's kept: the tree with its panes' tabs in place, and panes named by their number.
 // It says where code goes ('code'), not which files: those belong to the folder (Row).
 import { type FileKey, isSplit, type Node, type PaneId, panesIn, shapeOf, type TabKey } from './layout';
-import { type Dock, fileOf, isFileTab, type Place, prune, seenTabs, tidy, type Undo } from './moves';
+import { type Dock, DROP_HEIGHT, fileOf, isFileTab, isTerminal, type Place, prune, seenTabs, tidy, type Undo } from './moves';
 import { PANELS } from './panels';
 
 interface SavedPane {
@@ -26,7 +26,9 @@ type SavedUndoNode =
 /** Panes are numbered in the order of the tree, then the drop-down's, then the floating ones. */
 export interface SavedDock {
   tree: SavedNode;
-  drop?: { tree: SavedNode | null; open: boolean };
+  drop?: { tree: SavedNode | null; open?: boolean; height?: number; full?: boolean };
+  /** Where the first terminal goes. */
+  terminals?: string;
   floating?: (SavedPane & { x: number; y: number; w: number; h: number; home: string })[];
   focus?: number;
   code?: number;
@@ -54,6 +56,22 @@ export const DEFAULT_LAYOUT: SavedDock = {
   code: 1,
 };
 
+/** A terminal as it's kept: the shell it shows, and where to start another one once that's gone. */
+export interface SavedTerminal {
+  /** Its tab is ":term<id>". */
+  id: number;
+  session: string;
+  cwd: string;
+  /** The name someone gave it ('' = named after what runs in it). */
+  name: string;
+}
+
+interface OldTerminalPane {
+  session?: string;
+  cwd?: string;
+  children?: OldTerminalPane[];
+}
+
 /** What an older Milli knew of its layout. */
 export interface OldLayout {
   explorerWidth: number;
@@ -62,16 +80,44 @@ export interface OldLayout {
   ioPanelCollapsed: boolean;
   ioMode: string;
   testCases: boolean;
+  /** Its tabs, each one terminal or a few split. */
+  terminal?: { open: boolean; dropdownHeight: number; panelHeight: number; tabs: { name?: string; root: OldTerminalPane }[] };
 }
 
-/** The layout someone had before panels could be moved: Files, the code, and the run panel's three. */
-export function fromOld(old: OldLayout): SavedDock {
+/** The terminals it had, each with a tab of its own. */
+export function oldTerminals(old: OldLayout): SavedTerminal[] {
+  const inside = (p: OldTerminalPane): OldTerminalPane[] => p.children?.flatMap(inside) ?? [p];
+  const all = (old.terminal?.tabs ?? []).flatMap((t) => inside(t.root).map((p, i) => ({ ...p, name: i === 0 ? (t.name ?? '') : '' })));
+  return all.map(({ session = '', cwd = '', name }, i) => ({ id: i + 1, session, cwd, name }));
+}
+
+/**
+ * The layout someone had before panels could be moved: Files, the code, the run panel's three, and
+ * the terminals in the drop-down, or (`panel`: how it opened, also for who never opened one) in a
+ * panel under the code.
+ */
+export function fromOld(old: OldLayout, panel: boolean): SavedDock {
+  const tabs = oldTerminals(old).map((t) => `:term${t.id}`);
+  const below = panel && tabs.length > 0;
+  const { open = false, dropdownHeight: height, panelHeight } = old.terminal ?? {};
+  const code: SavedNode = { tabs: ['code'], size: 744 };
   return {
+    drop: { tree: below || tabs.length === 0 ? null : { tabs }, open, height },
+    terminals: below ? 'bottom' : 'drop',
     tree: {
       dir: 'row',
       kids: [
         { tabs: [':files'], size: old.explorerWidth || 232, ...(old.explorerHidden ? { hidden: [':files'] } : {}) },
-        { tabs: ['code'], size: 744 },
+        below
+          ? {
+              dir: 'col',
+              size: 744,
+              kids: [
+                { ...code, size: 540 },
+                { tabs, size: panelHeight, ...(open ? {} : { hidden: tabs }) },
+              ],
+            }
+          : code,
         {
           tabs: [':console', ':input', ':tests'],
           front: old.ioMode === 'console' ? ':console' : old.testCases ? ':tests' : ':input',
@@ -87,11 +133,12 @@ export function fromOld(old: OldLayout): SavedDock {
 
 /**
  * For a narrow window: one column, the code over every other panel that's there. Files stands
- * beside it, or not at all (a phone has it in a drawer).
+ * beside it, or not at all (a phone has it in a drawer). The drop-down stays what it is.
  */
 export function oneColumn(d: Dock, files: boolean): SavedDock {
   const all = [...new Set([...order(d).flatMap((p) => d.panes[p].tabs), ':console', ':input', ':tests'])];
-  const panels = all.filter((k) => k[0] === ':' && k !== ':files' && !d.hidden.includes(k as TabKey));
+  const dropped = panesIn(d.drop.tree).flatMap((p) => d.panes[p].tabs);
+  const panels = all.filter((k) => k[0] === ':' && k !== ':files' && !dropped.includes(k as TabKey) && !d.hidden.includes(k as TabKey));
   const front = seenTabs(d).find((k) => panels.includes(k)) ?? ':input';
   const column: SavedNode = {
     dir: 'col',
@@ -102,7 +149,10 @@ export function oneColumn(d: Dock, files: boolean): SavedDock {
   };
   const tree: SavedNode = files ? { dir: 'row', kids: [{ tabs: [':files'], size: 180 }, column] } : column;
   const code = files ? 1 : 0;
-  return { tree, focus: code, code };
+  const { open, height, full } = d.drop;
+  const shown = seenTabs(d).find((k) => dropped.includes(k));
+  const drop = dropped.length > 0 ? { tabs: dropped, front: shown } : null;
+  return { tree, drop: { tree: drop, open, height, full }, terminals: d.terminals, focus: code, code };
 }
 
 const order = (d: Dock): PaneId[] => [...panesIn(d.tree), ...panesIn(d.drop.tree), ...d.floating.map((f) => f.pane)];
@@ -129,7 +179,8 @@ export function saveLayout(d: Dock): SavedDock {
       : { ...pane(n.pane), size: Math.round(n.size), ...(n.folded ? { folded: true } : {}) };
   return {
     tree: node(d.tree),
-    drop: { tree: d.drop.tree && node(d.drop.tree), open: d.drop.open },
+    drop: { ...d.drop, tree: d.drop.tree && node(d.drop.tree) },
+    terminals: d.terminals,
     floating: d.floating.map(({ pane: id, x, y, w, h, home }) => ({ ...pane(id), x, y, w, h, home })),
     focus: number(d.focus),
     code: number(d.code),
@@ -165,18 +216,27 @@ export function saveRows(d: Dock): Row[] {
 // ---------------------------------------------------------------- putting it back
 
 const size = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 300);
+const PLACES: readonly Place[] = ['left', 'right', 'bottom', 'drop'];
 const isPanelTab = (k: unknown): k is TabKey => typeof k === 'string' && k[0] === ':' && (k.slice(1) in PANELS || /^:term\d+$/.test(k));
 
 /**
  * A layout from what was kept, with the files that are open. The first row goes into the first
  * code pane and so on; rows left over get panes of their own beside the last one. What can't be
- * made out is left out (the text may be from a newer Milli, or damaged).
+ * made out is left out (the text may be from a newer Milli, or damaged), and so are terminals
+ * that aren't among `terminals`.
  */
-export function loadLayout(saved: SavedDock, rows: readonly Row[]): Dock {
+export function loadLayout(saved: SavedDock, rows: readonly Row[], terminals?: readonly TabKey[]): Dock {
+  const height = Number(saved.drop?.height) || DROP_HEIGHT.usual;
   const d: Dock = {
     panes: {},
     tree: { pane: 'g1', size: 1 },
-    drop: { tree: null, open: saved.drop?.open === true },
+    drop: {
+      tree: null,
+      open: saved.drop?.open === true,
+      height: Math.min(DROP_HEIGHT.most, Math.max(DROP_HEIGHT.least, height)),
+      full: saved.drop?.full === true,
+    },
+    terminals: PLACES.find((p) => p === saved.terminals) ?? 'drop',
     floating: [],
     hidden: [],
     focus: 'g1',
@@ -195,7 +255,7 @@ export function loadLayout(saved: SavedDock, rows: readonly Row[]): Dock {
   };
   const pane = (p: SavedPane): PaneId => {
     const names = Array.isArray(p.tabs) ? p.tabs : [];
-    const panels = names.filter(isPanelTab).filter((k) => !placed.has(k));
+    const panels = names.filter(isPanelTab).filter((k) => !placed.has(k) && !(terminals && isTerminal(k) && !terminals.includes(k)));
     for (const k of panels) placed.add(k);
     for (const k of p.hidden ?? []) if (panels.includes(k as TabKey)) d.hidden.push(k as TabKey);
     const row = names.includes('code') ? waiting.shift() : undefined;

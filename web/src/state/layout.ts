@@ -5,9 +5,7 @@ import type { State } from '../api/types';
 import { debounce } from '../util/debounce';
 import { createEmitter } from '../util/emitter';
 import { DEFAULT_LAYOUT, DEFAULT_TIMER, type Layout, setLayout, store } from './appState';
-import { applyBoardLayout } from './board';
 import { applyDock, togglePanel } from './dock';
-import { applyTerminalLayout } from './terminal';
 
 const persist = debounce((layout: Layout) => {
   api
@@ -83,6 +81,4 @@ export function applyServerState(state: State): void {
     timer: { ...DEFAULT_TIMER, ...state.timer, length: state.timer?.length || DEFAULT_TIMER.length },
   });
   applyDock(state);
-  applyTerminalLayout(state.terminal);
-  applyBoardLayout(state.board);
 }

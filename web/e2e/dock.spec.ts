@@ -15,18 +15,13 @@ import {
   panelTab,
   runButton,
   sel,
+  send,
   stopButton,
   tabNames,
   topButton,
 } from './helpers';
 
 const codePanes = (page: Page): Locator => page.locator('.pane.editor-area:visible');
-
-/** Picks where a tab goes, in its right-click menu. */
-async function send(page: Page, tab: Locator, where: string): Promise<void> {
-  await tab.click({ button: 'right' });
-  await page.locator(`.menu-picture[aria-label="${where}"]`).click();
-}
 
 /** Every pane that can be seen: its tabs (the one in front marked), where it is and how big. */
 const panesNow = (page: Page): Promise<string[]> =>

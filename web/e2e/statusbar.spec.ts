@@ -112,14 +112,7 @@ test('Ctrl+K finds the accent colour, git changes and the status bar’s items',
 test('Ctrl+K finds the terminal settings', async ({ app: page, api }) => {
   const input = page.getByRole('combobox', { name: 'Search files, actions and settings' });
   await page.keyboard.press('Control+KeyK');
-  for (const label of [
-    'Terminal scrollback',
-    'Terminal cursor',
-    'Terminal mode',
-    'Copy on select',
-    'Terminal color theme',
-    'Terminal shell',
-  ]) {
+  for (const label of ['Terminal scrollback', 'Terminal cursor', 'Copy on select', 'Terminal color theme', 'Terminal shell']) {
     await input.fill(label);
     await expect(page.locator('.qs-row .qs-label').first()).toContainText(label);
   }

@@ -63,8 +63,6 @@ test('Reset All resets every tab, terminal included, and keeps compiler paths an
 });
 
 test('a new terminal from a fresh page is one terminal', async ({ api, launch }) => {
-  const st = await api.call<{ terminal: object }>('GET', '/api/v1/state');
-  await api.call('PATCH', '/api/v1/state', { terminal: { ...st.terminal, open: false, tabs: [], active: 0, maximized: false } });
   const page = await launch();
   await page.keyboard.press('Control+Shift+Backquote');
   await expect(terminalScreen(page)).toBeVisible();

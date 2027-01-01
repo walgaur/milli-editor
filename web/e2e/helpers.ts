@@ -10,7 +10,7 @@ export const sel = {
   treeName: '.tree-name',
   tabName: '.tab-name',
   tabRow: '.editor-area .tab-list',
-  renameBox: '.tab-rename-input',
+  renameBox: '.name-box',
   newFile: '.tab-add:visible',
   stdin: '.stdin-input:not(.case-input):not(.case-expected)',
   editorArea: '.editor-area',
@@ -83,7 +83,7 @@ export function renameBox(page: Page): Locator {
 
 // ---------------------------------------------------------------- the panels beside the code
 
-type PanelName = 'files' | 'console' | 'input' | 'tests';
+type PanelName = 'files' | 'console' | 'input' | 'tests' | 'board';
 
 /** What's pressed to see a panel. */
 export function panelTab(page: Page, name: PanelName): Locator {
@@ -151,31 +151,49 @@ export function themeToggle(page: Page): Locator {
 
 // ---------------------------------------------------------------- the terminal
 
-/** The terminal while it's shown: there's none when it's hidden. */
+/** The terminals that can be seen: there's none when they're hidden. */
 export function openTerminal(page: Page): Locator {
-  return page.locator('.terminal.open');
+  return page.locator('.terminal-part:visible');
 }
 
-/** The screens of the terminals shown, one for each split. */
+/** Their screens, one for each pane. */
 export function terminalScreen(page: Page): Locator {
   return openTerminal(page).locator('.xterm');
 }
 
+/** The panes with a terminal in front. */
 export function terminalPanes(page: Page): Locator {
-  return page.locator('.terminal-pane');
+  return page.locator('.terminal-pane:visible');
+}
+
+/** The drop-down, when it's down. */
+export function dropDown(page: Page): Locator {
+  return page.locator('.drop.open');
 }
 
 export function terminalTabs(page: Page): Locator {
   return page.locator('.terminal-tab');
 }
 
+/** The name of the terminal used last. */
 export function currentTerminalName(page: Page): Locator {
-  return page.locator('.terminal-tab.active .terminal-tab-name');
+  return page.locator('.terminal-pane.focused .terminal-tab.front .panel-name');
 }
 
-/** A button in the terminal's header, by the start of its name. */
+/** A button above the terminal used last, by its name. */
 export function terminalButton(page: Page, name: string): Locator {
-  return page.locator(`.terminal-btn[aria-label^="${name}"]`);
+  return page.locator('.terminal-pane.focused .pane-row').getByRole('button', { name });
+}
+
+/** Picks where a tab goes, in its right-click menu. */
+export async function send(page: Page, tab: Locator, where: string): Promise<void> {
+  await tab.click({ button: 'right' });
+  await page.locator(`.menu-picture[aria-label="${where}"]`).click();
+}
+
+/** The board, while it's shown. */
+export function board(page: Page): Locator {
+  return page.locator('.board:visible');
 }
 
 // ---------------------------------------------------------------- typing and drawing
@@ -202,8 +220,6 @@ export function escapeRegExp(s: string): string {
 export async function scribble(page: Page, dy = 0): Promise<void> {
   const canvas = page.locator('.board .excalidraw canvas.interactive');
   await expect(canvas).toBeVisible();
-  // Measured while the board slides in, it would be above the window.
-  await page.locator('.board').evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished)).then(() => {}));
   await page.locator('.board .excalidraw').focus();
   await page.keyboard.press('7');
   const box = await canvas.boundingBox();

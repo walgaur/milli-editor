@@ -1,12 +1,11 @@
-// The drawing board: Alt+Shift+B drops Excalidraw down from under the top bar, covering
-// everything below it; drawing is saved into the open folder (.milli/board.excalidraw) and
-// only then; its theme is its own; the terminal's drop-down and the board replace each
-// other; with the temporary files it offers to open a folder.
+// The drawing board: Alt+Shift+B brings Excalidraw up in a pane of its own, and on a laptop the
+// panels make room for it; drawing is saved into the open folder (.milli/board.excalidraw) and
+// only then; its theme is its own; with the temporary files it offers to open a folder.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { type Api, expect, test } from './fixtures';
-import { openFile, openTerminal, panelPane, scribble, sel, terminalScreen, themeToggle, topButton } from './helpers';
+import { expect, test } from './fixtures';
+import { board, openFile, panelPane, runButton, scribble, sel, send, themeToggle, topButton } from './helpers';
 
 const FILE = path.join('.milli', 'board.excalidraw');
 
@@ -16,7 +15,6 @@ interface Scene {
   appState: { theme?: string };
 }
 
-const layer = (page: Page) => page.locator('.board-layer');
 const boardBtn = (page: Page) => topButton(page, 'Board');
 
 function scene(dir: string): Scene | null {
@@ -26,32 +24,30 @@ function scene(dir: string): Scene | null {
 
 const drawn = (dir: string) => (scene(dir)?.elements ?? []).filter((e) => !e.isDeleted).map((e) => e.type);
 
-async function setBoard(api: Api, open: boolean): Promise<void> {
-  await api.call('PATCH', '/api/v1/state', { board: { open } });
-}
-
 test('board, end to end', { tag: '@quick' }, async ({ api, workspace: ws, launch }) => {
   test.setTimeout(120_000);
   await api.settings((s) => {
-    s.terminal = { ...s.terminal, enabled: true, mode: 'dropdown', shell: 'bash --norc --noprofile' };
     s.editor = { ...s.editor, theme: 'dark' };
   });
-  await setBoard(api, false);
   const page = await launch();
 
-  await test.step('Alt+Shift+B drops it down, covering everything below the top bar; opening it writes nothing', async () => {
+  await test.step('Alt+Shift+B shows it at the right, and the panels go under the code; opening it writes nothing', async () => {
+    const at = async () => {
+      const code = (await page.locator(sel.editorArea).boundingBox())!;
+      const input = (await panelPane(page, 'input').boundingBox())!;
+      return input.x >= code.x + code.width ? 'beside' : 'below';
+    };
+    expect(await at()).toBe('beside');
     await page.keyboard.press('Alt+Shift+KeyB');
-    await expect(layer(page)).toHaveClass(/\bopen\b/);
+    await expect(board(page)).toBeVisible();
     await expect(page.locator('.board .excalidraw')).toBeVisible();
     await expect(boardBtn(page)).toHaveAttribute('aria-pressed', 'true');
-    const top = await page.locator(sel.topbar).boundingBox();
-    const view = page.viewportSize();
-    await expect
-      .poll(async () => {
-        const b = await page.locator('.board').boundingBox();
-        return b && top && view ? [b.x, Math.round(b.y), b.width, Math.round(b.y + b.height)] : null;
-      })
-      .toEqual([0, Math.round((top?.y ?? 0) + (top?.height ?? 0)), view?.width, view?.height]);
+    await expect(runButton(page)).toBeVisible();
+    expect(await at()).toBe('below');
+    await boardBtn(page).click();
+    expect(await at()).toBe('beside'); // and back
+    await boardBtn(page).click();
+    await expect(board(page)).toBeVisible();
     // Its fonts come from Milli itself.
     await expect.poll(() => page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Excalifont')))).toBe(true);
     await page.waitForTimeout(1500);
@@ -84,25 +80,19 @@ test('board, end to end', { tag: '@quick' }, async ({ api, workspace: ws, launch
     expect(s?.appState.theme).toBe('dark');
   });
 
-  await test.step('the shortcut, with the board focused, hides it; so do its ⌃ and the top bar button', async () => {
+  await test.step('the shortcut, with the board focused, hides it; so do its × and the top bar button', async () => {
     await page.locator('.board .excalidraw').focus();
     await page.keyboard.press('Alt+Shift+KeyB');
-    await expect(layer(page)).not.toHaveClass(/\bopen\b/);
+    await expect(board(page)).toHaveCount(0);
     await expect(boardBtn(page)).toHaveAttribute('aria-pressed', 'false');
     await boardBtn(page).click();
-    await expect(layer(page)).toHaveClass(/\bopen\b/);
-    await page.locator('.milli-board-btn[aria-label^="Hide the board"]').click();
-    await expect(layer(page)).not.toHaveClass(/\bopen\b/);
+    await expect(board(page)).toBeVisible();
+    await page.locator('.pane-row [aria-label^="Hide the board"]').click();
+    await expect(board(page)).toHaveCount(0);
     await boardBtn(page).click();
-    await expect(layer(page)).toHaveClass(/\bopen\b/);
+    await expect(board(page)).toBeVisible();
     await boardBtn(page).click();
-    await expect(layer(page)).not.toHaveClass(/\bopen\b/);
-    // Only the hide button is Milli's: no size button.
-    await boardBtn(page).click();
-    await expect(page.locator('.milli-board-btn')).toHaveCount(1);
-    await page.keyboard.press('Alt+Shift+KeyB');
-    await expect(layer(page)).not.toHaveClass(/\bopen\b/);
-    await expect.poll(async () => (await api.call<{ board: { open: boolean } }>('GET', '/api/v1/state')).board.open).toBe(false);
+    await expect(board(page)).toHaveCount(0);
   });
 
   await test.step('after a reload the drawing is still there, and the file is left as it was', async () => {
@@ -140,7 +130,7 @@ test('board, end to end', { tag: '@quick' }, async ({ api, workspace: ws, launch
     // And the other way: Milli going light (from the status bar) leaves the board dark.
     await page.locator('.board .excalidraw').focus();
     await page.keyboard.press('Alt+Shift+KeyB');
-    await expect(layer(page)).not.toHaveClass(/\bopen\b/);
+    await expect(board(page)).toHaveCount(0);
     await themeToggle(page).click();
     await expect.poll(setting).toBe('light');
     await expect.poll(async () => (await milli()).app).not.toBe(before.app);
@@ -155,17 +145,19 @@ test('board, end to end', { tag: '@quick' }, async ({ api, workspace: ws, launch
     await boardBtn(page).click();
   });
 
-  await test.step("the terminal's drop-down and the board replace each other", async () => {
-    await page.keyboard.press('Control+Backquote');
-    await expect(terminalScreen(page)).toBeVisible();
-    await expect(layer(page)).not.toHaveClass(/\bopen\b/);
-    await page.keyboard.press('Alt+Shift+KeyB');
-    await expect(layer(page)).toHaveClass(/\bopen\b/);
-    await expect(openTerminal(page)).toHaveCount(0);
+  await test.step('shown, it is there again after a reload, where it was sent', async () => {
+    await send(page, page.locator('.panel-tab[data-panel="board"]'), 'Left');
+    await scribble(page, 60);
+    const before = (await board(page).boundingBox())!;
+    expect(before.x).toBeLessThan((await page.locator(sel.editorArea).boundingBox())!.x);
+    await page.waitForTimeout(600); // saved
+    await page.reload();
+    await expect(page.locator('.board .excalidraw canvas.interactive')).toBeVisible();
+    await expect.poll(() => board(page).boundingBox()).toEqual(before);
   });
 
   await test.step('with the temporary files, it offers to open a folder', async () => {
-    await page.locator('.milli-board-btn[aria-label^="Hide the board"]').click();
+    await page.locator('.pane-row [aria-label^="Hide the board"]').click();
     await api.call('PUT', '/api/v1/workspace', { temporary: true });
     await page.reload();
     await boardBtn(page).click();
@@ -176,49 +168,41 @@ test('board, end to end', { tag: '@quick' }, async ({ api, workspace: ws, launch
   });
 });
 
-test('while the board is open the top bar’s island steps aside, and Ctrl+Enter still runs', async ({ api, workspace: ws, launch }) => {
+test('Ctrl+Enter on the board runs the file', async ({ workspace: ws, launch }) => {
   ws.put('hi.py', 'print("hi from the board")\n');
-  await setBoard(api, false);
   const page = await launch();
   await openFile(page, 'hi.py');
-  const island = page.locator('.topbar .island');
-  await expect(island).toBeVisible();
-
   await page.keyboard.press('Alt+Shift+KeyB');
-  await expect(layer(page)).toHaveClass(/\bopen\b/);
-  await expect(island).toBeHidden();
-  expect(await island.evaluate((el) => (el as HTMLElement).inert)).toBe(true);
-  // The rest of the bar stays where it was, and works.
-  await expect(page.locator('.topbar .top-left')).toBeVisible();
-  await expect(boardBtn(page)).toBeVisible();
-  const right = await page.locator('.topbar .top-right').boundingBox();
-  expect(right && page.viewportSize() && Math.round(right.x + right.width)).toBeGreaterThan((page.viewportSize()?.width ?? 0) - 40);
-
-  // Ctrl+Enter from the board runs the file; its output is there once the board is closed.
   await page.locator('.board .excalidraw').focus();
   await page.keyboard.press('Control+Enter');
-  await boardBtn(page).click();
-  await expect(island).toBeVisible();
-  expect(await island.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
   await expect(panelPane(page, 'input')).toContainText('hi from the board');
 });
 
-test('pasted text that looks like Mermaid is pasted as text (its import is left out)', async ({ api, workspace: ws, launch }) => {
-  await setBoard(api, false);
+// Made by another program, or cut off by a bad merge: it's said, and the file is left alone.
+test('a board file with something else in it is not drawn, nor saved over', async ({ workspace: ws, launch }) => {
+  const text = '{"type":"excalidraw","elements":{"not":"a list"}}';
+  ws.put(FILE, text);
+  const page = await launch();
+  await boardBtn(page).click();
+  await expect(page.locator('.toast')).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(ws.read(FILE)).toBe(text);
+});
+
+test('pasted text that looks like Mermaid is pasted as text (its import is left out)', async ({ workspace: ws, launch }) => {
   const page = await launch();
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await boardBtn(page).click();
   await expect(page.locator('.board .excalidraw canvas.interactive')).toBeVisible();
   await page.locator('.board .excalidraw').focus();
-  await page.mouse.move(640, 400); // it pastes where the mouse is
+  await page.locator('.board .excalidraw canvas.interactive').hover(); // it pastes where the mouse is
   await page.evaluate(() => navigator.clipboard.writeText('graph TD\nA --> B'));
   await page.keyboard.press('Control+V');
   await expect.poll(() => (scene(ws.dir)?.elements ?? []).map((e) => (e as { text?: string }).text)).toEqual(['graph TD', 'A --> B']); // a text per line, as Excalidraw does
 });
 
-test('a drawing whose file changed outside Milli stays until the person picks', async ({ api, workspace: ws, launch }) => {
+test('a drawing whose file changed outside Milli stays until the person picks', async ({ workspace: ws, launch }) => {
   test.setTimeout(90_000);
-  await setBoard(api, false);
   const page = await launch();
   await boardBtn(page).click();
   await scribble(page);
@@ -239,7 +223,7 @@ test('a drawing whose file changed outside Milli stays until the person picks', 
   await page.waitForTimeout(1000);
   expect(drawn(ws.dir)).toHaveLength(3); // nothing saved over it yet
   await boardBtn(page).click(); // hidden and shown again, it still asks
-  await expect(layer(page)).not.toHaveClass(/\bopen\b/);
+  await expect(board(page)).toHaveCount(0);
   await boardBtn(page).click();
   await expect(notice).toBeVisible();
   await scribble(page, -90); // and drawing goes on meanwhile

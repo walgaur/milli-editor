@@ -4,10 +4,12 @@ import { createFileTab, type FileTab } from '../components/fileTab';
 import { showMenu } from '../components/menu';
 import { newFileButton } from '../components/newFile';
 import { tabMenu } from '../components/tabMenu';
+import { createTerminalTab, terminalName } from '../components/terminalTab';
 import { testsDot } from '../components/testsDot';
 import { fileById, store } from '../state/appState';
-import { focusFront, foldPane, maximizePane, showTab } from '../state/dock';
+import { focusFront, foldPane, hideTerminals, maximizePane, showTab } from '../state/dock';
 import { withShortcut } from '../state/keybindings';
+import { newTerminal } from '../state/terminal';
 import { arrowKeys, h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { icon } from '../util/icons';
 import { type Kept, keyedList } from '../util/keyed';
@@ -15,7 +17,7 @@ import { basename } from '../util/paths';
 import { onPress } from '../util/press';
 import { textWidth } from '../util/textWidth';
 import type { PaneId, TabKey } from './layout';
-import { fileOf, isFileTab } from './moves';
+import { fileOf, isFileTab, isTerminal } from './moves';
 import { PANELS, type PanelId } from './panels';
 
 export interface RowState {
@@ -29,6 +31,8 @@ export interface RowState {
   folded: '' | 'across' | 'upright';
   foldable: boolean;
   maximized: boolean;
+  /** It's at the top right of the drop-down. */
+  corner: boolean;
   width: number;
   /** What the panel in front has for the end of the row. */
   buttons: HTMLElement | null;
@@ -59,13 +63,17 @@ export function createRow(pane: PaneId): Row {
     focusFront(); // into what the tab shows
   });
   const add = newFileButton();
+  const addTerminal = h('button', { class: 'icon-btn tab-add', attrs: { type: 'button' } }, [icon('plus')]);
+  addTerminal.addEventListener('click', () => void newTerminal('', isTerminal(front) ? front : undefined));
   const buttons = h('div', { class: 'pane-buttons' });
   const tool = (run: () => void): HTMLButtonElement => h('button', { class: 'icon-btn', attrs: { type: 'button' }, on: { click: run } });
   const fold = tool(() => foldPane(pane));
   fold.append(icon('fold'));
   const maximize = tool(() => maximizePane(pane));
-  const tools = h('div', { class: 'pane-tools' }, [fold, maximize]);
-  const el = h('div', { class: 'pane-row' }, [list, add, h('span', { class: 'pane-gap' }), buttons, tools]);
+  const hide = tool(hideTerminals);
+  hide.append(icon('chevronUp'));
+  const tools = h('div', { class: 'pane-tools' }, [fold, maximize, hide]);
+  const el = h('div', { class: 'pane-row' }, [list, add, addTerminal, h('span', { class: 'pane-gap' }), buttons, tools]);
   el.addEventListener('dblclick', (e) => {
     if (e.target !== el && !(e.target as Element).matches('.tab-list, .pane-gap')) return;
     if (folded) foldPane(pane);
@@ -78,6 +86,7 @@ export function createRow(pane: PaneId): Row {
 
   const show = keyedList<Item>(list, (t) => t.key, createTab);
   let folded = false;
+  let front: TabKey | '' = '';
   let maximized: boolean | null = null;
   let inView = '';
 
@@ -85,12 +94,18 @@ export function createRow(pane: PaneId): Row {
     el,
     update(s) {
       folded = s.folded !== '';
-      const alone = s.tabs.length === 1 && !isFileTab(s.tabs[0]) && !folded;
+      front = s.front;
+      const alone = s.tabs.length === 1 && !isFileTab(s.tabs[0]) && !isTerminal(s.tabs[0]) && !folded;
       el.classList.toggle('alone', alone);
       list.setAttribute('aria-label', s.code ? 'Open files' : 'Panels');
       list.setAttribute('aria-orientation', s.folded === 'upright' ? 'vertical' : 'horizontal');
-      add.hidden = !s.code || folded;
-      const room = s.width - ROOM.edges - ROOM.tools - (s.code ? ROOM.add : 0) - (s.buttons ? ROOM.buttons : 0);
+      addTerminal.hidden = !isTerminal(front) || folded;
+      label(addTerminal, 'New terminal', withShortcut('New terminal', 'newTerminal'));
+      add.hidden = !s.code || folded || !addTerminal.hidden;
+      hide.hidden = !s.corner;
+      label(hide, 'Hide', withShortcut('Hide', 'toggleTerminal'));
+      const own = (s.buttons?.childElementCount ?? 0) * ROOM.button + (s.corner ? ROOM.button : 0);
+      const room = s.width - ROOM.edges - ROOM.tools - (add.hidden && addTerminal.hidden ? 0 : ROOM.add) - own;
       // In a very narrow pane, the panel's own buttons come first.
       tools.hidden = folded ? !s.foldable : s.buttons !== null && room < ROOM.heading;
       fold.hidden = !s.foldable || s.maximized;
@@ -105,17 +120,21 @@ export function createRow(pane: PaneId): Row {
       buttons.hidden = folded;
 
       const items = s.tabs.map((key): Item => {
-        const front = key === s.front;
+        const isFront = key === front;
         const file = isFileTab(key) ? fileById(fileOf(key)) : undefined;
-        return { key, front, file: file ? { file, front, current: key === s.current, showDir: s.twice.has(basename(file.path)) } : null };
+        return {
+          key,
+          front: isFront,
+          file: file ? { file, front: isFront, current: key === s.current, showDir: s.twice.has(basename(file.path)) } : null,
+        };
       });
       show(items);
       list.dataset.fit = s.folded === 'upright' || alone ? '0' : String(stepFor(items, room));
 
       // The tab in front is kept in view, when there are more than fit.
       const now = `${s.front}\n${s.tabs.length}\n${s.width}`;
-      const front = list.querySelector<HTMLElement>('.front');
-      if (front && now !== inView && !folded) queueMicrotask(() => scrollIntoRow(list, front));
+      const tab = list.querySelector<HTMLElement>('.front');
+      if (tab && now !== inView && !folded) queueMicrotask(() => scrollIntoRow(list, tab));
       inView = now;
     },
   };
@@ -126,6 +145,7 @@ function createTab({ key, file }: Item): Kept<Item> {
     const tab = createFileTab(key);
     return { ...tab, update: (t) => t.file && tab.update?.(t.file) };
   }
+  if (isTerminal(key)) return createTerminalTab(key);
   const id = key.slice(1) as PanelId;
   const panel: { title: string; icon: (typeof PANELS)[PanelId]['icon']; hint?: string } = PANELS[id];
   const { title, hint } = panel;
@@ -151,7 +171,7 @@ function createTab({ key, file }: Item): Kept<Item> {
 
 // ---------------------------------------------------------------- what a row has room for
 
-const ROOM = { edges: 12, add: 32, buttons: 88, tools: 58, heading: 40 };
+const ROOM = { edges: 12, add: 32, button: 29, tools: 58, heading: 40 };
 /** The gap after a tab, and the most a file's tab takes (row.css). */
 const BETWEEN = 2;
 const WIDEST = 220;
@@ -164,7 +184,9 @@ const WIDEST = 220;
 function stepFor(items: readonly Item[], room: number): number {
   const width = (t: Item, step: number): number => {
     if (!t.file) {
-      const word = textWidth(PANELS[t.key.slice(1) as PanelId].title) + (t.key === ':tests' ? 13 : 0);
+      const word = isTerminal(t.key)
+        ? Math.min(150, textWidth(terminalName(t.key))) + 18
+        : textWidth(PANELS[t.key.slice(1) as PanelId].title) + (t.key === ':tests' ? 13 : 0);
       if (step >= 4 && !t.front) return 34;
       return (step >= 2 ? 20 : 42) + word;
     }
@@ -178,9 +200,10 @@ function stepFor(items: readonly Item[], room: number): number {
   return step;
 }
 
-/** What the tabs say of their files: their rows are drawn again when it changes. */
-export function filesKey(): string {
-  const { files, runs, workspace } = store.get();
+/** What the tabs say of their files and terminals: their rows are drawn again when it changes. */
+export function tabsKey(): string {
+  const { files, runs, workspace, terminals } = store.get();
   const where = workspace ? `${workspace.root}|${workspace.temporary}` : '';
-  return `${where}\n${files.map((f) => `${f.id}|${f.path}|${f.status}|${f.dirty || f.deletedOnDisk}|${runs[f.path]?.running ?? false}`).join('\n')}`;
+  const names = terminals.map((t) => `${t.id}|${t.name || t.title}|${t.cwd}`).join();
+  return `${where}\n${names}\n${files.map((f) => `${f.id}|${f.path}|${f.status}|${f.dirty || f.deletedOnDisk}|${runs[f.path]?.running ?? false}`).join('\n')}`;
 }

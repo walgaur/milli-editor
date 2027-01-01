@@ -16,15 +16,30 @@ vi.mock('../api/client', async (importOriginal) => {
 
 const { fileAt, fileById, store } = await import('./appState');
 const { closeTabs, openFile } = await import('./codeFiles');
-const { applyDock, filesOnlyIn, flushDock, foldPane, hideTab, maximizePane, placePanel, setDesk, showTab, splitCurrent, splitTab } =
-  await import('./dock');
+const {
+  addTerminal,
+  applyDock,
+  filesOnlyIn,
+  flushDock,
+  foldPane,
+  hideTab,
+  hideTerminals,
+  maximizePane,
+  placePanel,
+  setDesk,
+  setDropHeight,
+  setTerminals,
+  showTab,
+  splitCurrent,
+  splitTab,
+} = await import('./dock');
 const { setEditedContent } = await import('./documents');
 const { setPrompts } = await import('./prompts');
 const { flushOpenFiles, initReopen, restoreOpenFiles } = await import('./reopen');
 const { openFolder } = await import('./workspace');
 
 const ws = { root: '/w', name: 'w', sep: '/', temporary: false, prompt: false, missing: '', home: '/h', recent: [] };
-const room = (w: number): Desk => ({ box: { x: 0, y: 0, w, h: 810 }, drop: { x: 0, y: 0, w, h: 400 }, row: 36 });
+const room = (w: number): Desk => ({ box: { x: 0, y: 0, w, h: 810 }, row: 36 });
 const OLD = {
   layout: '',
   explorerWidth: 0,
@@ -156,6 +171,64 @@ describe('closing', () => {
     expect(await closeTabs([id])).toBe(false);
     expect(asked).toHaveBeenCalledOnce();
     expect(shown()).toContain('b.py*');
+  });
+});
+
+describe('terminals', () => {
+  const term = (id: number, name = '') => ({ id, session: `s${id}`, cwd: '/w', name, title: 'bash' });
+  const dropped = (): string => {
+    const { dock } = store.get();
+    return dock.drop.tree ? dockText(dock, dock.drop.tree) : '';
+  };
+  const names = () => store.get().terminals.map((t) => `${t.session} ${t.name}`);
+
+  it('come back with their names, where they were; the drop-down with its height', async () => {
+    addTerminal(term(1, 'server'), undefined);
+    addTerminal(term(2), ':term1');
+    addTerminal(term(3), ':term1', 'right');
+    placePanel(':term2', 'bottom');
+    setDropHeight(486);
+    const before = [shown(), dropped(), names()];
+    expect(before).toEqual([
+      'row(:files* | col(a.py b.py* | :term2*) | :console :input* :tests)',
+      'row(:term1* | :term3*)',
+      ['s1 server', 's2 ', 's3 '],
+    ]);
+    await reload();
+    expect([shown(), dropped(), names()]).toEqual(before);
+    expect(store.get().dock.drop).toMatchObject({ open: true, height: 60 });
+    hideTerminals();
+    await reload();
+    expect(store.get().dock.drop.open).toBe(false);
+    expect(shown()).not.toContain('term');
+  });
+
+  it('one closed while the window was of the other size is gone there too', () => {
+    addTerminal(term(1), undefined);
+    setDesk(room(2544), 2560);
+    addTerminal(term(2), ':term1');
+    setTerminals(store.get().terminals.filter((t) => t.id !== 1));
+    setDesk(room(1424), 1440);
+    expect(dropped()).toBe(':term2*');
+  });
+
+  it('from before they were tabs are taken over: from the drop-down, and from the panel under the code', () => {
+    const pane = (session: string) => ({ session, cwd: '/w' });
+    const terminal = {
+      open: true,
+      dropdownHeight: 60,
+      panelHeight: 200,
+      tabs: [{ name: 'server', root: pane('a') }, { root: { split: 'row', children: [pane('b'), pane('c')] } }],
+    };
+    const { settings } = store.get();
+    for (const mode of ['dropdown', 'panel'] as const) {
+      store.set({ ...noFiles(), settings: { ...settings, terminal: { ...settings.terminal, mode } } });
+      applyDock({ ...OLD, terminal } as unknown as State);
+      expect(names()).toEqual(['a server', 'b ', 'c ']);
+      expect(mode === 'panel' ? shown() : dropped()).toContain(':term1* :term2 :term3');
+      expect(store.get().dock.drop.open).toBe(mode === 'dropdown');
+    }
+    store.set({ settings });
   });
 });
 

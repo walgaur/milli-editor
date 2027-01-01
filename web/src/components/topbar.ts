@@ -2,15 +2,15 @@
 // island (the file, the version it runs with, Run); on the right the timer, the terminal,
 // the board, Settings and Log out. The island is the one place to look for "what runs, and how".
 import type { Language } from '../api/types';
-import { seenTabs } from '../dock/moves';
+import { type Dock, seenTabs, seesTerminal } from '../dock/moves';
 import { type AppState, activeFile, activeRun, store } from '../state/appState';
-import { boardStore, toggleBoard } from '../state/board';
+import { togglePanel } from '../state/dock';
 import { bindingFor, formatCombo, withShortcut } from '../state/keybindings';
 import { detectLanguage, effectiveLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
 import { toggleExplorer } from '../state/layout';
 import { setLanguageOverride } from '../state/overrides';
 import { runActive, toggleRun } from '../state/run';
-import { showOrHideTerminal, terminalStore } from '../state/terminal';
+import { showOrHideTerminals } from '../state/terminal';
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, type IconName, icon } from '../util/icons';
 import { logo } from '../util/logo';
@@ -69,8 +69,8 @@ export function mountTopbar(parent: HTMLElement): void {
   const island = h('div', { class: 'island' }, [fileBtn, versionBtn, h('div', { class: 'run-split' }, [runBtn, runMore])]);
 
   // --- Right ---
-  const termBtn = iconBtn('terminal', 'Terminal', showOrHideTerminal);
-  const boardBtn = iconBtn('board', 'Board', toggleBoard);
+  const termBtn = iconBtn('terminal', 'Terminal', showOrHideTerminals);
+  const boardBtn = iconBtn('board', 'Board', () => togglePanel(':board'));
   // As Ctrl+, does: it checks for compilers installed since.
   const settingsBtn = iconBtn('settings', 'Settings', () => openSettings());
   const right = h('div', { class: 'top-right' }, [timerChip(), termBtn, boardBtn, settingsBtn]);
@@ -90,31 +90,19 @@ export function mountTopbar(parent: HTMLElement): void {
 
   parent.append(h('header', { class: 'topbar' }, [left, island, right]));
 
-  store.select(
-    (s) => seenTabs(s.dock).includes(':files'),
-    (on) => {
-      filesBtn.classList.toggle('on', on);
-      filesBtn.setAttribute('aria-pressed', String(on));
-    },
-  );
-  terminalStore.select(
-    (t) => t.layout.open,
-    (on) => {
-      termBtn.classList.toggle('on', on);
-      termBtn.setAttribute('aria-pressed', String(on));
-    },
-  );
-  boardStore.select(
-    (b) => b.layout.open,
-    (on) => {
-      boardBtn.classList.toggle('on', on);
-      boardBtn.setAttribute('aria-pressed', String(on));
-      // The board covers the code: the island (the file, its version, Run) steps aside, in
-      // place, so it doesn't crowd Excalidraw's toolbar. Ctrl+Enter still runs.
-      island.classList.toggle('away', on);
-      island.inert = on;
-    },
-  );
+  // Pressed while what it shows can be seen.
+  const shows = (button: HTMLElement, test: (d: Dock) => boolean): void => {
+    store.select(
+      (s) => test(s.dock),
+      (on) => {
+        button.classList.toggle('on', on);
+        button.setAttribute('aria-pressed', String(on));
+      },
+    );
+  };
+  shows(filesBtn, (d) => seenTabs(d).includes(':files'));
+  shows(termBtn, seesTerminal);
+  shows(boardBtn, (d) => seenTabs(d).includes(':board'));
   store.select(
     (s) => s.modal === 'settings',
     (on) => settingsBtn.classList.toggle('on', on),

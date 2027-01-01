@@ -5,13 +5,13 @@
    The editor card and Show Changes sit on the editor theme's own background, and the terminal
    on its theme's, which Light/Dark doesn't change: inside them it's the palette of that
    theme's kind instead ([data-editor-theme] on <html>, set by codeEditor.ts with --editor-bg;
-   [data-theme] on the terminal, by terminalPanel.ts), with the theme's own background and
+   [data-terminal-theme] on <html>, by terminal.ts), with the theme's own background and
    text (below). */
 
 :root,
 :root[data-theme="dark"],
 :root[data-editor-theme="dark"] .editor-area,
-.terminal[data-theme="dark"] {
+:root[data-terminal-theme="dark"] .terminal-pane {
   color-scheme: dark;
   /* Sections (Files, the editor, the run panel) are one tone, a clear step up from the
      page, as in light; the Default editor theme takes that tone too (engines). */
@@ -50,7 +50,7 @@
 
 :root[data-theme="light"],
 :root[data-editor-theme="light"] .editor-area,
-.terminal[data-theme="light"] {
+:root[data-terminal-theme="light"] .terminal-pane {
   color-scheme: light;
   --canvas: #e2e2de;
   --surface: #ffffff;
@@ -91,7 +91,7 @@
   color: var(--text); /* for what inherits its colour instead of naming one */
 }
 
-.terminal[data-theme] {
+:root[data-terminal-theme] .terminal-pane {
   --surface: var(--term-bg);
   --surface-2: color-mix(in srgb, var(--term-fg) 5%, var(--term-bg));
   --raised: color-mix(in srgb, var(--term-fg) 8%, var(--term-bg));
@@ -156,7 +156,6 @@
   --z-inline-menu: 20; /* the font picker's list */
   --z-drawer: 30; /* Files as a drawer on phones */
   --z-dropdown: 40; /* the drop-down terminal */
-  --z-board: 45; /* the drawing board, over the desk and the status bar */
   /* Over the page: */
   --z-panel: 60; /* status-bar panels (system usage, running programs) */
   --z-modal: 100;
@@ -175,7 +174,7 @@
   --dur-pulse: 900ms; /* one half of a "running" pulse */
   /* Set from TypeScript (these are the values until then): the editor's font, colours,
      size and tab size (codeEditor.ts, editorColors.ts, diffView.ts), and the terminal's
-     background, text colour and font (terminalPanel.ts). */
+     background, text colour and font (terminal.ts). */
   --font-code: var(--font-mono);
   --editor-bg: var(--surface);
   --editor-fg: var(--text);

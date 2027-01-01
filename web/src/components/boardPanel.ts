@@ -2,8 +2,8 @@
 // in the open folder, so with the temporary files it offers to open one.
 import type { BoardView } from '../board/view';
 import { showToast, store } from '../state/appState';
-import { boardStore, hideBoard, hideBoardForTerminal, setBoardRoot, setBoardSaver } from '../state/board';
-import { focusEditor } from '../state/editorBridge';
+import { setBoardSaver } from '../state/board';
+import { hideTab } from '../state/dock';
 import { withShortcut } from '../state/keybindings';
 import { partFailed } from '../state/pageVersion';
 import { h } from '../util/dom';
@@ -12,15 +12,13 @@ import type { PartView } from './part';
 
 export function createBoard(): PartView {
   const canvas = h('div', { class: 'board-canvas' });
-  const hideBtn = h('button', { class: 'icon-btn board-empty-hide', attrs: { type: 'button' }, on: { click: hideBoard } }, [
-    icon('chevronUp'),
-  ]);
+  const hide = h('button', { class: 'icon-btn', attrs: { type: 'button' }, on: { click: () => hideTab(':board') } }, [icon('close')]);
   const openFolder = h(
     'button',
     { class: 'btn board-open-folder', attrs: { type: 'button' }, on: { click: () => store.set({ modal: 'openFolder' }) } },
     [icon('folder'), h('span', { text: 'Open a folder' })],
   );
-  const empty = h('div', { class: 'board-empty' }, [hideBtn, h('div', { class: 'board-empty-icon' }, [icon('board', 30)]), openFolder]);
+  const empty = h('div', { class: 'board-empty' }, [h('div', { class: 'board-empty-icon' }, [icon('board', 30)]), openFolder]);
   // The file changed outside Milli under a drawing that isn't saved: which one stays. Over the
   // board, so the drawing doesn't move (under a pen, say) when it comes.
   const pick = (label: string, choose: (v: BoardView) => Promise<void>, primary = false): HTMLButtonElement =>
@@ -44,8 +42,8 @@ export function createBoard(): PartView {
     (s) => s.settings.keybindings,
     () => {
       const label = withShortcut('Hide the board', 'toggleBoard');
-      hideBtn.title = label;
-      hideBtn.setAttribute('aria-label', label);
+      hide.title = label;
+      hide.setAttribute('aria-label', label);
     },
   );
 
@@ -61,7 +59,6 @@ export function createBoard(): PartView {
       .then((m) => {
         view = m.createBoardView(canvas, {
           defaultTheme: () => (store.get().settings.editor.theme === 'dark' ? 'dark' : 'light'),
-          hide: hideBoard,
           onConflict: (on) => {
             conflict = on;
             place();
@@ -122,6 +119,7 @@ export function createBoard(): PartView {
 
   return {
     el: board,
+    buttons: h('div', { class: 'part-buttons' }, [hide]),
     focus,
     shown(on) {
       visible = on;
@@ -130,36 +128,4 @@ export function createBoard(): PartView {
     },
     moved: () => view?.remeasure(), // Excalidraw measures where its canvas is
   };
-}
-
-/**
- * The board's drop-down (Alt+Shift+B): it slides down from under the top bar and covers
- * everything below it.
- */
-export function mountBoard(app: HTMLElement, part: PartView): void {
-  const layer = h('div', { class: 'board-layer' }, [part.el]);
-  app.append(layer);
-  setBoardRoot(part.el);
-  hideBoardForTerminal();
-  // It starts below the top bar, however tall that is.
-  const topbar = app.querySelector<HTMLElement>('.topbar');
-  if (topbar) {
-    new ResizeObserver(() => layer.style.setProperty('--board-top', `${topbar.offsetHeight}px`)).observe(topbar);
-  }
-  boardStore.select(
-    (s) => s.layout.open,
-    (open, was) => {
-      layer.classList.toggle('open', open);
-      if (open || was) part.shown?.(open);
-      if (was && !open && part.el.contains(document.activeElement)) focusEditor();
-    },
-  );
-  boardStore.select(
-    (s) => s.focusRequest,
-    (n) => n > 0 && part.focus(),
-  );
-  // Measured again once it has slid in.
-  part.el.addEventListener('transitionend', (e) => {
-    if (e.target === part.el) part.moved?.();
-  });
 }

@@ -24,7 +24,6 @@ export interface ViewEvents {
   onInfo(title: string, cwd: string): void;
   /** The shell ended (or the terminal is gone). */
   onExit(code: number | null): void;
-  onFocus(): void;
   /** A file path (as printed) was clicked: open it at line/column if it's a file. */
   onOpenPath(path: string, line: number, column: number): void;
 }
@@ -142,7 +141,6 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
     const text = term.getSelection();
     if (text) void navigator.clipboard?.writeText(text).catch(() => {});
   });
-  term.textarea?.addEventListener('focus', () => events.onFocus());
 
   // ---- connection
   const encoder = new TextEncoder();

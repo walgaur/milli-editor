@@ -144,6 +144,7 @@ test('every button with only an icon has a name besides its title', async ({ wor
   await page.keyboard.press('Control+Backquote');
   await expect(openTerminal(page)).toBeVisible();
   expect(await nameless()).toEqual([]);
+  await page.keyboard.press('Control+Backquote');
   await panel(page, 'input');
   expect(await nameless()).toEqual([]);
   await page.keyboard.press('Control+Comma');

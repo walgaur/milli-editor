@@ -2,7 +2,7 @@
 import type { CaseHeights, CasePanel, Language, OpenFiles, RunPhase, RunResult, Settings, Timer, TreeEntry, Workspace } from '../api/types';
 import type { FileKey } from '../dock/layout';
 import type { Dock } from '../dock/moves';
-import { DEFAULT_LAYOUT as DEFAULT_DOCK, loadLayout } from '../dock/saved';
+import { DEFAULT_LAYOUT as DEFAULT_DOCK, loadLayout, type SavedTerminal } from '../dock/saved';
 import type { Indentation } from '../util/indentation';
 import type { LineEnding } from '../util/lineEndings';
 import { absPath } from '../util/paths';
@@ -60,6 +60,11 @@ export interface RunState {
   interactive: boolean;
   /** The program's stdin is still open (no EOF sent yet). */
   stdinOpen: boolean;
+}
+
+export interface Terminal extends SavedTerminal {
+  /** What runs in it now ("zsh", "vim"). */
+  title: string;
 }
 
 export interface TreeState {
@@ -125,6 +130,8 @@ export interface AppState {
   layout: Layout;
   /** Where every tab is. Only state/dock.ts changes it, together with activePath. */
   dock: Dock;
+  /** The terminals; each has a tab in the dock. Changed by state/dock.ts too. */
+  terminals: Terminal[];
   tree: TreeState;
   /** The files open in the editor. (The order of their tabs is the dock's.) */
   files: CodeFile[];
@@ -163,6 +170,7 @@ export const store = new Store<AppState>({
   openFiles: {},
   layout: { ...DEFAULT_LAYOUT },
   dock: loadLayout(DEFAULT_DOCK, []),
+  terminals: [],
   tree: { children: {}, expanded: {} },
   files: [],
   activePath: null,

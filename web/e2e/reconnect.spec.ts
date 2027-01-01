@@ -12,10 +12,8 @@ const shells = async (api: Api): Promise<string[]> =>
 
 async function oneTerminal(api: Api): Promise<void> {
   await api.settings((s) => {
-    s.terminal = { ...s.terminal, enabled: true, mode: 'dropdown', shell: 'bash --norc --noprofile' };
+    s.terminal = { ...s.terminal, enabled: true, shell: 'bash --norc --noprofile' };
   });
-  const st = await api.call<{ terminal: object }>('GET', '/api/v1/state');
-  await api.call('PATCH', '/api/v1/state', { terminal: { ...st.terminal, open: false, tabs: [], active: 0, maximized: false } });
 }
 
 const screen = (page: Page) => terminalScreen(page);

@@ -55,7 +55,7 @@ test('shortcuts wait while a question is open', async ({ workspace, launch }) =>
   for (const key of [...keys, 'Alt+Shift+B']) {
     await page.keyboard.press(key);
     await page.waitForTimeout(100);
-    await expect(page.locator('.qs-input, .settings-modal, .terminal.open, .board-layer.open'), key).toHaveCount(0);
+    await expect(page.locator('.qs-input, .settings-modal, .terminal-part:visible, .board:visible'), key).toHaveCount(0);
     expect(await page.evaluate(() => !!document.activeElement?.closest('.modal.dialog')), key).toBe(true);
   }
   expect(runs).toEqual([]);

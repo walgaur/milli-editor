@@ -4,12 +4,12 @@
 import { isMac } from '../util/dom';
 import { isLineAction, textareaLineAction } from '../util/textareaLines';
 import { store } from './appState';
-import { isInBoard, toggleBoard } from './board';
-import { maximizePane, splitCurrent } from './dock';
+import { isInBoard } from './board';
+import { maximizePane, splitCurrent, togglePanel } from './dock';
 import { isInEditor, runEditorAction } from './editorBridge';
 import { updateSettings } from './settings';
 import { defaultSettings, defaultTerminal, FONT_SIZE_MAX, FONT_SIZE_MIN } from './settingsDefaults';
-import { isInTerminal, newTab, splitPane, toggleTerminal } from './terminal';
+import { isInTerminal, newTerminal, splitTerminal, toggleTerminals } from './terminal';
 import { toggleTimer } from './timer';
 
 /** Actions implemented by the editor engines. */
@@ -75,9 +75,9 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'toggleMinimap', label: 'Toggle minimap', group: 'General', scope: 'app', defaultKey: '' },
   { id: 'toggleTimer', label: 'Start or pause the stopwatch or timer', group: 'General', scope: 'app', defaultKey: 'Alt+Shift+T' },
   { id: 'toggleTerminal', label: 'Show or hide the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+`' },
-  { id: 'newTerminal', label: 'New terminal tab', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+`' },
+  { id: 'newTerminal', label: 'New terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+`' },
   { id: 'splitTerminal', label: 'Split the terminal', group: 'Terminal', scope: 'app', defaultKey: 'Mod+Shift+5' },
-  { id: 'toggleBoard', label: 'Show or hide the board', group: 'General', scope: 'app', defaultKey: 'Alt+Shift+B' },
+  { id: 'toggleBoard', label: 'Show or hide the board', group: 'Layout', scope: 'app', defaultKey: 'Alt+Shift+B' },
   { id: 'splitEditor', label: 'Split the editor: the same file beside itself', group: 'Layout', scope: 'app', defaultKey: 'Mod+\\' },
   { id: 'maximizePane', label: 'Maximize the pane, or bring the rest back', group: 'Layout', scope: 'app', defaultKey: 'Mod+Shift+M' },
   { id: 'moveLineUp', label: 'Move line up', group: 'Editing', scope: 'editor', defaultKey: 'Alt+ArrowUp' },
@@ -340,10 +340,10 @@ export function installKeybindings(app: AppActionHandlers): void {
       updateSettings((d) => (d.editor.minimap = on));
     },
     toggleTimer: () => toggleTimer(),
-    toggleTerminal: () => toggleTerminal(),
-    newTerminal: () => void newTab(),
-    splitTerminal: () => void splitPane('row'),
-    toggleBoard: () => toggleBoard(),
+    toggleTerminal: toggleTerminals,
+    newTerminal: () => void newTerminal(),
+    splitTerminal: () => void splitTerminal('right'),
+    toggleBoard: () => togglePanel(':board'),
     splitEditor: splitCurrent,
     maximizePane: () => maximizePane(),
   };

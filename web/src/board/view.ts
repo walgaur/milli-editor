@@ -7,12 +7,10 @@ import '@excalidraw/excalidraw/index.css';
 import { Excalidraw, getSceneVersion, MainMenu, restoreElements, serializeAsJSON } from '@excalidraw/excalidraw';
 import type { OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, UIOptions } from '@excalidraw/excalidraw/types';
-import { createElement as e, type ReactElement } from 'react';
+import { createElement as e } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as api from '../api/client';
 import { showToast } from '../state/appState';
-import { withShortcut } from '../state/keybindings';
-import { type IconName, icon } from '../util/icons';
 
 // Excalidraw's fonts come from Milli itself (the page may not reach the internet, and its
 // content security policy allows only its own fonts): copied there by vite.config.ts.
@@ -43,7 +41,6 @@ const UI_OPTIONS: Partial<UIOptions> = {
 export interface BoardViewOptions {
   /** Excalidraw's theme for a board that has none yet: Milli's Light or Dark. */
   defaultTheme(): 'light' | 'dark';
-  hide(): void;
   /**
    * The file changed outside Milli while there's a drawing that isn't saved: the person picks
    * which one stays (keepMine or loadFromDisk). Called again, with false, once they did.
@@ -62,7 +59,7 @@ export interface BoardView {
   keepMine(): Promise<void>;
   /** After onConflict: drops what isn't saved and shows the file as it is on disk. */
   loadFromDisk(): Promise<void>;
-  /** Measures where it is again (after it moved: slid in). */
+  /** Measures where it is again (after it moved). */
   remeasure(): void;
   focus(): void;
 }
@@ -82,6 +79,14 @@ function serialize({ elements, appState, files }: Latest): string {
   const tidy = restoreElements(elements, null) as typeof elements;
   const data = JSON.parse(serializeAsJSON(tidy, appState, files, 'local')) as { appState?: object };
   return JSON.stringify({ ...data, appState: { ...data.appState, theme: appState.theme } }, null, 2);
+}
+
+/** A scene from its file. Excalidraw breaks over elements that aren't any, and then saves nothing. */
+function parseScene(text: string): ExcalidrawInitialDataState {
+  const data = JSON.parse(text) as ExcalidrawInitialDataState | null;
+  const elements: unknown = data?.elements ?? [];
+  if (!data || !Array.isArray(elements) || elements.some((x) => typeof x !== 'object' || x === null)) throw new Error('not a drawing');
+  return data;
 }
 
 /** A cheap fingerprint of what's saved, to skip the changes that aren't (pointer moves, selection). */
@@ -203,7 +208,7 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
     unreadable = false;
     if (board.content !== '') {
       try {
-        data = JSON.parse(board.content) as ExcalidrawInitialDataState;
+        data = parseScene(board.content);
       } catch (err) {
         unreadable = true;
         showToast(`Couldn't read ${FILE} (${String(err)}); nothing is saved over it.`);
@@ -243,21 +248,6 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
     else if (tries > 0) requestAnimationFrame(() => focus(tries - 1));
   }
 
-  function button(name: IconName, label: string, onClick: () => void): ReactElement {
-    return e('button', {
-      type: 'button',
-      className: 'milli-board-btn',
-      title: label,
-      'aria-label': label,
-      onClick,
-      dangerouslySetInnerHTML: { __html: icon(name).outerHTML },
-    });
-  }
-
-  function topRight(): ReactElement {
-    return e('div', { className: 'milli-board-actions' }, button('chevronUp', withShortcut('Hide the board', 'toggleBoard'), opts.hide));
-  }
-
   function render(): void {
     const items = MainMenu.DefaultItems;
     root.render(
@@ -270,7 +260,6 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
           onChange,
           UIOptions: UI_OPTIONS,
           aiEnabled: false,
-          renderTopRightUI: (isMobile: boolean) => (isMobile ? null : topRight()),
         },
         e(
           MainMenu,

@@ -7,13 +7,24 @@
 // little room. Which pane shows which file belongs to the folder (reopen.ts saves it).
 import * as api from '../api/client';
 import type { State } from '../api/types';
-import type { Divider, FileKey, PaneId, PanelKey, Spread, TabKey } from '../dock/layout';
+import type { Divider, FileKey, PaneId, PanelKey, Placed, Spread, TabKey, TerminalKey } from '../dock/layout';
 import * as moves from '../dock/moves';
-import { BIG, type Desk, type Dock, fileOf, isFileTab, isTextTab, type Place, type Side } from '../dock/moves';
-import { DEFAULT_LAYOUT, fromOld, loadLayout, oneColumn, type Row, type SavedDock, saveLayout, saveRows } from '../dock/saved';
+import { BIG, type Desk, type Dock, DROP_HEIGHT, fileOf, isFileTab, isTerminal, isTextTab, type Place, type Side } from '../dock/moves';
+import {
+  DEFAULT_LAYOUT,
+  fromOld,
+  loadLayout,
+  oldTerminals,
+  oneColumn,
+  type Row,
+  type SavedDock,
+  type SavedTerminal,
+  saveLayout,
+  saveRows,
+} from '../dock/saved';
 import { debounce } from '../util/debounce';
 import { createEmitter } from '../util/emitter';
-import { fileAt, fileById, store } from './appState';
+import { type AppState, fileAt, fileById, store, type Terminal } from './appState';
 import { copyPlace, dropPlace } from './documents';
 
 /** Below these window widths there's one column, and on a phone Files is a drawer (responsive.css). */
@@ -24,7 +35,7 @@ type Wide = 'small' | 'big';
 type Screen = Wide | 'narrow' | 'phone';
 const isWide = (s: Screen): s is Wide => s === 'small' || s === 'big';
 
-let desk: Desk = { box: { x: 0, y: 0, w: 1424, h: 810 }, drop: { x: 0, y: 0, w: 1424, h: 400 }, row: 36 };
+let desk: Desk = { box: { x: 0, y: 0, w: 1424, h: 810 }, row: 36 };
 let screen: Screen = 'small';
 /** The layouts as they're saved, and the folder's rows of tabs for each. */
 let kept: Partial<Record<Wide, SavedDock>> = {};
@@ -42,10 +53,10 @@ export const onKeyboard = keyboard.on;
 export const focusFront = (): void => keyboard.emit(true);
 
 /** The one way a layout changes: with the current file, so nobody sees one without the other. */
-function commit(next: Dock): void {
-  if (next === dock()) return;
+function commit(next: Dock, more: Partial<AppState> = {}): void {
+  if (next === dock() && Object.keys(more).length === 0) return;
   const current = next.current ? fileById(fileOf(next.current)) : undefined;
-  store.set({ dock: next, activePath: current?.path ?? null });
+  store.set({ ...more, dock: next, activePath: current?.path ?? null });
   persist();
 }
 
@@ -58,6 +69,16 @@ function go(next: Dock): void {
 /** Where the panes and dividers are, in the room there is. */
 export function layoutNow(): Spread {
   return moves.layOut(dock(), desk);
+}
+
+/** The drop-down: its height, and its panes and dividers in it. */
+export function dropNow(): Spread & { height: number } {
+  return { ...moves.layOutDrop(dock(), desk), height: moves.dropBox(dock(), desk).h };
+}
+
+/** Where a pane is (undefined: not on screen). */
+export function paneNow(pane: PaneId): Placed | undefined {
+  return layoutNow().panes.get(pane) ?? dropNow().panes.get(pane);
 }
 
 /** Whether panes can be put where one likes: a narrow window has one column. */
@@ -149,6 +170,40 @@ export function placePanel(tab: TabKey, where: Place): void {
   go(moves.place(dock(), desk, tab, where));
 }
 
+// ---------------------------------------------------------------- terminals
+
+export const tabOfTerminal = (id: number): TerminalKey => `:term${id}`;
+
+/** The terminals there are now: one that's gone loses its tab, and one that has none gets it. */
+export function setTerminals(terminals: Terminal[]): void {
+  const keys = terminals.map((t) => tabOfTerminal(t.id));
+  const gone = allTabs().filter((k) => isTerminal(k) && !keys.includes(k));
+  const left = gone.length > 0 ? moves.close(dock(), desk, gone) : dock();
+  commit(moves.giveTabs(left, desk, keys), { terminals });
+}
+
+/** A new terminal, in front with the keyboard: a tab beside `near`, or a pane at that side of it. */
+export function addTerminal(terminal: Terminal, near: TerminalKey | undefined, side?: 'right' | 'bottom'): void {
+  const next = moves.addTerminal(dock(), desk, tabOfTerminal(terminal.id), near, canArrange() ? side : undefined);
+  commit(next, { terminals: [...store.get().terminals, terminal] });
+  keyboard.emit(false);
+}
+
+export function showTerminals(tab: TerminalKey): void {
+  go(moves.showTerminals(dock(), desk, tab));
+}
+
+export function hideTerminals(): void {
+  go(moves.hideTerminals(dock(), desk));
+}
+
+/** The drop-down's height, in pixels. */
+export function setDropHeight(px: number): void {
+  const percent = Math.round((px / Math.max(1, desk.box.h)) * 1000) / 10;
+  const { drop } = dock();
+  commit({ ...dock(), drop: { ...drop, height: Math.min(DROP_HEIGHT.most, Math.max(DROP_HEIGHT.least, percent)) } });
+}
+
 // ---------------------------------------------------------------- panes
 
 /** Makes the shown file's own tab come to the front, where a panel or its changes lie over it. */
@@ -172,12 +227,12 @@ export function maximizePane(pane: PaneId = dock().max || dock().focus): void {
 }
 
 /** Moves a divider by `by` pixels from where it was in `from`. */
-export function moveDivider(from: Dock, divider: Divider, by: number): void {
-  commit(moves.resize(from, desk, divider, by));
+export function moveDivider(from: Dock, divider: Divider, by: number, inDrop = false): void {
+  commit(moves.resize(from, desk, divider, by, inDrop));
 }
 
-export function evenDivider(divider: Divider): void {
-  commit(moves.even(dock(), desk, divider));
+export function evenDivider(divider: Divider, inDrop = false): void {
+  commit(moves.even(dock(), desk, divider, inDrop));
 }
 
 /** The room there is for the panes changed (the window did, or the app's font size). */
@@ -208,7 +263,8 @@ let saved = '';
 
 const persist = debounce(() => {
   keep();
-  const text = JSON.stringify({ v: 1, ...kept });
+  const terminals = store.get().terminals.map(({ id, session, cwd, name }): SavedTerminal => ({ id, session, cwd, name }));
+  const text = JSON.stringify({ v: 1, ...kept, terminals });
   if (held || text === saved) return;
   saved = text;
   saveLocal(text);
@@ -237,12 +293,22 @@ function saveLocal(text: string): void {
   }
 }
 
-function readLayouts(text: string): typeof kept {
+interface Saved {
+  layouts: typeof kept;
+  /** Undefined: from before they were kept here. */
+  terminals?: SavedTerminal[];
+}
+
+function read(text: string): Saved {
   try {
-    const { v, small, big } = JSON.parse(text) as { v?: number } & typeof kept;
-    return v === 1 ? { ...(small?.tree ? { small } : {}), ...(big?.tree ? { big } : {}) } : {};
+    const { v, small, big, terminals } = JSON.parse(text) as { v?: number; terminals?: unknown } & typeof kept;
+    if (v !== 1) return { layouts: {} };
+    return {
+      layouts: { ...(small?.tree ? { small } : {}), ...(big?.tree ? { big } : {}) },
+      terminals: Array.isArray(terminals) ? terminals.filter((t) => Number.isInteger((t as SavedTerminal | null)?.id)) : undefined,
+    };
   } catch {
-    return {};
+    return { layouts: {} };
   }
 }
 
@@ -254,21 +320,26 @@ export function applyLocalDock(): void {
   } catch {
     // no storage
   }
-  if (text) use(text);
+  if (text) use(text, read(text));
 }
 
 /** The layout from the server. Before one was saved, what an older Milli knew is taken over. */
 export function applyDock(state: State): void {
-  if (!state.layout) {
-    saved = '';
-    kept = { small: fromOld(state) };
-    restore();
-  } else if (state.layout !== saved) use(state.layout);
+  if (state.layout && state.layout === saved) return;
+  const now = read(state.layout);
+  const old = { ...state, terminal: now.terminals ? undefined : state.terminal };
+  if (!state.layout) now.layouts = { small: fromOld(old, store.get().settings.terminal.mode === 'panel') };
+  use(now.terminals ? state.layout : '', { ...now, terminals: now.terminals ?? oldTerminals(old) });
 }
 
-function use(text: string): void {
+function use(text: string, { layouts, terminals = [] }: Saved): void {
   saved = text;
-  kept = readLayouts(text);
+  kept = layouts;
+  const known = store.get().terminals;
+  const title = (session: string): string => known.find((t) => t.session === session)?.title ?? '';
+  store.set({
+    terminals: terminals.map(({ id, session = '', cwd = '', name = '' }) => ({ id, session, cwd, name, title: title(session) })),
+  });
   restore();
 }
 
@@ -284,19 +355,25 @@ function restore(file?: FileKey): void {
   commit(moves.focus(next, pane && next.panes[pane].front === tab && moves.isSeen(next, pane) ? pane : next.code));
 }
 
+/** With the terminals there are: one made while the other layout was shown gets its tab here too. */
 function load(was: Dock): Dock {
+  const terminals = store.get().terminals.map((t) => tabOfTerminal(t.id));
+  return moves.giveTabs(draw(was, terminals), desk, terminals);
+}
+
+function draw(was: Dock, terminals: readonly TerminalKey[]): Dock {
   const now = saveRows(was);
   if (!isWide(screen)) {
     const all: Row = { tabs: now.flatMap((r) => r.tabs.filter(isFileTab)), front: 0 };
     const files = screen === 'narrow' && !was.hidden.includes(':files');
-    return loadLayout(oneColumn(was, files), complete([all]));
+    return loadLayout(oneColumn(was, files), complete([all]), terminals);
   }
   const layout = kept[screen] ?? kept[screen === 'big' ? 'small' : 'big'] ?? DEFAULT_LAYOUT;
   const list = complete(rows[screen] ?? now);
   try {
-    return loadLayout(layout, list);
+    return loadLayout(layout, list, terminals);
   } catch {
-    return loadLayout(DEFAULT_LAYOUT, list); // damaged
+    return loadLayout(DEFAULT_LAYOUT, list, terminals); // damaged
   }
 }
 

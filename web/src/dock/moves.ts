@@ -23,6 +23,7 @@ import {
   shapeOf,
   spread,
   type TabKey,
+  type TerminalKey,
 } from './layout';
 import { PANELS, type PanelId } from './panels';
 
@@ -54,8 +55,10 @@ export type Undo =
 export interface Dock {
   panes: Record<PaneId, Pane>;
   tree: Node;
-  /** The drop-down's own tree, laid out in its box. */
-  drop: { tree: Node | null; open: boolean };
+  /** The drop-down: a tree of its own, laid out in its box. height: in percent of the panes' area, unless it's full. */
+  drop: { tree: Node | null; open: boolean; height: number; full: boolean };
+  /** Where a terminal goes when there's no other. */
+  terminals: Place;
   /** The last one is on top. */
   floating: FloatingPane[];
   /**
@@ -74,12 +77,14 @@ export interface Dock {
   undo: Undo | null;
 }
 
-/** The room there is: the panes' area, the drop-down's, and how high a row of tabs is. */
+/** The room there is: the panes' area, and how high a row of tabs is. */
 export interface Desk {
   box: Rect;
-  drop: Rect;
   row: number;
 }
+
+/** How high the drop-down is at first, and can be (percent). */
+export const DROP_HEIGHT = { usual: 45, least: 10, most: 95 };
 
 /** From this width on there's room for the board beside the panels. */
 export const BIG = 1700;
@@ -91,6 +96,7 @@ export const isFileTab = (k: TabKey | ''): boolean => k !== '' && k[0] !== ':';
 export const isTextTab = (k: TabKey | ''): boolean => isFileTab(k) && !k.endsWith('^');
 /** The file a tab belongs to: "f7~2" → "f7". */
 export const fileOf = (k: TabKey): FileKey => k.replace(/[~^].*$/, '') as FileKey;
+export const isTerminal = (k: TabKey | ''): k is TerminalKey => k.startsWith(':term');
 const isLarge = (k: TabKey): boolean => isFileTab(k) || k === ':board';
 const panelOf = (k: TabKey): PanelId | null => (k.slice(1) in PANELS ? (k.slice(1) as PanelId) : null);
 /** It's a part of another panel until it gets a place of its own. */
@@ -98,9 +104,9 @@ const isPart = (k: TabKey): boolean => {
   const id = panelOf(k);
   return id !== null && 'partOf' in PANELS[id];
 };
-const usualPlace = (k: TabKey): Place => {
+const usualPlace = (d: Dock, k: TabKey): Place => {
   const id = panelOf(k);
-  return id ? PANELS[id].usual : 'drop';
+  return id ? PANELS[id].usual : d.terminals;
 };
 
 // ---------------------------------------------------------------- what is where
@@ -132,16 +138,24 @@ export function layOut(d: Dock, desk: Desk): Spread {
   return { panes: new Map([[d.max, { ...desk.box, folded: '', foldable: false }]]), dividers: [], boxes: new Map() };
 }
 
-export function layOutDrop(d: Dock, desk: Desk): Spread {
-  return spread(d.drop.open ? d.drop.tree : null, desk.drop, kindsOf(d), desk.row);
+/** The drop-down's box, in the panes' area. */
+export function dropBox(d: Dock, { box }: Desk): Rect {
+  return d.drop.full ? box : { ...box, h: Math.round((box.h * d.drop.height) / 100) };
 }
+
+/** Where the drop-down's panes are (also while it's closed: that's how it slides in and out). */
+export function layOutDrop(d: Dock, desk: Desk): Spread {
+  return spread(d.drop.tree, dropBox(d, desk), kindsOf(d), desk.row);
+}
+
+export const inDrop = (d: Dock, pane: PaneId): boolean => findPane(d.drop.tree, pane) !== null;
 
 const isFloating = (d: Dock, pane: PaneId): boolean => d.floating.some((f) => f.pane === pane);
 
 /** What a pane's tree hangs on: the dock itself, or the drop-down (null: it floats). */
 function rootOf(d: Dock, pane: PaneId): { tree: Node | null } | null {
   if (findPane(d.tree, pane)) return d as { tree: Node };
-  return findPane(d.drop.tree, pane) ? d.drop : null;
+  return inDrop(d, pane) ? d.drop : null;
 }
 
 /** Folded or not shown at all. */
@@ -150,13 +164,13 @@ function isShut(d: Dock, pane: PaneId): boolean {
   const leaf = leaves(d.tree)
     .concat(leaves(d.drop.tree))
     .find((l) => l.pane === pane);
-  return leaf?.folded === true || (!!findPane(d.drop.tree, pane) && !d.drop.open);
+  return leaf?.folded === true || (inDrop(d, pane) && !d.drop.open);
 }
 
 /** Whether a pane can be seen: not folded, hidden, or behind the one that fills the window. */
 export function isSeen(d: Dock, pane: PaneId): boolean {
   if (!d.panes[pane] || isShut(d, pane)) return false;
-  return !d.max || d.max === pane || isFloating(d, pane) || !!findPane(d.drop.tree, pane);
+  return !d.max || d.max === pane || isFloating(d, pane) || inDrop(d, pane);
 }
 
 /** The tabs in front in the panes that can be seen. */
@@ -169,7 +183,7 @@ const codePanes = (d: Dock): PaneId[] => panesIn(d.tree).filter((p) => d.panes[p
 /** Where a pane is, told from the code: beside or under the part of the tree that holds all code. */
 export function placeOf(d: Dock, pane: PaneId): Place | 'top' | 'code' {
   if (isFloating(d, pane)) return 'float';
-  if (findPane(d.drop.tree, pane)) return 'drop';
+  if (inDrop(d, pane)) return 'drop';
   if (d.panes[pane]?.code) return 'code';
   const code = codePanes(d);
   const inside = panesIn(blockOf(d.tree, code).node).includes(pane);
@@ -196,7 +210,7 @@ function change(from: Dock, desk: Desk, make: (c: Change) => void): Dock {
   const d = structuredClone(from);
   const kinds = kindsOf(d);
   const main = spread(d.tree, desk.box, kinds, desk.row);
-  const drop = spread(d.drop.tree, desk.drop, kinds, desk.row);
+  const drop = layOutDrop(d, desk);
   const boxes = new Map([...main.boxes, ...drop.boxes]);
   const settle = (n: Node | null): void => {
     if (!n || !isSplit(n)) return;
@@ -315,7 +329,7 @@ function front(d: Dock, pane: PaneId, tab: TabKey): void {
   d.hidden = d.hidden.filter((k) => k !== tab);
   d.panes[pane].front = tab;
   d.focus = pane;
-  if (findPane(d.drop.tree, pane)) d.drop.open = true;
+  if (inDrop(d, pane)) d.drop.open = true;
   else if (d.max && d.max !== pane && !isFloating(d, pane)) d.max = '';
   const window = d.floating.find((f) => f.pane === pane);
   if (window) d.floating = [...d.floating.filter((f) => f !== window), window];
@@ -395,7 +409,7 @@ export function tidy(d: Dock): Dock {
   };
   air(d.tree);
   air(d.drop.tree);
-  if (!d.drop.tree) d.drop.open = false;
+  if (!d.drop.tree) Object.assign(d.drop, { open: false, full: false });
 
   if (!d.panes[d.code]?.code) d.code = ids().find((p) => d.panes[p].code && d.panes[p].tabs.length > 0) ?? codePanes(d)[0];
   if (d.max && (!d.panes[d.max] || isShut(d, d.max))) d.max = '';
@@ -471,7 +485,7 @@ function afterFiles(d: Dock, pane: PaneId): number {
 /** Brings a tab to the front: where it is, or where it was hidden; a panel without a place gets its usual one. */
 export function show(from: Dock, desk: Desk, tab: TabKey): Dock {
   const pane = paneOf(from, tab);
-  if (!pane) return isFileTab(tab) ? from : place(from, desk, tab, usualPlace(tab));
+  if (!pane) return isFileTab(tab) ? from : place(from, desk, tab, usualPlace(from, tab));
   return change(from, desk, (c) => {
     wake(c, pane);
     front(c.d, pane, tab);
@@ -496,7 +510,13 @@ export function hide(from: Dock, desk: Desk, tab: TabKey): Dock {
 /** Closes tabs for good (files and terminals). */
 export function close(from: Dock, desk: Desk, tabs: readonly TabKey[]): Dock {
   return change(from, desk, ({ d }) => {
-    for (const tab of tabs) take(d, tab);
+    for (const tab of tabs) {
+      if (isTerminal(tab)) keepPlace(d, tab);
+      const pane = take(d, tab);
+      // From one side of the split drop-down the keyboard goes to another.
+      if (pane !== d.focus || d.panes[pane].tabs.length > 0 || !inDrop(d, pane)) continue;
+      d.focus = panesIn(d.drop.tree).find((p) => d.panes[p].tabs.length > 0) ?? d.focus;
+    }
   });
 }
 
@@ -527,12 +547,17 @@ export function fold(from: Dock, desk: Desk, pane: PaneId): Dock {
   });
 }
 
-/** A pane fills the whole window, or goes back. */
+/** A pane fills the whole window, or goes back; the drop-down does it as a whole. */
 export function maximize(from: Dock, desk: Desk, pane: PaneId): Dock {
   return change(from, desk, (c) => {
+    const { d } = c;
     wake(c, pane);
-    c.d.max = c.d.max === pane ? '' : pane;
-    c.d.focus = pane;
+    if (inDrop(d, pane)) d.drop.full = !d.drop.full;
+    else {
+      d.max = d.max === pane ? '' : pane;
+      if (d.max) d.drop.open = false; // it would lie over it
+    }
+    d.focus = pane;
   });
 }
 
@@ -576,10 +601,11 @@ export function place(from: Dock, desk: Desk, tab: TabKey, where: Place): Dock {
     if (tab === ':board' && d.undo) leaveBoard(c);
     const home = was && d.panes[was] ? placeOf(d, was) : null;
     take(d, tab);
-    d.max = '';
+    if (where !== 'drop') d.max = '';
+    if (isTerminal(tab) && where !== 'float') d.terminals = where;
     if (where === 'float') {
       const pane = newPane(d, [tab]);
-      const back = home && home !== 'code' && home !== 'top' && home !== 'float' ? home : usualPlace(tab);
+      const back = home && home !== 'code' && home !== 'top' && home !== 'float' ? home : usualPlace(d, tab);
       d.floating.push({ pane, home: back, ...windowFor(d, desk, tab) });
       d.focus = pane;
       return;
@@ -634,6 +660,87 @@ function joinOrStandBeside(c: Change, mate: PaneId, tab: TabKey, where: 'left' |
   const hit = findPane(d.tree, mate);
   if (hit) beside(c, d, hit, where === 'bottom' ? 'right' : 'bottom', pane, Math.round(length / 2));
   d.focus = pane;
+}
+
+// ---------------------------------------------------------------- terminals
+
+const terminalsOf = (d: Dock): TerminalKey[] => Object.values(d.panes).flatMap((p) => p.tabs.filter(isTerminal));
+
+/** Whether a terminal can be seen. */
+export const seesTerminal = (d: Dock): boolean => seenTabs(d).some(isTerminal);
+
+/** The next terminal goes where this one is, should it be the last. */
+function keepPlace(d: Dock, tab: TerminalKey): void {
+  const pane = paneOf(d, tab);
+  const at = pane && placeOf(d, pane);
+  if (at && at !== 'code' && at !== 'top' && at !== 'float') d.terminals = at;
+}
+
+/** Takes the terminals off the desk, wherever they are. The drop-down only closes: it stays as it is. */
+export function hideTerminals(from: Dock, desk: Desk): Dock {
+  return change(from, desk, ({ d }) => {
+    for (const tab of terminalsOf(d)) {
+      const pane = paneOf(d, tab);
+      if (!pane || inDrop(d, pane) || d.hidden.includes(tab)) continue;
+      if (d.panes[pane].front === tab) d.panes[pane].front = neighbour(d, pane, tab);
+      d.hidden.push(tab);
+    }
+    d.drop.open = false;
+  });
+}
+
+/** Brings them all back to where they were, with `tab` in front. */
+export function showTerminals(from: Dock, desk: Desk, tab: TerminalKey): Dock {
+  return change(from, desk, (c) => {
+    const { d } = c;
+    for (const one of terminalsOf(d)) {
+      const pane = paneOf(d, one);
+      if (pane && d.hidden.includes(one)) wake(c, pane);
+      d.hidden = d.hidden.filter((k) => k !== one);
+    }
+    if (d.drop.tree) d.drop.open = true;
+    const pane = paneOf(d, tab);
+    if (!pane) return;
+    wake(c, pane);
+    front(d, pane, tab);
+  });
+}
+
+/**
+ * A new terminal: a tab where `near` is, or in a pane of its own at that side of it. Without
+ * one it goes where terminals usually go.
+ */
+export function addTerminal(from: Dock, desk: Desk, tab: TerminalKey, near: TerminalKey | undefined, side?: 'right' | 'bottom'): Dock {
+  const mate = near && paneOf(from, near);
+  if (!mate) return place(from, desk, tab, from.terminals);
+  return change(near ? showTerminals(from, desk, near) : from, desk, (c) => {
+    const { d } = c;
+    const root = rootOf(d, mate);
+    const hit = root && findPane(root.tree, mate);
+    if (!side || !root || !hit) {
+      const { tabs } = d.panes[mate];
+      put(c, mate, tab, tabs.length - [...tabs].reverse().findIndex(isTerminal));
+      return;
+    }
+    const box = c.panes.get(mate);
+    d.max = '';
+    const pane = newPane(d, [tab]);
+    beside(c, root, hit, side, pane, Math.round(((side === 'right' ? box?.w : box?.h) ?? hit.node.size) / 2));
+    d.focus = pane;
+  });
+}
+
+/** Terminals this layout doesn't know yet get their tab where the others are; nothing else changes. */
+export function giveTabs(from: Dock, desk: Desk, tabs: readonly TerminalKey[]): Dock {
+  const missing = tabs.filter((k) => !paneOf(from, k));
+  if (missing.length === 0) return from;
+  const away = from.hidden.filter(isTerminal);
+  const some = terminalsOf(from).length > 0;
+  const d = structuredClone(missing.reduce((was, tab) => addTerminal(was, desk, tab, terminalsOf(was)[0]), from));
+  const hide = some && away.length === 0 ? [] : missing.filter((k) => !inDrop(d, paneOf(d, k) as PaneId));
+  d.hidden.push(...away, ...hide);
+  for (const [id, { front }] of Object.entries(from.panes)) d.panes[id as PaneId].front = front;
+  return tidy({ ...d, drop: { ...d.drop, open: from.drop.open }, focus: from.focus, max: from.max });
 }
 
 function placeInDrop(c: Change, tab: TabKey): void {
@@ -835,9 +942,9 @@ function splitAt(tree: Node | null, path: readonly number[]): Split | null {
  * Moves a divider by `by` pixels from where it is in `from`. Nothing gets less than it needs,
  * but pushed past half of that a pane folds; pulled away from a folded one, that one opens.
  */
-export function resize(from: Dock, desk: Desk, divider: Divider, by: number, inDrop = false): Dock {
+export function resize(from: Dock, desk: Desk, divider: Divider, by: number, drop = false): Dock {
   return change(from, desk, ({ d, boxes }) => {
-    const n = splitAt(inDrop ? d.drop.tree : d.tree, divider.path);
+    const n = splitAt(drop ? d.drop.tree : d.tree, divider.path);
     if (!n) return;
     const kinds = kindsOf(d);
     const pair = [n.kids[divider.before], n.kids[divider.after]];
@@ -863,13 +970,13 @@ export function resize(from: Dock, desk: Desk, divider: Divider, by: number, inD
 }
 
 /** A double-click on a divider: both sides even, Files at its usual width; a folded end opens. */
-export function even(from: Dock, desk: Desk, divider: Divider, inDrop = false): Dock {
-  const n = splitAt(inDrop ? from.drop.tree : from.tree, divider.path);
+export function even(from: Dock, desk: Desk, divider: Divider, drop = false): Dock {
+  const n = splitAt(drop ? from.drop.tree : from.tree, divider.path);
   const ends = n ? [n.kids[divider.before], n.kids[divider.after]] : [];
   const shut = ends.find((k) => !isSplit(k) && k.folded);
   if (shut && !isSplit(shut)) return fold(from, desk, shut.pane);
   return change(from, desk, ({ d }) => {
-    const split = splitAt(inDrop ? d.drop.tree : d.tree, divider.path);
+    const split = splitAt(drop ? d.drop.tree : d.tree, divider.path);
     if (!split) return;
     const a = split.kids[divider.before];
     const b = split.kids[divider.after];

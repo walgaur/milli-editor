@@ -131,15 +131,6 @@ export class SettingsView {
         terminalKeyHint() + SETTINGS.terminal.hint,
         SETTINGS.terminal.keywords,
       ),
-      this.setting(
-        SETTINGS.terminalMode,
-        this.c.segmented(
-          ['dropdown', 'panel'],
-          ['Drop-down', 'Bottom panel'],
-          (s) => s.terminal.mode,
-          (d, v) => (d.terminal.mode = v),
-        ),
-      ),
       this.setting(SETTINGS.terminalColorTheme, this.c.terminalThemeSelect()),
       this.setting(SETTINGS.terminalFontSize, this.c.terminalFontSizeSelect()),
       this.setting(SETTINGS.terminalFont, this.c.terminalFontSelect()),

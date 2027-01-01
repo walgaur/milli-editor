@@ -6,7 +6,7 @@ import { cleanFamily, type EditorEngine, editorFontFamily } from '../engines/eng
 import { loadEngine } from '../engines/load';
 import { showToast, store } from '../state/appState';
 import { publishCursor } from '../state/cursor';
-import { focusFront, showCurrent } from '../state/dock';
+import { showCurrent } from '../state/dock';
 import { attachEngine, setDocumentLanguage, tabSizeChanged } from '../state/documents';
 import { connectEditor } from '../state/editorBridge';
 import { setEditorColors } from '../state/editorColors';
@@ -152,7 +152,6 @@ export function createCodeEditor(): CodeEditor {
       showCurrent();
       current?.view()?.goTo(line, column);
     },
-    focus: focusFront,
     runAction: (id) => {
       showCurrent();
       current?.view()?.runAction(id);

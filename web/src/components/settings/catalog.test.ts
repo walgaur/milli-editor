@@ -9,6 +9,7 @@ const defs = Object.values(SETTINGS as Record<string, SettingDef>);
 describe('the settings catalog', () => {
   it('has exactly one entry for every setting, so each has a place in Settings and is reset with its tab', () => {
     for (const { path } of FIELDS) {
+      if (path === 'terminal.mode') continue; // only read, to take over an older layout
       const entries = defs.filter((d) => 'setting' in d && d.setting === path);
       expect([path, entries.length]).toEqual([path, 1]);
     }

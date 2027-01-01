@@ -4,8 +4,8 @@ import type { EditorEngineId, Settings } from '../../api/types';
 import { colorThemeName } from '../../engines/themes';
 import { hasPassword } from '../../state/access';
 import { activeFile, activeRun, store } from '../../state/appState';
-import { toggleBoard } from '../../state/board';
 import { openFile } from '../../state/codeFiles';
+import { togglePanel } from '../../state/dock';
 import { installedFonts } from '../../state/fonts';
 import { canShowChanges } from '../../state/git';
 import { effectiveLanguage } from '../../state/languages';
@@ -15,7 +15,7 @@ import { newScratch } from '../../state/scratch';
 import { previewSettings, updateSettings } from '../../state/settings';
 import { ACCENT_PRESETS, AUTO_SAVES, EDITOR_ENGINES, engineName, TERMINAL_THEMES } from '../../state/settingsDefaults';
 import { tabSizeChoices } from '../../state/tabSize';
-import { newTab, showOrHideTerminal } from '../../state/terminal';
+import { newTerminal, showOrHideTerminals } from '../../state/terminal';
 import { type Clock, parseLength, readClock, resetClock, startTimerOf, timer, toggleClock } from '../../state/timer';
 import { formatClock } from '../../util/format';
 import { basename, dirname } from '../../util/paths';
@@ -200,22 +200,6 @@ export const ITEMS: Item[] = [
   toggleOf(SETTINGS.terminal),
   {
     kind: 'choice',
-    ...texts(SETTINGS.terminalMode),
-    value: () => (s().terminal.mode === 'panel' ? 'Bottom panel' : 'Drop-down'),
-    options: () =>
-      (
-        [
-          ['dropdown', 'Drop-down'],
-          ['panel', 'Bottom panel'],
-        ] as const
-      ).map(([id, label]) => ({
-        label,
-        checked: s().terminal.mode === id,
-        apply: () => updateSettings((d) => (d.terminal.mode = id)),
-      })),
-  },
-  {
-    kind: 'choice',
     ...texts(SETTINGS.terminalColorTheme),
     value: () => TERMINAL_THEMES.find((t) => t.id === s().terminal.colorTheme)?.name ?? '',
     options: () =>
@@ -346,9 +330,9 @@ export function actionItems(): Item[] {
   }
   items.push(
     action('Go to a file…', 'open find search quick', toggleQuickOpen),
-    action('Show or hide the terminal', 'shell console', showOrHideTerminal),
-    action('New terminal', 'shell tab', () => void newTab()),
-    action('Show or hide the board', 'draw drawing sketch whiteboard excalidraw pen diagram', toggleBoard),
+    action('Show or hide the terminal', 'shell console', showOrHideTerminals),
+    action('New terminal', 'shell tab', () => void newTerminal()),
+    action('Show or hide the board', 'draw drawing sketch whiteboard excalidraw pen diagram', () => togglePanel(':board')),
     action('Show or hide Files', 'explorer tree sidebar', toggleExplorer),
     ...(['stopwatch', 'timer'] as Clock[]).flatMap((clock) => {
       const { running, started } = readClock(timer(), clock);

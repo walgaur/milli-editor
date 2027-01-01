@@ -1,4 +1,4 @@
-// The terminal: drop-down and bottom panel, tabs and splits, survives reloads, follows the
+// The terminals: in the drop-down and in other panes, tabs and splits, survive reloads, follow the
 // shell's folder, clickable paths, a flood of output, settings, and turning it off.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,10 +10,12 @@ import {
   clickTree,
   currentTabName,
   currentTerminalName,
+  dropDown,
   openFile,
   openTerminal,
   runButton,
   sel,
+  send,
   statusItem,
   terminalButton,
   terminalPanes,
@@ -30,10 +32,8 @@ interface Term {
 }
 
 const terminals = async (api: Api): Promise<Term[]> => (await api.call<{ terminals: Term[] }>('GET', '/api/v1/terminals')).terminals;
-const focusInTerminal = (page: Page) => page.evaluate(() => !!document.activeElement?.closest('.terminal'));
+const focusInTerminal = (page: Page) => page.evaluate(() => !!document.activeElement?.closest('.terminal-part'));
 const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 2 });
-const focusPane = (page: Page, i: number) =>
-  page.evaluate((n) => (document.querySelectorAll('.terminal-pane .xterm-helper-textarea')[n] as HTMLElement | undefined)?.focus(), i);
 
 async function fileText(dir: string, name: string, timeout = 5000): Promise<string> {
   let text = '';
@@ -55,10 +55,8 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
   ws.put('main.cpp', '#include <cstdio>\nint main() {\n  puts("hi");\n}\n');
   fs.mkdirSync(path.join(ws.dir, 'sub'));
   await api.settings((s) => {
-    s.terminal = { ...s.terminal, enabled: true, mode: 'dropdown', shell: 'bash --norc --noprofile', colorTheme: 'editor' };
+    s.terminal = { ...s.terminal, enabled: true, shell: 'bash --norc --noprofile', colorTheme: 'editor' };
   });
-  const st = await api.call<{ terminal: object }>('GET', '/api/v1/state');
-  await api.call('PATCH', '/api/v1/state', { terminal: { ...st.terminal, open: false, tabs: [], active: 0, maximized: false } });
   const page = await launch();
   await clickTree(page, 'main.cpp');
 
@@ -103,33 +101,35 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
     await expect.poll(async () => (await terminals(api)).filter((t) => t.cwd === path.join(ws.dir, 'sub')).length).toBe(2);
     await terminalButton(page, 'Split down').click();
     await expect(terminalPanes(page)).toHaveCount(3);
-    await expect(page.locator('.terminal-split.column')).toHaveCount(1);
     await type(page, 'echo third > ../out3.txt\n');
     expect(await fileText(ws.dir, 'out3.txt')).toBe('third');
     await chord(page, 'Control', 'Shift', 'Backquote');
-    await expect(terminalTabs(page)).toHaveCount(2);
+    await expect(terminalTabs(page)).toHaveCount(4);
+    await expect(terminalPanes(page)).toHaveCount(3);
     await expect.poll(async () => (await terminals(api)).length).toBe(4);
   });
 
   await test.step('a reload brings back the same shells, tabs and splits', async () => {
     const before = (await terminals(api)).map((t) => t.id).sort();
+    await page.waitForTimeout(600); // saved
     await page.reload();
-    await expect(terminalScreen(page).first()).toBeVisible();
+    await expect(terminalScreen(page)).toHaveCount(3);
     expect((await terminals(api)).map((t) => t.id).sort()).toEqual(before);
-    await expect(terminalTabs(page)).toHaveCount(2);
-    await terminalTabs(page).first().click();
+    await expect(terminalTabs(page)).toHaveCount(4);
     await expect(terminalPanes(page)).toHaveCount(3);
   });
 
-  await test.step('a pane whose shell exits closes', async () => {
-    await focusPane(page, 2);
-    await type(page, 'exit\n');
+  await test.step('a terminal whose shell exits closes, and its pane with its last one', async () => {
+    for (const left of [3, 2]) {
+      await terminalScreen(page).last().click();
+      await type(page, 'exit\n');
+      await expect.poll(async () => (await terminals(api)).length).toBe(left);
+    }
     await expect(terminalPanes(page)).toHaveCount(2);
-    await expect.poll(async () => (await terminals(api)).length).toBe(3);
   });
 
   await test.step('a printed path opens in the editor at its line', async () => {
-    await focusPane(page, 0);
+    await terminalScreen(page).first().click();
     await type(page, 'cd .. && stty size > size.txt && clear && echo main.cpp:3:5\n');
     const [rows, cols] = (await fileText(ws.dir, 'size.txt')).split(' ').map(Number);
     await page.waitForTimeout(500);
@@ -144,19 +144,23 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
     await expect(statusItem(page, 'cursor')).toHaveText(/Ln 3, Col 5/);
   });
 
-  await test.step('bottom panel, saved as the mode; maximize', async () => {
+  await test.step('from the drop-down to a pane at the bottom, and back; maximize', async () => {
     if ((await openTerminal(page).count()) === 0) await page.keyboard.press('Control+Backquote');
-    await terminalButton(page, 'Dock below').click();
-    await expect(page.locator('.main > .terminal.mode-panel.open')).toHaveCount(1);
-    await expect.poll(async () => (await api.call<{ terminal: { mode: string } }>('GET', '/api/v1/settings')).terminal.mode).toBe('panel');
+    await expect(dropDown(page)).toHaveCount(1);
+    await send(page, terminalTabs(page).first(), 'Bottom');
+    await expect(page.locator('.dock > .pane .terminal-part')).toHaveCount(1);
     await terminalButton(page, 'Maximize').click();
-    await expect(page.locator('.main.terminal-maximized')).toHaveCount(1);
     await expect(page.locator('.editor-area')).toBeHidden();
+    await expect(dropDown(page)).toHaveCount(0);
     await terminalButton(page, 'Restore').click();
+    await expect(page.locator('.editor-area')).toBeVisible();
+    await send(page, page.locator('.dock > .pane .terminal-tab'), 'Drop-down');
+    await expect(page.locator('.dock > .pane .terminal-part')).toHaveCount(0);
+    await expect(dropDown(page)).toBeVisible();
   });
 
   await test.step('a flood of output: the page stays responsive, and the shell carries on', async () => {
-    await focusPane(page, 0);
+    await terminalScreen(page).first().click();
     await type(page, 'seq 1 1500000; echo flooded > flood.txt\n');
     let worst = 0;
     const t0 = Date.now();
@@ -175,7 +179,7 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
     await expect(page.locator('.settings-modal')).toBeVisible();
     await page.locator('.settings-tab', { hasText: /^Terminal$/ }).click();
     const labels = page.locator('.settings-pane[data-tab="terminal"] .settings-row .settings-label > span');
-    await expect(labels.filter({ hasText: /^Mode$/ })).toHaveCount(1);
+    await expect(labels.filter({ hasText: /^Mode$/ })).toHaveCount(0);
     await expect(labels.filter({ hasText: /^Color theme$/ })).toHaveCount(1);
     await expect(labels.filter({ hasText: /^Allow in browsers on other machines$/ })).toHaveCount(1);
     await page.locator('.settings-pane[data-tab="terminal"] select').first().selectOption('dracula');
@@ -200,10 +204,8 @@ test('terminal, end to end', { tag: '@quick' }, async ({ api, workspace: ws, lau
 test('terminal: light theme, phone width, and Use here keeps the shell', async ({ api, workspace: ws, launch, context }) => {
   await api.settings((s) => {
     s.editor.theme = 'light';
-    s.terminal = { ...s.terminal, enabled: true, mode: 'dropdown', shell: 'bash --norc --noprofile', colorTheme: 'editor' };
+    s.terminal = { ...s.terminal, enabled: true, shell: 'bash --norc --noprofile', colorTheme: 'editor' };
   });
-  const st = await api.call<{ terminal: object }>('GET', '/api/v1/state');
-  await api.call('PATCH', '/api/v1/state', { terminal: { ...st.terminal, open: false, tabs: [], active: 0, maximized: false } });
   const page = await launch();
   await page.keyboard.press('Control+Backquote');
   await expect(terminalScreen(page)).toBeVisible();
@@ -216,7 +218,7 @@ test('terminal: light theme, phone width, and Use here keeps the shell', async (
   await test.step('the header fits at 400 px', async () => {
     await page.setViewportSize({ width: 400, height: 760 });
     await page.waitForTimeout(400);
-    const over = await page.locator('.terminal-header').evaluate((h) => h.scrollWidth > h.clientWidth + 1);
+    const over = await page.locator('.drop .pane-row').evaluate((h) => h.scrollWidth > h.clientWidth + 1);
     expect(over).toBe(false);
     await page.setViewportSize({ width: 1280, height: 800 });
   });
@@ -257,7 +259,7 @@ test('terminal: its font size is separate from the editor font size', async ({ a
   await page.keyboard.press('Control+Backquote');
   await expect(terminalScreen(page)).toBeVisible();
   const editorBox = (await page.locator('.editor-host').boundingBox())!;
-  await page.mouse.move(editorBox.x + editorBox.width / 2, editorBox.y + editorBox.height / 2);
+  await page.mouse.move(editorBox.x + editorBox.width / 2, editorBox.y + editorBox.height * 0.8); // below the drop-down
   await page.keyboard.down('Control');
   await page.mouse.wheel(0, 60);
   await page.keyboard.up('Control');
@@ -267,7 +269,7 @@ test('terminal: its font size is separate from the editor font size', async ({ a
   await expect.poll(() => focusInTerminal(page)).toBe(true);
   await page.keyboard.press('Control+Minus');
   await expect.poll(sizes).toBe('editor 15, terminal 13');
-  const termBox = (await page.locator('.terminal-body').boundingBox())!;
+  const termBox = (await terminalScreen(page).boundingBox())!;
   await page.mouse.move(termBox.x + termBox.width / 2, termBox.y + termBox.height / 2);
   await page.keyboard.down('Control');
   await page.mouse.wheel(0, -120);
@@ -283,7 +285,7 @@ test('the editor, the terminal and the app each have their own font', async ({ a
   const fonts = (page: Page) =>
     page.evaluate(() => ({
       editor: getComputedStyle(document.documentElement).getPropertyValue('--font-code'),
-      terminal: (document.querySelector('.terminal') as HTMLElement).style.getPropertyValue('--term-font'),
+      terminal: getComputedStyle(document.documentElement).getPropertyValue('--term-font'),
       app: getComputedStyle(document.body).fontFamily,
     }));
   await api.settings((s) => {
@@ -304,7 +306,6 @@ test('the editor, the terminal and the app each have their own font', async ({ a
     s.terminal.fontFamily = 'Term Mono';
   });
   await page.reload();
-  await page.keyboard.press('Control+Backquote');
   await expect(terminalScreen(page)).toBeVisible();
   f = await fonts(page);
   expect(f.terminal).toMatch(/^"?Term Mono/);
@@ -316,7 +317,6 @@ test('the editor, the terminal and the app each have their own font', async ({ a
     s.editor.uiFont = 'App Sans';
   });
   await page.reload();
-  await page.keyboard.press('Control+Backquote');
   await expect(terminalScreen(page)).toBeVisible();
   f = await fonts(page);
   expect(f.app).toMatch(/^"?App Sans/);
@@ -325,11 +325,7 @@ test('the editor, the terminal and the app each have their own font', async ({ a
   expect(f.terminal).toMatch(/^"?Term Mono/);
 });
 
-test('the drop-down slides in and out under the top bar, never over it', async ({ api, launch }) => {
-  await api.settings((s) => {
-    s.terminal.mode = 'dropdown';
-  });
-  const page = await launch();
+test('the drop-down slides in and out under the top bar, never over it', async ({ app: page }) => {
   const run = (await runButton(page).boundingBox())!;
   const topBarOnTop = () =>
     page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.topbar'), [run.x + run.width / 2, run.y + run.height / 2]);
@@ -347,15 +343,13 @@ test('the drop-down slides in and out under the top bar, never over it', async (
   }
 });
 
-for (const mode of ['panel', 'dropdown'] as const) {
-  test(`the top bar's terminal button shows and hides it (${mode})`, async ({ api, launch }) => {
-    await api.settings((s) => {
-      s.terminal.mode = mode;
-    });
-    const page = await launch();
+for (const where of ['Drop-down', 'Right'] as const) {
+  test(`the top bar's terminal button shows and hides it (${where})`, async ({ app: page }) => {
     const button = topButton(page, 'Terminal');
     await button.click();
     await expect(terminalScreen(page)).toBeVisible();
+    if (where === 'Right') await send(page, terminalTabs(page), where);
+    await expect(dropDown(page)).toHaveCount(where === 'Right' ? 0 : 1);
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await button.click();
     await expect(openTerminal(page)).toHaveCount(0);
@@ -379,17 +373,16 @@ for (const mode of ['panel', 'dropdown'] as const) {
   });
 }
 
-test('terminal tabs can be renamed', async ({ api, launch }) => {
-  const page = await launch();
+test('terminals can be renamed', async ({ app: page }) => {
   const tabs = terminalTabs(page);
-  const names = () => tabs.locator('.terminal-tab-name').allTextContents();
-  const box = page.locator('.terminal-tab-input');
+  const names = () => tabs.locator('.panel-name').allTextContents();
+  const box = page.locator(`.terminal-tab ${sel.renameBox}`);
   await page.keyboard.press('Control+Backquote');
   await expect(terminalScreen(page)).toBeVisible();
   await terminalButton(page, 'New terminal').click();
   await expect(tabs).toHaveCount(2);
 
-  // Double-click (a tab that isn't the active one), type, Enter: back in the shell.
+  // Double-click (a tab that isn't in front), type, Enter: back in the shell.
   await tabs.nth(0).dblclick();
   await expect(box).toBeFocused();
   await box.fill('server');
@@ -397,13 +390,12 @@ test('terminal tabs can be renamed', async ({ api, launch }) => {
   await expect.poll(names).toEqual(['server', expect.any(String)]);
   await expect.poll(() => focusInTerminal(page)).toBe(true);
 
-  // Right-click → Rename…, then click elsewhere: saved, and focus stays where it went.
+  // Right-click → Rename, then click elsewhere: saved, and the keyboard stays where it went.
   await tabs.nth(1).click({ button: 'right' });
-  await page.locator('.menu-item', { hasText: 'Rename…' }).click();
+  await page.locator('.menu-item', { hasText: 'Rename' }).click();
   await box.fill('logs');
-  await page.locator('.topbar .logo').click();
+  await page.locator(sel.stdin).click({ position: { x: 20, y: 100 }, force: true });
   await expect.poll(names).toEqual(['server', 'logs']);
-  expect(await focusInTerminal(page)).toBe(false);
 
   // Escape keeps the old name.
   await tabs.nth(0).dblclick();
@@ -411,25 +403,49 @@ test('terminal tabs can be renamed', async ({ api, launch }) => {
   await box.press('Escape');
   await expect.poll(names).toEqual(['server', 'logs']);
 
-  // The names are kept, and come back after a reload.
-  await expect
-    .poll(async () =>
-      (await api.call<{ terminal?: { tabs: { name?: string }[] } }>('GET', '/api/v1/state')).terminal?.tabs.map((t) => t.name),
-    )
-    .toEqual(['server', 'logs']);
+  // The names come back after a reload, and stay when a terminal goes elsewhere.
+  await page.waitForTimeout(600); // saved
   await page.reload();
-  await page.keyboard.press('Control+Backquote');
   await expect.poll(names).toEqual(['server', 'logs']);
-
-  // Splitting the tab keeps its name.
-  await tabs.nth(0).click();
-  await terminalButton(page, 'Split down').click();
-  await expect.poll(names).toEqual(['server (2)', 'logs']);
+  await send(page, tabs.nth(1), 'Bottom');
+  await expect(page.locator('.dock > .pane .terminal-tab')).toHaveText('logs');
 
   // Back to the automatic name.
-  await tabs.nth(1).click({ button: 'right' });
+  await page.locator('.dock > .pane .terminal-tab').click({ button: 'right' });
   await page.locator('.menu-item', { hasText: 'Use the automatic name' }).click();
-  await expect.poll(async () => (await names())[1]).not.toBe('logs');
+  await expect.poll(async () => (await names()).includes('logs')).toBe(false);
+});
+
+test('terminals in the drop-down and elsewhere: hidden and shown together, and all there after a reload', async ({ app: page, api }) => {
+  await page.keyboard.press('Control+Backquote');
+  await expect(terminalScreen(page)).toBeVisible();
+  await terminalButton(page, 'New terminal').click();
+  await expect(terminalTabs(page)).toHaveCount(2);
+  await send(page, terminalTabs(page).nth(1), 'Bottom');
+  await expect(terminalScreen(page)).toHaveCount(2);
+
+  // The drop-down's height, dragged at its lower edge.
+  const height = async () => Math.round((await dropDown(page).boundingBox())!.height);
+  const edge = (await page.locator('.drop-edge').boundingBox())!;
+  const start = await height();
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2 + 70, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await height()) - start - 70)).toBeLessThanOrEqual(1);
+  const after = await height();
+
+  await topButton(page, 'Terminal').click();
+  await expect(openTerminal(page)).toHaveCount(0);
+  await page.waitForTimeout(600); // saved
+  await page.reload();
+  await expect(page.locator(sel.editorArea)).toBeVisible();
+  await expect(openTerminal(page)).toHaveCount(0);
+  await topButton(page, 'Terminal').click();
+  await expect(terminalScreen(page)).toHaveCount(2);
+  await expect(page.locator('.dock > .pane .terminal-part')).toHaveCount(1);
+  expect(await height()).toBe(after);
+  expect(await terminals(api)).toHaveLength(2);
 });
 
 // Keys typed in the terminal's own boxes (find, a tab's name) aren't the shell's: Milli's
@@ -442,7 +458,7 @@ test('shortcuts work in the terminal find box', async ({ api, launch }) => {
   await page.keyboard.press('Control+Backquote');
   await expect(terminalScreen(page)).toBeVisible();
   await terminalButton(page, 'Find').click();
-  await expect(page.locator('.terminal-search-input')).toBeFocused();
+  await expect(page.locator('.terminal-search')).toBeFocused();
   await page.keyboard.press('Control+KeyP');
   await expect(page.locator('.qs-layer')).toHaveCount(1);
 });
@@ -450,10 +466,8 @@ test('shortcuts work in the terminal find box', async ({ api, launch }) => {
 /** Opens the terminal with this shell; returns how many times the page has started one. */
 async function openWith(shell: string, api: Api, launch: () => Promise<Page>): Promise<{ page: Page; starts: () => number }> {
   await api.settings((s) => {
-    s.terminal = { ...s.terminal, enabled: true, mode: 'dropdown', shell };
+    s.terminal = { ...s.terminal, enabled: true, shell };
   });
-  const st = await api.call<{ terminal: object }>('GET', '/api/v1/state');
-  await api.call('PATCH', '/api/v1/state', { terminal: { ...st.terminal, open: false, tabs: [], active: 0 } });
   const page = await launch();
   let starts = 0;
   page.on('request', (r) => {

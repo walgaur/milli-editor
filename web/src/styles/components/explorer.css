@@ -70,11 +70,6 @@
   align-self: flex-start;
 }
 
-.explorer-actions {
-  display: flex;
-  gap: 2px;
-}
-
 .tree {
   position: relative; /* the list is measured from it */
   flex: 1;

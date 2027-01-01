@@ -1,33 +1,8 @@
-/* The drawing board (components/boardPanel.ts): a drop-down from under the top bar that
-   covers everything below it (the status bar too). Inside, Excalidraw keeps its own look. */
-
-.board-layer {
-  position: fixed;
-  inset: var(--board-top, 52px) 0 0;
-  z-index: var(--z-board);
-  overflow: hidden; /* it slides out from under the top bar */
-  visibility: hidden;
-  pointer-events: none;
-  transition: visibility 0s linear 0.2s;
-}
-
-.board-layer.open {
-  visibility: visible;
-  pointer-events: auto;
-  transition: none;
-}
+/* The drawing board (components/boardPanel.ts). Inside, Excalidraw keeps its own look. */
 
 .board {
-  position: absolute;
-  inset: 0;
+  position: relative;
   overflow: hidden;
-  background: var(--card);
-  transform: translateY(-100%);
-  transition: transform 0.2s ease;
-}
-
-.board-layer.open .board {
-  transform: none;
 }
 
 .board-canvas {
@@ -70,12 +45,6 @@
   display: none;
 }
 
-.board-empty-hide {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-}
-
 .board-empty-icon {
   display: grid;
   place-items: center;
@@ -90,36 +59,4 @@
    tools menu has after the laser goes: the "Generate" heading and "Mermaid to Excalidraw". */
 .board .excalidraw .App-toolbar__extra-tools-dropdown [data-testid="toolbar-laser"] ~ * {
   display: none;
-}
-
-/* Its size and hide buttons, in Excalidraw's top-right corner and in its look. */
-.milli-board-actions {
-  display: flex;
-  gap: 2px;
-  padding: 4px;
-  border-radius: var(--border-radius-lg);
-  background: var(--island-bg-color);
-  box-shadow: var(--shadow-island);
-}
-
-.milli-board-btn {
-  display: grid;
-  place-items: center;
-  width: var(--default-button-size);
-  height: var(--default-button-size);
-  padding: 0;
-  border: 0;
-  border-radius: var(--border-radius-lg);
-  background: transparent;
-  color: var(--color-on-surface);
-  cursor: pointer;
-}
-
-.milli-board-btn:hover {
-  background: var(--button-gray-1);
-}
-
-.milli-board-btn:focus-visible {
-  outline: 2px solid var(--focus-highlight-color);
-  outline-offset: -2px;
 }

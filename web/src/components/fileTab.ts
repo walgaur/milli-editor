@@ -16,6 +16,7 @@ import { marqueeName, marqueeOnHover } from '../util/marquee';
 import { basename, dirname, validateName } from '../util/paths';
 import { onPress } from '../util/press';
 import { showMenu } from './menu';
+import { editName } from './nameBox';
 import { tabMenu } from './tabMenu';
 
 export interface FileTab {
@@ -59,74 +60,31 @@ export function createFileTab(tab: TabKey): Kept<FileTab> {
     showMenu(tabMenu(tab, text ? startRename : undefined), e.clientX, e.clientY);
   });
 
-  // ---- renaming in place: the name becomes a box (Enter renames, Esc or clicking away doesn't)
-
+  /** Enter renames it, Esc or clicking away doesn't. */
   function startRename(): void {
     showTab(tab);
-    const box = h('input', {
-      class: 'tab-name-input tab-rename-input',
-      attrs: { type: 'text', spellcheck: 'false', 'aria-label': 'New name' },
+    const value = basename(path);
+    const dot = value.lastIndexOf('.');
+    editName(name, {
+      value,
+      label: 'New name',
+      // The name without its extension is selected, as in Files.
+      selected: dot > 0 ? dot : undefined,
+      save: rename,
+      done: (left) => !left && focusFront(),
     });
-    box.value = basename(path);
-    let busy = false;
-    let ended = false;
-    /** Back to the name; the keyboard goes to the file, unless it went elsewhere already. */
-    const end = (left = false): void => {
-      if (ended) return;
-      ended = true; // (taking the box away is a blur too)
-      box.replaceWith(name);
-      if (!left) focusFront();
-    };
-    const fail = (message: string): void => {
-      box.classList.add('invalid');
-      box.title = message;
-      showToast(message);
-    };
-    const rename = async (): Promise<void> => {
-      if (busy) return;
-      const to = box.value.trim();
-      if (to === '' || to === basename(path)) {
-        end();
-        return;
-      }
-      const invalid = validateName(to);
-      if (invalid) {
-        fail(invalid);
-        return;
-      }
-      busy = true;
-      try {
-        await renameEntry(path, to);
-        end();
-      } catch (err) {
-        fail(api.isApiError(err, ErrorCode.Exists) ? `"${to}" already exists here.` : `Couldn't rename: ${api.errorMessage(err)}`);
-        box.focus();
-      } finally {
-        busy = false;
-      }
-    };
-    box.addEventListener('keydown', (e) => {
-      e.stopPropagation(); // typing a name runs no shortcuts
-      if (e.key !== 'Enter' && e.key !== 'Escape') return;
-      e.preventDefault();
-      if (e.key === 'Enter') void rename();
-      else end();
-    });
-    box.addEventListener('input', () => {
-      box.classList.remove('invalid');
-      box.title = '';
-    });
-    // Its clicks are its own, and its menu too (paste).
-    for (const type of ['pointerdown', 'mousedown', 'click', 'contextmenu'] as const)
-      box.addEventListener(type, (e) => e.stopPropagation());
-    box.addEventListener('blur', () => {
-      if (!busy) end(true);
-    });
-    name.replaceWith(box);
-    box.focus();
-    // The name without its extension is selected, as in Files.
-    const dot = box.value.lastIndexOf('.');
-    box.setSelectionRange(0, dot > 0 ? dot : box.value.length);
+  }
+
+  async function rename(to: string): Promise<string | undefined> {
+    if (to === '') return undefined;
+    let refused = validateName(to) ?? undefined;
+    try {
+      if (!refused) await renameEntry(path, to);
+    } catch (err) {
+      refused = api.isApiError(err, ErrorCode.Exists) ? `"${to}" already exists here.` : `Couldn't rename: ${api.errorMessage(err)}`;
+    }
+    if (refused) showToast(refused);
+    return refused;
   }
 
   return {

@@ -1,40 +1,51 @@
 // The right-click menu of a tab: where it can go, as pictures; its pane; then closing tabs and
 // the file's own actions (as in Files).
 
-import type { TabKey } from '../dock/layout';
-import { fileOf, isFileTab, isTextTab, paneOf, placeOf, shownTabs } from '../dock/moves';
+import type { TabKey, TerminalKey } from '../dock/layout';
+import { fileOf, isFileTab, isTerminal, isTextTab, type Place, paneOf, placeOf, shownTabs } from '../dock/moves';
 import { absolutePath, fileById, store } from '../state/appState';
 import { closeTabs } from '../state/codeFiles';
-import { canArrange, foldPane, hideTab, layoutNow, maximizePane, placePanel, splitTab } from '../state/dock';
+import { canArrange, foldPane, hideTab, maximizePane, paneNow, placePanel, splitTab } from '../state/dock';
 import { canShowChanges } from '../state/git';
 import { withShortcut } from '../state/keybindings';
+import { closeTerminal, renameTerminal, terminalOf } from '../state/terminal';
 import { copyText, revealInFileManager } from '../state/workspace';
+import type { IconName } from '../util/icons';
 import { showChanges } from './changes';
 import type { MenuEntry, MenuPictures } from './menu';
+
+/** Where a panel can go. */
+const PLACES: readonly [Place, string, IconName][] = [
+  ['left', 'Left', 'plLeft'],
+  ['bottom', 'Bottom', 'plBottom'],
+  ['right', 'Right', 'plRight'],
+  ['drop', 'Drop-down', 'dropdown'],
+];
 
 export function tabMenu(tab: TabKey, rename?: () => void): (MenuEntry | MenuPictures)[] {
   const { dock } = store.get();
   const pane = paneOf(dock, tab);
   if (!pane) return [];
-  const about: MenuEntry[] = [
-    { label: withShortcut(dock.max === pane ? 'Restore' : 'Maximize', 'maximizePane'), run: () => maximizePane(pane) },
+  const at = placeOf(dock, pane);
+  const full = at === 'drop' ? dock.drop.full : dock.max === pane;
+  const about: MenuEntry[] = [{ label: withShortcut(full ? 'Restore' : 'Maximize', 'maximizePane'), run: () => maximizePane(pane) }];
+  if (paneNow(pane)?.foldable) about.push({ label: 'Fold', run: () => foldPane(pane) });
+
+  const terminalEntries = (key: TerminalKey): MenuEntry[] => [
+    null,
+    ...(rename ? [{ label: 'Rename', run: rename }] : []),
+    ...(terminalOf(key)?.name ? [{ label: 'Use the automatic name', run: () => renameTerminal(key, '') }] : []),
+    null,
+    { label: 'Close', run: () => closeTerminal(key) },
   ];
-  if (layoutNow().panes.get(pane)?.foldable) about.push({ label: 'Fold', run: () => foldPane(pane) });
 
   if (!isFileTab(tab)) {
-    const at = placeOf(dock, pane);
-    const place = (where: 'left' | 'bottom' | 'right', label: string, icon: 'plLeft' | 'plBottom' | 'plRight') => ({
-      label,
-      icon,
-      on: at === where,
-      run: () => placePanel(tab, where),
-    });
+    const places = PLACES.filter(([where]) => where !== 'drop' || isTerminal(tab));
+    const pictures = places.map(([where, label, icon]) => ({ label, icon, on: at === where, run: () => placePanel(tab, where) }));
     return [
-      ...(canArrange()
-        ? [{ pictures: [place('left', 'Left', 'plLeft'), place('bottom', 'Bottom', 'plBottom'), place('right', 'Right', 'plRight')] }, null]
-        : []),
+      ...(canArrange() ? [{ pictures }, null] : []),
       ...about,
-      { label: 'Hide', run: () => hideTab(tab) },
+      ...(isTerminal(tab) ? terminalEntries(tab) : [{ label: 'Hide', run: () => hideTab(tab) }]),
     ];
   }
 

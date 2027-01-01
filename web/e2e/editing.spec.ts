@@ -324,7 +324,7 @@ for (const [engine, dark, light] of [
     // The terminal matches the editor (its default theme), its tabs too.
     await page.keyboard.press('Control+Backquote');
     await expect(terminalScreen(page)).toBeVisible();
-    await expect.poll(() => lightness('.terminal-tab-name', 'color')).toBeGreaterThan(0.5);
+    await expect.poll(() => lightness('.terminal-tab .panel-name', 'color')).toBeGreaterThan(0.5);
     await page.keyboard.press('Control+Backquote');
 
     // No file open: the Start screen is on the editor card, so it's dark too, its text light.

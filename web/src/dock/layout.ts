@@ -11,7 +11,8 @@ export type PaneId = `g${number}`;
  */
 export type FileKey = `f${number}`;
 export type PanelKey = `:${PanelId}`;
-export type TabKey = FileKey | `${FileKey}~${number}` | `${FileKey}^` | PanelKey | `:term${number}`;
+export type TerminalKey = `:term${number}`;
+export type TabKey = FileKey | `${FileKey}~${number}` | `${FileKey}^` | PanelKey | TerminalKey;
 
 export interface Leaf {
   pane: PaneId;

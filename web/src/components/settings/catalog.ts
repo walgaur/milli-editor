@@ -230,13 +230,6 @@ export const SETTINGS = {
     keywords: 'shell console bash zsh enable',
     resetText: 'Terminal on or off',
   }),
-  terminalMode: other('terminal.mode', {
-    tab: 'terminal',
-    label: 'Mode',
-    quickLabel: 'Terminal mode',
-    hint: 'Drop-down slides down over the editor and hides again; Bottom panel sits below the editor.',
-    keywords: 'quake dropdown panel dock position shell',
-  }),
   terminalColorTheme: other('terminal.colorTheme', {
     tab: 'terminal',
     label: 'Color theme',

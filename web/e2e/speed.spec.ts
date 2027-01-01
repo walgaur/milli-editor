@@ -7,7 +7,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { currentTabName, editorEnd, fileTab, openFile, openTerminal, sel } from './helpers';
+import { currentTabName, editorEnd, fileTab, openFile, sel, send, terminalTabs } from './helpers';
 import { server } from './servers';
 
 const ENGINES = ['monaco', 'codemirror', 'ace'] as const;
@@ -137,16 +137,15 @@ for (const engine of ENGINES) {
   });
 }
 
-test('dragging the edge of a panel, with a terminal open', { tag: '@speed' }, async ({ api, workspace: ws, launch }) => {
-  await api.settings((s) => {
-    s.terminal.mode = 'panel';
-  });
+test('dragging the edge of a panel, with a terminal open', { tag: '@speed' }, async ({ workspace: ws, launch }) => {
   ws.put('one.cpp', file('one', 400));
   const page = await launch();
   await page.setViewportSize({ width: 1440, height: 900 });
   await openFile(page, 'one.cpp');
   await page.keyboard.press('Control+Backquote');
-  await expect(openTerminal(page)).toBeVisible();
+  await expect(page.locator('.xterm:visible')).toBeVisible();
+  // (A build from before the terminals were tabs has it there already.)
+  if (await page.locator('.drop').count()) await send(page, terminalTabs(page), 'Bottom');
   await expect(page.locator(sel.editorArea)).toContainText('one_0');
   await page.waitForTimeout(700);
   // (The second one is where a build from before the dock has it.)

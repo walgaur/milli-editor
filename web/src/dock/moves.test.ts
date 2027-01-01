@@ -4,13 +4,16 @@ import { describe, expect, it } from 'vitest';
 import { dockText as text } from '../testing/dockText';
 import { type Divider, type FileKey, isSplit, leaves, type Node, type PaneId, panesIn, type TabKey } from './layout';
 import {
+  addTerminal,
   close,
   type Desk,
   type Dock,
   even,
   focus,
   fold,
+  giveTabs,
   hide,
+  hideTerminals,
   isFileTab,
   isSeen,
   layOut,
@@ -26,11 +29,12 @@ import {
   seenTabs,
   show,
   shownTabs,
+  showTerminals,
   split,
 } from './moves';
 import { DEFAULT_LAYOUT, loadLayout, type Row, type SavedDock, saveLayout, saveRows } from './saved';
 
-const desk = (w: number, h: number): Desk => ({ box: { x: 8, y: 52, w, h }, drop: { x: 0, y: 52, w, h: h * 0.45 }, row: 36 });
+const desk = (w: number, h: number): Desk => ({ box: { x: 8, y: 52, w, h }, row: 36 });
 const LAPTOP = desk(1424, 818);
 const SCREEN = desk(2544, 1358);
 const rows = (...files: TabKey[][]): Row[] => files.map((tabs) => ({ tabs, front: 0 }));
@@ -423,10 +427,72 @@ describe('the drop-down', () => {
     expect(text(close(two, LAPTOP, [':term1', ':term2']))).toBe(text(start()));
   });
 
-  it('closed, gives the keyboard back to the code', () => {
+  it('as high as it was made, or as the whole area', () => {
     const d = place(start(), LAPTOP, ':term1', 'drop');
-    expect(d.focus).toBe(at(d, ':term1'));
-    expect(focus({ ...d, drop: { ...d.drop, open: false } }, at(d, ':files')).focus).toBe(at(d, ':files'));
+    const high = (x: Dock) => layOutDrop(x, LAPTOP).panes.get(at(x, ':term1'))?.h;
+    expect(high(d)).toBe(Math.round(818 * 0.45));
+    const full = maximize(d, LAPTOP, at(d, ':term1'));
+    expect([high(full), full.max, isSeen(full, at(full, 'f1'))]).toEqual([818, '', true]);
+    expect(high(maximize(full, LAPTOP, at(d, ':term1')))).toBe(high(d));
+  });
+});
+
+describe('terminals', () => {
+  const drop = (d: Dock) => text(d, d.drop.tree);
+
+  it('go to the drop-down at first, and then beside the one used last', () => {
+    const one = addTerminal(start(), LAPTOP, ':term1', undefined);
+    expect([drop(one), one.drop.open, one.focus]).toEqual([':term1*', true, at(one, ':term1')]);
+    expect(drop(addTerminal(one, LAPTOP, ':term2', ':term1'))).toBe(':term1 :term2*');
+    expect(drop(addTerminal(one, LAPTOP, ':term2', ':term1', 'bottom'))).toBe('col(:term1* | :term2*)');
+    const right = addTerminal(place(one, LAPTOP, ':term1', 'right'), LAPTOP, ':term2', ':term1');
+    expect(text(right)).toBe('row(:files* | f1* | :console :input :tests :term1 :term2*)');
+  });
+
+  it('are hidden and shown together, each where it was; the keyboard goes to the code and back', () => {
+    const d = go(
+      addTerminal(start(), LAPTOP, ':term1', undefined),
+      (x) => addTerminal(x, LAPTOP, ':term2', ':term1'),
+      put(':term2', 'bottom'),
+    );
+    const off = hideTerminals(d, LAPTOP);
+    expect([text(off), off.drop.open, off.focus]).toEqual([text(start()), false, at(d, 'f1')]);
+    const on = showTerminals(off, LAPTOP, ':term1');
+    expect([text(on), drop(on), on.drop.open, on.focus]).toEqual([text(d), ':term1*', true, at(d, ':term1')]);
+  });
+
+  it('in the drop-down go out of the way of a pane that is to fill the window', () => {
+    const d = addTerminal(start(), LAPTOP, ':term1', undefined);
+    expect(maximize(d, LAPTOP, at(d, 'f1')).drop.open).toBe(false);
+    expect(maximize(d, LAPTOP, at(d, ':term1'))).toMatchObject({ max: '', drop: { open: true, full: true } });
+  });
+
+  it('closed on one side of a split, leave the keyboard to the other side; the last one closes the drop-down', () => {
+    const d = go(addTerminal(start(), LAPTOP, ':term1', undefined), (x) => addTerminal(x, LAPTOP, ':term2', ':term1', 'right'));
+    const left = close(d, LAPTOP, [':term2']);
+    expect([drop(left), left.focus]).toEqual([':term1*', at(left, ':term1')]);
+    expect(close(left, LAPTOP, [':term1'])).toMatchObject({ drop: { tree: null, open: false }, focus: at(d, 'f1') });
+  });
+
+  it('after the last one, the next goes where that was', () => {
+    const d = go(addTerminal(start(), LAPTOP, ':term1', undefined), put(':term1', 'bottom'), (x) => close(x, LAPTOP, [':term1']));
+    expect(text(addTerminal(d, LAPTOP, ':term2', undefined))).toBe('row(:files* | col(f1* | :term2*) | :console :input* :tests)');
+  });
+
+  it('a layout that does not know them gives them a tab with the others, and shows nothing new', () => {
+    const d = giveTabs(start(), LAPTOP, [':term1', ':term2']);
+    expect([text(d), drop(d), d.drop.open]).toEqual([text(start()), ':term1 :term2*', false]);
+    const below = go(addTerminal(start(), LAPTOP, ':term1', undefined), put(':term1', 'bottom'));
+    expect(text(giveTabs(below, LAPTOP, [':term1', ':term2']))).toBe('row(:files* | col(f1* | :term1* :term2) | :console :input* :tests)');
+    const away = giveTabs(hideTerminals(below, LAPTOP), LAPTOP, [':term2']);
+    expect(text(away)).toBe(text(start()));
+    expect(text(showTerminals(away, LAPTOP, ':term2'))).toContain(':term1 :term2*');
+  });
+
+  it('a kept layout leaves out those that are gone', () => {
+    const d = go(addTerminal(start(), LAPTOP, ':term1', undefined), (x) => addTerminal(x, LAPTOP, ':term2', ':term1'));
+    expect(drop(loadLayout(saveLayout(d), saveRows(d), [':term1']))).toBe(':term1*');
+    expect(loadLayout(saveLayout(d), saveRows(d), []).drop).toMatchObject({ tree: null, open: false });
   });
 });
 
@@ -484,6 +550,8 @@ function check(d: Dock, k: Desk): void {
   expect(d.current !== '', 'a file is the current one while one is open').toBe(tabs.some(isFileTab));
   if (d.current) expect(tabs).toContain(d.current);
   if (d.max) expect(ids).toContain(d.max);
+
+  expect(d.drop.open && !d.drop.tree, 'an empty drop-down is closed').toBe(false);
 
   const drawn = layOut(d, k);
   const open = [...drawn.panes.values()];
@@ -544,7 +612,14 @@ it.each([
       () => focus(d, pick(ids)),
       () => (lines.length ? resize(d, k, pick(lines), roll(1200) - 600) : d),
       () => (lines.length ? even(d, k, pick(lines)) : d),
-    ][roll(12)]();
+      () => hideTerminals(d, k),
+      () => showTerminals(d, k, pick([':term1', ':term2'] as const)),
+      () => {
+        const fresh = [':term1', ':term2', ':term3'].filter((t) => !paneOf(d, t as TabKey))[0];
+        const near = tabs.find((t) => t.startsWith(':term'));
+        return fresh ? addTerminal(d, k, fresh as ':term1', near as ':term1', pick([undefined, 'right', 'bottom'] as const)) : d;
+      },
+    ][roll(15)]();
     expect(JSON.stringify(d), 'the old layout is left alone').toBe(before);
     try {
       check(next, k);

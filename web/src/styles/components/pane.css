@@ -63,6 +63,11 @@
   flex: none;
 }
 
+.part-buttons {
+  display: flex;
+  gap: 1px;
+}
+
 .pane-row .icon-btn {
   width: 28px;
   height: 28px;
@@ -159,6 +164,16 @@
   white-space: nowrap;
 }
 
+.terminal-tab {
+  max-width: 220px;
+  padding-right: 4px;
+}
+
+.terminal-tab .panel-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .panel-dot {
   flex: none;
   width: 6px;
@@ -213,8 +228,8 @@
   opacity: 0;
 }
 
-.tab:hover .tab-close,
-.tab.front .tab-close,
+:is(.tab, .terminal-tab):hover .tab-close,
+:is(.tab, .terminal-tab).front .tab-close,
 .tab-close:focus-visible {
   opacity: 1;
 }
@@ -301,7 +316,8 @@
   padding: 0 6px;
 }
 
-.tab-name-input {
+.tab-name-input,
+.name-box {
   width: 130px;
   min-width: 0;
   height: calc(26px + var(--ui-grow));
@@ -314,11 +330,7 @@
   user-select: text;
 }
 
-.tab-rename-input {
-  cursor: text;
-}
-
-.tab-name-input.invalid {
+:is(.tab-name-input, .name-box).invalid {
   border-color: var(--bad);
 }
 
