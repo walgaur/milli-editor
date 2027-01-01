@@ -107,6 +107,7 @@ bob 50
 - Renaming, moving, duplicating or deleting a file **in Milli** takes its test cases along.
 - When the test cases change on disk (a `git pull`, a branch switch, an edit by hand), the panel shows the new ones. If you were editing them at that moment, Milli doesn't save over the change: it asks whether to keep yours or load the ones on disk.
 - A test case file that can't be read (a typo, or a merge conflict left in it) is reported in the panel with **Open It**, and never overwritten. Fix it, then **Try Again**. One written by a newer Milli (a higher `format`) is left alone the same way: update Milli to use it, so a teammate's newer version doesn't lose what it added.
+- If Milli can't be reached when a file's cases are loaded, the panel says so instead of showing the file without cases. They load by themselves once it answers, or with **Try Again**.
 - A file renamed, moved or deleted **outside Milli** (in a terminal, with `git mv`) leaves its test cases behind, since Milli can't tell what happened. Settings → Running → *Test cases whose file is gone* (also in the command bar) lists them: give them to a file (added after its own cases) or delete them.
 - The temporary files (no folder open) keep their test cases in Milli's data folder, and they're deleted with the temporary files.
 - Test cases saved by an earlier Milli (in its data folder) move into the folder the first time their file is opened.

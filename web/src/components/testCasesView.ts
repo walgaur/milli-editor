@@ -294,7 +294,7 @@ export function createCasesView(): CasesView {
       resultKey = '';
       shownState = '';
     }
-    if (path && store.get().layout.testCases && !fileCases(path)) void ensureCases(path);
+    if (path && store.get().layout.testCases) void ensureCases(path);
     renderAll();
   }
 
@@ -326,7 +326,7 @@ export function createCasesView(): CasesView {
   function renderNotice(): void {
     const e = entry();
     const p = path;
-    const kind = e?.status === 'unreadable' ? 'unreadable' : (e?.notice ?? '');
+    const kind = e?.status === 'unreadable' || e?.status === 'failed' ? e.status : (e?.notice ?? '');
     const key = `${p}|${kind}|${e?.status}|${e?.problem?.message ?? ''}`;
     if (key === noticeKey) return;
     noticeKey = key;
@@ -345,7 +345,10 @@ export function createCasesView(): CasesView {
     const openIt = file ? [button('Open It', () => void openFile(file))] : [];
     let message: string;
     let actions: HTMLButtonElement[];
-    if (e.status === 'unreadable') {
+    if (e.status === 'failed') {
+      message = `Couldn't load the test cases: ${e.problem?.message ?? ''}`;
+      actions = [button('Try Again', () => void reloadCases(p, true), true)];
+    } else if (e.status === 'unreadable') {
       message = `${e.problem?.message ?? "These test cases can't be read"}. Fix it, then try again.`;
       actions = [...openIt, button('Try Again', () => void reloadCases(p, true), true)];
     } else if (e.notice === 'changed') {

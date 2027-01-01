@@ -44,12 +44,12 @@ test('what is typed and drawn while the connection is down is saved once it is b
     await page.locator('textarea.case-input').fill('new');
     await ioMode(page, 'input');
     await page.locator(sel.stdin).fill('typed');
+    await expect(page.locator('.toast', { hasText: 'STDIN' })).toBeVisible(); // it goes after some seconds
     await editorEnd(page);
     await page.keyboard.type('print(2)');
     await page.keyboard.press('Alt+Shift+KeyB');
     await scribble(page, 60);
     await page.waitForTimeout(2000); // every save was tried, and failed
-    await expect(page.locator('.toast', { hasText: 'STDIN' })).toBeVisible();
     expect(await warns(page)).toBe(true);
     expect([drawing(), ws.read('a.py'), ws.read('.milli/tests/a.py.toml')]).toEqual([1, 'print(1)\n', expect.stringContaining('old')]);
 

@@ -76,6 +76,48 @@ test('a file that can’t be read (a merge conflict) is reported and left alone'
   await expect(notice).toBeHidden();
 });
 
+test('cases that couldn’t be loaded are never replaced by a made-up one', async ({ api, workspace, launch }) => {
+  workspace.put('sum.py', 'print(1)\n');
+  workspace.put('other.py', 'print(2)\n');
+  const three = "[[case]]\ninput = 'a'\n\n[[case]]\ninput = 'b'\n\n[[case]]\ninput = 'c'\n";
+  workspace.put(casesFile, three);
+  const page = await launch();
+  await openFile(page, 'other.py');
+  await openFile(page, 'sum.py');
+  await ioMode(page, 'input');
+  await page.locator(sel.stdin).fill('my stdin');
+  await ioMode(page, 'tests');
+  await pill(page, 2).click();
+  await expect.poll(async () => JSON.stringify(await api.call('GET', '/api/v1/state'))).toContain('"case":1');
+
+  const requests = '**/api/v1/cases?path=*';
+  await page.route(requests, (r) => r.abort());
+  await page.reload();
+  const notice = page.locator('.case-notice');
+  await expect(notice).toHaveAttribute('data-kind', 'failed');
+  await expect(notice).toContainText("Couldn't load the test cases");
+  await expect(page.locator(input)).toBeHidden();
+  await notice.getByRole('button', { name: 'Try Again' }).click(); // still no answer
+  await expect(notice).toBeVisible();
+  await page.waitForTimeout(1000); // longer than a save waits
+  expect(workspace.read(casesFile)).toBe(three);
+
+  await page.unroute(requests);
+  await notice.getByRole('button', { name: 'Try Again' }).click();
+  await expect(notice).toBeHidden();
+  await expect(page.locator(input)).toHaveValue('b'); // the one picked before the reload
+
+  // Coming back to the file tries again too.
+  await page.route(requests, (r) => r.abort());
+  await page.reload();
+  await expect(notice).toHaveAttribute('data-kind', 'failed');
+  await page.unroute(requests);
+  await page.locator(sel.tab, { hasText: 'other.py' }).click();
+  await page.locator(sel.tab, { hasText: 'sum.py' }).click();
+  await expect(page.locator(input)).toHaveValue('b');
+  expect(workspace.read(casesFile)).toBe(three);
+});
+
 test('test cases whose file is gone are given to another file from Settings', async ({ workspace, launch }) => {
   workspace.put('new.py', 'print(1)\n');
   workspace.put('.milli/tests/old.py.toml', "[[case]]\ninput = 'kept'\n");

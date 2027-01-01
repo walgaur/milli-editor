@@ -53,6 +53,7 @@ async function start(port: number): Promise<Started> {
     XDG_RUNTIME_DIR: path.join(dir, 'run'),
     TMPDIR: path.join(dir, 'tmp'),
     SHELL: '/bin/sh', // terminal tests want a plain, quiet shell
+    ...goCache(),
   };
   execFileSync(bin, ['setup', '--defaults'], { env, stdio: 'ignore' });
   // A copy: upgrade.spec.ts changes it, which would reload the other workers' pages.
@@ -118,6 +119,18 @@ async function start(port: number): Promise<Started> {
     if (!process.env.MILLI_E2E_KEEP) fs.rmSync(dir, { recursive: true, force: true });
   };
   return { server: { link, session, dir, home, webDir }, stop };
+}
+
+/**
+ * This machine's own Go build cache: with an empty one, the first Go program compiles the whole
+ * standard library, on every core, and the tests running beside it time out.
+ */
+function goCache(): { GOCACHE?: string } {
+  try {
+    return { GOCACHE: execFileSync('go', ['env', 'GOCACHE'], { encoding: 'utf8' }).trim() };
+  } catch {
+    return {}; // no Go here
+  }
 }
 
 /**
