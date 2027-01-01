@@ -12,6 +12,7 @@ func TestUnit(t *testing.T) {
 	got := Unit("/home/me/bin/milli", "/usr/local/bin:/usr/bin")
 	want := `[Unit]
 Description=Milli (code editor and runner on localhost)
+ConditionFileIsExecutable=/home/me/bin/milli
 
 [Service]
 ExecStart=/home/me/bin/milli serve
@@ -26,13 +27,14 @@ WantedBy=default.target
 	if got != want {
 		t.Fatalf("unit:\n%s\nwant:\n%s", got, want)
 	}
-	// Spaces are quoted.
-	if got := Unit("/home/me/my apps/milli", ""); !strings.Contains(got, `ExecStart="/home/me/my apps/milli" serve`) || strings.Contains(got, "Environment") {
+	// Spaces are quoted, but not in the condition (systemd would take the quotes as its path).
+	if got := Unit("/home/me/my apps/milli", ""); !strings.Contains(got, "ConditionFileIsExecutable=/home/me/my apps/milli\n") || !strings.Contains(got, `ExecStart="/home/me/my apps/milli" serve`) || strings.Contains(got, "Environment") {
 		t.Fatalf("quoted unit:\n%s", got)
 	}
 	// systemd's specifiers (%) and variables ($ in ExecStart) are escaped.
 	got = Unit("/home/me/100%/$HOME/milli", "/opt/50%/bin")
-	if !strings.Contains(got, "ExecStart=/home/me/100%%/$$HOME/milli serve\n") || !strings.Contains(got, "Environment=PATH=/opt/50%%/bin\n") {
+	if !strings.Contains(got, "ConditionFileIsExecutable=/home/me/100%%/$HOME/milli\n") ||
+		!strings.Contains(got, "ExecStart=/home/me/100%%/$$HOME/milli serve\n") || !strings.Contains(got, "Environment=PATH=/opt/50%%/bin\n") {
 		t.Fatalf("escaped unit:\n%s", got)
 	}
 }
@@ -73,6 +75,15 @@ func TestRefreshed(t *testing.T) {
 	}
 	if want := []string{"Environment=TMPDIR=/home/u/milli-tmp", "Nice=5"}; !slices.Equal(kept["[Service]"], want) || len(kept) != 1 {
 		t.Fatalf("kept %v", kept)
+	}
+
+	// It runs differently, so it's restarted; a unit that only lacks the condition isn't.
+	if !runsOtherwise(old, got) {
+		t.Error("an old [Service] needs no restart")
+	}
+	bare := strings.Replace(current, "ConditionFileIsExecutable="+exe+"\n", "", 1)
+	if got, kept := refreshed(bare, exe); bare == current || got != current || len(kept) != 0 || runsOtherwise(bare, got) {
+		t.Errorf("a unit without the condition: kept %v, restart %v\n%s", kept, runsOtherwise(bare, got), got)
 	}
 
 	// The drop-in gets them once, however often it's kept.

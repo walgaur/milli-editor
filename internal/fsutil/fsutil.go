@@ -39,6 +39,15 @@ func WriteFile(path string, data []byte, perm fs.FileMode) error {
 	})
 }
 
+// WriteThrough is WriteFile that keeps path when it's a symlink (into a dotfiles folder,
+// say): the file it leads to is replaced.
+func WriteThrough(path string, data []byte, perm fs.FileMode) error {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	return WriteFile(path, data, perm)
+}
+
 // CopyFile copies src to dst the same crash-safe way as WriteFile.
 func CopyFile(src, dst string, perm fs.FileMode) error {
 	in, err := os.Open(src)

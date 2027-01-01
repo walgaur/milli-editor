@@ -34,6 +34,28 @@ func TestWriteFile(t *testing.T) {
 	}
 }
 
+func TestWriteThrough(t *testing.T) {
+	dir := t.TempDir()
+	real, link := filepath.Join(dir, "real"), filepath.Join(dir, "link")
+	if err := os.WriteFile(real, []byte("one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", link); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{link, filepath.Join(dir, "new")} {
+		if err := WriteThrough(p, []byte("two"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(p); string(b) != "two" {
+			t.Errorf("%s has %q", p, b)
+		}
+	}
+	if to, err := os.Readlink(link); err != nil || to != "real" {
+		t.Errorf("the link is gone: %q, %v", to, err)
+	}
+}
+
 func TestCopyFile(t *testing.T) {
 	dir := t.TempDir()
 	src, dst := filepath.Join(dir, "a"), filepath.Join(dir, "b")

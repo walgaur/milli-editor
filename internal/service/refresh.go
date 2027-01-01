@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"milli/internal/fsutil"
 )
 
 // A newer Milli may need settings an older unit lacks (Delegate=yes once did), and
@@ -34,10 +36,11 @@ func InService() bool {
 	return err == nil && strings.TrimSpace(string(out)) == strconv.Itoa(os.Getpid())
 }
 
-// Refresh brings the installed unit up to date with this Milli; changed tells whether it
-// had to (systemd then needs the service restarted for it to apply). A unit that isn't
-// installed is left alone.
-func Refresh() (changed bool, err error) {
+// Refresh brings the installed unit up to date with this Milli; restart tells whether the
+// service must be restarted for that to apply: when how it runs changed ([Service]). The
+// rest only matters to its next start, and a restart deletes the temporary files. A unit
+// that isn't installed is left alone.
+func Refresh() (restart bool, err error) {
 	path, err := installedUnit()
 	if err != nil {
 		return false, nil
@@ -59,10 +62,18 @@ func Refresh() (changed bool, err error) {
 			return false, err
 		}
 	}
-	if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
+	if err := fsutil.WriteThrough(path, []byte(want), 0o644); err != nil {
 		return false, fmt.Errorf("write %s: %w", path, err)
 	}
-	return true, systemctl("daemon-reload")
+	return runsOtherwise(string(data), want), systemctl("daemon-reload")
+}
+
+// runsOtherwise reports whether two units run the service differently ([Service]).
+func runsOtherwise(old, unit string) bool {
+	how := func(unit string) []unitLine {
+		return slices.DeleteFunc(sectionLines(unit), func(l unitLine) bool { return l.section != "[Service]" })
+	}
+	return !slices.Equal(how(old), how(unit))
 }
 
 // RestartLater asks systemd to restart the service, without waiting for it (it stops
@@ -159,7 +170,7 @@ func keep(unitPath string, kept map[string][]string) error {
 			text += "\n" + s + "\n" + strings.Join(add, "\n") + "\n"
 		}
 	}
-	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+	if err := fsutil.WriteThrough(file, []byte(text), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", file, err)
 	}
 	return nil

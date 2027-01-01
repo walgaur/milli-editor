@@ -119,6 +119,9 @@ func (a *app) runTray(cmd *cobra.Command, fromAutostart bool) error {
 		fmt.Fprintln(cmd.OutOrStdout(), "Milli is in your top bar. Ctrl+C removes it.")
 	}
 	log, _ := newLogger(os.Stderr)
+	if err := tray.RefreshAutostart(exe); err != nil {
+		log.Warn("couldn't update the login entry", "err", err)
+	}
 	// An upgrade replaces the program: the tray restarts as the new version at once.
 	ctx, cancel := context.WithCancelCause(cmd.Context())
 	defer cancel(nil)

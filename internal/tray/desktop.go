@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/godbus/dbus/v5"
+
+	"milli/internal/fsutil"
 )
 
 // watcherName is the D-Bus name of the panel side of StatusNotifierItem: KDE, XFCE,
@@ -89,15 +91,22 @@ func AutostartEnabled() bool {
 	return err == nil
 }
 
-// autostartEntry is the desktop entry that starts `<exe> tray` at login.
+// autostartEntry is the desktop entry that starts `<exe> tray` at login. TryExec: the
+// desktop skips it once Milli is removed.
 func autostartEntry(exe string) string {
 	return "[Desktop Entry]\n" +
 		"Type=Application\n" +
 		"Name=Milli tray\n" +
 		"Comment=Milli in the top bar\n" +
+		tryExec(exe) +
 		"Exec=" + quoteExec(exe) + " tray --from-autostart\n" +
 		"NoDisplay=true\n" +
 		"X-GNOME-Autostart-enabled=true\n"
+}
+
+// tryExec is the entry's TryExec line: a path of its own, never quoted.
+func tryExec(exe string) string {
+	return "TryExec=" + strings.ReplaceAll(exe, `\`, `\\`) + "\n"
 }
 
 // quoteExec quotes a program path for a desktop entry's Exec line when needed.
@@ -123,7 +132,22 @@ func SetAutostart(on bool, exe string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(autostartEntry(exe)), 0o644)
+	return fsutil.WriteThrough(p, []byte(autostartEntry(exe)), 0o644)
+}
+
+// RefreshAutostart brings an entry an older Milli wrote up to date (it had no TryExec).
+// One that was changed by hand, or isn't there, is left alone.
+func RefreshAutostart(exe string) error {
+	p, err := autostartPath()
+	if err != nil {
+		return err
+	}
+	now := autostartEntry(exe)
+	data, err := os.ReadFile(p)
+	if err != nil || string(data) != strings.Replace(now, tryExec(exe), "", 1) {
+		return nil
+	}
+	return fsutil.WriteThrough(p, []byte(now), 0o644)
 }
 
 // --- browser and clipboard ---

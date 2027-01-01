@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"milli/internal/fsutil"
 )
 
 // Actions accepted by Control.
@@ -45,10 +47,14 @@ func unitPath() (string, error) {
 // Delegate=yes lets Milli manage the service's cgroup, so each run gets a cgroup of its
 // own (exact memory limits, see internal/process). KillMode=mixed sends the stop signal to
 // Milli alone, so it stops runs and terminals itself before systemd ends what's left.
+//
+// ConditionFileIsExecutable skips the start, without a failure, once Milli is removed: a
+// package can't remove a unit in the user's home. Its value is never quoted.
 func Unit(exe, path string) string {
 	var b strings.Builder
 	b.WriteString("[Unit]\n")
-	b.WriteString("Description=Milli (code editor and runner on localhost)\n\n")
+	b.WriteString("Description=Milli (code editor and runner on localhost)\n")
+	fmt.Fprintf(&b, "ConditionFileIsExecutable=%s\n\n", strings.ReplaceAll(exe, "%", "%%"))
 	b.WriteString("[Service]\n")
 	fmt.Fprintf(&b, "ExecStart=%s serve\n", strings.ReplaceAll(quote(exe), "$", "$$"))
 	if path != "" {
@@ -129,7 +135,7 @@ func install() error {
 			}
 		}
 	}
-	if err := os.WriteFile(path, []byte(Unit(exe, os.Getenv("PATH"))), 0o644); err != nil {
+	if err := fsutil.WriteThrough(path, []byte(Unit(exe, os.Getenv("PATH"))), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	if err := systemctl("daemon-reload"); err != nil {

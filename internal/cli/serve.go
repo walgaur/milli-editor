@@ -191,18 +191,18 @@ func claim(dir string, at instance.Address, flags instance.Flags, log *slog.Logg
 }
 
 // refreshServiceUnit brings the service's unit up to date when Milli runs as the service
-// (a newer Milli may need new settings in it). A changed unit applies only from a start,
-// so it asks systemd for one and reports true: nothing runs yet, so nothing is lost.
+// (a newer Milli may need new settings in it). When it must run differently, that applies
+// only from a start, so it asks systemd for one and reports true.
 func refreshServiceUnit(log *slog.Logger) bool {
 	if !service.InService() {
 		return false
 	}
-	changed, err := service.Refresh()
+	restart, err := service.Refresh()
 	if err != nil {
 		log.Warn("couldn't update the service's unit", "err", err)
 		return false
 	}
-	if !changed {
+	if !restart {
 		return false
 	}
 	if err := service.RestartLater(); err != nil {

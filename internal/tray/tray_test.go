@@ -48,6 +48,35 @@ func TestAutostartQuotesThePath(t *testing.T) {
 	if !strings.Contains(got, `Exec="/home/a b/my \"apps\"/milli" tray --from-autostart`) {
 		t.Errorf("Exec line not quoted:\n%s", got)
 	}
+	if !strings.Contains(got, "TryExec=/home/a b/my \"apps\"/milli\n") {
+		t.Errorf("TryExec isn't the plain path:\n%s", got)
+	}
+}
+
+// An entry from an older Milli gets its TryExec line; one changed by hand stays as it is.
+func TestRefreshAutostart(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	const exe = "/usr/bin/milli"
+	file := filepath.Join(dir, "autostart", autostartFile)
+	if err := RefreshAutostart(exe); err != nil || AutostartEnabled() {
+		t.Fatalf("no entry: err %v, enabled %v", err, AutostartEnabled())
+	}
+	if err := SetAutostart(true, exe); err != nil {
+		t.Fatal(err)
+	}
+	old := strings.Replace(autostartEntry(exe), "TryExec="+exe+"\n", "", 1)
+	for text, want := range map[string]string{old: autostartEntry(exe), old + "Hidden=true\n": old + "Hidden=true\n"} {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := RefreshAutostart(exe); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(file); string(got) != want {
+			t.Errorf("refreshed:\n%s\nwant:\n%s", got, want)
+		}
+	}
 }
 
 func TestNoDesktop(t *testing.T) {
