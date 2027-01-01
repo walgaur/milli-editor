@@ -22,6 +22,7 @@ import {
   type FileCases,
   fileCases,
   keepMyCases,
+  type OutputSegment,
   onCasesChange,
   reloadCases,
   selectCase,
@@ -33,6 +34,7 @@ import { h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { type IconName, icon } from '../util/icons';
 import { basename } from '../util/paths';
+import { perFrame } from '../util/perFrame';
 import { clamp, makeResizable } from '../util/resize';
 import { kilobytes, overTestLimit } from '../util/size';
 import { appendSegment, diffLines, lineCount, MAX_LINES_VIEW, scrollToFirst } from './caseLines';
@@ -239,6 +241,15 @@ export function createCasesView(): CasesView {
   /** Where the selected case's live output goes while it runs. */
   let livePre: HTMLElement | null = null;
   let liveHatch: HTMLElement | null = null;
+  // Drawn once per frame, as in runView.ts.
+  const liveOutput = perFrame<OutputSegment>((segments) => {
+    if (!livePre) return;
+    const body = livePre.closest<HTMLElement>('.case-box-body');
+    const stick = !!body && body.scrollHeight - body.scrollTop - body.clientHeight < 24;
+    for (const s of segments) appendSegment(livePre, s);
+    if (liveHatch) liveHatch.hidden = true;
+    if (body && stick) body.scrollTop = body.scrollHeight;
+  });
   /** The case and state last drawn: a run that just ended brings its result into view. */
   let shownState = '';
 
@@ -638,6 +649,7 @@ export function createCasesView(): CasesView {
     ].join('|');
     if (!force && key === resultKey) return;
     resultKey = key;
+    liveOutput.clear(); // drawn from the stored output below
     livePre = null;
     liveHatch = null;
     result.replaceChildren();
@@ -845,11 +857,7 @@ export function createCasesView(): CasesView {
     } else if (change.kind === 'compile') {
       compilePre.append(change.data);
     } else if (change.id === selected()?.id && livePre) {
-      const body = livePre.closest<HTMLElement>('.case-box-body');
-      const stick = !!body && body.scrollHeight - body.scrollTop - body.clientHeight < 24;
-      appendSegment(livePre, change.segment);
-      if (liveHatch) liveHatch.hidden = true;
-      if (body && stick) body.scrollTop = body.scrollHeight;
+      liveOutput.push(change.segment);
     }
   });
   store.select(

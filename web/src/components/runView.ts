@@ -1,7 +1,7 @@
 // The output area of one right-panel tab (I/O or Console) for the active file. Every file
 // keeps its own output per tab; switching files redraws it from that file's buffer.
-// Streamed output is appended as it arrives (plain text nodes); run-state changes only touch
-// the chrome.
+// Streamed output is appended once per screen frame (plain text nodes); run-state changes only
+// touch the chrome.
 import type { IOMode, RunResult, RunStatus } from '../api/types';
 import { type AppState, idleRun, type RunState, runOf, showToast, store } from '../state/appState';
 import { bindingFor, formatCombo } from '../state/keybindings';
@@ -12,6 +12,7 @@ import { clearChildren, h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { icon } from '../util/icons';
 import { basename } from '../util/paths';
+import { perFrame } from '../util/perFrame';
 
 export type Tone = 'ok' | 'error' | 'warn' | 'muted' | 'running';
 
@@ -152,6 +153,7 @@ export function createRunView(mode: IOMode): RunView {
   });
 
   function clearOutput(): void {
+    output.clear();
     compilePre.textContent = '';
     consolePre.textContent = '';
     compileBlock.hidden = true;
@@ -177,16 +179,19 @@ export function createRunView(mode: IOMode): RunView {
     }
   }
 
-  onConsole((chunk) => {
-    if (chunk.mode !== mode || chunk.path !== store.get().activePath) return; // buffered for later
-    if (chunk.kind === 'reset') {
-      clearOutput();
-      return;
-    }
+  // Measuring and scrolling lay out all the output so far: once per frame, not per chunk (a
+  // program switching between stdout and stderr sends one for every switch).
+  const output = perFrame<OutputChunk>((chunks) => {
     const stick = isScrolledToBottom(body);
-    append(chunk);
+    for (const c of chunks) append(c);
     hint.hidden = true;
     if (stick) body.scrollTop = body.scrollHeight;
+  });
+
+  onConsole((chunk) => {
+    if (chunk.mode !== mode || chunk.path !== store.get().activePath) return; // buffered for later
+    if (chunk.kind === 'reset') clearOutput();
+    else output.push(chunk);
   });
 
   /** What this tab shows for the active file: its live run if in this mode, else its last run here. */
@@ -218,6 +223,7 @@ export function createRunView(mode: IOMode): RunView {
   );
 
   function render(run: RunState): void {
+    output.flush(); // what's shown below depends on it (whether anything was printed)
     clearChildren(messages);
     meta.textContent = '';
     noOutput.hidden = true;
@@ -307,7 +313,12 @@ export function createRunView(mode: IOMode): RunView {
     setHint('');
   }
 
-  return { body, status, meta, outputText: () => consolePre.textContent ?? '' };
+  function outputText(): string {
+    output.flush();
+    return consolePre.textContent ?? '';
+  }
+
+  return { body, status, meta, outputText };
 }
 
 function isScrolledToBottom(el: HTMLElement): boolean {
