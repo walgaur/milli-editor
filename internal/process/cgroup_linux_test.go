@@ -1,12 +1,14 @@
 package process
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +34,51 @@ func TestRunCgroupNameTaken(t *testing.T) {
 	defer tr.close()
 	if got := tr.(*cgroupTree).dir; got == next {
 		t.Fatalf("used the taken %s", got)
+	}
+}
+
+// A run may have half of the processes and threads Milli shares with it, and one that starts
+// them without end gets an error itself.
+func TestRunPidsLimit(t *testing.T) {
+	for shared, want := range map[string]string{"18760\n": "9380", "max\n": "8192", "": "8192", "1\n": "1"} {
+		if got := runPids(shared); got != want {
+			t.Errorf("runPids(%q) = %s, want %s", shared, got, want)
+		}
+	}
+	r := cgroupRunner()
+	if r == nil {
+		testenv.Need(t, "cgroups", noCgroups())
+	}
+	tr, err := r.cgroups.newTree(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := os.ReadFile(filepath.Join(tr.(*cgroupTree).dir, "pids.max"))
+	tr.close()
+	if err != nil {
+		testenv.Need(t, "pids controller", err.Error())
+	}
+	if got := strings.TrimSpace(string(set)); got != r.cgroups.pids {
+		t.Errorf("pids.max is %s, want %s", got, r.cgroups.pids)
+	}
+
+	py := needPython(t)
+	few := &Runner{cgroups: &cgroupRoot{dir: r.cgroups.dir, pids: "20"}}
+	script := `import os, threading, time
+n = 0
+try:
+    while n < 100:
+        threading.Thread(target=time.sleep, args=(5,), daemon=True).start()
+        n += 1
+except RuntimeError:
+    pass
+os._exit(n)`
+	res, err := few.Run(context.Background(), Spec{Args: []string{py, "-c", script}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode < 10 || res.ExitCode >= 20 {
+		t.Errorf("started %d threads with a limit of 20", res.ExitCode)
 	}
 }
 

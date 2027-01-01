@@ -28,9 +28,14 @@ import (
 // A run's top process starts inside its cgroup (clone3 with CLONE_INTO_CGROUP), so
 // nothing it does escapes it. memory.max is the run's memory limit; when it's reached the
 // kernel kills the whole run (memory.oom.group), and memory.events tells that it did.
-// cgroup.kill ends every process of a run at once.
+// cgroup.kill ends every process of a run at once. pids.max keeps a run that starts
+// processes or threads without end from using up what it shares with Milli: a server that
+// can't make a thread any more crashes.
 
 const cgroupFS = "/sys/fs/cgroup"
+
+// maxRunPids is the most processes and threads a run may have where Milli itself has no limit.
+const maxRunPids = 8192
 
 // oPath is O_PATH: a handle to a folder that can name it but not read it (all a
 // CgroupFD needs). The syscall package doesn't define it.
@@ -39,6 +44,7 @@ const oPath = 0x200000
 // cgroupRoot is the cgroup Milli puts runs in.
 type cgroupRoot struct {
 	dir  string // e.g. /sys/fs/cgroup/user.slice/.../milli-1234.scope
+	pids string // each run's pids.max
 	runs atomic.Int64
 }
 
@@ -179,6 +185,8 @@ func (c *cgroupRoot) prepare() error {
 	if err := os.WriteFile(filepath.Join(c.dir, "cgroup.subtree_control"), []byte(strings.Join(enable, " ")), 0); err != nil {
 		return fmt.Errorf("turn on the memory controller: %w", err)
 	}
+	shared, _ := os.ReadFile(filepath.Join(c.dir, "pids.max"))
+	c.pids = runPids(string(shared))
 	// Leftovers of runs from before a crash (a service restarted in the same cgroup).
 	stale, _ := filepath.Glob(filepath.Join(c.dir, "run-*"))
 	for _, dir := range stale {
@@ -198,6 +206,16 @@ func (c *cgroupRoot) prepare() error {
 	return nil
 }
 
+// runPids is a run's pids.max: half of what Milli and everything it starts may have
+// together (shared, its cgroup's own pids.max), so the other half is always left.
+func runPids(shared string) string {
+	n, err := strconv.Atoi(strings.TrimSpace(shared))
+	if err != nil { // "max", or the pids controller isn't there (writing it then just fails)
+		return strconv.Itoa(maxRunPids)
+	}
+	return strconv.Itoa(max(n/2, 1))
+}
+
 // newTree makes the cgroup of a new run. A name still taken (a leftover from before a crash
 // that couldn't be removed yet) is skipped for the next.
 func (c *cgroupRoot) newTree(limit int64) (tree, error) {
@@ -213,6 +231,7 @@ func (c *cgroupRoot) newTree(limit int64) (tree, error) {
 		}
 	}
 	t := &cgroupTree{dir: dir, fd: -1}
+	_ = os.WriteFile(filepath.Join(dir, "pids.max"), []byte(c.pids), 0) // a safety net: a run goes on without
 	if limit > 0 {
 		for _, set := range []struct {
 			file, value string

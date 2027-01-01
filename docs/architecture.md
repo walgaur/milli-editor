@@ -161,6 +161,7 @@ Each run is a process tree that can be measured, limited and killed as a whole. 
 
 - **cgroup v2** (preferred). Milli gets a cgroup it may manage. Run in a terminal, it asks systemd's user manager for a scope, `milli-<pid>.scope`. As the service, it uses the service's own cgroup, because the unit has `Delegate=yes`. Milli moves itself into a `server/` leaf, and each run gets `run-N`:
   - `memory.max` set to the limit, `memory.swap.max` set to 0, and `memory.oom.group` set to 1;
+  - `pids.max` set to half of what Milli's own cgroup allows (8192 if it has no limit), so a run that starts processes or threads without end can't leave Milli without any;
   - the process starts directly inside the cgroup (`CLONE_INTO_CGROUP`);
   - a limit hit is read from `memory.events`, and `cgroup.kill` ends every process of the run, even ones that left its process group.
 
