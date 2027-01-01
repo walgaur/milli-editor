@@ -11,29 +11,18 @@ import (
 	"milli/internal/settings"
 )
 
-func TestCheckPassword(t *testing.T) {
-	for _, tc := range []struct {
-		pw      string
-		missing string // part of the message; "" = accepted
-	}{
-		{"Correct-Horse-9", ""},
-		{"Ünïcødé pässwörd 1!X", ""},
-		{"Short-1a", ""}, // 8 is enough
-		{"Shrt-1a", "at least 8 characters"},
-		{"no-uppercase-123", "an uppercase letter"},
-		{"NO-LOWERCASE-123", "a lowercase letter"},
-		{"No-Numbers-Here", "a number"},
-		{"NoSymbolsHere123", "a symbol"},
-		{"has spaces only 1A", "a symbol"}, // a space isn't a symbol
-		{"", "at least 8 characters, an uppercase letter, a lowercase letter, a number and a symbol"},
-		{"Tab\tInside-1234", "control characters"},
-	} {
-		err := CheckPassword(tc.pw)
-		switch {
-		case tc.missing == "" && err != nil:
-			t.Errorf("CheckPassword(%q) = %v, want accepted", tc.pw, err)
-		case tc.missing != "" && (err == nil || !strings.Contains(err.Error(), tc.missing)):
-			t.Errorf("CheckPassword(%q) = %v, want one saying %q", tc.pw, err, tc.missing)
+// Any password can be set and signed in with: no rules on length or characters.
+func TestAnyPassword(t *testing.T) {
+	for _, pw := range []string{"a", "1234", " ", "password", "пароль", "🙂", "tab\tinside", strings.Repeat("long ", 800)} {
+		h, err := HashPassword(pw)
+		if err != nil {
+			t.Fatalf("HashPassword(%.20q): %v", pw, err)
+		}
+		if !VerifyPassword(h, pw) {
+			t.Errorf("%.20q is refused", pw)
+		}
+		if VerifyPassword(h, pw+"x") {
+			t.Errorf("%.20q: another password is accepted", pw)
 		}
 	}
 }

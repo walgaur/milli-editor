@@ -35,7 +35,6 @@ const goodPassword = "Correct-Horse-9"
 
 func TestAskPassword(t *testing.T) {
 	p, out := answering(
-		"short",                         // too short and missing things
 		goodPassword, "Correct-Horse-8", // doesn't match
 		"", "n", // empty, but not meant
 		goodPassword, goodPassword,
@@ -44,13 +43,21 @@ func TestAskPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, said := range []string{"Not saved: the password needs at least 8 characters", "The two don't match", "No password:"} {
+	for _, said := range []string{"The two don't match", "No password:"} {
 		if !strings.Contains(out.String(), said) {
 			t.Errorf("output lacks %q:\n%s", said, out)
 		}
 	}
 	if h == nil || !auth.VerifyPassword(h, goodPassword) {
 		t.Error("the password returned isn't the one typed")
+	}
+
+	// No rules on what it is: one character will do, spaces count.
+	for _, pw := range []string{"1", " ", "password"} {
+		p, out = answering(pw, pw)
+		if h, err := askPassword(p, false); err != nil || h == nil || !auth.VerifyPassword(h, pw) {
+			t.Errorf("password %q: %v %v\n%s", pw, h, err, out)
+		}
 	}
 
 	// Empty on purpose: no password.

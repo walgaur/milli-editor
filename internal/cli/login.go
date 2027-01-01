@@ -101,11 +101,9 @@ func setLoginPassword(l *settings.Login, hash *settings.PasswordHash) {
 	l.Password, l.NoPassword = hash, hash == nil
 }
 
-// askPassword asks for a new password (twice) until it's good, and returns its hash; nil
+// askPassword asks for a new password (twice, until both match) and returns its hash; nil
 // when it's left empty on purpose (no password).
 func askPassword(p *prompter, noneAllowed bool) (*settings.PasswordHash, error) {
-	fmt.Fprintf(p.out, "At least %d characters, with an uppercase and a lowercase letter, a number and a symbol.\n",
-		auth.MinPasswordLength)
 	if noneAllowed {
 		fmt.Fprintln(p.out, "Leave it empty for no password.")
 	} else {
@@ -128,10 +126,6 @@ func askPassword(p *prompter, noneAllowed bool) (*settings.PasswordHash, error) 
 			if none {
 				return nil, nil
 			}
-			continue
-		}
-		if err := auth.CheckPassword(pw); err != nil {
-			fmt.Fprintf(p.out, "Not saved: %s. Try again.\n", err)
 			continue
 		}
 		again, err := p.secret("Again: ")
