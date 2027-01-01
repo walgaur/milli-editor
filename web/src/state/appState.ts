@@ -47,7 +47,7 @@ export interface Tab {
   notice: TabNotice;
 }
 
-/** A file's current (or last) run. Each open file has its own; several can run at once. */
+/** A file's current (or last) run. Each open file has its own; one runs at a time. */
 export interface RunState {
   running: boolean;
   /** The file (workspace-relative path). */

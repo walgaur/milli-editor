@@ -3,8 +3,8 @@
 // and output limits (once, or once per test case), and reports output and results as they
 // happen.
 //
-// A page starts a run with Start: it is admitted (a few at a time per browser tab, and in
-// total), registered so it can be stopped and fed console input, and then runs in the
+// A page starts a run with Start: it is admitted (one at a time per browser tab, and a
+// few in total), registered so it can be stopped and fed console input, and then runs in the
 // background, sending its events (runs.go). Run is the same pipeline without the
 // bookkeeping (steps.go). Feed reports the runs in progress with their resource use
 // (feed.go).

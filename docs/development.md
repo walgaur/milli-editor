@@ -19,16 +19,16 @@ make build          # frontend + a self-contained binary at bin/milli
 | `make e2e` | Builds, then drives the real `milli` in Chrome with Playwright (`web/e2e`), up to three at once, each with a Milli of its own. Leave the computer alone meanwhile: tests that time things can fail on a busy one. CI doesn't run it |
 | `make e2e-quick` | Only the main parts, in well under a minute after the build: typing, saving, running and colours in each editor, test cases, the terminal, the board (the tests tagged `@quick`) |
 | `make lint` | `gofmt`, `go vet`, staticcheck, `golangci-lint` if installed, and for the frontend Biome and knip (unused files, exports and dependencies) |
-| `make rules` | After a change in `internal/api` or `internal/settings/rules.go`: writes the page's copies of the settings rules and types (`web/src/state/settingsRules.gen.ts`, `web/src/api/settings.gen.ts`) and the check of its other API types (`web/src/api/shapes.gen.ts`); a test fails when they're stale |
+| `make rules` | After a change in `internal/api`, `internal/settings/rules.go` or `internal/language/definitions.go`: writes the page's copies of the settings rules and types (`web/src/state/settingsRules.gen.ts`, `web/src/api/settings.gen.ts`), the list of languages (`web/src/api/languages.gen.ts`) and the check of its other API types (`web/src/api/shapes.gen.ts`); a test fails when they're stale |
 | `make snapshot` | Full local dry run of a GitHub release (binaries, `.tar.gz`, `.rpm`, `.deb`) into `dist/`. Needs [goreleaser](https://goreleaser.com/install/) |
 
 `milli serve --web-dir web/dist` (or `MILLI_WEB_DIR`) serves the frontend from a folder instead of the embedded copy.
 
-`make web` also writes `web/dist/THIRD_PARTY_LICENSES.md`, the licence of every bundled package: Vite writes the npm packages' part, and `scripts/third-party-licenses.sh` adds the libraries inside Monaco, the VS Code grammars and themes, the board's fonts (`web/src/board/FONTS-NOTICE.md`; a font Excalidraw adds without a notice there fails the build), Go and the Go modules. It's embedded in the binary and shipped in the archives and packages. Adding a dependency needs nothing more: it's listed by itself. Last, `scripts/compress-page.sh` stores the page's files gzipped (`name.gz`), which keeps the binary about 6 MB smaller; Milli sends them compressed (`internal/webui`).
+`make web` also writes `web/dist/THIRD_PARTY_LICENSES.md`, the licence of every bundled package: Vite writes the npm packages' part, and `scripts/third-party-licenses.sh` adds the notices of npm packages that come without one (`web/NPM-NOTICES.md`), the libraries inside Monaco, the VS Code grammars and themes, the board's fonts (`web/src/board/FONTS-NOTICE.md`; a font Excalidraw adds without a notice there fails the build), Go and the Go modules. It's embedded in the binary and shipped in the archives and packages. A new dependency is listed by itself; the build stops at one without its licence's text, and says where to add its notice. A licence that's new to Milli goes in the `License` lines of `packaging/milli-editor.spec` and `.goreleaser.yaml`. Last, `scripts/compress-page.sh` stores the page's files gzipped (`name.gz`), which keeps the binary about 6 MB smaller; Milli sends them compressed (`internal/webui`).
 
 ## Releasing
 
-First run `make e2e`: CI can't tell that typing or saving broke on the page. Then push a version tag; GitHub Actions lints, tests, builds and creates a **draft** release with the `.rpm`, `.deb` and `.tar.gz` files (each with GitHub's build provenance, checked with `gh attestation verify <file> --repo walgaur/milli-editor`) and notes from the commit messages, which follow Conventional Commits (`feat(scope): …` → Features, `fix(scope): …` → Bug fixes, the rest → Other changes). Add highlights, then publish.
+First run `make e2e`: CI can't tell that typing or saving broke on the page. Then push a version tag; GitHub Actions lints, tests, checks for known vulnerabilities (a new one in Go or a module stops the release: update it), builds and creates a **draft** release with the `.rpm`, `.deb` and `.tar.gz` files (each with GitHub's build provenance, checked with `gh attestation verify <file> --repo walgaur/milli-editor`) and notes from the commit messages, which follow Conventional Commits (`feat(scope): …` → Features, `fix(scope): …` → Bug fixes, the rest → Other changes). Add highlights, then publish.
 
 ```sh
 make e2e
@@ -36,7 +36,7 @@ git tag -s v0.1.0 -m "Milli v0.1.0: …"
 git push origin v0.1.0
 ```
 
-The workflows' actions are pinned to commits (a tag can be moved to other code), and GoReleaser and govulncheck to versions. Dependabot opens a pull request a week for each of the actions, the Go modules and the npm packages, when there's something to update (`.github/dependabot.yml`); CI checks it, and merging it is the update. For the npm one, run `make e2e-quick` on its branch first (`gh pr checkout <number>`): a new Monaco, CodeMirror, Ace, xterm or Excalidraw can build fine and still not type or save.
+The workflows' actions are pinned to commits (a tag can be moved to other code), and GoReleaser, govulncheck and copr-cli to versions (raise those by hand). Dependabot opens a pull request a week for each of the actions, the Go modules and the npm packages, when there's something to update that's at least a week old (`.github/dependabot.yml`; security updates come at once); CI checks it, and merging it is the update. For the npm one, run `make e2e-quick` on its branch first (`gh pr checkout <number>`): a new Monaco, CodeMirror, Ace, xterm or Excalidraw can build fine and still not type or save.
 
 ## Linux only, kept apart
 
@@ -70,7 +70,7 @@ internal/service/     background service (systemd user unit)
 internal/tray/        top bar icon (StatusNotifierItem over D-Bus), `milli tray`
 internal/webui/       serves web/dist (embedded or from a folder)
 internal/address/     listening, local-address checks, printed links
-internal/pubsub/      latest-value broadcaster (status bar, runs, git)
+internal/pubsub/      latest-value broadcaster (status bar, runs)
 internal/fsutil/      atomic writes, copies, binary detection
 web/                  TypeScript + Vite frontend (no framework)
 web/src/engines/      editor engines behind one interface: monaco, codemirror, ace

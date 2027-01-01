@@ -5,10 +5,10 @@
 //
 // Files: workspace.go (Service: the open folder; test cases move with their files),
 // temporary.go (the private folder used when none is open; leftovers of a crashed Milli
-// cleaned at start, with pid_linux.go), paths.go (path checks), files.go (read, save,
+// cleaned at start, with pid_unix.go), paths.go (path checks), files.go (read, save,
 // create, rename, delete), duplicate.go, move.go (temporary files into a folder),
 // list.go (tree and quick open), browse.go (the folder picker), reveal.go (show in the
-// file manager), watcher.go (fsnotify, batched; "resync" when overrun).
+// file manager), board.go (the drawing board's file), watcher.go (fsnotify, batched; "resync" when overrun).
 package workspace
 
 import (

@@ -25,8 +25,9 @@ import (
 //	├── run-1/                a run: the program and everything it starts
 //	└── run-2/
 //
-// A run's top process starts inside its cgroup (clone3 with CLONE_INTO_CGROUP), so
-// nothing it does escapes it. memory.max is the run's memory limit; when it's reached the
+// A run's top process starts inside its cgroup (clone3 with CLONE_INTO_CGROUP), and so does
+// everything it starts. That holds ordinary programs, not one that tries to get out: it runs
+// as the user, who may change the cgroup. memory.max is the run's memory limit; when it's reached the
 // kernel kills the whole run (memory.oom.group), and memory.events tells that it did.
 // cgroup.kill ends every process of a run at once. pids.max keeps a run that starts
 // processes or threads without end from using up what it shares with Milli: a server that

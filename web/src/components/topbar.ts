@@ -162,7 +162,7 @@ export function mountTopbar(parent: HTMLElement): void {
     const run = activeRun(s);
     fileBtn.classList.toggle('attention', run.needsLanguage);
 
-    // Run/Stop is about the active file; other files may be running too.
+    // Run/Stop is about the active file; another file may be the one running.
     const running = run.running;
     runBtn.disabled = !running && !ready;
     runMore.hidden = running || lang?.kind !== 'compiled';

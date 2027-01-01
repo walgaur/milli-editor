@@ -165,8 +165,8 @@
 
   /* Motion. */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  /* Closing fades and the context menu. confirmDialog.ts, openFolderDialog.ts and
-     settingsModal.ts wait setTimeout(…, 120) for the closing fade: keep them equal to this. */
+  /* Closing fades and the context menu. util/modal.ts waits setTimeout(…, 120) for the
+     closing fade: keep it equal to this. */
   --dur-fast: 120ms;
   --dur-spin: 800ms; /* one turn of a spinner */
   --dur-pulse: 900ms; /* one half of a "running" pulse */

@@ -3,12 +3,16 @@
 //   - config.toml: where the server listens (config.go)
 //   - token: the key the tray uses for its requests to the server (token.go)
 //   - settings.toml: the user's settings (settings.go, checked by rules.go)
-//   - state.toml: what Milli remembers between sessions (state.go)
-//   - login.toml, session.toml: the sign-in and the signed-in session (login.go)
+//   - login.toml: how signing in works (login.go)
+//
+// and its state folder, ~/.local/state/milli:
+//
+//   - state.toml, folders/: what Milli remembers between sessions, and per folder (state.go)
+//   - session.toml: the signed-in session (login.go)
 //
 // The files are meant to be read and edited by hand too, so each starts with a comment
 // saying what it is, and a mistake in one is reported with its line and never
-// overwritten. Nothing is written outside this folder.
+// overwritten. Nothing is written outside these folders.
 //
 // Several Milli processes (the server, the tray, `milli config`) can use the files at the
 // same time: writes replace a file in one step, and parsed settings are re-read whenever

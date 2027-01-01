@@ -26,8 +26,8 @@ import (
 // binaries too). Packages initialized earlier only cost the helper their init work.
 const helperArg = "__milli_measure__"
 
-// probeArg makes Milli's binary exit at once: cgroup.go starts it so to check that
-// programs can be started in a cgroup.
+// probeArg makes Milli's binary exit at once: cgroup_linux.go starts it so to check
+// that programs can be started in a cgroup.
 const probeArg = "__milli_probe__"
 
 func init() {

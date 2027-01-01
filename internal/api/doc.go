@@ -3,9 +3,9 @@
 // mirrors these types by hand in web/src/api/types.ts, so a change here needs the same
 // change there.
 //
-// Settings (settings.go) and State (state.go) are also the format of the files in
-// ~/.config/milli: settings.toml and state.toml are these structs written as TOML, and
-// their `comment` tags become the comments in those files. Changing a field's name or
+// Settings (settings.go) and State (state.go) are also the format of files on disk:
+// ~/.config/milli/settings.toml and ~/.local/state/milli/state.toml are these structs
+// written as TOML (a folder's part of State in a file of its own), and their `comment` tags become the comments in those files. Changing a field's name or
 // meaning changes the files users have on disk.
 //
 // The package holds data only: no logic and no imports.

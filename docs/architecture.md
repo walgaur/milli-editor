@@ -22,20 +22,22 @@ Milli is Linux-only.
 
 ## Packages
 
-All Go code is under `internal/`. Packages are layered: each one imports only packages below it, and nothing below `server` knows about HTTP.
+All Go code is under `internal/`. Packages are layered: each one imports only packages below it, and nothing below `server` knows about HTTP. The main ones (`cli` also imports the rest, to wire them together):
 
 ```mermaid
 flowchart TD
   cli --> server & tray & webui & instance & service & auth
-  server --> runner & workspace & settings & terminal & git & testcases & auth
+  server --> runner & workspace & settings & terminal & git & testcases & auth & address
   auth --> settings
-  tray --> instance & service & settings
+  tray --> instance & service & settings & process & address & fsutil
   instance --> settings & address
+  service --> fsutil
   runner --> process & toolchain & language & pubsub
+  terminal --> process
   toolchain --> language
   sysinfo --> pubsub
-  workspace --> fsutil
-  settings --> fsutil & tomldoc
+  workspace --> testcases & fsutil
+  settings --> address & fsutil & tomldoc
   git --> fsutil
   testcases --> fsutil & tomldoc
 ```
@@ -50,7 +52,7 @@ flowchart TD
 | | `webui` | Serves the built page (embedded, or from `--web-dir`), its files stored gzipped and sent that way. |
 | | `tray` | The top-bar icon and the controller that drives Milli for it. |
 | | `instance` | One Milli per user: `milli.lock` and where the running one listens. |
-| | `service` | The systemd user unit. As the service starts, it brings the unit up to date with this version (and restarts once if it changed), moving lines of the user's own to a drop-in. |
+| | `service` | The systemd user unit. As the service starts, it brings the unit up to date with this version (and restarts once if it must run differently), moving lines of the user's own to a drop-in. |
 | | `update` | Notices when the milli program file is replaced (an upgrade), so the server and the tray restart as the new version. |
 | | `about` | What Milli is, who made it and how this copy was built (`milli about`, `GET /about`). |
 | | `auth` | Signing in: the password's hash, the one signed-in session and taking it over. |
@@ -86,8 +88,8 @@ Every package starts with a doc comment that says what it does and how its files
 One signal context covers every command (`cli/root.go`). Ctrl+C, SIGTERM (how systemd stops the service) or SIGHUP (its terminal was closed; not with `nohup`) cancels it, and Milli shuts down in this order:
 
 1. The HTTP server stops taking requests.
-2. Runs are stopped; the server waits up to 2 s for them.
-3. Terminals are hung up; after 1 s, every process left in their sessions is killed.
+2. Runs are cancelled. Terminals are hung up, and after 1 s (`shutdownWait`, for all of them together) every process left in their sessions is killed.
+3. The server waits up to 2 s for the runs to be gone.
 4. The parts are closed in reverse order: the git tracker, then the workspace (it deletes the temporary files), then the watcher.
 
 A second Ctrl+C ends Milli at once.
@@ -119,7 +121,7 @@ Handlers are built from two helpers in `respond.go`:
 - `answer(fn)` for GETs;
 - `withBody(limit, fn)` for requests with a JSON body. It enforces the size limit, rejects unknown fields and a second JSON value, and answers 413 when the body is too large.
 
-Slow clients can't hold connections: headers must arrive within 10 s, a body within 2 minutes (`decode`), and a connection idle between requests closes after 2 minutes. There's no limit on a whole request, as terminals and the event stream stay open for hours.
+Slow clients: headers must arrive within 10 s, a handler waits at most 2 minutes for a body (`decode`), and a connection idle between requests closes after 2 minutes. A client that announces a body and never sends it can still hold its connection. There's no limit on a whole request, as terminals and the event stream stay open for hours.
 
 Domain errors become HTTP statuses through one table in `errors.go`. When a package gains a sentinel error, add it there.
 
@@ -147,7 +149,7 @@ The per-page events (`run`, `taken`, `handoff`) go through `server/pages.go`. Ea
 ## The life of a run
 
 1. The page posts `POST /run/start` with the file, its text, test cases, input mode and its client id. `server/handlers_run.go` calls `runner.Start`, which registers the run before returning its id. A stop or a line of input sent right away therefore always finds the run.
-2. **Admission** (`runner/runs.go`): at most 7 runs per tab and 20 in total.
+2. **Admission** (`runner/runs.go`): one run per tab (`MaxRunsPerClient`) and 20 in total (`MaxRuns`).
 3. **Work folder** (`runner/workdir.go`): the file alone, in a fresh folder under `$TMPDIR/milli-runs-<uid>/`. That folder is private to the user and cleaned afterwards and at startup, also of folders the program closed to everybody (`removeFolder`).
 4. **Toolchain** (`toolchain`): the compiler or interpreter the user picked, or the newest one found. Version probes are run with a timeout, and their output is capped.
 5. **Build** (`runner/steps.go`): the language's build steps, once for all the test cases (or the kept build of the same code), under a 2 GB memory cap. Compiler output is streamed, with a cut-off note after 1 MB.
@@ -170,7 +172,9 @@ Each run is a process tree that can be measured, limited and killed as a whole. 
   Nothing is polled.
 - **Process group** (fallback). The run is a process group. Milli walks only the run's own processes through `/proc/<pid>/task/*/children`, polling every 10–250 ms depending on how close the run is to its limit, and scans the whole group every 2 s for processes that left the tree.
 
-Either way, the run's top process gets `Pdeathsig=SIGKILL`, so programs never outlive Milli.
+Either way, the run's top process gets `Pdeathsig=SIGKILL`: it ends with Milli, even when Milli is killed (`kill -9`). Processes it started itself can then stay behind; in every normal end, Milli stops them too.
+
+A run isn't a sandbox. It's the user's own code with the user's own rights: it can read and write their files and use the network, and a program that sets out to can change its own cgroup's limits or leave it. Nothing limits what it writes to disk but the time limit.
 
 ## Terminals (`internal/terminal`)
 
@@ -199,11 +203,14 @@ Milli stops reading the terminal while more than 2 MiB of output is unacknowledg
 | `<open folder>/.milli/tests/` | The folder's test cases, one TOML file per source file at the same path (`src/a.cpp` → `src/a.cpp.toml`). Hidden in the file tree and quick open; created by the first saved case, removed with the last. | `testcases` |
 | `<open folder>/.milli/board.excalidraw` | The folder's drawing board, an Excalidraw scene in JSON (`GET`/`PUT /board`). Written only when it changed, and only if it's still the version the page read, in the folder it read it from. | `workspace` |
 | `~/.local/share/milli/cases/` | The temporary files' test cases, one JSON file per source file (named by a hash of its path). Cases an earlier Milli kept here for files in a folder move into the folder when first read. | `testcases` |
-| `~/.local/state/milli/serve.log` | The log of a Milli started by the tray. | `tray` |
+| `~/.local/state/milli/serve.log`, `serve.log.1` | The log of a Milli started by the tray, and of the one before. | `tray` |
+| `~/.cache/milli/builds/` | The last builds of compiled programs (`runner/buildcache.go`). | `runner` |
+| `~/.config/systemd/user/milli.service`, `milli.service.d/50-kept-from-unit.conf` | The service's unit, and lines of the user's own moved out of it. | `service` |
+| `~/.config/autostart/milli-tray.desktop` | Starts the tray at login. | `tray` |
 | `$TMPDIR/milli-runs-<uid>/` | Run work folders. | `runner` |
 | `$TMPDIR/milli-temp-…/` | The temporary files used when no folder is open. Deleted when Milli ends, by its cleaner if it crashed (see "After a crash"); whatever is left even then, at the next start. | `workspace` |
 
-All writes go through `fsutil.WriteFile`: a temporary file, fsync, then rename. A crash or a full disk therefore never leaves a half-written file.
+Saves and Milli's own files go through `fsutil.WriteFile` (or `WriteFileIn`, `WriteThrough`): a temporary file, fsync, then rename. A crash or a full disk therefore never leaves a half-written file. One exception, on purpose: a file with hard links is written in place, since a rename would cut it off from them.
 
 ## Settings
 
@@ -220,7 +227,7 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
 
 - Milli listens on `127.0.0.1` unless `--host` says otherwise. There, and on `0.0.0.0`, it takes `::1` too, the other address of `localhost` (`address.Listen`): another account that listened there would get the browser when it opens `localhost`, and its page would pass for Milli's. If `::1` is taken, Milli doesn't start. When it can be reached over plain HTTP, it warns at startup.
 - **Every browser signs in** (`milli setup` decides how): with the password (PBKDF2-SHA256, 600,000 rounds; at most 2 checks at once, and after 5 wrong ones an address waits 1 s, 2 s, 4 s… up to 5 minutes before the next; a try counts as wrong until it's found right, so many at once gain nothing, and IPv6 addresses count by their /64: `auth/limit.go`, answered 429 with `Retry-After`); or, set up without a password, by pressing Sign in. HTTPS is up to whoever runs Milli (a reverse proxy in front); sign-in works without it.
-- **From this machine, only the user who runs Milli gets in** (`onlyMe`), with or without a password: other accounts (another login, a service, a container on the host's network) are refused. Without a password that's the only proof; with one, it makes a stolen cookie useless from another account (browsers send a host's cookies to all its ports, so a server another user runs on `localhost:8080` gets Milli's). The exception is a public URL: a reverse proxy runs as its own user. A public URL needs a password: setup asks for one, `config set public-url` and `password set` refuse to leave it without, and `serve` won't start so; over HTTPS its cookie stays with that address. Left open: with a public URL, also opening Milli over plain `http://localhost` on a machine shared with other accounts. Listening on every network without a password is allowed, with a warning.
+- **From this machine, only the user who runs Milli gets in** (`onlyMe`), with or without a password: other accounts (another login, a service, a container that runs as another user on the host's network) are refused. A sandbox or container with network access that runs as the same user (a Flatpak app) isn't told apart from that user; a password keeps it out. Without a password that's the only proof; with one, it makes a stolen cookie useless from another account (browsers send a host's cookies to all its ports, so a server another user runs on `localhost:8080` gets Milli's). The exception is a public URL: a reverse proxy runs as its own user. A public URL needs a password: setup asks for one, `config set public-url` and `password set` refuse to leave it without, and `serve` won't start so; over HTTPS its cookie stays with that address. Left open: with a public URL, also opening Milli over plain `http://localhost` on a machine shared with other accounts. Listening on every network without a password is allowed, with a warning.
 - **One session at a time.** A sign-in while another session is alive (a page has it open, closed it less than a minute ago, or lost its connection and may come back) gets a ticket instead (256 random bits, one minute, voided by any change to `login.toml`); `POST /session/takeover` with it ends the other session and starts this one. The session ends a minute after its last page was closed (the page says so: `POST /pages/{id}/close`); if the page's connection just dropped, or the browser crashed, after the sign-out time (30 minutes without a password), so unsaved text survives an outage (`Sessions.Attach`, `PageClosed`). It also ends with a password when unused for the sign-out time, on Log out, or when the CLI signs everyone out (`login.toml`'s mark, which every password change sets). The page reloads when it's signed out, so nothing of the code stays in that browser.
 - **The session id** (256 random bits) is only in the browser's cookie (`HttpOnly`, `SameSite=Strict`, no expiry; over HTTPS — directly or `X-Forwarded-Proto: https` — it's `Secure` and named `__Host-milli_session`, otherwise `milli_session`); `session.toml` keeps its SHA-256. A sign-in is refused if `login.toml` changed while its password was being checked, so one checked against an old password can't outlive `milli password set`. Over HTTPS, a change or a terminal must come from an `https://` page. Nothing about signing in can be changed from the page. `TestEveryRouteNeedsSignIn` checks every route in `routes.go` refuses without a session.
 - **The token** is never in a link and works only for the tray's two requests made straight from this machine (no forwarding headers).

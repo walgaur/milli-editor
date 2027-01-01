@@ -22,7 +22,7 @@ export function showSignIn(status: SessionStatus): void {
   showForm(card, status, note);
 }
 
-/** The form: password (always: it may be left empty when Milli has none), code, Sign in. */
+/** The form: password (always: it may be left empty when Milli has none), Sign in. */
 function showForm(card: HTMLElement, status: SessionStatus, note: string): void {
   // Password managers file the password under a user name: Milli has one user.
   const user = h('input', {

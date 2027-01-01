@@ -42,8 +42,8 @@ func (s *Store) tokenLocked() (string, error) {
 }
 
 // CurrentToken returns the token for checking requests. It re-reads the file only when it
-// changed on disk (deleted, say: a new one is made). It returns "" (rejecting every
-// request) if the token can't be read.
+// changed on disk. It returns "" (rejecting every request) if the file is gone or can't be
+// read; the next start makes a new one.
 func (s *Store) CurrentToken() string {
 	st, exists := s.statFile(tokenFile)
 	if !exists {

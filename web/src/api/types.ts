@@ -406,7 +406,7 @@ export interface RunInfo {
   /** Like top: 100 = one core. */
   cpuPercent: number;
   memoryBytes: number;
-  /** 0 while compiling (no limit). */
+  /** While compiling: the compiler's. */
   memoryLimitBytes: number;
 }
 

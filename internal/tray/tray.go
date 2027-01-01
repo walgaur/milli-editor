@@ -26,7 +26,7 @@ import (
 type State struct {
 	Running bool
 	Port    int
-	Link    string    // the link to open (with the token); "" when stopped
+	Link    string    // the link to open; "" when stopped
 	Runs    []Program // programs running in Milli now
 }
 

@@ -76,6 +76,7 @@ Install them the usual way for your system. Milli finds every version you have (
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Run |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | Compile and run, even if nothing changed |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save |
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> | Command bar: files, actions and settings |
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Open a file by name |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | Find any setting |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
@@ -89,14 +90,14 @@ Every shortcut can be changed in Settings → Keyboard.
 |---|---|
 | Settings | `~/.config/milli/` |
 | What Milli remembers (open files, layout, STDIN) | `~/.local/state/milli/` |
-| Test cases | `.milli/tests/` in the open folder, so they go into git |
+| Test cases and the board | `.milli/` in the open folder, so they go into git |
 | Runs and temporary files | `/tmp` (deleted automatically) |
 
-Milli writes into your folders only what you create or save, and the test cases you save (in `.milli/`).
+Milli writes into your folders only what you create or save, and the test cases and board you make (in `.milli/`).
 
 ## More
 
-- [User guide](docs/guide.md): every feature, commands, limits, file locations
+- [User guide](docs/guide.md): every feature, commands, limits, file locations, uninstalling
 - [Development](docs/development.md): build from source, project layout, adding a language
 
 ## License

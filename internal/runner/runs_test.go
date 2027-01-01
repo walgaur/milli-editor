@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// Runs are admitted a few at a time per browser tab and in total.
+// Runs are admitted one at a time per browser tab, and a few in total.
 func TestRunLimits(t *testing.T) {
 	var table runTable
 	add := func(id, client string) error {

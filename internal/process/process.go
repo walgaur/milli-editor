@@ -4,7 +4,7 @@
 //
 // A tree is one of two kinds, chosen once when the Runner is made:
 //
-//   - cgroup (cgroup.go): each run gets its own cgroup (Linux's control groups, v2). The
+//   - cgroup (cgroup_linux.go): each run gets its own cgroup (Linux's control groups, v2). The
 //     kernel enforces the memory limit exactly and kills every process in the run at once,
 //     even ones that left the program's process group; nothing is polled. It needs a
 //     cgroup Milli may manage, which systemd's user manager hands out (a scope of its own,

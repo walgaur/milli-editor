@@ -75,7 +75,7 @@ type RunInfo struct {
 	// Resource use of its compiler or program now. CPUPercent is like top: 100 = one core.
 	CPUPercent       float64 `json:"cpuPercent"`
 	MemoryBytes      int64   `json:"memoryBytes"`
-	MemoryLimitBytes int64   `json:"memoryLimitBytes"` // 0 while compiling (no limit)
+	MemoryLimitBytes int64   `json:"memoryLimitBytes"` // while compiling: the compiler's
 }
 
 // RunStarted is the response of POST /run/start. The run's events then arrive on the

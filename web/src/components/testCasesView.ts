@@ -635,15 +635,15 @@ export function createCasesView(): CasesView {
   // A result shown, or gone: split again.
   new MutationObserver(() => placeSplit()).observe(result, { childList: true });
 
-  /**
-   * A field grows with its text, up to a few lines (the note) or a dozen (then it scrolls),
-   * and is never shorter than the height it was dragged to (its grip).
-   */
   /** An input or expected output over the size limit is red (not kept or run until shorter). */
   function markSize(box: HTMLTextAreaElement): void {
     if (box !== noteBox) box.classList.toggle('over-limit', overTestLimit(box.value));
   }
 
+  /**
+   * A field grows with its text, up to a few lines (the note) or a dozen (then it scrolls),
+   * and is never shorter than the height it was dragged to (its grip).
+   */
   function fitHeight(box: HTMLTextAreaElement): void {
     const key = boxKeys.get(box);
     if (!key) return;

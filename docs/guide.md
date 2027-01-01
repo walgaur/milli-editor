@@ -53,6 +53,8 @@ Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a te
 
 **Go to file** (<kbd>Ctrl</kbd>+<kbd>P</kbd>): type part of a name (`bfs`; letters in order also match, so `bfsit` finds `bfs_iterative.cpp`). Put a folder first to search only inside it: `hello/test` looks for `test` under `hello/`. With nothing typed, recently opened files come first. `.git`, `node_modules`, `__pycache__`, virtual environments and the like are skipped; huge folders list the first 20,000 files.
 
+**Command bar** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): one search for files, actions and every setting.
+
 **Quick settings** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>): a search box like VS Code's command palette. Type to find a setting (loose matching: "wwr" finds Word wrap). Enter toggles a switch, opens a choice (theme, colour theme, font, editor engine, tab size) or takes a number. Escape goes back a step, then closes. <kbd>Ctrl</kbd>+<kbd>,</kbd> opens the full Settings with its search box ready.
 
 **Settings** has tabs (Appearance, Editor, Running, Languages, Terminal, Keyboard, General) and a search box that finds any setting, including shortcuts. **Reset this tab** resets only that tab; General → Reset All resets everything.
@@ -180,7 +182,7 @@ Left: a red **Disconnected** while [Milli can't be reached](#editing) (nothing w
 | `milli version` | Print the version |
 | `milli about` | Who made Milli, its license, and how this copy was built (GitHub release, Fedora COPR or from source) |
 
-**Upgrades.** After an upgrade (`dnf upgrade`, a new `.rpm` or `.deb`, a new download), a running Milli restarts as the new version by itself, once no program of yours is running: no run, and nothing running in a terminal (a build, a dev server, the `dnf upgrade` itself), so nothing is cut off. The top bar icon restarts too. Terminals come back with a new shell in the same folder, temporary files are kept, and the page reloads itself as the new version, with everything you had open. With an edit not saved yet it doesn't: it offers the reload instead.
+**Upgrades.** After an upgrade (`dnf upgrade`, a new `.rpm` or `.deb`, a new download), a running Milli restarts as the new version by itself, once no program of yours is running: no run, and nothing in the foreground of a terminal (a build, a dev server, the `dnf upgrade` itself), so none of those is cut off. Jobs in a terminal's background (started with `&`) end with the restart. The top bar icon restarts too. Terminals come back with a new shell in the same folder, temporary files are kept, and the page reloads itself as the new version, with everything you had open. With an edit not saved yet it doesn't: it offers the reload instead.
 
 **One Milli per user.** Starting a second one prints the running one's link and stops. Milli never changes port by itself: if another program has the port, it says so and suggests a free one. Use `milli serve --port N` once, or `milli config set port N` for good.
 
@@ -193,7 +195,7 @@ The service is a normal systemd user unit, so `systemctl --user status milli` an
 Milli has no modes: where it listens and whether it has a password are your choices, made in `milli setup`.
 
 - **Where it listens.** **This machine only** (`127.0.0.1`, the default, and its IPv6 twin `::1`): only this computer can connect, directly. From elsewhere you reach it through a reverse proxy or an SSH tunnel on this machine. **Every network** (`0.0.0.0`): other machines connect directly, on your home network for instance.
-- **The password.** With one, every browser signs in with it. Without one, signing in is just pressing **Sign in**. Either way, on this machine only your own user can use Milli: other accounts on it (another login, a service, a container sharing the machine's network) are refused, unless Milli has a public URL (a reverse proxy in front runs as its own user). Without a password, from other machines (**every network**) anyone who can reach it can use it, and run anything as you: fine on a network you trust, and `milli setup` warns about it. A domain (a reverse proxy in front) needs a password.
+- **The password.** With one, every browser signs in with it. Without one, signing in is just pressing **Sign in**. Either way, on this machine only your own user can use Milli: other accounts on it (another login, a service, a container that runs as another user) are refused, unless Milli has a public URL (a reverse proxy in front runs as its own user). Sandboxed apps of your own (a Flatpak, say) count as you: if you run some you don't trust, set a password. Without a password, from other machines (**every network**) anyone who can reach it can use it, and run anything as you: fine on a network you trust, and `milli setup` warns about it. A domain (a reverse proxy in front) needs a password.
 - **HTTPS** is up to you. Milli doesn't deal with certificates; put a reverse proxy in front for HTTPS. Over plain HTTP, the password and your code can be read by anyone on the network in between. On your home network, or through Tailscale or an SSH tunnel (both encrypt), plain HTTP is fine.
 
 ### Examples
@@ -319,7 +321,7 @@ For the background service, run `systemctl --user edit milli`, add these two lin
 Environment=TMPDIR=/home/you/milli-tmp
 ```
 
-That keeps your settings in a file of their own (`~/.config/systemd/user/milli.service.d/`), which Milli never changes. Milli keeps `milli.service` itself up to date: when a newer version needs something new in it, the service rewrites it as it starts (and restarts once). Lines you added to `milli.service` directly are moved to `milli.service.d/50-kept-from-unit.conf` first, so they still apply.
+That keeps your settings in a file of their own (`~/.config/systemd/user/milli.service.d/`), which Milli never changes. Milli keeps `milli.service` itself up to date: when a newer version needs something new in it, the service rewrites it as it starts (and restarts once if it has to). Lines you added to `milli.service` directly are moved to `milli.service.d/50-kept-from-unit.conf` first, so they still apply.
 
 In `~/.config/milli/`:
 
@@ -344,9 +346,23 @@ A Milli from before kept `state.toml` and `session.toml` in `~/.config/milli/`: 
 
 The `.toml` files are plain text, easy to read and edit. Change settings in Settings or in `settings.toml` (reload the page to see the change; a mistake is reported with its line). A value Milli can't read (a word where a number goes) is left at its default and named at the top of Settings; Milli doesn't save over the file until it's fixed. `settings.toml` and `state.toml` start with a `format` number: one written by a newer Milli is read as far as it can be but never saved over, so going back to an older version loses nothing. Copy `settings.toml` to another computer to set Milli up the same way there. Milli rewrites these files when something changes, so keep your own notes elsewhere: comments you add are dropped.
 
+## Uninstall
+
+Before you remove the package, turn off what starts Milli at login (each only if you turned it on), and choose **Quit tray icon** in the top bar icon's menu:
+
+```sh
+milli service uninstall
+milli tray --autostart off
+sudo dnf remove milli-editor    # Debian, Ubuntu: sudo apt remove milli-editor
+```
+
+Removed the package first? Nothing fails at login: both are skipped when Milli isn't there. To delete them, remove `milli.service` and `default.target.wants/milli.service` in `~/.config/systemd/user/`, and `~/.config/autostart/milli-tray.desktop`.
+
+Your settings and what Milli remembers stay, for when you install it again. To delete those too, remove `~/.config/milli`, `~/.local/state/milli`, `~/.local/share/milli`, `~/.cache/milli` and, if it's there, `~/.config/systemd/user/milli.service.d`. Your own folders keep their `.milli/` (test cases and the board).
+
 ## Limits
 
-Set in Settings → Running.
+Set in Settings → Running, but for the size of files: Milli opens and saves files up to 5 MB.
 
 - **Its own folder.** A program runs in a temporary folder with only its file in it, and each test case in a new one. Files it writes there are deleted when it ends; to keep one, write it to a full path, like `/home/you/out.txt`.
 - **Unchanged code isn't compiled again.** Compiled languages keep their last builds: running the same code again (▶ on one case, Run after editing only an input) runs that build at once, and its warnings show again. Any change to the file, the flags or the compiler builds anew; a header or library from another folder isn't looked at (**Compile and run** always compiles). Hover the output's time to see which it was.
