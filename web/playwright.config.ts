@@ -11,6 +11,8 @@ export default defineConfig({
   // than three: tests that time things fail on a busy machine.
   workers: Math.max(1, Math.min(3, Math.floor(os.availableParallelism() / 2))),
   fullyParallel: true,
+  // Measuring isn't testing: speed.spec.ts runs only when it's asked for.
+  grepInvert: process.env.MILLI_SPEED ? undefined : /@speed/,
   timeout: 60_000,
   expect: { timeout: 8_000 },
   reporter: process.env.CI ? 'line' : [['list'], ['html', { open: 'never', outputFolder: 'e2e/.report' }]],
