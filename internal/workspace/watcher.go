@@ -27,15 +27,21 @@ const (
 )
 
 // Watcher watches folders of the open folder and broadcasts their changes. Folders are
-// watched as they are listed (the root, and every folder shown in the file tree), not all
-// at once, so a huge folder doesn't run into the system's limit on watches.
+// watched as they are needed (the root, every folder shown in the file tree, the folders of
+// open files), not all at once, so a huge folder doesn't run into the system's limit on
+// watches.
+//
+// The system drops a folder's watch when the folder is deleted or moved. One that comes back
+// at the same path (a git checkout does this) is watched again: the folders above it are
+// watched too, so its creation is seen.
 type Watcher struct {
 	fsw *fsnotify.Watcher
 	log *slog.Logger
 
 	mu        sync.Mutex
 	root      string
-	gen       int // changes with the root; a folder listed for an older root isn't watched
+	gen       int             // changes with the root; a folder listed for an older root isn't watched
+	wanted    map[string]bool // the folders asked for, there or not
 	subs      map[chan api.FSEvent]*subscriber
 	pending   map[string]string // rel path → event type, sent after batchWindow
 	timer     *time.Timer
@@ -52,7 +58,7 @@ func NewWatcher(log *slog.Logger) (*Watcher, error) {
 	if err != nil {
 		return nil, fmt.Errorf("start file watcher: %w", err)
 	}
-	w := &Watcher{fsw: fsw, log: log, subs: map[chan api.FSEvent]*subscriber{}, pending: map[string]string{}}
+	w := &Watcher{fsw: fsw, log: log, wanted: map[string]bool{}, subs: map[chan api.FSEvent]*subscriber{}, pending: map[string]string{}}
 	go w.loop()
 	return w, nil
 }
@@ -62,6 +68,7 @@ func (w *Watcher) SetRoot(root string) {
 	w.mu.Lock()
 	w.root = root
 	w.gen++
+	w.wanted = map[string]bool{}
 	w.pending = map[string]string{}
 	w.mu.Unlock()
 	for _, p := range w.fsw.WatchList() {
@@ -70,15 +77,53 @@ func (w *Watcher) SetRoot(root string) {
 	w.Watch(root)
 }
 
-// Watch adds a folder of the open folder (no-op if already watched). A folder that isn't
-// in the current root (listed just before another folder was opened) isn't watched.
+// Watch adds a folder of the open folder, and those above it (no-op if already watched). It
+// may not exist yet: it's watched once it does. A folder that isn't in the current root
+// (listed just before another folder was opened) isn't watched.
 func (w *Watcher) Watch(dir string) {
 	w.mu.Lock()
 	root, gen := w.root, w.gen
-	w.mu.Unlock()
 	if root == "" || !within(root, dir) {
+		w.mu.Unlock()
 		return
 	}
+	var dirs []string
+	for d := dir; ; d = filepath.Dir(d) {
+		w.wanted[d] = true
+		dirs = append(dirs, d)
+		if d == root {
+			break
+		}
+	}
+	w.mu.Unlock()
+	// From the top: a folder made meanwhile is either there when its turn comes, or reported
+	// by the one above.
+	for _, d := range slices.Backward(dirs) {
+		w.add(d, gen)
+	}
+}
+
+// watchAgain watches the wanted folders at or under dir, which was just created.
+func (w *Watcher) watchAgain(dir string) {
+	w.mu.Lock()
+	gen := w.gen
+	var dirs []string
+	if w.wanted[dir] { // so are all folders above a wanted one
+		for d := range w.wanted {
+			if within(dir, d) {
+				dirs = append(dirs, d)
+			}
+		}
+	}
+	w.mu.Unlock()
+	slices.Sort(dirs) // from the top, as in Watch
+	for _, d := range dirs {
+		w.add(d, gen)
+	}
+}
+
+// add watches one folder, wanted while the root was generation gen's.
+func (w *Watcher) add(dir string, gen int) {
 	if err := w.fsw.Add(dir); err != nil {
 		if errors.Is(err, syscall.ENOSPC) {
 			w.limitOnce.Do(func() {
@@ -139,6 +184,7 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 	switch {
 	case ev.Has(fsnotify.Create):
 		typ = api.EventCreated
+		w.watchAgain(ev.Name)
 	case ev.Has(fsnotify.Remove), ev.Has(fsnotify.Rename):
 		typ = api.EventDeleted // the new name of a rename arrives as Create
 	case ev.Has(fsnotify.Write):

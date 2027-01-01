@@ -106,3 +106,91 @@ func TestWatcherIgnoresFoldersOfAnotherRoot(t *testing.T) {
 		}
 	}
 }
+
+// watched opens root with a watcher and returns the service and a function that waits for an
+// event about path, whatever else comes first.
+func watched(t *testing.T, root string) (*Service, func(typ, path string)) {
+	t.Helper()
+	w, err := NewWatcher(slog.New(slog.DiscardHandler))
+	must(t, err)
+	t.Cleanup(func() { _ = w.Close() })
+	svc := NewService(&memStore{}, w)
+	must(t, svc.Open(root))
+	events, unsubscribe := w.Subscribe()
+	t.Cleanup(unsubscribe)
+	return svc, func(typ, path string) {
+		t.Helper()
+		deadline := time.After(3 * time.Second)
+		for {
+			select {
+			case e := <-events:
+				if e.Type == typ && e.Path == path {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("no %q event for %s", typ, path)
+			}
+		}
+	}
+}
+
+// A file opened without its folder ever being listed (Quick Open) is watched too.
+func TestWatcherWatchesOpenFiles(t *testing.T) {
+	root := newRoot(t)
+	file := filepath.Join(root, "src", "deep", "a.c")
+	must(t, os.MkdirAll(filepath.Dir(file), 0o755))
+	must(t, os.WriteFile(file, []byte("v1"), 0o644))
+	svc, expect := watched(t, root)
+	_, err := svc.Read("src/deep/a.c")
+	must(t, err)
+	must(t, os.WriteFile(file, []byte("v2"), 0o644))
+	expect(api.EventChanged, "src/deep/a.c")
+}
+
+// A folder that's deleted or moved away and comes back is watched again, and those in it.
+func TestWatcherFollowsAFolderThatComesBack(t *testing.T) {
+	for name, tc := range map[string]struct {
+		away, back func(t *testing.T, root string)
+	}{
+		"deleted": {
+			func(t *testing.T, root string) { must(t, os.RemoveAll(filepath.Join(root, "src"))) },
+			func(t *testing.T, root string) { must(t, os.MkdirAll(filepath.Join(root, "src", "deep"), 0o755)) },
+		},
+		"deleted, and back in steps": {
+			func(t *testing.T, root string) { must(t, os.RemoveAll(filepath.Join(root, "src"))) },
+			func(t *testing.T, root string) {
+				must(t, os.Mkdir(filepath.Join(root, "src"), 0o755))
+				time.Sleep(3 * batchWindow)
+				must(t, os.Mkdir(filepath.Join(root, "src", "deep"), 0o755))
+			},
+		},
+		"moved": {
+			func(t *testing.T, root string) {
+				must(t, os.Rename(filepath.Join(root, "src"), filepath.Join(root, "old")))
+			},
+			func(t *testing.T, root string) {
+				must(t, os.Rename(filepath.Join(root, "old"), filepath.Join(root, "src")))
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := newRoot(t)
+			file := filepath.Join(root, "src", "deep", "a.c")
+			must(t, os.MkdirAll(filepath.Dir(file), 0o755))
+			must(t, os.WriteFile(file, []byte("v1"), 0o644))
+			svc, expect := watched(t, root)
+			_, err := svc.Read("src/deep/a.c")
+			must(t, err)
+			for round := range 2 {
+				tc.away(t, root)
+				expect(api.EventDeleted, "src")
+				tc.back(t, root)
+				expect(api.EventCreated, "src")
+				time.Sleep(2 * batchWindow)
+				fresh := "new" + strconv.Itoa(round) + ".c"
+				must(t, os.WriteFile(filepath.Join(root, "src", "deep", fresh), nil, 0o644))
+				expect(api.EventCreated, "src/deep/"+fresh)
+			}
+		})
+	}
+}

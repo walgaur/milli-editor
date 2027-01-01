@@ -90,7 +90,11 @@ type FileContent struct {
 	Version string `json:"version"`
 }
 
-// SaveFileRequest is the body of PUT /fs/file. Empty BaseVersion skips the conflict check.
+// NoFile, as a save's BaseVersion, says there was no file: one that's there is a conflict.
+const NoFile = "none"
+
+// SaveFileRequest is the body of PUT /fs/file. BaseVersion is the version the edits were
+// made on (or NoFile); empty skips the conflict check.
 type SaveFileRequest struct {
 	Path        string `json:"path"`
 	Content     string `json:"content"`

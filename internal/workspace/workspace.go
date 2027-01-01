@@ -350,8 +350,17 @@ func (s *Service) Tree(rel string) (api.TreeResult, error) {
 	return res, err
 }
 
-// Read returns a file's content and version.
-func (s *Service) Read(rel string) (api.FileContent, error) { return s.files().Read(rel) }
+// Read returns a file's content and version, and watches its folder: the file is open in the
+// page, which wants to know when it changes (or comes back, if it isn't there now).
+func (s *Service) Read(rel string) (api.FileContent, error) {
+	files := s.files()
+	if s.watcher != nil {
+		if abs, err := Resolve(files.root, rel); err == nil && abs != files.root {
+			s.watcher.Watch(filepath.Dir(abs)) // first, so no change falls in between
+		}
+	}
+	return files.Read(rel)
+}
 
 // Save writes a file with conflict detection.
 func (s *Service) Save(req api.SaveFileRequest) (api.FileVersion, error) {
@@ -444,22 +453,11 @@ func (s *Service) TestCases(rel string) (api.TestCases, error) {
 	return out, nil
 }
 
-// watchCases watches the folders holding a test case file (hidden in the file tree, so
-// not watched otherwise), as far down as they exist: the page reloads the cases when they
-// change outside Milli, e.g. with a git pull. A folder created later shows up as a change
-// in its parent, which the page answers by reading the cases again (watching it then).
+// watchCases watches the folder of a test case file (hidden in the file tree, so not watched
+// otherwise): the page reloads the cases when they change outside Milli, e.g. with a git pull.
 func (s *Service) watchCases(file string) {
-	if file == "" || s.watcher == nil {
-		return
-	}
-	root := s.Root()
-	dir := root
-	for seg := range strings.SplitSeq(path.Dir(file), "/") {
-		dir = filepath.Join(dir, seg)
-		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-			return
-		}
-		s.watcher.Watch(dir)
+	if file != "" && s.watcher != nil {
+		s.watcher.Watch(filepath.Join(s.Root(), filepath.FromSlash(path.Dir(file))))
 	}
 }
 

@@ -1,8 +1,8 @@
 // Reacts to workspace change events pushed by the server (on the page's event stream).
 import type { FSEvent } from '../api/types';
-import { dirname } from '../util/paths';
-import { getTab, store } from './appState';
-import { checkDiskChange, markDeletedOnDisk } from './tabs';
+import { dirname, isWithin } from '../util/paths';
+import { store } from './appState';
+import { checkDiskChange, checkTabsWithin, markDeletedOnDisk } from './tabs';
 import { casesChangedOnDisk } from './testcases';
 import { refreshDir } from './workspace';
 
@@ -43,10 +43,12 @@ export function handleFSEvent(event: FSEvent): void {
   switch (event.type) {
     case 'created':
       scheduleTreeRefresh(dirname(event.path));
-      if (getTab(event.path)) void checkDiskChange(event.path);
+      // A folder deleted and made again (a git checkout does this) says only this about what's in it.
+      for (const dir of Object.keys(store.get().tree.children)) if (isWithin(dir, event.path)) scheduleTreeRefresh(dir);
+      checkTabsWithin(event.path);
       break;
     case 'changed':
-      if (getTab(event.path)) void checkDiskChange(event.path);
+      checkTabsWithin(event.path);
       break;
     case 'deleted':
       scheduleTreeRefresh(dirname(event.path));

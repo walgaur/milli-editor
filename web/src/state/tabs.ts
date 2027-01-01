@@ -1,6 +1,6 @@
 // Tab lifecycle: open, save, close, and reconciliation with changes on disk.
 import * as api from '../api/client';
-import { ErrorCode, type FileContent } from '../api/types';
+import { ErrorCode, type FileContent, NO_FILE } from '../api/types';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { getTab, showToast, store, type Tab, updateTab } from './appState';
 import {
@@ -119,7 +119,8 @@ async function saveNow(path: string, force: boolean): Promise<boolean> {
     const res = await api.saveFile({
       path,
       content,
-      baseVersion: force || tab.deletedOnDisk ? '' : tab.diskVersion,
+      // A file that was deleted may have come back with something else in it.
+      baseVersion: force ? '' : tab.deletedOnDisk ? NO_FILE : tab.diskVersion || NO_FILE,
     });
     updateTab(path, { saving: false, diskVersion: res.version, deletedOnDisk: false, notice: null });
     markSaved(path, content); // edits made during the save stay unsaved
@@ -127,7 +128,9 @@ async function saveNow(path: string, force: boolean): Promise<boolean> {
   } catch (err) {
     updateTab(path, { saving: false });
     if (api.isApiError(err, ErrorCode.Conflict)) {
-      updateTab(path, { notice: 'conflict' });
+      // Nothing typed here (Run saves a file shown as deleted): just show what's there now.
+      if (getTab(path)?.dirty) updateTab(path, { notice: 'conflict' });
+      else void checkDiskChange(path);
     } else {
       showToast(`Couldn't save ${basename(path)}: ${api.errorMessage(err)}`);
     }
@@ -243,11 +246,11 @@ export function overwriteDisk(path: string): void {
   void saveFile(path, true);
 }
 
-/** Called when a file may have changed on disk (created/changed events). */
 /** The latest disk check of each file: two quick writes mean two reads, and only the last counts. */
 const latestCheck = new Map<string, number>();
 let checks = 0;
 
+/** Called when a file may have changed on disk (created/changed events). */
 export async function checkDiskChange(path: string): Promise<void> {
   const tab = getTab(path);
   if (!tab || tab.status === 'loading') return;
@@ -282,14 +285,20 @@ export async function checkDiskChange(path: string): Promise<void> {
     replaceContent(path, file.content);
     updateTab(path, { diskVersion: file.version, deletedOnDisk: false, notice: null });
   } else {
-    updateTab(path, { notice: 'external' });
+    updateTab(path, { deletedOnDisk: false, notice: 'external' });
   }
+}
+
+/** Checks the tabs at or under `path`, created or changed on disk: a folder that's back brings its files. */
+export function checkTabsWithin(path: string): void {
+  for (const tab of store.get().tabs) if (isWithin(tab.path, path)) void checkDiskChange(tab.path);
 }
 
 /** Marks tabs at or under `path` as deleted on disk (content is kept). */
 export function markDeletedOnDisk(path: string): void {
+  for (const p of latestCheck.keys()) if (isWithin(p, path)) latestCheck.delete(p); // read before it was deleted
   store.update((s) => ({
-    tabs: s.tabs.map((t) => (isWithin(t.path, path) && t.status === 'ready' ? { ...t, deletedOnDisk: true } : t)),
+    tabs: s.tabs.map((t) => (isWithin(t.path, path) && t.status === 'ready' ? { ...t, deletedOnDisk: true, notice: null } : t)),
   }));
 }
 

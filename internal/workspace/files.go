@@ -98,7 +98,8 @@ func (f Files) Read(rel string) (api.FileContent, error) {
 	return api.FileContent{Path: relOf(f.root, abs), Content: string(data), Version: version(data)}, nil
 }
 
-// Save writes content if the file on disk still matches baseVersion ("" skips the check).
+// Save writes content if the file on disk still matches baseVersion (api.NoFile: if there's
+// none; "": whatever is there). Folders missing on the way to it are made.
 func (f Files) Save(rel, content, baseVersion string) (api.FileVersion, error) {
 	abs, err := f.resolveFile(rel)
 	if err != nil {
@@ -107,7 +108,13 @@ func (f Files) Save(rel, content, baseVersion string) (api.FileVersion, error) {
 	if len(content) > MaxFileSize {
 		return api.FileVersion{}, fmt.Errorf("%s: %w", rel, ErrTooLarge)
 	}
-	if baseVersion != "" {
+	switch baseVersion {
+	case "":
+	case api.NoFile:
+		if _, err := os.Stat(abs); err == nil {
+			return api.FileVersion{}, fmt.Errorf("%s exists: %w", rel, ErrConflict)
+		}
+	default:
 		current, err := readLimited(abs)
 		if errors.Is(err, fs.ErrNotExist) {
 			return api.FileVersion{}, fmt.Errorf("%s was deleted: %w", rel, ErrConflict)
@@ -122,6 +129,9 @@ func (f Files) Save(rel, content, baseVersion string) (api.FileVersion, error) {
 	target, err := saveTarget(f.root, abs, rel)
 	if err != nil {
 		return api.FileVersion{}, err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return api.FileVersion{}, mapFSError(err, rel)
 	}
 	data := []byte(content)
 	if err := writeFile(target, data); err != nil {

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"milli/internal/api"
 )
 
 // A save must never leave the folder through a symlink, even one pointing at a file that
@@ -124,4 +126,28 @@ func TestMoveKeepsWhatItSkipped(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(src, "sub")); !os.IsNotExist(err) {
 		t.Fatal("the moved folder is still there")
 	}
+}
+
+// Saving a file that was deleted: refused if one is there again, else it's made, with the
+// folders that went with it.
+func TestSaveWhereThereWasNoFile(t *testing.T) {
+	root := newRoot(t)
+	f := Files{root: root}
+	file := filepath.Join(root, "src", "deep", "a.py")
+	_, err := f.Save("src/deep/a.py", "mine", api.NoFile)
+	must(t, err)
+	if data, err := os.ReadFile(file); err != nil || string(data) != "mine" {
+		t.Fatalf("%q, %v", data, err)
+	}
+	must(t, os.WriteFile(file, []byte("theirs"), 0o644))
+	if _, err := f.Save("src/deep/a.py", "mine", api.NoFile); !errors.Is(err, ErrConflict) {
+		t.Fatalf("got %v, want a conflict", err)
+	}
+	if data, _ := os.ReadFile(file); string(data) != "theirs" {
+		t.Fatalf("overwritten: %q", data)
+	}
+	// "Overwrite": whatever is there.
+	must(t, os.RemoveAll(filepath.Join(root, "src")))
+	_, err = f.Save("src/deep/a.py", "mine", "")
+	must(t, err)
 }

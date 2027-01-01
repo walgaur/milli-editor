@@ -593,9 +593,13 @@ export interface FileContent {
   version: string;
 }
 
+/** As a save's baseVersion: there was no file, so one that's there is a conflict. */
+export const NO_FILE = 'none';
+
 export interface SaveFileRequest {
   path: string;
   content: string;
+  /** The version the edits were made on, or NO_FILE; '' overwrites whatever is there. */
   baseVersion: string;
 }
 
