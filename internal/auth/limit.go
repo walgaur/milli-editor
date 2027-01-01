@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"sync"
 	"time"
 )
@@ -41,7 +42,7 @@ type limiter struct {
 	turnWait time.Duration // checkWait (shorter in tests)
 
 	mu    sync.Mutex
-	wrong map[string]*wrongPasswords // by address
+	wrong map[string]*wrongPasswords // by limitKey
 }
 
 type wrongPasswords struct {
@@ -54,32 +55,62 @@ func newLimiter() *limiter {
 	return &limiter{turns: make(chan struct{}, maxChecks), turnWait: checkWait, wrong: map[string]*wrongPasswords{}}
 }
 
+// limitKey is what ip's wrong passwords count for: the address, or for IPv6 its /64, the
+// block one connection gets (it could use another address of it for every try).
+func limitKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.Unmap()
+	if a.Is4() {
+		return a.String()
+	}
+	return netip.PrefixFrom(a.WithZone(""), 64).Masked().String()
+}
+
 // wait is how long ip must wait before its next try (0: it may try now).
 func (l *limiter) wait(ip string, now time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	w := l.wrong[ip]
+	return l.waitLocked(limitKey(ip), now)
+}
+
+func (l *limiter) waitLocked(key string, now time.Time) time.Duration {
+	w := l.wrong[key]
 	if w == nil {
 		return 0
 	}
 	if now.Sub(w.last) > forgetAfter {
-		delete(l.wrong, ip)
+		delete(l.wrong, key)
 		return 0
 	}
 	return max(w.until.Sub(now), 0)
 }
 
-// failed records a wrong password from ip.
-func (l *limiter) failed(ip string, now time.Time) {
+// try lets ip's password be checked now (0), or says how long it must wait. The password
+// counts as wrong from here on, until succeeded: others sent at the same time then can't
+// slip through before this one is checked.
+func (l *limiter) try(ip string, now time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	w := l.wrong[ip]
+	key := limitKey(ip)
+	if wait := l.waitLocked(key, now); wait > 0 {
+		return wait
+	}
+	l.failedLocked(key, now)
+	return 0
+}
+
+// failedLocked records a wrong password.
+func (l *limiter) failedLocked(key string, now time.Time) {
+	w := l.wrong[key]
 	if w == nil || now.Sub(w.last) > forgetAfter {
 		if len(l.wrong) >= maxRemembered {
 			l.forgetOldLocked(now)
 		}
 		w = &wrongPasswords{}
-		l.wrong[ip] = w
+		l.wrong[key] = w
 	}
 	w.count++
 	w.last = now
@@ -96,15 +127,15 @@ func (l *limiter) failed(ip string, now time.Time) {
 func (l *limiter) succeeded(ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.wrong, ip)
+	delete(l.wrong, limitKey(ip))
 }
 
 // forgetOldLocked drops addresses whose last wrong password is old; when that isn't enough
 // (very many addresses at once), all of them.
 func (l *limiter) forgetOldLocked(now time.Time) {
-	for ip, w := range l.wrong {
+	for key, w := range l.wrong {
 		if now.Sub(w.last) > forgetAfter {
-			delete(l.wrong, ip)
+			delete(l.wrong, key)
 		}
 	}
 	if len(l.wrong) >= maxRemembered {

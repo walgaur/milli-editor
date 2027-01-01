@@ -278,12 +278,15 @@ func (s *Sessions) SignIn(password, ip, cookie string) (SignInResult, error) {
 		if !ok {
 			return SignInResult{}, &TooManyAttemptsError{RetryAfter: checkWait}
 		}
+		// Again: others from this address may have been checked while this one waited.
+		if wait := s.limit.try(ip, s.now()); wait > 0 {
+			release()
+			return SignInResult{}, &TooManyAttemptsError{RetryAfter: wait}
+		}
 		passwordOK = VerifyPassword(login.Password, password)
 		release()
 		if passwordOK {
 			s.limit.succeeded(ip)
-		} else {
-			s.limit.failed(ip, s.now())
 		}
 	}
 
