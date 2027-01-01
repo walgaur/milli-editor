@@ -2,6 +2,7 @@
 // new scratch files, the terminal, Files, Show Changes) and the open folder's files.
 import type { EditorEngineId, Settings } from '../../api/types';
 import { colorThemeName } from '../../engines/themes';
+import { hasPassword } from '../../state/access';
 import { activeRun, activeTab, store } from '../../state/appState';
 import { toggleBoard } from '../../state/board';
 import { installedFonts } from '../../state/fonts';
@@ -11,7 +12,7 @@ import { resizeLayout, toggleExplorer } from '../../state/layout';
 import { runActive, toggleRun } from '../../state/run';
 import { newScratch } from '../../state/scratch';
 import { previewSettings, updateSettings } from '../../state/settings';
-import { AUTO_SAVES, EDITOR_ENGINES, engineName, TERMINAL_THEMES } from '../../state/settingsDefaults';
+import { ACCENT_PRESETS, AUTO_SAVES, EDITOR_ENGINES, engineName, TERMINAL_THEMES } from '../../state/settingsDefaults';
 import { tabSizeChoices } from '../../state/tabSize';
 import { openFile } from '../../state/tabs';
 import { newTab, showOrHideTerminal } from '../../state/terminal';
@@ -41,6 +42,8 @@ export interface Base {
   /** Settings tab it lives in (shown, and searchable). */
   tab: string;
   keywords?: string;
+  /** Left out while it answers false. */
+  when?: () => boolean;
 }
 
 export type Item =
@@ -108,6 +111,18 @@ export const ITEMS: Item[] = [
         checked: s().editor.theme === t,
         apply: () => updateSettings((d) => (d.editor.theme = t)),
         preview: () => previewSettings((d) => (d.editor.theme = t)),
+      })),
+  },
+  {
+    kind: 'choice',
+    ...texts(SETTINGS.accent),
+    value: () => ACCENT_PRESETS.find((p) => p.color === s().editor.accent)?.name ?? s().editor.accent,
+    options: () =>
+      ACCENT_PRESETS.map((p) => ({
+        label: p.name,
+        checked: p.color === s().editor.accent,
+        apply: () => updateSettings((d) => (d.editor.accent = p.color)),
+        preview: () => previewSettings((d) => (d.editor.accent = p.color)),
       })),
   },
   {
@@ -289,6 +304,20 @@ export const ITEMS: Item[] = [
     ...numberOf(SETTINGS.outputLimit),
   },
   toggleOf(SETTINGS.systemUsage),
+  toggleOf(SETTINGS.gitChanges),
+  {
+    kind: 'number',
+    ...texts(SETTINGS.signOutAfter),
+    ...numberOf(SETTINGS.signOutAfter),
+    when: hasPassword, // as in Settings
+  },
+  // Its items are ticks in Settings.
+  {
+    kind: 'action',
+    ...texts(SETTINGS.statusBar),
+    label: `${quickLabel(SETTINGS.statusBar)}…`,
+    run: () => openSettings(SETTINGS.statusBar.tab),
+  },
   ...(
     [
       ['Open Settings', 'appearance', 'preferences all'],

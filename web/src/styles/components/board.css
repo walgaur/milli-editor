@@ -51,6 +51,25 @@
   display: none;
 }
 
+.board-notice {
+  position: absolute;
+  bottom: 76px; /* above Excalidraw's own bar */
+  left: 50%;
+  z-index: 10; /* over Excalidraw's toolbars */
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--raised); /* --warn-soft lets the drawing through */
+  box-shadow: var(--shadow-pop);
+  transform: translateX(-50%);
+}
+
+.board-notice[hidden] {
+  display: none;
+}
+
 .board-empty-hide {
   position: absolute;
   top: 14px;

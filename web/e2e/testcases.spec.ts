@@ -515,3 +515,76 @@ test('a compile error shows when one case is run again', async ({ workspace, lau
   await expect(page.locator('.case-box.compiler')).toContainText('oops');
   await expect(pill(page, 1)).toHaveAttribute('data-verdict', 'pass'); // from before
 });
+
+test('a click on a case or a file counts while the list around it changes', async ({ workspace, launch }) => {
+  workspace.put('fast.py', 'print(input())\n');
+  workspace.put('.milli/tests/fast.py.toml', Array.from({ length: 40 }, (_, i) => `[[case]]\ninput = '${i + 1}'\n`).join('\n'));
+  for (let i = 0; i < 8; i++) workspace.put(`m${i}.txt`, 'x\n');
+  const page = await launch();
+  await openFile(page, 'fast.py');
+  await ioMode(page, 'tests');
+  await expect(page.locator('.case-pill')).toHaveCount(40);
+  /** Pressed as long as a person's click, on something that changes meanwhile. */
+  const press = async (target: import('@playwright/test').Locator): Promise<void> => {
+    let box = await target.boundingBox();
+    for (let i = 0; !box && i < 20; i++) box = await target.boundingBox(); // it was just being drawn again
+    if (!box) throw new Error('not on screen');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(90);
+    await page.mouse.up();
+  };
+
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.case-pill[data-verdict="running"]')).toHaveCount(1);
+  for (const n of [3, 1, 4, 2, 5]) {
+    await press(pill(page, n));
+    await expect(pill(page, n)).toHaveClass(/\bactive\b/, { timeout: 500 });
+  }
+  // The clicks were made during the run, not after it.
+  await expect(page.locator('.case-pill[data-verdict="running"]')).toHaveCount(1);
+  await page.locator('.btn-run').click(); // stops it
+  await expect(page.locator('.case-pill[data-verdict="running"]')).toHaveCount(0);
+
+  // A build making files: the tree changes all the time.
+  let made = 0;
+  const build = setInterval(() => workspace.put(`z-out-${made++}.o`, 'x'), 60);
+  try {
+    for (let i = 0; i < 8; i++) {
+      await press(page.locator(sel.treeRow).filter({ has: page.locator(sel.treeName, { hasText: new RegExp(`^m${i}\\.txt$`) }) }));
+      await expect(page.locator('.tab.active')).toContainText(`m${i}.txt`, { timeout: 1000 });
+    }
+  } finally {
+    clearInterval(build);
+  }
+  // And nothing is left undrawn: the last file made shows.
+  await page.locator('.tree').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(page.locator(sel.treeName, { hasText: 'z-out-9.o' })).toBeVisible();
+});
+
+test('a deleted case can be put back', async ({ workspace, launch }) => {
+  workspace.put('sum.py', 'print(1)\n');
+  workspace.put(casesFile, "[[case]]\ninput = 'one'\n\n[[case]]\ninput = 'two'\n\n[[case]]\ninput = 'three'\n");
+  const page = await launch();
+  await openFile(page, 'sum.py');
+  await ioMode(page, 'tests');
+  await pill(page, 2).click({ button: 'right' });
+  await page.locator('.context-menu').getByText('Delete Case').click();
+  await expect(page.locator('.case-pill')).toHaveCount(2);
+  await expect.poll(() => workspace.read(casesFile)).not.toContain('two');
+  const note = page.locator('.toast', { hasText: 'Case 2 deleted' });
+  await note.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.case-pill')).toHaveCount(3);
+  await expect(pill(page, 2)).toHaveClass(/\bactive\b/);
+  await expect(page.locator(input)).toHaveValue('two');
+  await expect(note).toHaveCount(0);
+  await expect.poll(() => workspace.read(casesFile)).toMatch(/one.*two.*three/s);
+
+  // Left alone, the offer goes by itself.
+  await page.locator('.case-more').click();
+  await page.locator('.context-menu').getByText('Delete Case').click();
+  await expect(note).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(note).toHaveCount(0, { timeout: 12_000 });
+  await expect(page.locator('.case-pill')).toHaveCount(2);
+});

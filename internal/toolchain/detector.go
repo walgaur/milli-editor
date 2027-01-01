@@ -100,13 +100,16 @@ func (f Found) pinned(pin string) (Version, bool) {
 	if err != nil {
 		return Version{}, false
 	}
-	real, err := filepath.EvalSymlinks(program)
-	if err != nil {
-		return Version{}, false
-	}
-	for _, v := range f.Versions {
-		if v.Real == real {
-			return v, true
+	// A virtual environment that isn't listed counts as the Python it was made from.
+	for _, same := range []func(string) (string, error){identity, filepath.EvalSymlinks} {
+		real, err := same(program)
+		if err != nil {
+			return Version{}, false
+		}
+		for _, v := range f.Versions {
+			if v.Real == real {
+				return v, true
+			}
 		}
 	}
 	return Version{}, false

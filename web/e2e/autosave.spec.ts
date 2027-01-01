@@ -65,7 +65,7 @@ test('a read-only file is not saved, and says so once', async ({ api, workspace,
   const page = await launch();
   await openFile(page, 'a.py');
   await editorEnd(page);
-  const notice = page.locator('.notice-bar:not(.case-notice)');
+  const notice = page.locator('.notice-bar:not(.case-notice, .board-notice)');
   for (const text of ['x', 'y']) {
     await page.keyboard.type(text);
     await expect(notice).toContainText("read-only, so your changes aren't saved");
@@ -105,7 +105,7 @@ test('a read-only file saved as it is left says so too', async ({ api, workspace
   await page.locator('.tab', { hasText: 'b.py' }).click();
   await expect(page.locator('.toast')).toContainText('a.py is read-only');
   await page.locator('.tab', { hasText: 'a.py' }).click();
-  await expect(page.locator('.notice-bar:not(.case-notice)')).toContainText('read-only');
+  await expect(page.locator('.notice-bar:not(.case-notice, .board-notice)')).toContainText('read-only');
 });
 
 test('the setting is in Settings → Editor', async ({ api, launch }) => {

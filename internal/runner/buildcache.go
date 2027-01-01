@@ -31,6 +31,10 @@ import (
 // buildsKept is how many builds the cache keeps (the least recently used go first).
 const buildsKept = 30
 
+// buildMax is the largest build kept: a program with a huge initialised array is as big as
+// the array, and every edit would keep another copy. It's compiled again each time instead.
+const buildMax = 32 << 20
+
 // compileLogMax is how much of a compiler's output is kept with a build.
 const compileLogMax = 256 << 10
 
@@ -90,8 +94,11 @@ func (c *buildCache) drop(key string) {
 	_ = os.RemoveAll(filepath.Join(c.dir, key))
 }
 
-// put keeps the build at out, with what its compiler printed.
+// put keeps the build at out (unless it's over buildMax), with what its compiler printed.
 func (c *buildCache) put(key, out string, log []byte) {
+	if treeSize(out) > buildMax {
+		return
+	}
 	if err := os.MkdirAll(c.dir, 0o700); err != nil {
 		return
 	}
@@ -108,8 +115,8 @@ func (c *buildCache) put(key, out string, log []byte) {
 	c.prune()
 }
 
-// prune removes the least recently used builds past buildsKept, and new ones left
-// unfinished (a crash) for over an hour.
+// prune removes the least recently used builds past buildsKept, ones over buildMax (kept by
+// an earlier Milli), and new ones left unfinished (a crash) for over an hour.
 func (c *buildCache) prune() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -133,12 +140,31 @@ func (c *buildCache) prune() {
 			}
 			continue
 		}
+		if treeSize(filepath.Join(c.dir, e.Name(), "program")) > buildMax {
+			_ = os.RemoveAll(filepath.Join(c.dir, e.Name()))
+			continue
+		}
 		builds = append(builds, build{e.Name(), info.ModTime()})
 	}
 	slices.SortFunc(builds, func(a, b build) int { return b.used.Compare(a.used) })
 	for _, b := range builds[min(len(builds), buildsKept):] {
 		_ = os.RemoveAll(filepath.Join(c.dir, b.name))
 	}
+}
+
+// treeSize is how many bytes a file, or the files in a folder, have.
+func treeSize(path string) int64 {
+	var size int64
+	_ = filepath.WalkDir(path, func(_ string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
+			size += info.Size()
+		}
+		return nil
+	})
+	return size
 }
 
 // copyTree copies a file or a folder of files, closed to other users.

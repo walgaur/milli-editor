@@ -10,7 +10,7 @@ import { ErrorCode, MAX_TEST_CASES, type OutputStream, type RunResult, type Test
 import { createEmitter } from '../util/emitter';
 import { isWithin, replacePrefix } from '../util/paths';
 import { overTestLimit } from '../util/size';
-import { showToast } from './appState';
+import { dismissToast, showToast } from './appState';
 import { onFileClosed, onFileDeleted, onFileMoved } from './files';
 import { folderOpening } from './folderOpening';
 import { stdinOf } from './stdin';
@@ -337,19 +337,72 @@ export function addCase(path: string, copyOf?: string): void {
   changed(path);
 }
 
-/** Deletes a case; deleting the only case leaves one empty case. */
+const isEmpty = (c: TestCase): boolean => !c.input && !c.expected && !c.note;
+
+/** The notes that offer to undo a deletion, and whose case each one is. */
+const undoNotes = new Map<number, FileCases>();
+
+/**
+ * Deletes a case; deleting the only case leaves one empty case. A note offers to put it back
+ * (unless it was empty).
+ */
 export function deleteCase(path: string, id: string): void {
   const entry = ready(path);
   if (!entry) return;
-  const i = entry.cases.findIndex((c) => c.id === id);
-  if (i < 0) return;
-  entry.cases.splice(i, 1);
+  const at = entry.cases.findIndex((c) => c.id === id);
+  if (at < 0) return;
+  const [deleted] = entry.cases.splice(at, 1);
+  const outcome = entry.outcomes.get(id);
   entry.outcomes.delete(id);
   entry.tooLarge.delete(id);
-  if (entry.cases.length === 0) entry.cases.push(emptyCase());
-  if (entry.selected === id) entry.selected = entry.cases[Math.min(i, entry.cases.length - 1)].id;
+  const filler = entry.cases.length === 0 ? emptyCase() : null;
+  if (filler) entry.cases.push(filler);
+  if (entry.selected === id) entry.selected = entry.cases[Math.min(at, entry.cases.length - 1)].id;
   scheduleSave(path);
   changed(path);
+  if (isEmpty(deleted)) return;
+  const note = showToast(filler ? 'Case cleared' : `Case ${at + 1} deleted`, 'info', {
+    label: 'Undo',
+    brief: true,
+    run: () => {
+      undoNotes.delete(note);
+      putCaseBack(entry, deleted, at, outcome?.state === 'done' ? outcome : undefined, filler?.id);
+    },
+  });
+  undoNotes.set(note, entry);
+}
+
+/**
+ * Undoes a deletion: the case is back at its place, with its last result, and picked. filler is
+ * the empty case left in place of the only one: it goes again, unless it was filled in.
+ */
+function putCaseBack(entry: FileCases, c: TestCase, at: number, outcome: CaseOutcome | undefined, filler?: string): void {
+  const path = [...files].find(([, e]) => e === entry)?.[0]; // where the file is now: it may have been renamed
+  if (path === undefined || entry.status !== 'ready') {
+    showToast("Couldn't put the case back: the file's test cases can't be read.");
+    return;
+  }
+  const empty = entry.cases.findIndex((x) => x.id === filler && isEmpty(x));
+  if (empty >= 0) entry.outcomes.delete(entry.cases.splice(empty, 1)[0].id);
+  if (entry.cases.length >= MAX_TEST_CASES) {
+    showToast(`Couldn't put the case back: a file can have at most ${MAX_TEST_CASES} test cases.`);
+    return;
+  }
+  entry.cases.splice(at, 0, c);
+  entry.selected = c.id;
+  if (outcome) entry.outcomes.set(c.id, outcome);
+  if (caseOverLimit(c)) entry.tooLarge.add(c.id);
+  scheduleSave(path);
+  changed(path);
+}
+
+/** The cases are gone for good (the file was deleted, or another folder opened): so are their Undos. */
+function dropUndo(gone: (entry: FileCases) => boolean): void {
+  for (const [note, entry] of undoNotes) {
+    if (!gone(entry)) continue;
+    undoNotes.delete(note);
+    dismissToast(note);
+  }
 }
 
 /** Edits a case's input, expected output or note (saved shortly after). */
@@ -482,6 +535,8 @@ function forgetCases(path: string): void {
     if (!isWithin(p, path)) continue;
     clearTimeout(pendingSaves.get(p));
     pendingSaves.delete(p);
+    const entry = files.get(p);
+    dropUndo((e) => e === entry);
     files.delete(p);
     changed(p);
   }
@@ -505,6 +560,7 @@ onFileDeleted(forgetCases);
 /** Forgets everything (another folder was opened). */
 export function resetCases(): void {
   for (const t of pendingSaves.values()) clearTimeout(t);
+  dropUndo(() => true);
   pendingSaves.clear();
   reloadAfterSave.clear();
   files.clear();

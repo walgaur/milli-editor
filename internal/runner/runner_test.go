@@ -590,6 +590,47 @@ func TestBuildCacheKeepsTheLast(t *testing.T) {
 	}
 }
 
+// A build over buildMax isn't kept (a program with a huge initialised array is as big as the
+// array), and one kept by an earlier Milli goes with the next build.
+func TestBuildCacheSkipsHugeBuilds(t *testing.T) {
+	dir := t.TempDir()
+	c := &buildCache{dir: dir}
+	huge := func(path string) {
+		t.Helper()
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := f.Truncate(buildMax + 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := filepath.Join(dir, "old")
+	if err := os.Mkdir(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	huge(filepath.Join(old, "program"))
+
+	out := filepath.Join(t.TempDir(), "program")
+	huge(out)
+	c.put("huge", out, nil)
+	if _, err := os.Stat(filepath.Join(dir, "huge")); !os.IsNotExist(err) {
+		t.Error("a huge build was kept")
+	}
+	small := filepath.Join(t.TempDir(), "program")
+	if err := os.WriteFile(small, []byte("x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c.put("small", small, nil)
+	if _, err := os.Stat(filepath.Join(dir, "small")); err != nil {
+		t.Error("the small build wasn't kept")
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Error("the huge build kept before is still there")
+	}
+}
+
 // A program's environment is the same whatever Milli was started from: no forced colour, a
 // TERM that says its output isn't a terminal, none of systemd's or Milli's variables, and
 // a UTF-8 locale when there's none.

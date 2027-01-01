@@ -25,12 +25,16 @@ export interface Span {
 
 /** The lines a judge compares: "\r" dropped, trailing blanks per line and at the end removed. */
 export function normalizedLines(text: string): string[] {
-  const lines = text
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((l) => l.replace(/[ \t]+$/, ''));
+  const lines = text.replace(/\r\n?/g, '\n').split('\n').map(withoutTrailingBlanks);
   while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
   return lines;
+}
+
+/** A line without the spaces and tabs at its end (a pattern gets very slow on long runs of spaces elsewhere in it). */
+function withoutTrailingBlanks(line: string): string {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end--;
+  return line.slice(0, end);
 }
 
 export function compareOutput(actual: string, expected: string): Comparison {

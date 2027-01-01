@@ -23,7 +23,8 @@ type Version struct {
 	// the settings names: clang++ is a link to clang, and behaves as C++ only when run as
 	// clang++, so the link is kept.
 	Path string
-	// Real is Path with symlinks resolved: the same program reached two ways is listed once.
+	// Real is Path with symlinks resolved: the same program reached two ways is listed once
+	// (an added virtual environment's python stays its own: identity).
 	Real    string
 	Family  string // "GCC", "Clang", "PyPy"; "" for the language's own interpreter
 	Number  string // "3.14.0", "25.0.1", "26-ea"

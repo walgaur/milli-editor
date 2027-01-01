@@ -21,7 +21,25 @@ export function mountBoard(app: HTMLElement): void {
     [icon('folder', 16), h('span', { text: 'Open a folder' })],
   );
   const empty = h('div', { class: 'board-empty' }, [hideBtn, h('div', { class: 'board-empty-icon' }, [icon('board', 24)]), openFolder]);
-  const board = h('section', { class: 'board', attrs: { 'aria-label': 'Board' } }, [canvas, empty]);
+  // The file changed outside Milli under a drawing that isn't saved: which one stays. Over the
+  // board, so the drawing doesn't move (under a pen, say) when it comes.
+  const pick = (label: string, choose: (v: BoardView) => Promise<void>, primary = false): HTMLButtonElement =>
+    h('button', {
+      class: `btn btn-small${primary ? ' btn-primary' : ''}`,
+      text: label,
+      attrs: { type: 'button' },
+      on: { click: () => view && void choose(view).then(focus) },
+    });
+  const notice = h('div', { class: 'notice-bar board-notice', attrs: { role: 'status' } }, [
+    icon('warning', 14),
+    h('span', {
+      class: 'notice-text',
+      text: "The board changed on disk (a git pull, or an edit outside Milli). Your drawing isn't saved yet.",
+    }),
+    h('div', { class: 'notice-actions' }, [pick('Keep Mine', (v) => v.keepMine(), true), pick('Load from Disk', (v) => v.loadFromDisk())]),
+  ]);
+  notice.hidden = true;
+  const board = h('section', { class: 'board', attrs: { 'aria-label': 'Board' } }, [canvas, empty, notice]);
   const layer = h('div', { class: 'board-layer' }, [board]);
   app.append(layer);
   setBoardRoot(board);
@@ -44,6 +62,7 @@ export function mountBoard(app: HTMLElement): void {
   // ---------------------------------------------------------------- the view
 
   let view: BoardView | null = null;
+  let conflict = false;
   let loading: Promise<BoardView | null> | null = null;
 
   function loadView(): Promise<BoardView | null> {
@@ -52,6 +71,12 @@ export function mountBoard(app: HTMLElement): void {
         view = m.createBoardView(canvas, {
           defaultTheme: () => (store.get().settings.editor.theme === 'dark' ? 'dark' : 'light'),
           hide,
+          onConflict: (on) => {
+            conflict = on;
+            place();
+            if (on && !boardStore.get().layout.open)
+              showToast("The board's last change isn't saved: its file changed on disk. Open the board to pick which one stays.");
+          },
         });
         setBoardSaver(view);
         return view;
@@ -98,6 +123,7 @@ export function mountBoard(app: HTMLElement): void {
     layer.classList.toggle('open', boardStore.get().layout.open);
     canvas.hidden = !folder;
     empty.hidden = folder;
+    notice.hidden = !conflict || !folder;
   }
 
   boardStore.select(

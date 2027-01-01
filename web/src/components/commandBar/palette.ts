@@ -247,7 +247,7 @@ function showPalette(only: 'all' | 'settings'): void {
             ? findFiles(q, limit).map((f) => ({ item: fileItem(f.path), m: { score: f.score, ranges: f.ranges } }))
             : items
                 .map((item) => ({ item, m: match(item.label, `${item.keywords ?? ''} ${item.tab}`, q) }))
-                .filter((x) => x.m.score >= 0)
+                .filter((x) => x.m.score >= 0 && (x.item.when?.() ?? true))
                 .sort((a, b) => b.m.score - a.m.score) // stable: list order within a score
                 .slice(0, limit);
         if (scored.length === 0) continue;

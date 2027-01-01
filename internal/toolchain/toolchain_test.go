@@ -118,6 +118,49 @@ func TestAddedPathsReplaceFoundAndReportProblems(t *testing.T) {
 	}
 }
 
+// Virtual environments made from the same Python link to the same program, but each has its
+// own packages: every one added is listed, and a pin runs the one it names.
+func TestVirtualEnvironmentsOfOnePython(t *testing.T) {
+	bin, home := isolate(t)
+	base := fake(t, bin, "python3.12", "Python 3.12.4")
+	venv := func(name string) string {
+		t.Helper()
+		dir := filepath.Join(home, name)
+		if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "pyvenv.cfg"), []byte("home = "+bin+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for link, target := range map[string]string{"python": base, "python3": "python"} {
+			if err := os.Symlink(target, filepath.Join(dir, "bin", link)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return filepath.Join(dir, "bin", "python")
+	}
+	one, two := venv("one"), venv("two")
+	d := NewDetector(time.Minute)
+	// The second one is added twice, by two names of its one program.
+	ls := api.LanguageSettings{Paths: []string{one, two, two + "3", base}}
+	var paths []string
+	for _, v := range d.Find(context.Background(), pyDef, ls.Paths, nil).Versions {
+		paths = append(paths, v.Path)
+	}
+	slices.Sort(paths)
+	want := []string{base, one, two}
+	slices.Sort(want)
+	if !slices.Equal(paths, want) {
+		t.Fatalf("listed %q, want %q", paths, want)
+	}
+	for pin, want := range map[string]string{one: one, two: two, two + "3": two, base: base, "python3.12": base} {
+		ls.Program = pin
+		if st := d.Resolve(context.Background(), pyDef, ls); !st.Pinned || st.Program != want {
+			t.Errorf("pinned %s: runs %s (pinned %v), want %s", pin, st.Program, st.Pinned, want)
+		}
+	}
+}
+
 func TestResolvePinAndFallback(t *testing.T) {
 	bin, _ := isolate(t)
 	fake(t, bin, "python3.13", "Python 3.13.1")

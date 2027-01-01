@@ -89,6 +89,13 @@ export function mountExplorer(parent: HTMLElement): void {
   let focusedPath: string | null = null;
   /** The frame a scroll asked to draw in. */
   let painting = 0;
+  /**
+   * The mouse button is down on a row. A row replaced meanwhile gets no click, so they all stay
+   * as they are until it's up again (and the click was sent).
+   */
+  let pressed = false;
+  /** Something changed meanwhile. */
+  let waiting = false;
 
   function targetDir(): string {
     return selectedDir;
@@ -163,8 +170,26 @@ export function mountExplorer(parent: HTMLElement): void {
     },
   );
 
+  function release(): void {
+    pressed = false;
+    if (waiting) render();
+  }
+  tree.addEventListener('pointerdown', (e) => {
+    pressed = e.target instanceof Element && e.target.closest('.tree-row') !== null; // not the scrollbar
+  });
+  for (const up of ['pointerup', 'pointercancel'] as const) {
+    window.addEventListener(up, () => {
+      if (pressed) setTimeout(release); // the click comes right after the button is up
+    });
+  }
+
   /** Works out the rows again (the tree changed), and draws the ones on screen. */
   function render(): void {
+    if (pressed) {
+      waiting = true;
+      return;
+    }
+    waiting = false;
     const { tree: state, workspace } = store.get();
     items = [];
     if (workspace) {
@@ -194,6 +219,10 @@ export function mountExplorer(parent: HTMLElement): void {
 
   /** Draws the rows on screen (and OVERSCAN around them), where they belong in the list. */
   function paint(): void {
+    if (pressed) {
+      waiting = true;
+      return;
+    }
     if (listBody.parentNode !== tree) return;
     const hadFocus = document.activeElement === input;
     const focusedRow = tree.contains(document.activeElement) && document.activeElement !== input;
@@ -219,6 +248,7 @@ export function mountExplorer(parent: HTMLElement): void {
   }
 
   tree.addEventListener('scroll', () => {
+    if (pressed) release(); // the row pressed moved away: the rows that came need drawing
     cancelAnimationFrame(painting);
     painting = requestAnimationFrame(paint);
   });

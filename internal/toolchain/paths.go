@@ -54,3 +54,25 @@ func expandPath(path string) (string, error) {
 	}
 	return path, nil
 }
+
+// identity is the file that tells a program the user named apart from others: the one its
+// links lead to. A virtual environment's python links to the Python it was made from, but
+// runs with the environment's packages, so there it's the environment's own bin/python
+// (which python3 and python3.13 beside it are too).
+func identity(program string) (string, error) {
+	real, err := filepath.EvalSymlinks(program)
+	if err != nil {
+		return "", err
+	}
+	bin, err := filepath.EvalSymlinks(filepath.Dir(program))
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(bin), "pyvenv.cfg")); err == nil {
+		own := filepath.Join(bin, "python")
+		if base, err := filepath.EvalSymlinks(own); err == nil && base == real {
+			return own, nil
+		}
+	}
+	return real, nil
+}

@@ -363,10 +363,13 @@ export function createCasesView(): CasesView {
 
   let pillsKey = '';
   let scrolledTo = '';
+  /** The pills shown, by case id. A case keeps its button: one replaced while it's pressed gets no click. */
+  const pillOf = new Map<string, HTMLButtonElement>();
+  let pillsPath: string | null = null;
   function renderPills(): void {
     const e = entry();
     const run = runOf(path);
-    // Rebuild only when something shown changed (keeps hover, focus and open menus intact).
+    // Drawn again only when something shown changed.
     const key =
       e?.status === 'ready'
         ? [
@@ -389,7 +392,13 @@ export function createCasesView(): CasesView {
 
   function drawPills(e: FileCases | undefined): void {
     const focused = pills.contains(document.activeElement);
-    pills.replaceChildren();
+    const ids = new Set(e?.status === 'ready' && pillsPath === path ? e.cases.map((c) => c.id) : []);
+    for (const [id, pill] of pillOf) {
+      if (ids.has(id)) continue;
+      pill.remove();
+      pillOf.delete(id);
+    }
+    pillsPath = path;
     addBtn.disabled = e?.status !== 'ready' || e.cases.length >= MAX_TEST_CASES;
     addBtn.title = e && e.cases.length >= MAX_TEST_CASES ? `At most ${MAX_TEST_CASES} cases per file` : 'Add a test case';
     if (e?.status !== 'ready') {
@@ -403,27 +412,21 @@ export function createCasesView(): CasesView {
       const active = c.id === e.selected;
       const r = o?.result;
       const peak = r ? formatPeak(r) : null;
-      const pill = h(
-        'button',
-        {
-          class: `case-pill${active ? ' active' : ''}`,
-          title: `Case ${i + 1}: ${v.label}${r?.runTimeMs != null ? ` · ${formatMs(r.runTimeMs)}` : ''}${peak ? ` · ${peak}` : ''}${c.note ? `\n${c.note}` : ''}`,
-          dataset: { verdict: v.kind, case: c.id },
-          attrs: { type: 'button', role: 'tab', 'aria-selected': String(active), tabindex: active ? '0' : '-1' },
-          on: {
-            click: () => path && selectCase(path, c.id),
-            contextmenu: (ev) => {
-              ev.preventDefault();
-              if (path) selectCase(path, c.id);
-              showMenu(caseMenu(c.id), ev.clientX, ev.clientY);
-            },
-          },
-        },
-        [caseMark(v.kind) ?? h('span', { class: 'case-dot', attrs: { 'aria-hidden': 'true' } }), h('span', { text: String(i + 1) })],
-      );
-      pills.append(pill);
+      const pill = pillOf.get(c.id) ?? newPill(c.id);
+      pill.className = `case-pill${active ? ' active' : ''}`;
+      pill.title = `Case ${i + 1}: ${v.label}${r?.runTimeMs != null ? ` · ${formatMs(r.runTimeMs)}` : ''}${peak ? ` · ${peak}` : ''}${c.note ? `\n${c.note}` : ''}`;
+      if (pill.dataset.verdict !== v.kind || pill.textContent !== String(i + 1)) {
+        pill.dataset.verdict = v.kind;
+        pill.replaceChildren(
+          caseMark(v.kind) ?? h('span', { class: 'case-dot', attrs: { 'aria-hidden': 'true' } }),
+          h('span', { text: String(i + 1) }),
+        );
+      }
+      pill.setAttribute('aria-selected', String(active));
+      pill.tabIndex = active ? 0 : -1;
+      if (pills.children[i] !== pill) pills.insertBefore(pill, pills.children[i] ?? null);
       if (active) {
-        if (focused) queueMicrotask(() => pill.focus({ preventScroll: true }));
+        if (focused && document.activeElement !== pill) queueMicrotask(() => pill.focus({ preventScroll: true }));
         if (scrolledTo !== `${path}|${c.id}`) {
           scrolledTo = `${path}|${c.id}`;
           // Scroll only the row of pills (scrollIntoView could scroll other containers too).
@@ -436,6 +439,23 @@ export function createCasesView(): CasesView {
     countText.className = `case-count ${tone}`;
     summary.title = summaryDetail(e);
     queueMicrotask(fitPills);
+  }
+
+  function newPill(id: string): HTMLButtonElement {
+    const pill = h('button', {
+      dataset: { case: id },
+      attrs: { type: 'button', role: 'tab' },
+      on: {
+        click: () => path && selectCase(path, id),
+        contextmenu: (ev) => {
+          ev.preventDefault();
+          if (path) selectCase(path, id);
+          showMenu(caseMenu(id), ev.clientX, ev.clientY);
+        },
+      },
+    });
+    pillOf.set(id, pill);
+    return pill;
   }
 
   /** The count after the pills: "2 / 3" passed, a run's progress, or a compile failure. */

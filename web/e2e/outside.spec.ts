@@ -11,7 +11,7 @@ test('an open file follows the disk: from Quick Open, and after its folder was d
   ws.put('src/deep/a.py', 'print("one")\n');
   const page = await launch();
   const editor = page.locator('.editor-host');
-  const notice = page.locator('.notice-text');
+  const notice = page.locator('.editor-area .notice-text');
   const output = page.locator('.iopanel');
 
   await test.step('opened with Quick Open, its folder never shown in Files', async () => {
@@ -63,10 +63,10 @@ test('an open file follows the disk: from Quick Open, and after its folder was d
   });
 
   await test.step('"Save to recreate it" works when the folder is gone too', async () => {
-    await page.locator('.notice-actions button', { hasText: 'Load from disk' }).click();
+    await page.locator('.editor-area .notice-actions button', { hasText: 'Load from disk' }).click();
     fs.rmSync(path.join(ws.dir, 'src'), { recursive: true });
     await expect(notice).toContainText('deleted on disk');
-    await page.locator('.notice-actions button', { hasText: 'Save' }).click();
+    await page.locator('.editor-area .notice-actions button', { hasText: 'Save' }).click();
     await expect.poll(() => fs.existsSync(path.join(ws.dir, 'src/deep/a.py'))).toBe(true);
     await expect(notice).toBeHidden();
   });

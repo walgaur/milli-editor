@@ -1,7 +1,7 @@
 // Notes at the bottom right (errors from background actions, notices), stacked: a new one
 // goes under the others, none replaces another. A notice goes after a few seconds, an
 // error after a few more; hovering one holds it, a click takes it away. One with a button
-// ("Reload") stays until it's used or dismissed.
+// ("Reload") stays until it's used or dismissed; with "Undo", as long as an error.
 import { dismissToast, store, type Toast } from '../state/appState';
 import { h } from '../util/dom';
 
@@ -61,7 +61,8 @@ function note(toast: Toast): { el: HTMLElement; stop: () => void } {
   const stop = (): void => clearTimeout(timer);
   const start = (): void => {
     stop();
-    if (!action) timer = setTimeout(() => dismissToast(toast.id), toast.kind === 'error' ? ERROR_MS : NOTICE_MS);
+    if (action && !action.brief) return;
+    timer = setTimeout(() => dismissToast(toast.id), toast.kind === 'error' || action ? ERROR_MS : NOTICE_MS);
   };
   el.addEventListener('mouseenter', stop); // held while read
   el.addEventListener('mouseleave', start);

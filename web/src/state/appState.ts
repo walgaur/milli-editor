@@ -105,13 +105,18 @@ export interface Toast {
   id: number;
   message: string;
   kind: 'info' | 'error';
-  /** A button in it; a toast with one stays until it's used or dismissed. */
+  /** A button in it; a toast with one stays until it's used or dismissed (unless it's brief). */
   action?: ToastAction;
 }
 
 export interface ToastAction {
   label: string;
   run(): void;
+  /**
+   * The button matters only for a moment (Undo): the toast goes by itself, and one that says
+   * the same doesn't replace it (each undoes its own).
+   */
+  brief?: boolean;
 }
 
 export interface AppState {
@@ -255,13 +260,14 @@ const MAX_TOASTS = 4;
 
 /**
  * Shows a note at the bottom right, under the ones already there (none is replaced). The
- * same note again only starts over (as a new one, at the bottom). Past MAX_TOASTS, the
+ * same note again only starts over (as a new one, at the bottom), except ones with a brief
+ * button. Past MAX_TOASTS, the
  * oldest without a button goes. Returns its id (dismissToast).
  */
 export function showToast(message: string, kind: Toast['kind'] = 'error', action?: ToastAction): number {
   const id = ++toastSeq;
   store.update((s) => {
-    const toasts = s.toasts.filter((t) => t.message !== message || t.kind !== kind);
+    const toasts = s.toasts.filter((t) => t.message !== message || t.kind !== kind || t.action?.brief);
     toasts.push({ id, message, kind, ...(action ? { action } : {}) });
     while (toasts.length > MAX_TOASTS) {
       const i = toasts.findIndex((t) => !t.action);

@@ -74,6 +74,40 @@ test('shortcut labels follow the bindings', async ({ api, launch }) => {
   await expect(page.locator('.btn-run .run-key')).toHaveText('Ctrl ↵');
 });
 
+// Every setting is (settings/catalog.test.ts); these were left out once.
+test('Ctrl+K finds the accent colour, git changes and the status bar’s items', async ({ app: page, api }) => {
+  const editor = async () => (await api.call<Settings>('GET', '/api/v1/settings')).editor;
+  const input = page.getByRole('combobox', { name: 'Search files, actions and settings' });
+  const first = page.locator('.qs-row .qs-label').first();
+  const accent = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--accent'));
+  const before = await accent();
+  await page.keyboard.press('Control+KeyK');
+  await input.fill('accent');
+  await expect(first).toHaveText('Accent colour');
+  await page.keyboard.press('Enter');
+  // Shown live, saved once picked.
+  await input.fill('teal');
+  await expect.poll(accent).not.toBe(before);
+  expect((await editor()).accent).toBe(before);
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await editor()).accent).toBe('#3fb8af');
+
+  const git = (await editor()).gitChanges;
+  await page.keyboard.press('Control+KeyK');
+  await input.fill('git changes');
+  await expect(first).toHaveText('Git changes');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await editor()).gitChanges).toBe(!git);
+
+  // Without a password there's nothing to sign out of.
+  await page.keyboard.press('Control+KeyK');
+  await input.fill('sign out after');
+  await expect(page.locator('.qs-row', { hasText: 'Sign out after' })).toHaveCount(0);
+  await input.fill('status bar');
+  await page.locator('.qs-row', { hasText: 'Status bar…' }).click();
+  await expect(page.locator('.status-choices')).toBeVisible();
+});
+
 // Every terminal setting is found from the command bar, like the others.
 test('Ctrl+K finds the terminal settings', async ({ app: page, api }) => {
   const input = page.getByRole('combobox', { name: 'Search files, actions and settings' });

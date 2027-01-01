@@ -40,7 +40,7 @@ test('a file changed on disk while it is edited is never saved over without aski
   await page.keyboard.press('End');
   await page.keyboard.type('2'); // n = 12, not saved
   ws.put('c.py', 'n = 3\n'); // changed elsewhere meanwhile
-  const notice = page.locator('.notice-bar:not(.case-notice)');
+  const notice = page.locator('.notice-bar:not(.case-notice, .board-notice)');
   await expect(notice).toHaveAttribute('data-kind', 'external');
 
   // Saving anyway is refused and asked about; the disk keeps the other change.

@@ -9,6 +9,13 @@ describe('normalizedLines', () => {
   it('keeps leading spaces and empty lines in the middle', () => {
     expect(normalizedLines('  a\n\nb')).toEqual(['  a', '', 'b']);
   });
+
+  it('takes no longer for very long runs of spaces inside a line', () => {
+    const wide = `${' '.repeat(200_000)}x`; // about 25 s when each space was tried in turn
+    const from = performance.now();
+    expect(normalizedLines(`${wide} \t\n`)).toEqual([wide]);
+    expect(performance.now() - from).toBeLessThan(1000);
+  });
 });
 
 describe('compareOutput', () => {

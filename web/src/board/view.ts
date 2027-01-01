@@ -44,6 +44,11 @@ export interface BoardViewOptions {
   /** Excalidraw's theme for a board that has none yet: Milli's Light or Dark. */
   defaultTheme(): 'light' | 'dark';
   hide(): void;
+  /**
+   * The file changed outside Milli while there's a drawing that isn't saved: the person picks
+   * which one stays (keepMine or loadFromDisk). Called again, with false, once they did.
+   */
+  onConflict(conflict: boolean): void;
 }
 
 export interface BoardView {
@@ -51,8 +56,12 @@ export interface BoardView {
   load(): Promise<void>;
   /** Saves now what isn't saved yet. */
   flush(): Promise<void>;
-  /** Whether the last save failed, and the drawing isn't saved since. */
+  /** Whether the last save failed or was refused, and the drawing isn't saved since. */
   heldUp(): boolean;
+  /** After onConflict: saves the drawing shown over what changed on disk. */
+  keepMine(): Promise<void>;
+  /** After onConflict: drops what isn't saved and shows the file as it is on disk. */
+  loadFromDisk(): Promise<void>;
   /** Measures where it is again (after it moved: slid in). */
   remeasure(): void;
   focus(): void;
@@ -96,6 +105,10 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
   /** The drawing as it is now, if it isn't saved yet. */
   let latest: Latest | null = null;
   let failed = false;
+  /** What was last sent to be saved: it's on disk even if only the answer got lost. */
+  let sent = '';
+  /** The file changed outside Milli under an unsaved drawing: nothing is saved until the person picks. */
+  let conflict = false;
   /** A drawing the server found too large: sent again only once it changed. */
   let tooLarge: string | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -111,9 +124,16 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
     timer = setTimeout(() => void save(), SAVE_DELAY);
   }
 
+  function setConflict(on: boolean): void {
+    if (conflict === on) return;
+    conflict = on;
+    opts.onConflict(on);
+  }
+
   function save(): Promise<void> {
     clearTimeout(timer);
     saving = saving.then(async () => {
+      if (conflict) return;
       const now = latest;
       latest = null;
       if (!now || unreadable || !disk.folder) return;
@@ -128,24 +148,19 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
       }
       failed = false;
       if (content === disk.content) return;
+      const sentBefore = sent;
       try {
+        sent = content;
         const res = await api.saveBoard({ content, baseVersion: disk.version, folder: disk.folder });
         disk = { ...disk, content, version: res.version };
       } catch (err) {
+        latest ??= now; // kept, and sent again with the next change, or once Milli answers again
+        failed = true;
+        // Changed outside Milli (a git pull), or another folder was opened meanwhile.
         if (api.isApiError(err, 'conflict')) {
-          // Changed outside Milli (a git pull), or another folder was opened meanwhile:
-          // what's on disk now is shown.
-          const folder = disk.folder;
-          disk = { content: '', version: '', folder: '' };
+          sent = sentBefore; // refused: this one isn't on disk, but the one before may be
           await read();
-          showToast(
-            disk.folder === folder
-              ? `The board changed outside Milli; it now shows ${FILE} as it is on disk.`
-              : "The board's last change wasn't saved: another folder was opened.",
-          );
         } else {
-          latest ??= now; // kept, and sent again with the next change, or once Milli answers again
-          failed = true;
           if (api.isApiError(err) && err.status === 413) tooLarge = content;
           showToast(`Couldn't save the board: ${api.errorMessage(err)}`);
         }
@@ -160,7 +175,8 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
     await read();
   }
 
-  async function read(): Promise<void> {
+  /** Reads the board and shows it; a drawing that isn't saved is never replaced, unless forced. */
+  async function read(force = false): Promise<void> {
     let board: Awaited<ReturnType<typeof api.getBoard>>;
     try {
       board = await api.getBoard();
@@ -168,7 +184,21 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
       showToast(`Couldn't read the board: ${api.errorMessage(err)}`);
       return;
     }
-    if (excalidraw && board.folder === disk.folder && board.version === disk.version) return;
+    const sameFolder = board.folder === disk.folder;
+    if (!force && excalidraw && sameFolder && board.version === disk.version) return;
+    if (!force && latest && sameFolder) {
+      if (board.content !== sent) {
+        setConflict(true);
+        return;
+      }
+      // Our own save: it arrived, and only the answer got lost. What was drawn since goes on top.
+      disk = { content: board.content, version: board.version, folder: board.folder };
+      setConflict(false);
+      clearTimeout(timer);
+      timer = setTimeout(() => void save());
+      return;
+    }
+    if (latest && !sameFolder) showToast("The board's last change wasn't saved: another folder was opened.");
     let data: ExcalidrawInitialDataState = {};
     unreadable = false;
     if (board.content !== '') {
@@ -181,9 +211,9 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
     } else {
       data = { appState: { theme: opts.defaultTheme() } };
     }
-    if (failed) showToast(`The board's last change wasn't saved: ${FILE} changed meanwhile.`);
-    latest = null; // it was made on another version than the one shown now
+    latest = null; // dropped, or another folder's
     failed = false;
+    setConflict(false);
     disk = { content: board.content, version: board.version, folder: board.folder };
     scene = { ...data, scrollToContent: true };
     const look = scene.appState ?? {};
@@ -191,6 +221,19 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
     lastPrint = '';
     generation++;
     render();
+  }
+
+  async function keepMine(): Promise<void> {
+    let board: Awaited<ReturnType<typeof api.getBoard>>;
+    try {
+      board = await api.getBoard();
+    } catch (err) {
+      showToast(`Couldn't save the board: ${api.errorMessage(err)}`);
+      return;
+    }
+    if (board.folder === disk.folder) disk = { content: board.content, version: board.version, folder: board.folder };
+    setConflict(false);
+    await save(); // in another folder by now: refused, and that one's board is shown
   }
 
   /** Focuses Excalidraw (its keys work then), once React has drawn it: a few frames at most. */
@@ -247,7 +290,9 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
   return {
     load,
     flush: save,
-    heldUp: () => failed,
+    heldUp: () => failed || conflict,
+    keepMine,
+    loadFromDisk: () => read(true),
     remeasure: () => excalidraw?.refresh(),
     focus,
   };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIELDS } from '../../state/settingsRules.gen';
-import { SETTINGS, type SettingDef } from './catalog';
+import { ITEMS } from '../commandBar/items';
+import { quickLabel, SETTINGS, type SettingDef } from './catalog';
 import { resetText } from './reset';
 
 const defs = Object.values(SETTINGS as Record<string, SettingDef>);
@@ -11,6 +12,20 @@ describe('the settings catalog', () => {
       const entries = defs.filter((d) => 'setting' in d && d.setting === path);
       expect([path, entries.length]).toEqual([path, 1]);
     }
+  });
+
+  it('has every setting in the command bar', () => {
+    const offered = ITEMS.map((i) => i.label);
+    const elsewhere = [
+      quickLabel(SETTINGS.languages), // "Open Settings: Languages"
+      quickLabel(SETTINGS.shortcuts), // "Open Settings: Keyboard shortcuts"
+      quickLabel(SETTINGS.shell), // among the actions
+    ];
+    const missing = defs
+      .filter((d) => d.kind !== 'other' || d.setting)
+      .map(quickLabel)
+      .filter((label) => !offered.includes(label) && !offered.includes(`${label}…`) && !elsewhere.includes(label));
+    expect(missing).toEqual([]);
   });
 
   it('takes ranges from the server’s rules', () => {

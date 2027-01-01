@@ -215,3 +215,65 @@ test('pasted text that looks like Mermaid is pasted as text (its import is left 
   await page.keyboard.press('Control+V');
   await expect.poll(() => (scene(ws.dir)?.elements ?? []).map((e) => (e as { text?: string }).text)).toEqual(['graph TD', 'A --> B']); // a text per line, as Excalidraw does
 });
+
+test('a drawing whose file changed outside Milli stays until the person picks', async ({ api, workspace: ws, launch }) => {
+  test.setTimeout(90_000);
+  await setBoard(api, false);
+  const page = await launch();
+  await boardBtn(page).click();
+  await scribble(page);
+  await expect.poll(() => drawn(ws.dir)).toEqual(['freedraw']);
+  const pulled = (n: number): void => {
+    const s = scene(ws.dir);
+    if (!s) throw new Error('no board');
+    const one = s.elements[0] as { id?: string };
+    ws.put(FILE, JSON.stringify({ ...s, elements: Array.from({ length: n }, (_, i) => ({ ...one, id: `pulled-${n}-${i}` })) }, null, 2));
+  };
+  const notice = page.locator('.board-notice');
+  await expect(notice).toBeHidden();
+
+  // Mine: what was drawn (on top of the one shape) replaces what came.
+  pulled(3);
+  await scribble(page, 90);
+  await expect(notice).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(drawn(ws.dir)).toHaveLength(3); // nothing saved over it yet
+  await boardBtn(page).click(); // hidden and shown again, it still asks
+  await expect(layer(page)).not.toHaveClass(/\bopen\b/);
+  await boardBtn(page).click();
+  await expect(notice).toBeVisible();
+  await scribble(page, -90); // and drawing goes on meanwhile
+  await notice.getByRole('button', { name: 'Keep Mine' }).click();
+  await expect(notice).toBeHidden();
+  await expect.poll(() => drawn(ws.dir)).toEqual(['freedraw', 'freedraw', 'freedraw']);
+  expect(JSON.stringify(scene(ws.dir))).not.toContain('pulled-');
+  await scribble(page, 140); // saved as before
+  await expect.poll(() => drawn(ws.dir)).toHaveLength(4);
+
+  // The one on disk: what was drawn since goes, and the next change is saved on top of it.
+  pulled(2);
+  await scribble(page, 60);
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Load from Disk' }).click();
+  await expect(notice).toBeHidden();
+  await page.waitForTimeout(1000);
+  expect(drawn(ws.dir)).toHaveLength(2);
+  await scribble(page, 30);
+  await expect.poll(() => drawn(ws.dir)).toHaveLength(3);
+  expect(JSON.stringify(scene(ws.dir))).toContain('pulled-2-0');
+
+  // A save that arrived, but whose answer got lost (a bad connection), isn't a change from outside.
+  let lost = 0;
+  await page.route('**/api/v1/board', async (route) => {
+    if (route.request().method() !== 'PUT' || lost > 0) return route.fallback();
+    lost++;
+    await route.fetch();
+    await route.abort();
+  });
+  await scribble(page, 110);
+  await expect.poll(() => lost).toBe(1);
+  await expect.poll(() => drawn(ws.dir)).toHaveLength(4);
+  await scribble(page, -60);
+  await expect.poll(() => drawn(ws.dir)).toHaveLength(5);
+  await expect(notice).toBeHidden();
+});

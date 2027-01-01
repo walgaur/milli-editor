@@ -49,7 +49,7 @@ func (d *Detector) scan(ctx context.Context, def language.Definition, added, ski
 			problem[p] = err.Error()
 			continue
 		}
-		real, err := filepath.EvalSymlinks(program)
+		real, err := identity(program)
 		if err != nil {
 			problem[p] = "not found"
 			continue

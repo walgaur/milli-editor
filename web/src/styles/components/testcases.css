@@ -76,6 +76,11 @@
     color var(--dur) var(--ease);
 }
 
+/* A press always lands on the button: its dot is replaced when the case's state changes. */
+.case-pill > * {
+  pointer-events: none;
+}
+
 .case-pill:hover {
   background: var(--hover);
   color: var(--text);
