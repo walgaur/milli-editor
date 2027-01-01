@@ -7,7 +7,8 @@
 // little room. Which pane shows which file belongs to the folder (reopen.ts saves it).
 import * as api from '../api/client';
 import type { State } from '../api/types';
-import type { Divider, FileKey, PaneId, PanelKey, Placed, Spread, TabKey, TerminalKey } from '../dock/layout';
+import { aim, type Held, heldWindow, land, type TabRows, type Target } from '../dock/aim';
+import type { Divider, FileKey, PaneId, PanelKey, Placed, Rect, Spread, TabKey, TerminalKey } from '../dock/layout';
 import * as moves from '../dock/moves';
 import { BIG, type Desk, type Dock, DROP_HEIGHT, fileOf, isFileTab, isTerminal, isTextTab, type Place, type Side } from '../dock/moves';
 import {
@@ -23,6 +24,7 @@ import {
   saveLayout,
   saveRows,
 } from '../dock/saved';
+import { type Grip, layOutWindows, putBack, resizeWindow } from '../dock/windows';
 import { debounce } from '../util/debounce';
 import { createEmitter } from '../util/emitter';
 import { type AppState, fileAt, fileById, store, type Terminal } from './appState';
@@ -77,7 +79,12 @@ export function dropNow(): Spread & { height: number } {
   return { ...moves.layOutDrop(dock(), desk), height: moves.dropBox(dock(), desk).h };
 }
 
-/** Where a pane is (undefined: not on screen). */
+/** The floating windows, the topmost last. */
+export function windowsNow(): Map<PaneId, Rect> {
+  return layOutWindows(dock(), desk);
+}
+
+/** Where a pane is, unless it floats (undefined: not on screen). */
 export function paneNow(pane: PaneId): Placed | undefined {
   return layoutNow().panes.get(pane) ?? dropNow().panes.get(pane);
 }
@@ -107,7 +114,13 @@ export function dropFiles(ids: readonly FileKey[]): void {
 export function dropTabs(tabs: readonly TabKey[]): void {
   const open = allTabs();
   commit(moves.close(dock(), desk, tabs));
-  for (const k of tabs) if (isTextTab(k) && open.includes(k)) dropPlace(pathOf(k), k);
+  forgetPlaces(open);
+}
+
+/** Of the tabs there were, the ones that are gone: nobody needs to know where in the text they were. */
+function forgetPlaces(were: readonly TabKey[]): void {
+  const now = new Set(allTabs());
+  for (const k of were) if (isTextTab(k) && !now.has(k)) dropPlace(pathOf(k), k);
 }
 
 const pathOf = (k: TabKey): string => fileById(fileOf(k))?.path ?? '';
@@ -171,6 +184,40 @@ export function placePanel(tab: TabKey, where: Place): void {
   go(moves.place(dock(), desk, tab, where));
 }
 
+// ---------------------------------------------------------------- dragging, and floating windows
+
+/** What a held tab is over (dock/aim.ts). */
+export function aimAt(held: Held, at: { x: number; y: number }, tabs: TabRows, free: boolean): Target | null {
+  return aim(dock(), desk, held, at, tabs, free);
+}
+
+/** The window that's held, if all of one is. */
+export const windowHeld = (held: Held): PaneId | '' => heldWindow(dock(), held);
+
+/** Lets go of it there. */
+export function dropHeld(held: Held, to: Target): void {
+  const open = allTabs();
+  go(land(dock(), desk, held, to));
+  forgetPlaces(open);
+}
+
+/** The same for a file that has no tab for it yet. */
+export function dropFile(id: FileKey, held: Held, to: Target): void {
+  const tab = moves.newView(dock(), id);
+  dropHeld({ ...held, tabs: [tab], front: tab }, to);
+}
+
+export function putBackWindow(pane: PaneId): void {
+  const open = allTabs();
+  go(putBack(dock(), desk, pane));
+  forgetPlaces(open);
+}
+
+/** Drags a window's edges by this much from where they were in `from`. */
+export function dragWindowEdge(from: Dock, pane: PaneId, grip: Grip, dx: number, dy: number): void {
+  commit(resizeWindow(from, desk, pane, grip, dx, dy));
+}
+
 // ---------------------------------------------------------------- terminals
 
 export const tabOfTerminal = (id: number): TerminalKey => `:term${id}`;
@@ -216,6 +263,11 @@ export function showCurrent(): void {
 /** The keyboard is in this pane now. */
 export function focusPane(pane: PaneId): void {
   commit(moves.focus(dock(), pane));
+}
+
+/** Puts the keyboard into a pane. */
+export function enterPane(pane: PaneId): void {
+  go(moves.focus(dock(), pane));
 }
 
 export function foldPane(pane: PaneId): void {
@@ -384,7 +436,7 @@ function complete(list: readonly Row[]): Row[] {
       const left = tabs.filter((k) => !isFileTab(k) || open.includes(fileOf(k)));
       return { tabs: left, front: left.indexOf(tabs[front]) };
     })
-    .filter((r) => r.tabs.some(isFileTab));
+    .filter((r, i) => list[i].tabs.length === 0 || r.tabs.some(isFileTab)); // (an empty pane stays: a window has the files)
   const placed = new Set(full.flatMap((r) => r.tabs.filter(isTextTab).map(fileOf)));
   const missing = open.filter((id) => !placed.has(id));
   if (missing.length === 0) return full;

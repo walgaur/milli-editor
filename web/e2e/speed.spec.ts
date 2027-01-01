@@ -7,7 +7,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { currentTabName, editorEnd, fileTab, openFile, sel, send, terminalTabs } from './helpers';
+import { currentTab, currentTabName, dragTo, editorEnd, fileTab, openFile, sel, send, terminalTabs, topButton } from './helpers';
 import { server } from './servers';
 
 const ENGINES = ['monaco', 'codemirror', 'ace'] as const;
@@ -137,6 +137,30 @@ for (const engine of ENGINES) {
   });
 }
 
+/** Notes how long each frame takes, until framesCounted. */
+async function countFrames(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __frames: number[]; __on: boolean };
+    w.__frames = [];
+    w.__on = true;
+    let last = performance.now();
+    const frame = (t: number): void => {
+      w.__frames.push(t - last);
+      last = t;
+      if (w.__on) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+function framesCounted(page: Page): Promise<number[]> {
+  return page.evaluate(() => {
+    const w = window as unknown as { __frames: number[]; __on: boolean };
+    w.__on = false;
+    return w.__frames.slice(2);
+  });
+}
+
 test('dragging the edge of a panel, with a terminal open', { tag: '@speed' }, async ({ workspace: ws, launch }) => {
   ws.put('one.cpp', file('one', 400));
   const page = await launch();
@@ -154,25 +178,33 @@ test('dragging the edge of a panel, with a terminal open', { tag: '@speed' }, as
   const y = box.y + 200;
   await page.mouse.move(box.x + 3, y);
   await page.mouse.down();
-  await page.evaluate(() => {
-    const w = window as unknown as { __frames: number[]; __on: boolean };
-    w.__frames = [];
-    w.__on = true;
-    let last = performance.now();
-    const frame = (t: number): void => {
-      w.__frames.push(t - last);
-      last = t;
-      if (w.__on) requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-  });
+  await countFrames(page);
   for (let i = 0; i < 80; i++) await page.mouse.move(box.x + 3 - 150 * Math.sin(i / 12), y);
-  const frames = await page.evaluate(() => {
-    const w = window as unknown as { __frames: number[]; __on: boolean };
-    w.__on = false;
-    return w.__frames.slice(2);
-  });
+  const frames = await framesCounted(page);
   await page.mouse.up();
   report('dragging an edge: 95 of 100 frames are under', worst(frames, 0.95));
   report('dragging an edge: the longest frame', worst(frames));
+});
+
+test('dragging a tab over two editors, a terminal and the board', { tag: '@speed' }, async ({ workspace: ws, launch }) => {
+  ws.put('one.cpp', file('one', 400));
+  ws.put('two.cpp', file('two', 400));
+  const page = await launch();
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await openFile(page, 'one.cpp');
+  await openFile(page, 'two.cpp');
+  await send(page, currentTab(page), 'Split right');
+  await topButton(page, 'Board').click();
+  await expect(page.locator('.board canvas').first()).toBeVisible();
+  await page.keyboard.press('Control+Backquote');
+  await expect(page.locator('.xterm:visible')).toBeVisible();
+  await send(page, terminalTabs(page), 'Bottom');
+  await page.waitForTimeout(700);
+  await dragTo(page, page.locator('.panel-tab[data-panel="input"]'), 900, 500);
+  // The work alone: painting the see-through outline takes long in a browser without a graphics card.
+  const worked = await workMeter(page);
+  const before = await worked();
+  for (let i = 0; i < 120; i++) await page.mouse.move(900 + 800 * Math.sin(i / 19), 500 + 430 * Math.sin(i / 7));
+  report('dragging a tab: work for a move', ((await worked()) - before) / 120);
+  await page.mouse.up();
 });

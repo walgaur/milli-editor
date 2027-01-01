@@ -22,7 +22,7 @@ export function createTerminalTab(tab: TerminalKey): Kept<{ front: boolean }> {
   const close = h('button', { class: 'tab-close', title: 'Close', attrs: { type: 'button', 'aria-label': 'Close this terminal' } }, [
     icon('closeSmall', 11),
   ]);
-  const el = h('div', { class: 'panel-tab terminal-tab', attrs: { role: 'tab' } }, [icon('terminal'), name, close]);
+  const el = h('div', { class: 'panel-tab terminal-tab', dataset: { tab }, attrs: { role: 'tab' } }, [icon('terminal'), name, close]);
   close.addEventListener('click', () => closeTerminal(tab));
   for (const type of ['pointerdown', 'click'] as const) close.addEventListener(type, (e) => e.stopPropagation());
   close.addEventListener('mousedown', (e) => e.preventDefault()); // the keyboard stays where it is

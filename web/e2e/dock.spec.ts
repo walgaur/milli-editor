@@ -6,13 +6,16 @@ import {
   changesTab,
   chord,
   closeTab,
+  codePanes,
   currentTabName,
   dividerLeftOf,
   fileTab,
+  keyboardSeen,
   openFile,
   panel,
   panelPane,
   panelTab,
+  panesNow,
   runButton,
   sel,
   send,
@@ -20,29 +23,6 @@ import {
   tabNames,
   topButton,
 } from './helpers';
-
-const codePanes = (page: Page): Locator => page.locator('.pane.editor-area:visible');
-
-/** Every pane that can be seen: its tabs (the one in front marked), where it is and how big. */
-const panesNow = (page: Page): Promise<string[]> =>
-  page.locator('.pane:visible').evaluateAll((panes) =>
-    panes
-      .map((p) => {
-        const r = p.getBoundingClientRect();
-        const names = [...p.querySelectorAll('[role=tab]')].map(
-          (t) => `${t.querySelector('.tab-name, .panel-name')?.textContent}${t.classList.contains('front') ? '*' : ''}`,
-        );
-        return `${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}: ${names.join(' ')}`;
-      })
-      .sort(),
-  );
-
-/** The keyboard is somewhere in the dock, in a pane that can be seen. */
-const keyboardSeen = (page: Page): Promise<boolean> =>
-  page.evaluate(() => {
-    const at = document.activeElement;
-    return !!at?.closest('.pane') && at.getClientRects().length > 0;
-  });
 
 async function dragBy(page: Page, handle: Locator, dx: number, dy = 0): Promise<void> {
   const b = (await handle.boundingBox())!;

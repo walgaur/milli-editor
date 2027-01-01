@@ -57,9 +57,11 @@ export const ICONS = {
   restore:
     '<path d="M5.5 2.5V4A1.5 1.5 0 0 1 4 5.5H2.5M9.5 2.5V4A1.5 1.5 0 0 0 11 5.5h1.5M5.5 12.5V11A1.5 1.5 0 0 0 4 9.5H2.5M9.5 12.5V11A1.5 1.5 0 0 1 11 9.5h1.5"/>',
   dropdown: `${box}<path d="M4 2.5h7A2.5 2.5 0 0 1 13.5 5v1h-12V5A2.5 2.5 0 0 1 4 2.5z" ${filled}/><path d="M6 8.5L7.5 10 9 8.5"/>`,
+  putBack: `${box}<path d="M8 7.5H3.5M5.5 5.5l-2 2 2 2M10.5 2.5v10"/>`,
   plLeft: `${box}<path d="M4 2.5h2.5v10H4A2.5 2.5 0 0 1 1.5 10V5A2.5 2.5 0 0 1 4 2.5z" ${filled}/>`,
   plRight: `${box}<path d="M8.5 2.5H11A2.5 2.5 0 0 1 13.5 5v5a2.5 2.5 0 0 1-2.5 2.5H8.5z" ${filled}/>`,
   plBottom: `${box}<path d="M1.5 8h12v2a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 10z" ${filled}/>`,
+  plFloat: `${box}<rect x="6" y="6" width="5" height="4" rx="1" ${filled}/>`,
 
   // Small marks.
   close: '<path d="M4 4l7 7M11 4l-7 7"/>',

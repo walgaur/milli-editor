@@ -16,6 +16,7 @@ import {
   leaves,
   type Node,
   type PaneId,
+  type PanelKey,
   panesIn,
   type Rect,
   type Split,
@@ -43,6 +44,8 @@ export interface FloatingPane extends Rect {
   pane: PaneId;
   /** Where it goes when it's put back. */
   home: Place;
+  /** The room there was when it was put there: in another one it keeps its place in proportion (windows.ts). */
+  of: { w: number; h: number };
 }
 
 /** What to put back when the board leaves. */
@@ -97,12 +100,13 @@ export const isTextTab = (k: TabKey | ''): boolean => isFileTab(k) && !k.endsWit
 /** The file a tab belongs to: "f7~2" → "f7". */
 export const fileOf = (k: TabKey): FileKey => k.replace(/[~^].*$/, '') as FileKey;
 export const isTerminal = (k: TabKey | ''): k is TerminalKey => k.startsWith(':term');
-const isLarge = (k: TabKey): boolean => isFileTab(k) || k === ':board';
+export const isLarge = (k: TabKey): boolean => isFileTab(k) || k === ':board';
 const panelOf = (k: TabKey): PanelId | null => (k.slice(1) in PANELS ? (k.slice(1) as PanelId) : null);
-/** It's a part of another panel until it gets a place of its own. */
-const isPart = (k: TabKey): boolean => {
-  const id = panelOf(k);
-  return id !== null && 'partOf' in PANELS[id];
+/** The panel that holds it until it gets a place of its own (null: it's no part of another). */
+export const holderOf = (k: TabKey | ''): PanelKey | null => {
+  const panel = k === '' ? null : panelOf(k);
+  const facts = panel && PANELS[panel];
+  return facts && 'partOf' in facts ? `:${facts.partOf}` : null;
 };
 const usualPlace = (d: Dock, k: TabKey): Place => {
   const id = panelOf(k);
@@ -120,7 +124,7 @@ export function paneOf(d: Dock, tab: TabKey): PaneId | undefined {
   return (Object.keys(d.panes) as PaneId[]).find((p) => d.panes[p].tabs.includes(tab));
 }
 
-function kindsOf(d: Dock): Kinds {
+export function kindsOf(d: Dock): Kinds {
   const kinds = new Map<PaneId, Kind>();
   for (const id of Object.keys(d.panes) as PaneId[]) {
     const tabs = shownTabs(d, id);
@@ -153,7 +157,7 @@ export const inDrop = (d: Dock, pane: PaneId): boolean => findPane(d.drop.tree, 
 const isFloating = (d: Dock, pane: PaneId): boolean => d.floating.some((f) => f.pane === pane);
 
 /** What a pane's tree hangs on: the dock itself, or the drop-down (null: it floats). */
-function rootOf(d: Dock, pane: PaneId): { tree: Node | null } | null {
+export function rootOf(d: Dock, pane: PaneId): { tree: Node | null } | null {
   if (findPane(d.tree, pane)) return d as { tree: Node };
   return inDrop(d, pane) ? d.drop : null;
 }
@@ -195,10 +199,18 @@ export function placeOf(d: Dock, pane: PaneId): Place | 'top' | 'code' {
   return node.dir === 'row' ? (after ? 'right' : 'left') : after ? 'bottom' : 'top';
 }
 
+/** Where a tab of this pane goes when it's put back from a window. */
+export function homeOf(d: Dock, pane: PaneId, tab: TabKey): Place {
+  const window = d.floating.find((f) => f.pane === pane);
+  if (window) return window.home;
+  const at = placeOf(d, pane);
+  return at === 'code' || at === 'top' ? usualPlace(d, tab) : at;
+}
+
 // ---------------------------------------------------------------- changing it
 
 /** A change being made: the copy it's made on, and what was on screen before. */
-interface Change {
+export interface Change {
   d: Dock;
   desk: Desk;
   boxes: Map<Node, Rect>;
@@ -206,7 +218,7 @@ interface Change {
 }
 
 /** Makes a change on a copy. Every size is first set to what's on screen (folded ones keep theirs). */
-function change(from: Dock, desk: Desk, make: (c: Change) => void): Dock {
+export function change(from: Dock, desk: Desk, make: (c: Change) => void): Dock {
   const d = structuredClone(from);
   const kinds = kindsOf(d);
   const main = spread(d.tree, desk.box, kinds, desk.row);
@@ -227,10 +239,10 @@ function change(from: Dock, desk: Desk, make: (c: Change) => void): Dock {
   return tidy(d);
 }
 
-const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(Math.max(min, max), v));
+export const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(Math.max(min, max), v));
 
 /** A new pane. Its name is used by no other, and by none that may come back (undo). */
-function newPane(d: Dock, tabs: TabKey[], front: TabKey | '' = tabs[0] ?? ''): PaneId {
+export function newPane(d: Dock, tabs: TabKey[], front: TabKey | '' = tabs[0] ?? ''): PaneId {
   const back = d.undo && 'home' in d.undo ? d.undo.home.map((x) => x.pane) : [];
   const used = [...(Object.keys(d.panes) as PaneId[]), ...back].map((p) => Number(p.slice(1)));
   const id: PaneId = `g${Math.max(0, ...used) + 1}`;
@@ -260,7 +272,7 @@ export function prune(n: Node, pane: PaneId): Node | null {
 }
 
 /** Puts a pane beside a part of the tree, taking `px` from it. */
-function beside(c: Change, root: { tree: Node | null }, hit: Found, side: Side, pane: PaneId, px: number): void {
+export function beside(c: Change, root: { tree: Node | null }, hit: Found, side: Side, pane: PaneId, px: number): void {
   const dir = side === 'left' || side === 'right' ? 'row' : 'col';
   const after = side === 'right' || side === 'bottom';
   const kid: Node = { pane, size: px };
@@ -280,7 +292,7 @@ function beside(c: Change, root: { tree: Node | null }, hit: Found, side: Side, 
 }
 
 /** Puts a pane along a whole side of the window. */
-function along(d: Dock, side: Side, pane: PaneId, px: number): void {
+export function along(d: Dock, side: Side, pane: PaneId, px: number): void {
   const dir = side === 'left' || side === 'right' ? 'row' : 'col';
   const after = side === 'right' || side === 'bottom';
   const kid: Node = { pane, size: px };
@@ -298,7 +310,7 @@ function column(d: Dock, side: 'left' | 'right', pane: PaneId, px: number): void
 }
 
 /** Takes a tab out of its pane. The next one comes to the front, or the last if there's none. */
-function take(d: Dock, tab: TabKey): PaneId | undefined {
+export function take(d: Dock, tab: TabKey): PaneId | undefined {
   const id = paneOf(d, tab);
   if (!id) return undefined;
   const pane = d.panes[id];
@@ -325,14 +337,35 @@ function put(c: Change, pane: PaneId, tab: TabKey, at?: number): void {
   front(c.d, pane, tab);
 }
 
-function front(d: Dock, pane: PaneId, tab: TabKey): void {
+export function front(d: Dock, pane: PaneId, tab: TabKey): void {
   d.hidden = d.hidden.filter((k) => k !== tab);
   d.panes[pane].front = tab;
   d.focus = pane;
   if (inDrop(d, pane)) d.drop.open = true;
   else if (d.max && d.max !== pane && !isFloating(d, pane)) d.max = '';
+  raise(d, pane);
+}
+
+/** A window comes over the others. */
+function raise(d: Dock, pane: PaneId): void {
   const window = d.floating.find((f) => f.pane === pane);
   if (window) d.floating = [...d.floating.filter((f) => f !== window), window];
+}
+
+/**
+ * Puts tabs into a pane, at a place among those shown (as the last ones without it), with `top`
+ * in front. One view of a file is enough there: it's the one that comes.
+ */
+export function join(c: Change, pane: PaneId, tabs: readonly TabKey[], top: TabKey, at?: number): void {
+  const { d } = c;
+  wake(c, pane);
+  for (const k of tabs) take(d, k);
+  const before = at === undefined ? undefined : shownTabs(d, pane)[at];
+  const same = (k: TabKey): boolean => isTextTab(k) && tabs.some((t) => isTextTab(t) && fileOf(t) === fileOf(k));
+  const there = d.panes[pane].tabs.filter((k) => !same(k) || k === before);
+  there.splice(before ? there.indexOf(before) : there.length, 0, ...tabs);
+  d.panes[pane].tabs = there.filter((k) => tabs.includes(k) || !same(k));
+  front(d, pane, top);
 }
 
 /**
@@ -376,12 +409,11 @@ export function tidy(d: Dock): Dock {
   const all = new Set(ids().flatMap((id) => d.panes[id].tabs));
   d.hidden = d.hidden.filter((k) => all.has(k));
   const docked = new Set(panesIn(d.tree));
+  for (const id of ids()) if (shownTabs(d, id).length > 0) d.panes[id].code = d.panes[id].tabs.some(isFileTab);
   for (const id of ids()) {
     const pane = d.panes[id];
     const shown = shownTabs(d, id);
-    const files = pane.tabs.some(isFileTab);
     if (shown.length > 0) {
-      pane.code = files;
       if (pane.front === '' || !shown.includes(pane.front)) pane.front = shown[0];
       continue;
     }
@@ -432,7 +464,7 @@ export function tidy(d: Dock): Dock {
 // ---------------------------------------------------------------- opening, showing, hiding
 
 /** Another view of a file needs a name of its own: "f7", or "f7~2" when that's taken. */
-function newView(d: Dock, file: FileKey): TabKey {
+export function newView(d: Dock, file: FileKey): TabKey {
   if (!paneOf(d, file)) return file;
   for (let n = 2; ; n++) if (!paneOf(d, `${file}~${n}`)) return `${file}~${n}`;
 }
@@ -492,12 +524,19 @@ export function show(from: Dock, desk: Desk, tab: TabKey): Dock {
   });
 }
 
-/** Hides a panel: it keeps its place. The panels that made room for the board come back with it. */
+/**
+ * Hides a panel: it keeps its place. The panels that made room for the board come back with it.
+ * Output goes back into Input, a result into Tests.
+ */
 export function hide(from: Dock, desk: Desk, tab: TabKey): Dock {
   return change(from, desk, (c) => {
     const { d } = c;
     const pane = paneOf(d, tab);
     if (!pane || d.hidden.includes(tab)) return;
+    if (holderOf(tab)) {
+      take(d, tab);
+      return;
+    }
     if (tab === ':board' && d.undo) {
       leaveBoard(c);
       return;
@@ -523,7 +562,10 @@ export function close(from: Dock, desk: Desk, tabs: readonly TabKey[]): Dock {
 /** Puts the keyboard in a pane. */
 export function focus(from: Dock, pane: PaneId): Dock {
   if (from.focus === pane || !isSeen(from, pane)) return from;
-  return tidy({ ...structuredClone(from), focus: pane });
+  const d = structuredClone(from);
+  d.focus = pane;
+  raise(d, pane);
+  return tidy(d);
 }
 
 /** Folds a pane to its names, or opens it again. */
@@ -594,19 +636,20 @@ export function split(from: Dock, desk: Desk, tab: TabKey, side: Side, copy = fa
 /** Sends a panel to a side of the code, chosen by name. */
 export function place(from: Dock, desk: Desk, tab: TabKey, where: Place): Dock {
   const was = paneOf(from, tab);
-  // Hidden there: showing it is all there is to do.
-  if (was && where !== 'float' && placeOf(from, was) === where) return show(from, desk, tab);
+  // There already, perhaps hidden: showing it is all there is to do. (Out of a window with others it gets its own.)
+  if (was && placeOf(from, was) === where && (where !== 'float' || shownTabs(from, was).every((k) => k === tab)))
+    return show(from, desk, tab);
   return change(from, desk, (c) => {
     const { d } = c;
     if (tab === ':board' && d.undo) leaveBoard(c);
-    const home = was && d.panes[was] ? placeOf(d, was) : null;
+    const home = was && d.panes[was] ? homeOf(d, was, tab) : usualPlace(d, tab);
     take(d, tab);
     if (where !== 'drop') d.max = '';
     if (isTerminal(tab) && where !== 'float') d.terminals = where;
     if (where === 'float') {
+      const { w, h } = desk.box;
       const pane = newPane(d, [tab]);
-      const back = home && home !== 'code' && home !== 'top' && home !== 'float' ? home : usualPlace(d, tab);
-      d.floating.push({ pane, home: back, ...windowFor(d, desk, tab) });
+      d.floating.push({ pane, home, of: { w, h }, ...windowFor(d, desk, tab) });
       d.focus = pane;
       return;
     }
@@ -650,7 +693,8 @@ function joinOrStandBeside(c: Change, mate: PaneId, tab: TabKey, where: 'left' |
   const r = c.panes.get(mate); // (undefined: everything in it is hidden)
   const large = d.panes[mate].tabs.some(isLarge);
   const length = (where === 'bottom' ? r?.w : r?.h) ?? 0;
-  const enough = where === 'bottom' ? (isPart(tab) ? 560 : large ? 620 : 940) : isPart(tab) ? 480 : large ? 560 : 900;
+  const part = holderOf(tab) !== null;
+  const enough = where === 'bottom' ? (part ? 560 : large ? 620 : 940) : part ? 480 : large ? 560 : 900;
   if (length < enough) {
     put(c, mate, tab);
     return;
@@ -920,7 +964,7 @@ function putBack(c: Change, undo: Extract<Undo, { home: unknown }>): void {
 }
 
 /** The column a pane is in: the part of the tree around it that stands in a row. */
-function columnOf(tree: Node, pane: PaneId): Found | null {
+export function columnOf(tree: Node, pane: PaneId): Found | null {
   let hit = findPane(tree, pane);
   while (hit?.parent && hit.parent.dir !== 'row') {
     const { parent } = hit;

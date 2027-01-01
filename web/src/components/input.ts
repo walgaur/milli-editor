@@ -1,4 +1,5 @@
-// Input: everything the program will read, given up front, with Output below it. Each file has
+// Input: everything the program will read, given up front, with Output below it (until
+// that gets a place of its own). Each file has
 // its own text (state/stdin.ts).
 import { MAX_TEST_BYTES } from '../api/types';
 import { store } from '../state/appState';
@@ -13,7 +14,7 @@ import type { PartView } from './part';
 const MIN_STDIN_HEIGHT = 60;
 const MIN_OUTPUT_HEIGHT = 100;
 
-export function createInput(output: PartView): PartView {
+export function createInput(): PartView {
   const box = h('textarea', {
     class: 'stdin-input',
     attrs: { placeholder: 'Input for the program (optional)', spellcheck: 'false', 'aria-label': 'Standard input' },
@@ -23,7 +24,7 @@ export function createInput(output: PartView): PartView {
   const size = h('span', { class: 'over-limit-size', attrs: { role: 'status' } });
   const stdin = h('section', { class: 'io-section stdin-section' }, [h('div', { class: 'io-header' }, [fold, size]), box]);
   const divider = h('div', { class: 'resize-handle resize-y', attrs: { 'aria-hidden': 'true' } });
-  const el = h('div', { class: 'io-view' }, [stdin, divider, output.el]);
+  const el = h('div', { class: 'io-view' }, [stdin, divider]);
 
   const markSize = (): void => {
     const over = overTestLimit(box.value);
@@ -63,5 +64,5 @@ export function createInput(output: PartView): PartView {
     },
   });
 
-  return { el, focus: () => box.focus({ preventScroll: true }), shown: (visible) => output.shown?.(visible) };
+  return { el, slot: el, focus: () => box.focus({ preventScroll: true }) };
 }

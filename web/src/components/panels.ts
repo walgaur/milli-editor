@@ -10,11 +10,11 @@ import { createOutput } from './output';
 import type { PartView } from './part';
 import { createTests } from './testCasesView';
 
-/** A panel missing here is a type error. Input and Tests are given the part they hold. */
+/** A panel missing here is a type error. Tests is given the result it shares its height with. */
 const CREATE: Record<PanelId, () => PartView> = {
   files: createFiles,
   console: createConsole,
-  input: () => createInput(panelPart('output')),
+  input: createInput,
   output: createOutput,
   tests: () => createTests(panelPart('result')),
   result: createResult,

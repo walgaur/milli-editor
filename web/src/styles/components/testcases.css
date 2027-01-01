@@ -450,12 +450,22 @@
   gap: 8px;
 }
 
-.case-result:empty {
+.cases-scroll > .case-result:empty {
+  display: none;
+}
+
+/* With a place of its own (dock/drag.ts) it fills its pane, and isn't folded. */
+.pane-body > .case-result {
+  padding: 4px 12px 12px;
+  overflow-y: auto;
+}
+
+.pane-body > .case-result .case-result-fold {
   display: none;
 }
 
 /* Folded: the verdict alone. */
-.case-result.folded > :not(:first-child) {
+.cases-scroll > .case-result.folded > :not(:first-child) {
   display: none;
 }
 
@@ -472,19 +482,19 @@
   overflow-y: auto;
 }
 
-.cases-scroll.fills .case-result:not(.folded) .case-box {
+:is(.cases-scroll.fills .case-result:not(.folded), .pane-body > .case-result) .case-box {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
   min-height: 96px;
 }
 
-.cases-scroll.fills .case-result .case-box:has(.case-box-empty) {
+:is(.cases-scroll.fills, .pane-body) > .case-result .case-box:has(.case-box-empty) {
   flex: none;
   min-height: 0;
 }
 
-.cases-scroll.fills .case-box-body {
+:is(.cases-scroll.fills, .pane-body > .case-result) .case-box-body {
   flex: 1;
   min-height: 0;
   max-height: none;

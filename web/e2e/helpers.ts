@@ -83,7 +83,7 @@ export function renameBox(page: Page): Locator {
 
 // ---------------------------------------------------------------- the panels beside the code
 
-type PanelName = 'files' | 'console' | 'input' | 'tests' | 'board';
+type PanelName = 'files' | 'console' | 'input' | 'output' | 'tests' | 'result' | 'board';
 
 /** What's pressed to see a panel. */
 export function panelTab(page: Page, name: PanelName): Locator {
@@ -108,6 +108,21 @@ export async function dividerLeftOf(page: Page, pane: Locator): Promise<Locator>
   return dividers.nth(at);
 }
 
+/** Takes hold of something by its left part and holds it over (x, y). */
+export async function dragTo(page: Page, what: Locator, x: number, y: number): Promise<void> {
+  const b = (await what.boundingBox())!;
+  await page.mouse.move(b.x + Math.min(30, b.width / 2), b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 6 });
+}
+
+/** Drags something to a place in a pane: shares of its width and height (0.5, 0.5: its middle). */
+export async function dropOn(page: Page, what: Locator, pane: Locator, x: number, y: number): Promise<void> {
+  const b = (await pane.boundingBox())!;
+  await dragTo(page, what, b.x + b.width * x, b.y + b.height * y);
+  await page.mouse.up();
+}
+
 /** Shows a panel: Console, Input or Tests. */
 export async function panel(page: Page, name: PanelName): Promise<void> {
   await panelTab(page, name).click();
@@ -117,6 +132,31 @@ export async function panel(page: Page, name: PanelName): Promise<void> {
 export function runStatus(page: Page): Locator {
   return page.locator('.run-status:visible');
 }
+
+// ---------------------------------------------------------------- the panes
+
+export const codePanes = (page: Page): Locator => page.locator('.pane.editor-area:visible');
+
+/** Every pane that can be seen: its tabs (the one in front marked), where it is and how big. */
+export const panesNow = (page: Page): Promise<string[]> =>
+  page.locator('.pane:visible').evaluateAll((panes) =>
+    panes
+      .map((p) => {
+        const r = p.getBoundingClientRect();
+        const names = [...p.querySelectorAll('[role=tab]')].map(
+          (t) => `${t.querySelector('.tab-name, .panel-name')?.textContent}${t.classList.contains('front') ? '*' : ''}`,
+        );
+        return `${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}: ${names.join(' ')}`;
+      })
+      .sort(),
+  );
+
+/** The keyboard is somewhere in the dock, in a pane that can be seen. */
+export const keyboardSeen = (page: Page): Promise<boolean> =>
+  page.evaluate(() => {
+    const at = document.activeElement;
+    return !!at?.closest('.pane') && at.getClientRects().length > 0;
+  });
 
 // ---------------------------------------------------------------- the top and status bars
 

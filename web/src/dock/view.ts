@@ -10,17 +10,31 @@ import { adopt, type PartView } from '../components/part';
 import { createTerminal, initTerminalLook } from '../components/terminal';
 import { store } from '../state/appState';
 import { isInBoard } from '../state/board';
-import { dropNow, evenDivider, focusPane, layoutNow, maximizePane, moveDivider, onKeyboard, setDesk, setDropHeight } from '../state/dock';
+import {
+  dragWindowEdge,
+  dropNow,
+  evenDivider,
+  focusPane,
+  layoutNow,
+  maximizePane,
+  moveDivider,
+  onKeyboard,
+  setDesk,
+  setDropHeight,
+  windowsNow,
+} from '../state/dock';
 import { isInEditor } from '../state/editorBridge';
 import { isInTerminal } from '../state/terminal';
 import { h } from '../util/dom';
 import { basename } from '../util/paths';
 import { makeResizable } from '../util/resize';
 import { fontChanged } from '../util/textWidth';
+import { initDragging } from './drag';
 import type { Divider, PaneId, Placed, Rect, TabKey } from './layout';
-import { type Dock, fileOf, inDrop, isFileTab, isTerminal, isTextTab, type Pane, shownTabs } from './moves';
-import type { PanelId } from './panels';
+import { type Dock, fileOf, holderOf, inDrop, isFileTab, isTerminal, isTextTab, type Pane, paneOf, shownTabs } from './moves';
+import { PANELS, type PanelId } from './panels';
 import { createRow, type Row, tabsKey } from './row';
+import type { Grip } from './windows';
 
 /** A row of tabs at the usual font size (row.css). */
 const ROW = 36;
@@ -36,6 +50,10 @@ interface Drawn {
   code: CodePane | null;
   /** The file's tab it shows (also while another tab lies over it). */
   tab: TabKey | null;
+  /** Where it is. */
+  at: string;
+  /** The edges of a floating one, to drag. */
+  grips: HTMLElement[];
 }
 
 export function mountDock(parent: HTMLElement): void {
@@ -73,7 +91,7 @@ export function mountDock(parent: HTMLElement): void {
     const row = createRow(id);
     const body = h('div', { class: 'pane-body' });
     const pane = h('section', { class: 'pane card', dataset: { pane: id } }, [row.el, body]);
-    const drawn: Drawn = { el: pane, body, row, code: null, tab: null };
+    const drawn: Drawn = { el: pane, body, row, code: null, tab: null, at: '', grips: [] };
     panes.set(id, drawn);
     return drawn;
   }
@@ -85,7 +103,10 @@ export function mountDock(parent: HTMLElement): void {
     const ids = Object.keys(d.panes) as PaneId[];
     const main = layoutNow();
     const down = dropNow();
-    const rects = new Map([...main.panes, ...down.panes]);
+    const windows = windowsNow();
+    const order = [...windows.keys()];
+    const floating = [...windows].map(([id, r]): [PaneId, Placed] => [id, { ...r, folded: '', foldable: false }]);
+    const rects = new Map([...main.panes, ...down.panes, ...floating]);
     const isOpen = (id: PaneId): boolean => rects.get(id)?.folded === '';
     const showsCode = (id: PaneId): boolean => d.panes[id].code && (d.panes[id].front === '' || isTextTab(d.panes[id].front));
 
@@ -102,6 +123,7 @@ export function mountDock(parent: HTMLElement): void {
       adopt(dropped ? drop : el, p.el);
       p.el.hidden = !rect;
       if (rect) put(p.el, rect);
+      float(id, p, order.indexOf(id));
       let content: HTMLElement | null = null;
       for (const k of pane.tabs) {
         const part = made(k);
@@ -122,6 +144,9 @@ export function mountDock(parent: HTMLElement): void {
         }
         content = part.el;
         if (!dropped || d.drop.open) nowSeen.add(part);
+        const at = `${rect?.x},${rect?.y}`;
+        if (at !== p.at) part.moved?.();
+        p.at = at;
       }
       p.code?.show(p.tab);
       if (content) for (const child of p.body.children) (child as HTMLElement).hidden = child !== content;
@@ -131,6 +156,16 @@ export function mountDock(parent: HTMLElement): void {
       p.el.classList.toggle('focused', id === d.focus);
       p.el.dataset.folded = rect?.folded ?? '';
       p.el.classList.toggle('sideways', !!rect && rect.w >= SIDEWAYS.width && rect.h <= SIDEWAYS.height);
+    }
+    // Output is in Input, and a result in Tests, unless they have a place of their own.
+    for (const id of Object.keys(PANELS) as PanelId[]) {
+      const holder = holderOf(`:${id}`);
+      const whole = holder && madePart(holder.slice(1) as PanelId);
+      if (!whole?.slot || paneOf(d, `:${id}`)) continue;
+      const part = panelPart(id);
+      adopt(whole.slot, part.el);
+      part.el.hidden = false;
+      if (nowSeen.has(whole)) nowSeen.add(part);
     }
     for (const [id, p] of panes) {
       if (d.panes[id]) continue;
@@ -157,6 +192,31 @@ export function mountDock(parent: HTMLElement): void {
     keepKeyboard();
   }
 
+  /** A window lies over the panes (`order`: over the windows before it), and has edges to drag. -1: it's none. */
+  function float(id: PaneId, p: Drawn, order: number): void {
+    p.el.classList.toggle('floating', order >= 0);
+    p.el.style.zIndex = order < 0 ? '' : `calc(var(--z-floating) + ${Math.min(order, 9)})`;
+    if (order >= 0 === p.grips.length > 0) return;
+    for (const grip of p.grips) grip.remove();
+    p.grips = order < 0 ? [] : GRIPS.map((grip) => createGrip(id, grip));
+    p.el.append(...p.grips);
+  }
+
+  function createGrip(id: PaneId, grip: Grip): HTMLElement {
+    const edge = h('div', { class: 'window-grip', dataset: { x: String(grip.x), y: String(grip.y) }, attrs: { 'aria-hidden': 'true' } });
+    edge.addEventListener('pointerdown', (down) => {
+      if (down.button !== 0) return;
+      down.preventDefault();
+      edge.setPointerCapture(down.pointerId);
+      const from: Dock = store.get().dock;
+      const move = (e: PointerEvent): void => dragWindowEdge(from, id, grip, e.clientX - down.clientX, e.clientY - down.clientY);
+      edge.addEventListener('pointermove', move);
+      edge.addEventListener('lostpointercapture', () => edge.removeEventListener('pointermove', move), { once: true });
+    });
+    edge.addEventListener('mousedown', (e) => e.preventDefault()); // the keyboard stays where it is
+    return edge;
+  }
+
   function put(one: HTMLElement, r: Rect): void {
     one.style.left = `${r.x}px`;
     one.style.top = `${r.y}px`;
@@ -170,25 +230,29 @@ export function mountDock(parent: HTMLElement): void {
     const twice = new Set(names.filter((name, i) => names.indexOf(name) !== i));
     const { panes: main } = layoutNow();
     const { panes: down } = dropNow();
+    const windows = windowsNow();
     const width = Math.max(0, ...[...down.values()].map((r) => r.x + r.w));
     const isCorner = (r: Placed): boolean => r.y === 0 && r.x + r.w === width;
     for (const [id, p] of panes) {
       const pane = d.panes[id];
       const dropped = down.get(id);
       const rect = main.get(id) ?? dropped;
-      if (!rect) continue;
-      const front = pane.front !== '' && !rect.folded ? made(pane.front) : undefined;
+      const window = windows.get(id);
+      const shown = rect ?? window;
+      if (!shown) continue;
+      const front = pane.front !== '' && !rect?.folded ? made(pane.front) : undefined;
       p.row.update({
         tabs: shownTabs(d, id),
         front: pane.front,
         code: pane.code,
         focused: id === d.focus,
         current: d.code === id ? d.current : '',
-        folded: rect.folded,
-        foldable: rect.foldable,
+        folded: rect?.folded ?? '',
+        foldable: rect?.foldable ?? false,
         maximized: dropped ? d.drop.full : d.max === id,
         corner: dropped !== undefined && isCorner(dropped),
-        width: rect.w,
+        floating: window !== undefined,
+        width: shown.w,
         buttons: front?.buttons ?? null,
         twice,
       });
@@ -205,6 +269,16 @@ export function mountDock(parent: HTMLElement): void {
     const pane = target.closest<HTMLElement>('.pane')?.dataset.pane as PaneId | undefined;
     if (inside && pane) focusPane(pane);
   });
+
+  // A window comes to the top with a press anywhere on it, also where nothing takes the keyboard.
+  el.addEventListener(
+    'pointerdown',
+    (e) => {
+      const window = (e.target as Element).closest<HTMLElement>('.pane.floating');
+      if (window) focusPane(window.dataset.pane as PaneId);
+    },
+    { capture: true },
+  );
 
   function toFront(): void {
     const d = store.get().dock;
@@ -330,7 +404,20 @@ export function mountDock(parent: HTMLElement): void {
     drawRows();
   });
   new ResizeObserver(measure).observe(el);
+  initDragging(el);
 }
+
+/** A window's edges, then its corners over them. */
+const GRIPS: readonly Grip[] = [
+  { x: 0, y: -1 },
+  { x: 0, y: 1 },
+  { x: -1, y: 0 },
+  { x: 1, y: 0 },
+  { x: -1, y: -1 },
+  { x: 1, y: -1 },
+  { x: -1, y: 1 },
+  { x: 1, y: 1 },
+];
 
 /** What it shows belongs to the tab: made with it, and gone with it. */
 const hasOwn = (tab: TabKey): boolean => isFileTab(tab) || isTerminal(tab);

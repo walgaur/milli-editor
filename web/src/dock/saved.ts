@@ -29,7 +29,7 @@ export interface SavedDock {
   drop?: { tree: SavedNode | null; open?: boolean; height?: number; full?: boolean };
   /** Where the first terminal goes. */
   terminals?: string;
-  floating?: (SavedPane & { x: number; y: number; w: number; h: number; home: string })[];
+  floating?: (SavedPane & { x: number; y: number; w: number; h: number; of: { w: number; h: number }; home: string })[];
   focus?: number;
   code?: number;
   max?: number | null;
@@ -182,7 +182,7 @@ export function saveLayout(d: Dock): SavedDock {
     tree: node(d.tree),
     drop: { ...d.drop, tree: d.drop.tree && node(d.drop.tree) },
     terminals: d.terminals,
-    floating: d.floating.map(({ pane: id, x, y, w, h, home }) => ({ ...pane(id), x, y, w, h, home })),
+    floating: d.floating.map(({ pane: id, ...at }) => ({ ...pane(id), ...at })),
     focus: number(d.focus),
     code: number(d.code),
     max: d.max ? number(d.max) : null,
@@ -206,17 +206,20 @@ function saveUndo(d: Dock, number: (p: PaneId) => number): SavedDock['undo'] {
   return { tree: node(undo.tree), into: number(undo.into) };
 }
 
-/** The tabs of the panes with code, in the layout's order. */
+/** The tabs of the panes with code, in the layout's order: none for an empty one, when a window has the files. */
 export function saveRows(d: Dock): Row[] {
-  return order(d).flatMap((id) => {
-    const { tabs, front } = d.panes[id];
-    return tabs.some(isFileTab) ? [{ tabs, front: front ? tabs.indexOf(front) : -1 }] : [];
+  const rows = order(d).flatMap((id) => {
+    const { tabs, front, code } = d.panes[id];
+    if (!code) return [];
+    return [tabs.some(isFileTab) ? { tabs, front: front ? tabs.indexOf(front) : -1 } : { tabs: [], front: -1 }];
   });
+  return rows.some((r) => r.tabs.length > 0) ? rows : [];
 }
 
 // ---------------------------------------------------------------- putting it back
 
 const size = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 300);
+const number = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const PLACES: readonly Place[] = ['left', 'right', 'bottom', 'drop'];
 const isPanelTab = (k: unknown): k is TabKey => typeof k === 'string' && k[0] === ':' && (k.slice(1) in PANELS || /^:term\d+$/.test(k));
 
@@ -288,7 +291,12 @@ export function loadLayout(saved: SavedDock, rows: readonly Row[], terminals?: r
   d.tree = node(saved.tree);
   if (saved.drop?.tree) d.drop.tree = node(saved.drop.tree);
   for (const f of saved.floating ?? []) {
-    d.floating.push({ pane: pane(f), x: size(f.x), y: size(f.y), w: size(f.w), h: size(f.h), home: f.home as Place });
+    d.floating.push({
+      pane: pane(f),
+      ...{ x: number(f.x), y: number(f.y), w: size(f.w), h: size(f.h) },
+      of: { w: size(f.of?.w), h: size(f.of?.h) },
+      home: PLACES.find((p) => p === f.home) ?? 'right',
+    });
   }
   const all = order(d);
   const at = (n: unknown): PaneId | undefined => (typeof n === 'number' ? all[n] : undefined);

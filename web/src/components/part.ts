@@ -11,6 +11,8 @@ export interface PartView {
   moved?(): void;
   /** Its own buttons, for the right end of its heading. */
   buttons?: HTMLElement;
+  /** Where the panel goes that is a part of this one (dock/panels.ts partOf), while it has no place of its own. */
+  slot?: HTMLElement;
 }
 
 /** Puts a part into another place; the keyboard stays in it, and what's scrolled stays so. */

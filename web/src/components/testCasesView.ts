@@ -207,7 +207,7 @@ export function createTests(resultPart: PartView): PartView {
   // The saved cases changed on disk, or can't be read: what to do.
   const notice = h('div', { class: 'notice-bar case-notice', attrs: { role: 'status' } });
   notice.hidden = true;
-  const scroller = h('div', { class: 'cases-scroll' }, [card, splitter, result]);
+  const scroller = h('div', { class: 'cases-scroll' }, [card, splitter]);
   const empty = h('div', { class: 'panel-empty cases-empty' });
   const view = h('div', { class: 'io-view cases-view' }, [notice, pillRow, scroller, empty]);
 
@@ -559,7 +559,8 @@ export function createTests(resultPart: PartView): PartView {
 
     card.style.height = '';
     const across = getComputedStyle(scroller).flexDirection === 'row'; // side by side: nothing to share
-    const shown = result.childElementCount > 0 && !resultFolded;
+    const here = result.parentElement === scroller; // (else it has a place of its own)
+    const shown = here && result.childElementCount > 0 && !resultFolded;
     const space = room();
     const split = shown && !cardFolded && !across && space >= 2 * MIN_PART;
     splitter.hidden = !split;
@@ -587,7 +588,8 @@ export function createTests(resultPart: PartView): PartView {
   });
   new ResizeObserver(() => placeSplit()).observe(scroller);
   // A result shown, or gone: split again.
-  new MutationObserver(() => placeSplit()).observe(result, { childList: true });
+  const resultChanges = new MutationObserver(() => placeSplit());
+  for (const one of [result, scroller]) resultChanges.observe(one, { childList: true });
 
   /** An input or expected output over the size limit is red (not kept or run until shorter). */
   function markSize(box: HTMLTextAreaElement): void {
@@ -664,11 +666,11 @@ export function createTests(resultPart: PartView): PartView {
 
   return {
     el: view,
+    slot: scroller,
     focus: () => (selected() ? inputBox : view).focus({ preventScroll: true }),
     shown(on) {
       visible = on;
       refresh();
-      resultPart.shown?.(on);
     },
   };
 }

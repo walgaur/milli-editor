@@ -3,10 +3,11 @@
 // dock.ts's. Every open file has one at least.)
 import * as api from '../api/client';
 import { ErrorCode, type FileContent, NO_FILE } from '../api/types';
+import type { Held, Target } from '../dock/aim';
 import type { FileKey, TabKey } from '../dock/layout';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { type CodeFile, fileAt, fileById, showToast, store, updateFile } from './appState';
-import { dropFiles, dropTabs, filesOnlyIn, isVisible, restorePanes, showFile } from './dock';
+import { dropFile, dropFiles, dropTabs, filesOnlyIn, isVisible, restorePanes, showFile } from './dock';
 import {
   createDocument,
   disposeDocument,
@@ -60,11 +61,20 @@ function addFiles(files: CodeFile[]): void {
 }
 
 /** Opens a file in a tab, or shows it if it is already open. */
-export async function openFile(path: string): Promise<void> {
+export function openFile(path: string): Promise<void> {
+  return openWith(path, showFile);
+}
+
+/** Opens a file dragged out of Files where it was dropped; open already, it gets another view there. */
+export function openFileAt(path: string, held: Held, to: Target): Promise<void> {
+  return openWith(path, (id) => dropFile(id, held, to));
+}
+
+async function openWith(path: string, show: (id: FileKey) => void): Promise<void> {
   const open = fileAt(path);
   const file = open ?? newFile(path);
   if (!open) addFiles([file]);
-  showFile(file.id);
+  show(file.id);
   if (!open) await loadFile(file.id);
 }
 

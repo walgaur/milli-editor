@@ -72,18 +72,32 @@
 }
 
 /* A folded section keeps only its header; the other gets the room. */
-.stdin-section.folded .stdin-input,
-.output-section.folded .output-body {
+/* (Only while it shares a pane: with a place of its own, a part is all there.) */
+.stdin-section.folded:has(~ .output-section) .stdin-input,
+.io-view > .output-section.folded .output-body {
   display: none;
 }
 
-.output-section.folded {
+.io-view > .output-section.folded {
   flex: none;
   border-top: 1px solid var(--line);
 }
 
 .stdin-section:not(.folded):has(~ .output-section.folded) {
   flex: 1;
+}
+
+/* Input without Output fills its pane, and neither needs a heading of its own beside its tab. */
+.io-view > .stdin-section:not(:has(~ .output-section)) {
+  flex: 1;
+  height: auto;
+  padding-bottom: 8px;
+}
+
+.io-view > .stdin-section:not(:has(~ .output-section)) :is(.io-toggle, .io-header:not(:has(.over-limit-size:not(:empty)))),
+.io-view > .stdin-section:not(:has(~ .output-section)) ~ .resize-handle,
+.pane-body > .output-section .io-toggle {
+  display: none;
 }
 
 /* The input box: a card set into the panel, like a test case's fields. */

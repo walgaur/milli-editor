@@ -7,7 +7,7 @@ import { tabMenu } from '../components/tabMenu';
 import { createTerminalTab, terminalName } from '../components/terminalTab';
 import { testsDot } from '../components/testsDot';
 import { fileById, store } from '../state/appState';
-import { focusFront, foldPane, hideTerminals, maximizePane, showTab } from '../state/dock';
+import { enterPane, focusFront, foldPane, hideTab, hideTerminals, maximizePane, putBackWindow, showTab } from '../state/dock';
 import { withShortcut } from '../state/keybindings';
 import { newTerminal } from '../state/terminal';
 import { arrowKeys, h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
@@ -33,6 +33,7 @@ export interface RowState {
   maximized: boolean;
   /** It's at the top right of the drop-down. */
   corner: boolean;
+  floating: boolean;
   width: number;
   /** What the panel in front has for the end of the row. */
   buttons: HTMLElement | null;
@@ -66,23 +67,36 @@ export function createRow(pane: PaneId): Row {
   const addTerminal = h('button', { class: 'icon-btn tab-add', attrs: { type: 'button' } }, [icon('plus')]);
   addTerminal.addEventListener('click', () => void newTerminal('', isTerminal(front) ? front : undefined));
   const buttons = h('div', { class: 'pane-buttons' });
+  const label = (b: HTMLButtonElement, text: string, title = text): void => {
+    b.title = title;
+    b.setAttribute('aria-label', text);
+  };
   const tool = (run: () => void): HTMLButtonElement => h('button', { class: 'icon-btn', attrs: { type: 'button' }, on: { click: run } });
   const fold = tool(() => foldPane(pane));
   fold.append(icon('fold'));
   const maximize = tool(() => maximizePane(pane));
   const hide = tool(hideTerminals);
   hide.append(icon('chevronUp'));
-  const tools = h('div', { class: 'pane-tools' }, [fold, maximize, hide]);
+  const back = tool(() => putBackWindow(pane));
+  back.append(icon('putBack'));
+  label(back, 'Put back');
+  // (Files, terminals and the board have a × of their own.)
+  const close = tool(() => front !== '' && hideTab(front));
+  close.append(icon('close'));
+  label(close, 'Close');
+  const tools = h('div', { class: 'pane-tools' }, [fold, maximize, back, hide, close]);
   const el = h('div', { class: 'pane-row' }, [list, add, addTerminal, h('span', { class: 'pane-gap' }), buttons, tools]);
   el.addEventListener('dblclick', (e) => {
     if (e.target !== el && !(e.target as Element).matches('.tab-list, .pane-gap')) return;
     if (folded) foldPane(pane);
     else maximizePane(pane);
   });
-  const label = (b: HTMLButtonElement, text: string, title = text): void => {
-    b.title = title;
-    b.setAttribute('aria-label', text);
-  };
+  // A press on the row beside its tabs: the keyboard goes to what's in front.
+  el.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || (e.target as Element).closest('button, input, [role=tab]')) return;
+    e.preventDefault();
+    enterPane(pane);
+  });
 
   const show = keyedList<Item>(list, (t) => t.key, createTab);
   let folded = false;
@@ -104,7 +118,10 @@ export function createRow(pane: PaneId): Row {
       add.hidden = !s.code || folded || !addTerminal.hidden;
       hide.hidden = !s.corner;
       label(hide, 'Hide', withShortcut('Hide', 'toggleTerminal'));
-      const own = (s.buttons?.childElementCount ?? 0) * ROOM.button + (s.corner ? ROOM.button : 0);
+      back.hidden = !s.floating;
+      close.hidden = !s.floating || front === '' || front === ':board' || isFileTab(front) || isTerminal(front);
+      const more = Number(s.corner) + Number(s.floating) + Number(!close.hidden);
+      const own = ((s.buttons?.childElementCount ?? 0) + more) * ROOM.button;
       const room = s.width - ROOM.edges - ROOM.tools - (add.hidden && addTerminal.hidden ? 0 : ROOM.add) - own;
       // In a very narrow pane, the panel's own buttons come first.
       tools.hidden = folded ? !s.foldable : s.buttons !== null && room < ROOM.heading;
@@ -149,11 +166,11 @@ function createTab({ key, file }: Item): Kept<Item> {
   const id = key.slice(1) as PanelId;
   const panel: { title: string; icon: (typeof PANELS)[PanelId]['icon']; hint?: string } = PANELS[id];
   const { title, hint } = panel;
-  const el = h('div', { class: 'panel-tab', title: hint ? `${title}: ${hint}` : title, dataset: { panel: id }, attrs: { role: 'tab' } }, [
-    icon(panel.icon),
-    h('span', { class: 'panel-name', text: title }),
-    id === 'tests' && testsDot(),
-  ]);
+  const el = h(
+    'div',
+    { class: 'panel-tab', title: hint ? `${title}: ${hint}` : title, dataset: { panel: id, tab: key }, attrs: { role: 'tab' } },
+    [icon(panel.icon), h('span', { class: 'panel-name', text: title }), id === 'tests' && testsDot()],
+  );
   onPress(el, () => showTab(key));
   el.addEventListener('contextmenu', (e) => {
     e.preventDefault();

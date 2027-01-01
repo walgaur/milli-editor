@@ -2,10 +2,11 @@
 // the file's own actions (as in Files).
 
 import type { TabKey, TerminalKey } from '../dock/layout';
-import { fileOf, isFileTab, isTerminal, isTextTab, type Place, paneOf, placeOf, shownTabs } from '../dock/moves';
+import { fileOf, holderOf, isFileTab, isTerminal, isTextTab, type Place, paneOf, placeOf, shownTabs } from '../dock/moves';
+import { PANELS, type PanelId } from '../dock/panels';
 import { absolutePath, fileById, store } from '../state/appState';
 import { closeTabs } from '../state/codeFiles';
-import { canArrange, foldPane, hideTab, maximizePane, paneNow, placePanel, splitTab } from '../state/dock';
+import { canArrange, foldPane, hideTab, maximizePane, paneNow, placePanel, putBackWindow, splitTab } from '../state/dock';
 import { canShowChanges } from '../state/git';
 import { withShortcut } from '../state/keybindings';
 import { closeTerminal, renameTerminal, terminalOf } from '../state/terminal';
@@ -19,17 +20,26 @@ const PLACES: readonly [Place, string, IconName][] = [
   ['left', 'Left', 'plLeft'],
   ['bottom', 'Bottom', 'plBottom'],
   ['right', 'Right', 'plRight'],
+  ['float', 'Floating', 'plFloat'],
   ['drop', 'Drop-down', 'dropdown'],
 ];
 
 export function tabMenu(tab: TabKey, rename?: () => void): (MenuEntry | MenuPictures)[] {
   const { dock } = store.get();
   const pane = paneOf(dock, tab);
-  if (!pane) return [];
-  const at = placeOf(dock, pane);
+  const at = pane && placeOf(dock, pane);
+  const places = PLACES.filter(([where]) => where !== 'drop' || isTerminal(tab)).map(([where, label, icon]) => ({
+    label,
+    icon,
+    on: at === where,
+    run: () => placePanel(tab, where),
+  }));
+  // A part of another panel: it can only be given a place of its own.
+  if (!pane) return canArrange() && !isFileTab(tab) ? [{ pictures: places }] : [];
   const full = at === 'drop' ? dock.drop.full : dock.max === pane;
   const about: MenuEntry[] = [{ label: withShortcut(full ? 'Restore' : 'Maximize', 'maximizePane'), run: () => maximizePane(pane) }];
   if (paneNow(pane)?.foldable) about.push({ label: 'Fold', run: () => foldPane(pane) });
+  if (at === 'float') about.push({ label: 'Put back', run: () => putBackWindow(pane) });
 
   const terminalEntries = (key: TerminalKey): MenuEntry[] => [
     null,
@@ -40,12 +50,12 @@ export function tabMenu(tab: TabKey, rename?: () => void): (MenuEntry | MenuPict
   ];
 
   if (!isFileTab(tab)) {
-    const places = PLACES.filter(([where]) => where !== 'drop' || isTerminal(tab));
-    const pictures = places.map(([where, label, icon]) => ({ label, icon, on: at === where, run: () => placePanel(tab, where) }));
+    const holder = holderOf(tab);
+    const hide = holder ? `Back into ${PANELS[holder.slice(1) as PanelId].title}` : 'Hide';
     return [
-      ...(canArrange() ? [{ pictures }, null] : []),
+      ...(canArrange() ? [{ pictures: places }, null] : []),
       ...about,
-      ...(isTerminal(tab) ? terminalEntries(tab) : [{ label: 'Hide', run: () => hideTab(tab) }]),
+      ...(isTerminal(tab) ? terminalEntries(tab) : [{ label: hide, run: () => hideTab(tab) }]),
     ];
   }
 
@@ -60,21 +70,16 @@ export function tabMenu(tab: TabKey, rename?: () => void): (MenuEntry | MenuPict
     icon,
     run: () => void splitTab(tab, side),
   });
-  // A file's changes have one view: alone in a pane, they have nowhere to go.
-  const splits = canArrange() && (isTextTab(tab) || shownTabs(dock, pane).length > 1);
-  return [
+  // A file's changes have one view: alone in a pane, they can't be beside themselves. A window isn't split.
+  const splits = at !== 'float' && (isTextTab(tab) || shownTabs(dock, pane).length > 1);
+  const pictures = [
     ...(splits
-      ? [
-          {
-            pictures: [
-              split('left', 'Split left', 'plLeft'),
-              split('bottom', 'Split bottom', 'plBottom'),
-              split('right', 'Split right', 'plRight'),
-            ],
-          },
-          null,
-        ]
+      ? [split('left', 'Split left', 'plLeft'), split('bottom', 'Split bottom', 'plBottom'), split('right', 'Split right', 'plRight')]
       : []),
+    { label: 'Float', icon: 'plFloat' as const, ...(at === 'float' ? { on: true } : {}), run: () => placePanel(tab, 'float') },
+  ];
+  return [
+    ...(canArrange() ? [{ pictures }, null] : []),
     ...about,
     ...(isTextTab(tab) && canShowChanges(path) ? [{ label: 'Show Changes', run: () => void showChanges(path) }] : []),
     null,

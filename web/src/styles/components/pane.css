@@ -450,6 +450,144 @@
   opacity: 1;
 }
 
+/* ---------- Floating windows ---------- */
+
+.pane.floating {
+  overflow: visible; /* its edges reach past it */
+  box-shadow:
+    0 0 0 1px var(--ring),
+    var(--shadow-pop);
+}
+
+.pane.floating > .pane-body {
+  overflow: hidden;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+.pane.floating > .pane-row > .pane-tools {
+  opacity: 1;
+}
+
+.window-grip {
+  position: absolute;
+  inset: 8px -5px;
+  touch-action: none;
+}
+
+.window-grip[data-x="0"] {
+  inset: -5px 8px;
+}
+
+.window-grip[data-y="-1"] {
+  bottom: auto;
+  height: 8px;
+}
+
+.window-grip[data-y="1"] {
+  top: auto;
+  height: 8px;
+}
+
+.window-grip[data-x="-1"] {
+  right: auto;
+  width: 8px;
+}
+
+.window-grip[data-x="1"] {
+  left: auto;
+  width: 8px;
+}
+
+.window-grip[data-x="0"] {
+  cursor: ns-resize;
+}
+
+.window-grip[data-y="0"] {
+  cursor: ew-resize;
+}
+
+/* A corner is easier to hit than an edge. */
+.window-grip:not([data-x="0"], [data-y="0"]) {
+  inset-block: -5px;
+  width: 14px;
+  height: 14px;
+}
+
+.window-grip[data-y="-1"]:not([data-x="0"]) {
+  bottom: auto;
+}
+
+.window-grip[data-y="1"]:not([data-x="0"]) {
+  top: auto;
+}
+
+.window-grip:is([data-x="-1"][data-y="-1"], [data-x="1"][data-y="1"]) {
+  cursor: nwse-resize;
+}
+
+.window-grip:is([data-x="1"][data-y="-1"], [data-x="-1"][data-y="1"]) {
+  cursor: nesw-resize;
+}
+
+/* ---------- Dragging (dock/drag.ts) ---------- */
+
+[data-drags] {
+  user-select: none;
+}
+
+[data-drags] .selectable {
+  user-select: text;
+}
+
+body.dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.pane.carried {
+  z-index: var(--z-carried) !important;
+}
+
+/* Where it would land. Lighter for a window, which covers what's there only for now. */
+.drop-mark {
+  position: absolute;
+  z-index: var(--z-drop-mark);
+  border: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  pointer-events: none;
+}
+
+.drop-mark.free {
+  border: 1.5px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+/* The tab in the hand; its place in the row is left open. */
+.drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-hint);
+  display: flex;
+  align-items: center;
+  max-width: 260px;
+  height: calc(32px + var(--ui-grow));
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow:
+    0 0 0 1px var(--ring),
+    var(--shadow-pop);
+  color: var(--text);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+[role="tab"].held {
+  visibility: hidden;
+}
+
 /* ---------- Files as a drawer (phones) ---------- */
 
 .files-drawer {

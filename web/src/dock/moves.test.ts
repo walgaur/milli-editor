@@ -2,6 +2,7 @@
 // odd, leaves a layout that breaks the rules that always hold.
 import { describe, expect, it } from 'vitest';
 import { dockText as text } from '../testing/dockText';
+import { aim, type Held, land } from './aim';
 import { type Divider, type FileKey, isSplit, leaves, type Node, type PaneId, panesIn, type TabKey } from './layout';
 import {
   addTerminal,
@@ -33,6 +34,7 @@ import {
   split,
 } from './moves';
 import { DEFAULT_LAYOUT, loadLayout, type Row, type SavedDock, saveLayout, saveRows } from './saved';
+import { layOutWindows, putBack, resizeWindow } from './windows';
 
 const desk = (w: number, h: number): Desk => ({ box: { x: 8, y: 52, w, h }, row: 36 });
 const LAPTOP = desk(1424, 818);
@@ -574,7 +576,13 @@ function check(d: Dock, k: Desk): void {
   if (!d.max) whole(d.tree, k.box);
   for (const r of open) expect(Math.min(r.w, r.h), 'no pane is without size').toBeGreaterThan(0);
 
+  for (const r of layOutWindows(d, k).values()) {
+    const { x, y, w, h } = k.box;
+    expect(r.x < x + w - 80 && r.x + r.w > x + 80 && r.y >= y && r.y <= y + h - 60, 'a window can be taken hold of').toBe(true);
+  }
+
   const again = loadLayout(JSON.parse(JSON.stringify(saveLayout(d))), saveRows(d));
+  expect([...layOutWindows(again, k).values()], 'the windows too').toEqual([...layOutWindows(d, k).values()]);
   expect(text(again), 'it is the same after a reload').toBe(text(d));
   expect(text(again, again.drop.tree)).toBe(text(d, d.drop.tree));
 }
@@ -619,7 +627,34 @@ it.each([
         const near = tabs.find((t) => t.startsWith(':term'));
         return fresh ? addTerminal(d, k, fresh as ':term1', near as ':term1', pick([undefined, 'right', 'bottom'] as const)) : d;
       },
-    ][roll(15)]();
+      () => (d.floating.length ? putBack(d, k, pick(d.floating).pane) : d),
+      () => {
+        if (d.floating.length === 0) return d;
+        const grip = { x: pick([-1, 0, 1] as const), y: pick([-1, 0, 1] as const) };
+        return resizeWindow(d, k, pick(d.floating).pane, grip, roll(800) - 400, roll(800) - 400);
+      },
+      ...[0, 1, 2, 3].map(() => () => {
+        // A tab or a whole pane, dragged anywhere; sometimes a part that has no tab.
+        const from = pick(ids);
+        const all = shownTabs(d, from);
+        const part = pick([':output', ':result'] as const);
+        const tab = all.length ? pick(all) : part;
+        if (!all.length && paneOf(d, tab)) return d;
+        const whole = all.length > 1 && roll(4) === 0;
+        const held: Held = {
+          tabs: whole ? all : [tab],
+          front: whole ? (d.panes[from].front as TabKey) : tab,
+          from: all.length ? from : '',
+          grip: { x: 20, y: 10 },
+          width: 90,
+        };
+        const spot = { x: k.box.x - 20 + roll(k.box.w + 40), y: k.box.y - 20 + roll(k.box.h + 40) };
+        const at = [...layOut(d, k).panes, ...layOutWindows(d, k)];
+        const rowsNow = new Map(at.map(([p, r]) => [p, shownTabs(d, p).map((t, i) => ({ tab: t, x: r.x + i * 90, w: 88 }))]));
+        const to = aim(d, k, held, spot, rowsNow, roll(5) === 0);
+        return to ? land(d, k, held, to) : d;
+      }),
+    ][roll(21)]();
     expect(JSON.stringify(d), 'the old layout is left alone').toBe(before);
     try {
       check(next, k);

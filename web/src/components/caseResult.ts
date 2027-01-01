@@ -13,6 +13,7 @@ import { basename } from '../util/paths';
 import { perFrame } from '../util/perFrame';
 import { appendSegment, diffLines, lineCount, MAX_LINES_VIEW, scrollToFirst } from './caseLines';
 import { type Verdict, verdictOf } from './caseVerdicts';
+import { takesOut } from './panelHandle';
 import type { PartView } from './part';
 import { statusLabel } from './runView';
 
@@ -225,14 +226,16 @@ export function createResult(): PartView {
     if (r?.runTimeMs != null) meta.push(formatMs(r.runTimeMs));
     const peak = r ? formatPeak(r) : null;
     if (peak) meta.push(peak);
-    return h('div', { class: `case-verdict ${tone}` }, [
+    const head = h('div', { class: `case-verdict ${tone}` }, [
       h('span', { class: 'case-verdict-mark', attrs: { 'aria-hidden': 'true' } }, [mark]),
       h('div', { class: 'case-verdict-text' }, [
         h('span', { class: 'case-verdict-title', text: title }),
-        ...(sub ? [h('span', { class: 'case-verdict-sub', text: sub })] : []),
+        ...(sub ? [h('span', { class: 'case-verdict-sub selectable', text: sub })] : []),
       ]),
       ...(meta.length ? [h('span', { class: 'case-verdict-meta', text: meta.join(' · ') })] : []),
     ]);
+    takesOut(head, ':result');
+    return head;
   }
 
   /** An output box: its name (stdout, stderr, the compiler's file), Copy, and what it holds. */
