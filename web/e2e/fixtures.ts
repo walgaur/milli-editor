@@ -41,21 +41,13 @@ interface Fixtures {
 const PATCHABLE = [
   'languageOverrides',
   'layout',
-  'explorerWidth',
-  'explorerHidden',
-  'ioPanelWidth',
   'stdinHeight',
-  'ioPanelCollapsed',
   'stdinCollapsed',
   'outputCollapsed',
-  'ioMode',
-  'testCases',
   'casesAllShown',
   'caseHeights',
   'casePanel',
   'timer',
-  'terminal',
-  'board',
 ] as const;
 
 function patchableState(s: State): Partial<State> {

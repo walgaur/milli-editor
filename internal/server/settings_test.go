@@ -43,13 +43,13 @@ func TestSettingsStateWorkspaceAPI(t *testing.T) {
 		t.Fatalf("unknown field accepted: %d", rec.Code)
 	}
 
-	rec = do(t, s, req{method: "PATCH", path: "/api/v1/state", body: `{"explorerWidth":321,"languageOverrides":{"/x/a.c":"cpp"}}`})
+	rec = do(t, s, req{method: "PATCH", path: "/api/v1/state", body: `{"stdinHeight":321,"languageOverrides":{"/x/a.c":"cpp"}}`})
 	if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
 		t.Fatalf("a changed state is answered with %d %q", rec.Code, rec.Body)
 	}
 	rec = do(t, s, req{method: "GET", path: "/api/v1/state"})
 	var state api.State
-	if err := json.Unmarshal(rec.Body.Bytes(), &state); err != nil || state.ExplorerWidth != 321 || state.LanguageOverrides["/x/a.c"] != "cpp" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &state); err != nil || state.StdinHeight != 321 || state.LanguageOverrides["/x/a.c"] != "cpp" {
 		t.Fatalf("state: %s", rec.Body)
 	}
 

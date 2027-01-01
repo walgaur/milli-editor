@@ -339,9 +339,9 @@ func patched(st *Store, p api.StatePatch) (api.State, error) {
 
 func TestPatchState(t *testing.T) {
 	st := newTestStore(t)
-	w := 300
+	h := 300
 	if err := st.PatchState(api.StatePatch{
-		ExplorerWidth:     &w,
+		StdinHeight:       &h,
 		LanguageOverrides: map[string]string{"/a/x.c": "cpp", "/a/y.txt": "python"},
 	}); err != nil {
 		t.Fatal(err)
@@ -350,21 +350,17 @@ func TestPatchState(t *testing.T) {
 		t.Fatal(err)
 	}
 	yes := true
-	console, bogus := "console", "bogus"
-	if err := st.PatchState(api.StatePatch{IOPanelCollapsed: &yes, OutputCollapsed: &yes, IOMode: &console}); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.PatchState(api.StatePatch{IOMode: &bogus}); err != nil {
+	if err := st.PatchState(api.StatePatch{OutputCollapsed: &yes}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := patched(st, api.StatePatch{LanguageOverrides: map[string]string{"/a/x.c": ""}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.IOPanelCollapsed || !got.OutputCollapsed || got.StdinCollapsed || got.IOMode != "console" {
+	if !got.OutputCollapsed || got.StdinCollapsed {
 		t.Fatalf("collapse flags wrong: %+v", got)
 	}
-	if got.ExplorerWidth != 300 || got.LastFolder != "/a" {
+	if got.StdinHeight != 300 || got.LastFolder != "/a" {
 		t.Fatalf("state lost fields: %+v", got)
 	}
 	if _, ok := got.LanguageOverrides["/a/x.c"]; ok {
@@ -486,8 +482,8 @@ func TestPatchStateTimer(t *testing.T) {
 		t.Fatalf("timer = %+v", got.Timer)
 	}
 	// Other changes keep it; nonsense is put back in range.
-	w := 200
-	if got, _ = patched(st, api.StatePatch{ExplorerWidth: &w}); got.Timer != want {
+	h := 200
+	if got, _ = patched(st, api.StatePatch{StdinHeight: &h}); got.Timer != want {
 		t.Fatalf("timer lost: %+v", got.Timer)
 	}
 	got, _ = patched(st, api.StatePatch{Timer: &api.Timer{Shown: "bogus", StartedAt: -5, Stopwatch: 1 << 50, Timer: -1, Length: -1}})
@@ -638,25 +634,6 @@ func TestNormalizeTerminalFontSize(t *testing.T) {
 	}
 }
 
-// A terminal tab's name is kept, trimmed, without control characters and at most 40 characters.
-func TestTerminalTabName(t *testing.T) {
-	pane := api.TerminalPane{Session: "abc"}
-	l := cleanTerminalLayout(api.TerminalLayout{Tabs: []api.TerminalTab{
-		{Name: "  server  ", Root: pane},
-		{Name: "a\x1b[31mb\n", Root: pane},
-		{Name: strings.Repeat("x", 50), Root: pane},
-		{Root: pane},
-	}})
-	got := []string{}
-	for _, tab := range l.Tabs {
-		got = append(got, tab.Name)
-	}
-	want := []string{"server", "a[31mb", strings.Repeat("x", maxTabNameLength), ""}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-}
-
 // Showing every test case at once is remembered.
 func TestCasesAllShown(t *testing.T) {
 	st := newTestStore(t)
@@ -664,15 +641,6 @@ func TestCasesAllShown(t *testing.T) {
 	got, err := patched(st, api.StatePatch{CasesAllShown: &on})
 	if err != nil || !got.CasesAllShown {
 		t.Fatalf("got %v, %v", got.CasesAllShown, err)
-	}
-}
-
-// Whether the board shows is remembered.
-func TestBoardLayout(t *testing.T) {
-	st := newTestStore(t)
-	got, err := patched(st, api.StatePatch{Board: &api.BoardLayout{Open: true}})
-	if err != nil || !got.Board.Open {
-		t.Fatalf("got %+v, %v", got.Board, err)
 	}
 }
 

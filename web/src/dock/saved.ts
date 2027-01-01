@@ -72,16 +72,18 @@ interface OldTerminalPane {
   children?: OldTerminalPane[];
 }
 
-/** What an older Milli knew of its layout. */
+/** What an older Milli knew of its layout, as it was in its state.toml (internal/settings/layout.go). */
 export interface OldLayout {
-  explorerWidth: number;
-  explorerHidden: boolean;
-  ioPanelWidth: number;
-  ioPanelCollapsed: boolean;
-  ioMode: string;
-  testCases: boolean;
+  explorer_width?: number;
+  explorer_hidden?: boolean;
+  io_panel_width?: number;
+  io_panel_collapsed?: boolean;
+  io_mode?: string;
+  test_cases?: boolean;
   /** Its tabs, each one terminal or a few split. */
-  terminal?: { open: boolean; dropdownHeight: number; panelHeight: number; tabs: { name?: string; root: OldTerminalPane }[] };
+  terminal?: { open?: boolean; dropdown_height?: number; panel_height?: number; tabs?: { name?: string; root: OldTerminalPane }[] };
+  /** How it opened: "dropdown", or "panel" (also for who never opened one). */
+  terminal_mode?: string;
 }
 
 /** The terminals it had, each with a tab of its own. */
@@ -93,13 +95,12 @@ export function oldTerminals(old: OldLayout): SavedTerminal[] {
 
 /**
  * The layout someone had before panels could be moved: Files, the code, the run panel's three, and
- * the terminals in the drop-down, or (`panel`: how it opened, also for who never opened one) in a
- * panel under the code.
+ * the terminals in the drop-down or in a panel under the code.
  */
-export function fromOld(old: OldLayout, panel: boolean): SavedDock {
+export function fromOld(old: OldLayout): SavedDock {
   const tabs = oldTerminals(old).map((t) => `:term${t.id}`);
-  const below = panel && tabs.length > 0;
-  const { open = false, dropdownHeight: height, panelHeight } = old.terminal ?? {};
+  const below = tabs.length > 0 && old.terminal_mode !== 'dropdown';
+  const { open = false, dropdown_height: height, panel_height: panelHeight } = old.terminal ?? {};
   const code: SavedNode = { tabs: ['code'], size: 744 };
   return {
     drop: { tree: below || tabs.length === 0 ? null : { tabs }, open, height },
@@ -107,7 +108,7 @@ export function fromOld(old: OldLayout, panel: boolean): SavedDock {
     tree: {
       dir: 'row',
       kids: [
-        { tabs: [':files'], size: old.explorerWidth || 232, ...(old.explorerHidden ? { hidden: [':files'] } : {}) },
+        { tabs: [':files'], size: old.explorer_width || 232, ...(old.explorer_hidden ? { hidden: [':files'] } : {}) },
         below
           ? {
               dir: 'col',
@@ -120,9 +121,9 @@ export function fromOld(old: OldLayout, panel: boolean): SavedDock {
           : code,
         {
           tabs: [':console', ':input', ':tests'],
-          front: old.ioMode === 'console' ? ':console' : old.testCases ? ':tests' : ':input',
-          size: old.ioPanelWidth || 424,
-          ...(old.ioPanelCollapsed ? { folded: true } : {}),
+          front: old.io_mode === 'console' ? ':console' : old.test_cases ? ':tests' : ':input',
+          size: old.io_panel_width || 424,
+          ...(old.io_panel_collapsed ? { folded: true } : {}),
         },
       ],
     },

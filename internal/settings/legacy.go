@@ -58,6 +58,7 @@ func (s *Store) moveLegacyState(data []byte) error {
 	if _, err := tomldoc.Read(data, &st, migrations[stateFile]); err != nil {
 		return err
 	}
+	st.Layout = s.withTerminalMode(st.Layout)
 	st = cleanState(st)
 	var per legacyFolders
 	_ = toml.Unmarshal(data, &per) // a part that can't be read is left behind

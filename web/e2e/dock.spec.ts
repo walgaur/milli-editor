@@ -74,7 +74,9 @@ test('panes, panels, sizes and tabs are there again after a reload', { tag: '@qu
 });
 
 test('the layout of an older Milli is taken over', async ({ api, launch }) => {
-  await api.call('PATCH', '/api/v1/state', { layout: '', explorerHidden: true, ioPanelWidth: 500, ioMode: 'console' });
+  await api.call('PATCH', '/api/v1/state', {
+    layout: JSON.stringify({ from: { explorer_hidden: true, io_panel_width: 500, io_mode: 'console' } }),
+  });
   const page = await launch();
   await expect(panelTab(page, 'console')).toHaveClass(/front/);
   await expect(page.locator(sel.files)).toBeHidden();

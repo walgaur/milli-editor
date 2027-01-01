@@ -104,6 +104,7 @@ func NewStore(dir, stateDir string, langDefaults map[string]string) (*Store, err
 	}
 	s := &Store{dir: dir, stateDir: stateDir, langDefaults: langDefaults}
 	s.moveLegacy()
+	s.upgradeLayout()
 	return s, nil
 }
 
@@ -191,10 +192,14 @@ func (s *Store) statFile(name string) (stamp, bool) {
 // formats are the format numbers of the files that carry one (tomldoc): what this Milli
 // writes. Bump one for any key added, renamed or changed in type (TestFormatKeys says so).
 // (A folder's file, folders/<hash>.toml, is under foldersDir.)
-var formats = map[string]int{settingsFile: 1, stateFile: 4, foldersDir: 2}
+var formats = map[string]int{settingsFile: 2, stateFile: 5, foldersDir: 2}
 
 // migrations upgrade a file by one format each.
 var migrations = map[string][]tomldoc.Migration{
+	settingsFile: {
+		// 1 → 2: terminal.mode went (upgradeLayout takes it): a terminal is where its tab is.
+		func(map[string]any) {},
+	},
 	stateFile: {
 		// 1 → 2: the folders' parts (recent files, open folders and files) moved to folders/;
 		// moveLegacy takes them from the format 1 file, which was in the config folder.
@@ -203,6 +208,8 @@ var migrations = map[string][]tomldoc.Migration{
 		splitTimer,
 		// 3 → 4: the layout was added.
 		func(map[string]any) {},
+		// 4 → 5: the older fields of the layout went into it.
+		foldLayout,
 	},
 	foldersDir: {
 		// 1 → 2: which pane shows which file was added.

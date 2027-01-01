@@ -39,7 +39,6 @@ type RuleSet struct {
 	OutputLimitMB Range    `json:"outputLimitMB"`
 	SignOutAfter  Range    `json:"signOutAfter"` // minutes without use (with a password)
 
-	TerminalModes   []string `json:"terminalModes"`
 	TerminalCursors []string `json:"terminalCursors"`
 	TerminalThemes  []string `json:"terminalThemes"` // "editor" matches the editor's colours
 	Scrollback      Range    `json:"scrollback"`
@@ -75,7 +74,6 @@ var Rules = RuleSet{
 	OutputLimitMB: Range{1, 16}, // more freezes the page for seconds, or is too much for it
 	SignOutAfter:  Range{5, 1440},
 
-	TerminalModes:   []string{"dropdown", "panel"},
 	TerminalCursors: []string{"block", "bar", "underline"},
 	TerminalThemes:  []string{"editor", "one-dark", "dracula", "solarized-dark", "solarized-light", "gruvbox-dark", "nord", "tokyo-night", "github-light"},
 	Scrollback:      Range{500, 100000},
@@ -119,7 +117,6 @@ var ErrInvalid = errors.New("invalid settings")
 func DefaultTerminal() api.TerminalSettings {
 	return api.TerminalSettings{
 		Enabled:     true,
-		Mode:        "panel", // docked below the editor; the drop-down is one click away
 		FontSize:    defaultFontSize,
 		ColorTheme:  "editor",
 		CursorStyle: "block",
@@ -279,7 +276,6 @@ var rules = []rule{
 	number("limits.outputLimitMB", Rules.OutputLimitMB, func(s *api.Settings) *int { return &s.Limits.OutputLimitMB }),
 	toggle("terminal.enabled"),
 	toggle("terminal.allowRemote"),
-	choice("terminal.mode", Rules.TerminalModes, func(s *api.Settings) *string { return &s.Terminal.Mode }),
 	shellRule,
 	text("terminal.fontFamily", fontFamily, func(s *api.Settings) *string { return &s.Terminal.FontFamily }),
 	number("terminal.fontSize", Rules.FontSize, func(s *api.Settings) *int { return &s.Terminal.FontSize }),

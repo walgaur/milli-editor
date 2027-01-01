@@ -19,22 +19,13 @@ type State struct {
 	OpenFiles map[string]OpenFiles `json:"openFiles" toml:"-"`
 	// LanguageOverrides maps an absolute file path to a language id.
 	LanguageOverrides map[string]string `json:"languageOverrides" toml:"language_overrides"`
-	// Layout is where every panel is, for small and for big windows: JSON that only the page
-	// understands (web/src/dock/saved.ts). "" until it's first saved: the fields below are then
-	// what an older Milli knew of it.
-	Layout           string `json:"layout" toml:"layout"`
-	ExplorerWidth    int    `json:"explorerWidth" toml:"explorer_width"`
-	ExplorerHidden   bool   `json:"explorerHidden" toml:"explorer_hidden"` // Files hidden (Ctrl+B)
-	IOPanelWidth     int    `json:"ioPanelWidth" toml:"io_panel_width"`
-	StdinHeight      int    `json:"stdinHeight" toml:"stdin_height"`
-	IOPanelCollapsed bool   `json:"ioPanelCollapsed" toml:"io_panel_collapsed"` // right panel folded to a rail
-	StdinCollapsed   bool   `json:"stdinCollapsed" toml:"stdin_collapsed"`
-	OutputCollapsed  bool   `json:"outputCollapsed" toml:"output_collapsed"`
-	// IOMode is the right panel's tab: "io" (STDIN up front, read-only output) or
-	// "console" (type input while the program runs). "" means the default ("io").
-	IOMode string `json:"ioMode" toml:"io_mode"`
-	// TestCases switches the I/O tab from one STDIN box to per-file test cases.
-	TestCases bool `json:"testCases" toml:"test_cases"`
+	// Layout is where every panel and terminal is, for small and for big windows: JSON that
+	// only the page understands (web/src/dock/saved.ts). "" = as it comes.
+	Layout string `json:"layout" toml:"layout"`
+	// StdinHeight, StdinCollapsed and OutputCollapsed are how Input shares its height with Output.
+	StdinHeight     int  `json:"stdinHeight" toml:"stdin_height"`
+	StdinCollapsed  bool `json:"stdinCollapsed" toml:"stdin_collapsed"`
+	OutputCollapsed bool `json:"outputCollapsed" toml:"output_collapsed"`
 	// CasesAllShown shows every test case's pill at once (wrapped onto rows) instead of one
 	// row that scrolls sideways.
 	CasesAllShown bool `json:"casesAllShown" toml:"cases_all_shown"`
@@ -44,10 +35,6 @@ type State struct {
 	CasePanel CasePanel `json:"casePanel" toml:"case_panel"`
 	// Timer is the top bar's stopwatch and timer.
 	Timer Timer `json:"timer" toml:"timer"`
-	// Terminal is the terminal's layout: open or not, size, tabs and splits.
-	Terminal TerminalLayout `json:"terminal" toml:"terminal"`
-	// Board is the drawing board's drop-down: open or not.
-	Board BoardLayout `json:"board" toml:"board"`
 }
 
 // OpenFiles is what's open in a folder: its files in tab order and the one shown.
@@ -86,12 +73,6 @@ type SaveStdin struct {
 	Text   string `json:"text"`
 }
 
-// BoardLayout is the drawing board's drop-down (its drawing is in the open folder,
-// .milli/board.excalidraw).
-type BoardLayout struct {
-	Open bool `json:"open" toml:"open"`
-}
-
 // CaseHeights are the heights, in pixels, the test case card's boxes were dragged to (the
 // same for every case): each still grows with its text. 0 = not dragged (its default).
 type CaseHeights struct {
@@ -110,39 +91,6 @@ type CasePanel struct {
 	CardFolded bool `json:"cardFolded" toml:"card_folded"`
 	// ResultFolded shows the result as its verdict line alone.
 	ResultFolded bool `json:"resultFolded" toml:"result_folded"`
-}
-
-// TerminalLayout is where the terminal is and what's in it.
-type TerminalLayout struct {
-	Open      bool `json:"open" toml:"open"`
-	Maximized bool `json:"maximized" toml:"maximized"`
-	// DropdownHeight is the drop-down's height in percent of the window (10–95).
-	DropdownHeight int `json:"dropdownHeight" toml:"dropdown_height"`
-	// PanelHeight is the bottom panel's height in pixels.
-	PanelHeight int           `json:"panelHeight" toml:"panel_height"`
-	Tabs        []TerminalTab `json:"tabs" toml:"tabs"`
-	Active      int           `json:"active" toml:"active"` // index into Tabs
-}
-
-// TerminalTab is one tab: a pane, or panes split side by side or stacked.
-type TerminalTab struct {
-	// Name is the name the user gave the tab; "" = named after what runs in it.
-	Name string       `json:"name,omitempty" toml:"name,omitempty"`
-	Root TerminalPane `json:"root" toml:"root"`
-	// Focused is the session of the pane last focused.
-	Focused string `json:"focused" toml:"focused"`
-}
-
-// TerminalPane is a terminal (Session set) or a split of panes (Split set).
-type TerminalPane struct {
-	// Session is the terminal's id; a pane whose terminal is gone (milli restarted) gets a
-	// new one, started in Cwd.
-	Session string `json:"session,omitempty" toml:"session,omitempty"`
-	Cwd     string `json:"cwd,omitempty" toml:"cwd,omitempty"`
-	// Split is "row" (side by side) or "column" (stacked).
-	Split    string         `json:"split,omitempty" toml:"split,omitempty"`
-	Sizes    []float64      `json:"sizes,omitempty" toml:"sizes,omitempty"` // fractions, one per child
-	Children []TerminalPane `json:"children,omitempty" toml:"children,omitempty"`
 }
 
 // Timer is the top bar's stopwatch and timer: each has its own time, and one of them runs at
@@ -169,21 +117,13 @@ type StatePatch struct {
 	// ExpandedFolders replaces the list of each folder given (an empty list removes it).
 	ExpandedFolders map[string][]string `json:"expandedFolders,omitempty"`
 	// OpenFiles replaces what's open in each folder given (no files removes it).
-	OpenFiles        map[string]OpenFiles `json:"openFiles,omitempty"`
-	Layout           *string              `json:"layout,omitempty"`
-	ExplorerWidth    *int                 `json:"explorerWidth,omitempty"`
-	ExplorerHidden   *bool                `json:"explorerHidden,omitempty"`
-	IOPanelWidth     *int                 `json:"ioPanelWidth,omitempty"`
-	StdinHeight      *int                 `json:"stdinHeight,omitempty"`
-	IOPanelCollapsed *bool                `json:"ioPanelCollapsed,omitempty"`
-	StdinCollapsed   *bool                `json:"stdinCollapsed,omitempty"`
-	OutputCollapsed  *bool                `json:"outputCollapsed,omitempty"`
-	IOMode           *string              `json:"ioMode,omitempty"`
-	TestCases        *bool                `json:"testCases,omitempty"`
-	CasesAllShown    *bool                `json:"casesAllShown,omitempty"`
-	CaseHeights      *CaseHeights         `json:"caseHeights,omitempty"`
-	CasePanel        *CasePanel           `json:"casePanel,omitempty"`
-	Timer            *Timer               `json:"timer,omitempty"`
-	Terminal         *TerminalLayout      `json:"terminal,omitempty"`
-	Board            *BoardLayout         `json:"board,omitempty"`
+	OpenFiles       map[string]OpenFiles `json:"openFiles,omitempty"`
+	Layout          *string              `json:"layout,omitempty"`
+	StdinHeight     *int                 `json:"stdinHeight,omitempty"`
+	StdinCollapsed  *bool                `json:"stdinCollapsed,omitempty"`
+	OutputCollapsed *bool                `json:"outputCollapsed,omitempty"`
+	CasesAllShown   *bool                `json:"casesAllShown,omitempty"`
+	CaseHeights     *CaseHeights         `json:"caseHeights,omitempty"`
+	CasePanel       *CasePanel           `json:"casePanel,omitempty"`
+	Timer           *Timer               `json:"timer,omitempty"`
 }

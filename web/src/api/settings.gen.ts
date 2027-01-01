@@ -12,8 +12,6 @@ export type TerminalThemeId = 'editor' | 'one-dark' | 'dracula' | 'solarized-dar
 
 export type TerminalCursor = 'block' | 'bar' | 'underline';
 
-export type TerminalMode = 'dropdown' | 'panel';
-
 /** Settings is the settings document: GET and PUT /settings, and the file settings.toml. */
 export interface Settings {
   editor: EditorSettings;
@@ -138,8 +136,6 @@ export interface TerminalSettings {
    * reverse proxy). Off by default: a terminal is a shell on this machine.
    */
   allowRemote: boolean;
-  /** Mode is where it opens: "dropdown" slides down over the editor, "panel" sits below it. */
-  mode: TerminalMode;
   /** Shell is the program (and arguments) to run; "" = the login shell ($SHELL). */
   shell: string;
   /** FontFamily is the terminal's own font (an installed family); "" = the system monospace font. */

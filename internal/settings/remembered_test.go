@@ -11,29 +11,20 @@ import (
 // Milli started later. A field is named in several places (StatePatch, PatchState,
 // patchesGlobal, State); one forgotten there is lost without a word.
 func TestEveryStateFieldIsKept(t *testing.T) {
-	yes, width, console, layout := true, 321, "console", `{"v":1}`
+	yes, height, layout := true, 321, `{"v":1}`
 	samples := api.StatePatch{
 		LanguageOverrides: map[string]string{"/a/x.txt": "cpp"},
 		RecentFiles:       map[string][]string{"/a": {"x.c"}},
 		ExpandedFolders:   map[string][]string{"/a": {"src"}},
 		OpenFiles:         map[string]api.OpenFiles{"/a": {Files: []api.OpenFile{{Path: "x.c", Case: 2}}, Active: "x.c", Panes: `{"small":[]}`}},
 		Layout:            &layout,
-		ExplorerWidth:     &width,
-		ExplorerHidden:    &yes,
-		IOPanelWidth:      &width,
-		StdinHeight:       &width,
-		IOPanelCollapsed:  &yes,
+		StdinHeight:       &height,
 		StdinCollapsed:    &yes,
 		OutputCollapsed:   &yes,
-		IOMode:            &console,
-		TestCases:         &yes,
 		CasesAllShown:     &yes,
 		CaseHeights:       &api.CaseHeights{Note: 50, Input: 60, Expected: 70},
 		CasePanel:         &api.CasePanel{CardHeight: 80, CardFolded: true, ResultFolded: true},
 		Timer:             &api.Timer{Shown: "timer", StartedAt: 5, Stopwatch: 1000, Timer: 2000, Length: 60_000},
-		Terminal: &api.TerminalLayout{Open: true, Maximized: true, DropdownHeight: 60, PanelHeight: 300,
-			Tabs: []api.TerminalTab{{Name: "mine", Root: api.TerminalPane{Session: "s1", Cwd: "/a"}, Focused: "s1"}}},
-		Board: &api.BoardLayout{Open: true},
 	}
 	// Set by opening a folder, not by a patch.
 	byOpening := map[string]bool{"LastFolder": true, "RecentFolders": true}

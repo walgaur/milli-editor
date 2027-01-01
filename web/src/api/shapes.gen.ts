@@ -16,7 +16,6 @@ export type Shapes = [
   Match<Same<Keys<T.About>, 'author' | 'builtBy' | 'commit' | 'date' | 'description' | 'homepage' | 'issues' | 'license' | 'name' | 'version'>>, // api.About
   Match<Same<Keys<T.AddedPath>, 'path' | 'problem'>>, // api.AddedPath
   Match<Same<Keys<T.Board>, 'content' | 'folder' | 'version'>>, // api.Board
-  Match<Same<Keys<T.BoardLayout>, 'open'>>, // api.BoardLayout
   Match<Same<Keys<T.BoardVersion>, 'version'>>, // api.BoardVersion
   Match<Same<Keys<T.BrowseEntry>, 'name' | 'path'>>, // api.BrowseEntry
   Match<Same<Keys<T.BrowseResult>, 'entries' | 'parent' | 'path'>>, // api.BrowseResult
@@ -61,17 +60,14 @@ export type Shapes = [
   Match<Same<Keys<T.SessionStatus>, 'ended' | 'password' | 'signOutAfter' | 'signedIn'>>, // api.SessionStatus
   Match<Same<Keys<T.SignInResult>, 'signedIn' | 'takeOver'>>, // api.SignInResult
   Match<Same<Keys<T.SkippedFolder>, 'hidden' | 'path'>>, // api.SkippedFolder
-  Match<Same<Keys<T.State>, 'board' | 'caseHeights' | 'casePanel' | 'casesAllShown' | 'expandedFolders' | 'explorerHidden' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'lastFolder' | 'layout' | 'openFiles' | 'outputCollapsed' | 'recentFiles' | 'recentFolders' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.State
-  Match<Same<Keys<T.StatePatch>, 'board' | 'caseHeights' | 'casePanel' | 'casesAllShown' | 'expandedFolders' | 'explorerHidden' | 'explorerWidth' | 'ioMode' | 'ioPanelCollapsed' | 'ioPanelWidth' | 'languageOverrides' | 'layout' | 'openFiles' | 'outputCollapsed' | 'recentFiles' | 'stdinCollapsed' | 'stdinHeight' | 'terminal' | 'testCases' | 'timer'>>, // api.StatePatch
+  Match<Same<Keys<T.State>, 'caseHeights' | 'casePanel' | 'casesAllShown' | 'expandedFolders' | 'languageOverrides' | 'lastFolder' | 'layout' | 'openFiles' | 'outputCollapsed' | 'recentFiles' | 'recentFolders' | 'stdinCollapsed' | 'stdinHeight' | 'timer'>>, // api.State
+  Match<Same<Keys<T.StatePatch>, 'caseHeights' | 'casePanel' | 'casesAllShown' | 'expandedFolders' | 'languageOverrides' | 'layout' | 'openFiles' | 'outputCollapsed' | 'recentFiles' | 'stdinCollapsed' | 'stdinHeight' | 'timer'>>, // api.StatePatch
   Match<Same<Keys<T.StdinRequest>, 'data' | 'eof'>>, // api.StdinRequest
   Match<Same<Keys<T.StdinTexts>, 'texts'>>, // api.StdinTexts
   Match<Same<Keys<T.SystemStats>, 'cpu' | 'folder' | 'memory' | 'time'>>, // api.SystemStats
   Match<Same<Keys<T.TakeOver>, 'ip' | 'since' | 'ticket'>>, // api.TakeOver
   Match<Same<Keys<T.TerminalInfo>, 'cwd' | 'id' | 'title'>>, // api.TerminalInfo
-  Match<Same<Keys<T.TerminalLayout>, 'active' | 'dropdownHeight' | 'maximized' | 'open' | 'panelHeight' | 'tabs'>>, // api.TerminalLayout
   Match<Same<Keys<T.TerminalList>, 'disabled' | 'terminals'>>, // api.TerminalList
-  Match<Same<Keys<T.TerminalPane>, 'children' | 'cwd' | 'session' | 'sizes' | 'split'>>, // api.TerminalPane
-  Match<Same<Keys<T.TerminalTab>, 'focused' | 'name' | 'root'>>, // api.TerminalTab
   Match<Same<Keys<T.TestCase>, 'expected' | 'id' | 'input' | 'note'>>, // api.TestCase
   Match<Same<Keys<T.TestCases>, 'cases' | 'file' | 'path' | 'version'>>, // api.TestCases
   Match<Same<Keys<T.Timer>, 'length' | 'shown' | 'startedAt' | 'stopwatch' | 'timer'>>, // api.Timer

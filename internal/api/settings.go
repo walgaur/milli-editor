@@ -83,8 +83,6 @@ type TerminalSettings struct {
 	// AllowRemote lets the terminal work in a browser on another machine (or through a
 	// reverse proxy). Off by default: a terminal is a shell on this machine.
 	AllowRemote bool `json:"allowRemote" toml:"allow_remote" comment:"Allow the terminal in browsers on other machines (or through a reverse proxy)"`
-	// Mode is where it opens: "dropdown" slides down over the editor, "panel" sits below it.
-	Mode string `json:"mode" toml:"mode" comment:"\"dropdown\" (slides down over the editor) or \"panel\" (below the editor)"`
 	// Shell is the program (and arguments) to run; "" = the login shell ($SHELL).
 	Shell string `json:"shell" toml:"shell" comment:"\"\" = your login shell ($SHELL)"`
 	// FontFamily is the terminal's own font (an installed family); "" = the system monospace font.

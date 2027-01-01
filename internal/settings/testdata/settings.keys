@@ -1,4 +1,4 @@
-format 1
+format 2
 access table
 access.sign_out_after int
 editor table
@@ -38,6 +38,5 @@ terminal.cursor_style string
 terminal.enabled bool
 terminal.font_family string
 terminal.font_size int
-terminal.mode string
 terminal.scrollback int
 terminal.shell string

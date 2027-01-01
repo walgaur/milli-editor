@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { State } from '../api/types';
 import type { Desk } from '../dock/moves';
+import type { OldLayout } from '../dock/saved';
 import { dockText } from '../testing/dockText';
 import type { FakeServer } from '../testing/fakeServer';
 import { noFiles } from '../testing/noFiles';
@@ -40,15 +41,9 @@ const { openFolder } = await import('./workspace');
 
 const ws = { root: '/w', name: 'w', sep: '/', temporary: false, prompt: false, missing: '', home: '/h', recent: [] };
 const room = (w: number): Desk => ({ box: { x: 0, y: 0, w, h: 810 }, row: 36 });
-const OLD = {
-  layout: '',
-  explorerWidth: 0,
-  explorerHidden: false,
-  ioPanelWidth: 0,
-  ioPanelCollapsed: false,
-  ioMode: '',
-  testCases: false,
-} as unknown as State;
+const EMPTY = { layout: '' } as State;
+/** What a Milli from before panels could be moved remembered (internal/settings/layout.go). */
+const old = (from: OldLayout): State => ({ ...EMPTY, layout: JSON.stringify({ from }) });
 
 /** The layout, with the files' names in place of their ids. */
 const shown = (): string => dockText(store.get().dock).replace(/f\d+/g, (id) => fileById(id as 'f1')?.path ?? id);
@@ -68,8 +63,8 @@ async function reload(): Promise<void> {
   const layout = savedLayout() ?? '';
   const { openFiles } = store.get();
   store.set({ ...noFiles(), openFiles });
-  applyDock(OLD);
-  applyDock({ ...OLD, layout });
+  applyDock(EMPTY);
+  applyDock({ ...EMPTY, layout });
   await restoreOpenFiles(ws);
 }
 
@@ -81,7 +76,7 @@ beforeEach(async () => {
   server.fake.folders = new Map([['/w', server.fake.files]]);
   setDesk(room(1424), 1440);
   store.set({ workspace: ws, ...noFiles(), openFiles: {}, toasts: [] });
-  applyDock(OLD);
+  applyDock(EMPTY);
   await restoreOpenFiles(ws);
   for (const n of ['a.py', 'b.py']) await openFile(n);
   await save();
@@ -120,14 +115,14 @@ describe('a reload', () => {
 
   it('with a damaged layout shows the usual one', () => {
     for (const layout of ['{', '{"v":1,"small":{"tree":5}}', '{"v":99}']) {
-      applyDock({ ...OLD, layout });
+      applyDock({ ...EMPTY, layout });
       expect(shown()).toBe('row(:files* | a.py b.py* | :console :input* :tests)');
     }
   });
 });
 
 it('a layout from before panels could be moved is taken over', () => {
-  applyDock({ ...OLD, explorerHidden: true, ioMode: 'console', ioPanelCollapsed: true });
+  applyDock(old({ explorer_hidden: true, io_mode: 'console', io_panel_collapsed: true }));
   expect(shown()).toBe('row(a.py b.py* | [:console* :input :tests])');
 });
 
@@ -137,7 +132,7 @@ it('is saved once for a row of changes, and not again when it comes back the sam
   await save();
   expect(server.fake.patches).toHaveLength(1);
   const layout = savedLayout()!;
-  applyDock({ ...OLD, layout });
+  applyDock({ ...EMPTY, layout });
   showTab(':tests');
   await save();
   expect(server.fake.patches.filter((p) => p.layout === layout)).toHaveLength(1);
@@ -216,19 +211,17 @@ describe('terminals', () => {
     const pane = (session: string) => ({ session, cwd: '/w' });
     const terminal = {
       open: true,
-      dropdownHeight: 60,
-      panelHeight: 200,
+      dropdown_height: 60,
+      panel_height: 200,
       tabs: [{ name: 'server', root: pane('a') }, { root: { split: 'row', children: [pane('b'), pane('c')] } }],
     };
-    const { settings } = store.get();
     for (const mode of ['dropdown', 'panel'] as const) {
-      store.set({ ...noFiles(), settings: { ...settings, terminal: { ...settings.terminal, mode } } });
-      applyDock({ ...OLD, terminal } as unknown as State);
+      store.set(noFiles());
+      applyDock(old({ terminal, terminal_mode: mode }));
       expect(names()).toEqual(['a server', 'b ', 'c ']);
       expect(mode === 'panel' ? shown() : dropped()).toContain(':term1* :term2 :term3');
       expect(store.get().dock.drop.open).toBe(mode === 'dropdown');
     }
-    store.set({ settings });
   });
 });
 

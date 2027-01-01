@@ -57,10 +57,6 @@ export const RULES = {
     "min": 5,
     "max": 1440
   },
-  "terminalModes": [
-    "dropdown",
-    "panel"
-  ],
   "terminalCursors": [
     "block",
     "bar",
@@ -119,7 +115,6 @@ export const DEFAULT_SETTINGS: Settings = {
   "terminal": {
     "enabled": true,
     "allowRemote": false,
-    "mode": "panel",
     "shell": "",
     "fontFamily": "",
     "fontSize": 14,
@@ -258,7 +253,7 @@ export interface Field {
 }
 
 /** Where each setting is in the document; and those that are numbers, and on/off switches. */
-export type SettingPath = 'editor.fontSize' | 'editor.theme' | 'editor.colorThemes' | 'editor.wordWrap' | 'editor.tabSize' | 'editor.engine' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.fontFamily' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'editor.accent' | 'editor.statusBarHidden' | 'editor.uiFont' | 'editor.uiFontSize' | 'editor.autoSave' | 'editor.autoSaveDelay' | 'languages' | 'limits.memoryLimitMB' | 'limits.timeLimitSec' | 'limits.outputLimitMB' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.mode' | 'terminal.shell' | 'terminal.fontFamily' | 'terminal.fontSize' | 'terminal.colorTheme' | 'terminal.cursorStyle' | 'terminal.cursorBlink' | 'terminal.copyOnSelect' | 'terminal.scrollback' | 'access.signOutAfter' | 'keybindings';
+export type SettingPath = 'editor.fontSize' | 'editor.theme' | 'editor.colorThemes' | 'editor.wordWrap' | 'editor.tabSize' | 'editor.engine' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.fontFamily' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'editor.accent' | 'editor.statusBarHidden' | 'editor.uiFont' | 'editor.uiFontSize' | 'editor.autoSave' | 'editor.autoSaveDelay' | 'languages' | 'limits.memoryLimitMB' | 'limits.timeLimitSec' | 'limits.outputLimitMB' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.shell' | 'terminal.fontFamily' | 'terminal.fontSize' | 'terminal.colorTheme' | 'terminal.cursorStyle' | 'terminal.cursorBlink' | 'terminal.copyOnSelect' | 'terminal.scrollback' | 'access.signOutAfter' | 'keybindings';
 export type NumberPath = 'editor.fontSize' | 'editor.uiFontSize' | 'editor.autoSaveDelay' | 'limits.memoryLimitMB' | 'limits.timeLimitSec' | 'limits.outputLimitMB' | 'terminal.fontSize' | 'terminal.scrollback' | 'access.signOutAfter';
 export type TogglePath = 'editor.wordWrap' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.cursorBlink' | 'terminal.copyOnSelect';
 
@@ -392,14 +387,6 @@ export const FIELDS: readonly Field[] = [
     "kind": "toggle"
   },
   {
-    "path": "terminal.mode",
-    "kind": "choice",
-    "values": [
-      "dropdown",
-      "panel"
-    ]
-  },
-  {
     "path": "terminal.shell",
     "kind": "special"
   },
@@ -496,7 +483,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -544,7 +530,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -592,7 +577,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -636,7 +620,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -690,7 +673,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -736,7 +718,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -782,7 +763,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -826,7 +806,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -872,7 +851,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": false,
         "allowRemote": false,
-        "mode": "x",
         "shell": "a\nb",
         "fontFamily": ";",
         "fontSize": 1000,
@@ -916,7 +894,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": false,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 32,
@@ -993,7 +970,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -1068,7 +1044,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -1114,7 +1089,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": false,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "  /bin/zsh -l  ",
         "fontFamily": "",
         "fontSize": 14,
@@ -1158,7 +1132,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": false,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "/bin/zsh -l",
         "fontFamily": "",
         "fontSize": 14,
@@ -1204,7 +1177,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,
@@ -1248,7 +1220,6 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
       "terminal": {
         "enabled": true,
         "allowRemote": false,
-        "mode": "panel",
         "shell": "",
         "fontFamily": "",
         "fontSize": 14,

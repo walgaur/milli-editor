@@ -14,6 +14,7 @@ import {
   DEFAULT_LAYOUT,
   fromOld,
   loadLayout,
+  type OldLayout,
   oldTerminals,
   oneColumn,
   type Row,
@@ -295,20 +296,22 @@ function saveLocal(text: string): void {
 
 interface Saved {
   layouts: typeof kept;
-  /** Undefined: from before they were kept here. */
-  terminals?: SavedTerminal[];
+  terminals: SavedTerminal[];
+  /** All of it as it was last saved (not made from what an older Milli knew). */
+  asSaved: boolean;
 }
 
 function read(text: string): Saved {
   try {
-    const { v, small, big, terminals } = JSON.parse(text) as { v?: number; terminals?: unknown } & typeof kept;
-    if (v !== 1) return { layouts: {} };
-    return {
-      layouts: { ...(small?.tree ? { small } : {}), ...(big?.tree ? { big } : {}) },
-      terminals: Array.isArray(terminals) ? terminals.filter((t) => Number.isInteger((t as SavedTerminal | null)?.id)) : undefined,
-    };
+    const { v, small, big, terminals, from } = JSON.parse(text) as { v?: number; terminals?: unknown; from?: OldLayout } & typeof kept;
+    const layouts = v === 1 ? { ...(small?.tree ? { small } : {}), ...(big?.tree ? { big } : {}) } : {};
+    if (v === 1 && Array.isArray(terminals)) {
+      return { layouts, terminals: terminals.filter((t) => Number.isInteger((t as SavedTerminal | null)?.id)), asSaved: true };
+    }
+    if (from && Object.keys(layouts).length === 0) layouts.small = fromOld(from);
+    return { layouts, terminals: from ? oldTerminals(from) : [], asSaved: false };
   } catch {
-    return { layouts: {} };
+    return { layouts: {}, terminals: [], asSaved: false };
   }
 }
 
@@ -323,17 +326,13 @@ export function applyLocalDock(): void {
   if (text) use(text, read(text));
 }
 
-/** The layout from the server. Before one was saved, what an older Milli knew is taken over. */
-export function applyDock(state: State): void {
-  if (state.layout && state.layout === saved) return;
-  const now = read(state.layout);
-  const old = { ...state, terminal: now.terminals ? undefined : state.terminal };
-  if (!state.layout) now.layouts = { small: fromOld(old, store.get().settings.terminal.mode === 'panel') };
-  use(now.terminals ? state.layout : '', { ...now, terminals: now.terminals ?? oldTerminals(old) });
+/** The layout from the server. */
+export function applyDock({ layout }: State): void {
+  if (!layout || layout !== saved) use(layout, read(layout));
 }
 
-function use(text: string, { layouts, terminals = [] }: Saved): void {
-  saved = text;
+function use(text: string, { layouts, terminals, asSaved }: Saved): void {
+  saved = asSaved ? text : '';
   kept = layouts;
   const known = store.get().terminals;
   const title = (session: string): string => known.find((t) => t.session === session)?.title ?? '';

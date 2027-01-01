@@ -145,9 +145,8 @@ func TestTokenCreatedOnce(t *testing.T) {
 
 // state.toml edited by hand is put right when read, the same way a page's changes are.
 func TestStateCleanedOnLoad(t *testing.T) {
-	st, err := newStoreWith(t, map[string]string{stateFile: `explorer_width = -5
-io_panel_width = 99999
-io_mode = 'bogus'
+	st, err := newStoreWith(t, map[string]string{stateFile: `stdin_height = -5
+case_heights = {note = 99999}
 recent_folders = ['/a', 'relative', '/a', '/b']
 `})
 	if err != nil {
@@ -157,7 +156,7 @@ recent_folders = ['/a', 'relative', '/a', '/b']
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ExplorerWidth != 0 || got.IOPanelWidth != maxPanelSize || got.IOMode != "" || strings.Join(got.RecentFolders, ",") != "/a,/b" {
+	if got.StdinHeight != 0 || got.CaseHeights.Note != maxPanelSize || strings.Join(got.RecentFolders, ",") != "/a,/b" {
 		t.Fatalf("state = %+v", got)
 	}
 }
@@ -286,7 +285,7 @@ var brokenSettings = []func(*api.Settings){
 	},
 	func(s *api.Settings) { s.Limits = api.LimitSettings{MemoryLimitMB: 1 << 30, OutputLimitMB: -1} },
 	func(s *api.Settings) {
-		s.Terminal = api.TerminalSettings{Mode: "x", FontSize: 1000, ColorTheme: "x", CursorStyle: "x", Scrollback: 1, Shell: "a\nb", FontFamily: ";"}
+		s.Terminal = api.TerminalSettings{FontSize: 1000, ColorTheme: "x", CursorStyle: "x", Scrollback: 1, Shell: "a\nb", FontFamily: ";"}
 	},
 	func(s *api.Settings) {
 		s.Languages["python"] = api.LanguageSettings{Program: "rel/x", Paths: []string{"", " /a ", "/a", "b/c"}, Skip: []string{"*", "[x", "~/uv/"}}

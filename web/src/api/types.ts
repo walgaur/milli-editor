@@ -162,19 +162,12 @@ export interface State {
   openFiles: Record<string, OpenFiles> | null;
   /** Absolute file path → language id. */
   languageOverrides: Record<string, string>;
-  /** Where every panel is (JSON, dock/saved.ts). '' until it's first saved: then the fields below say it. */
+  /** Where every panel and terminal is (JSON, dock/saved.ts); '' = as it comes. */
   layout: string;
-  explorerWidth: number;
-  /** Files hidden (Ctrl+B). */
-  explorerHidden: boolean;
-  ioPanelWidth: number;
+  /** How Input shares its height with Output. */
   stdinHeight: number;
-  ioPanelCollapsed: boolean;
   stdinCollapsed: boolean;
   outputCollapsed: boolean;
-  ioMode: IOMode | '';
-  /** The I/O tab shows per-file test cases instead of one STDIN box. */
-  testCases: boolean;
   /** Every test case's pill shown at once (wrapped), instead of one row that scrolls. */
   casesAllShown: boolean;
   /** The heights the test case boxes were dragged to. */
@@ -182,8 +175,6 @@ export interface State {
   /** How the case's card and its result share the Tests panel. */
   casePanel: CasePanel;
   timer: Timer;
-  terminal: TerminalLayout;
-  board: BoardLayout;
 }
 
 /** The heights, in pixels, the test case boxes were dragged to (0 = not dragged: the default). */
@@ -201,11 +192,6 @@ export interface CasePanel {
   cardFolded: boolean;
   /** The result shown as its verdict line alone. */
   resultFolded: boolean;
-}
-
-/** The drawing board's drop-down (its drawing is in the open folder, .milli/board.excalidraw). */
-export interface BoardLayout {
-  open: boolean;
 }
 
 /** GET /board: the open folder's drawing board. */
@@ -230,36 +216,6 @@ export interface SaveBoard {
 /** PUT /board's answer. */
 export interface BoardVersion {
   version: string;
-}
-
-/** The terminal: open or not, its size, tabs and splits. */
-export interface TerminalLayout {
-  open: boolean;
-  maximized: boolean;
-  /** Drop-down height, percent of the window. */
-  dropdownHeight: number;
-  /** Bottom panel height, pixels. */
-  panelHeight: number;
-  tabs: TerminalTab[];
-  active: number;
-}
-
-export interface TerminalTab {
-  /** The name the user gave the tab; absent = named after what runs in it. */
-  name?: string;
-  root: TerminalPane;
-  /** Session of the pane last focused. */
-  focused: string;
-}
-
-/** A terminal (session) or a split of panes. */
-export interface TerminalPane {
-  session?: string;
-  /** Last known folder: a pane whose terminal is gone gets a new one there. */
-  cwd?: string;
-  split?: 'row' | 'column';
-  sizes?: number[];
-  children?: TerminalPane[];
 }
 
 /** Changes since the last commit (GET /git/status, and the "git" page event). */
@@ -306,9 +262,6 @@ export interface Timer {
   length: number;
 }
 
-/** Right panel tab: STDIN given up front ("io") or typed while the program runs ("console"). */
-export type IOMode = 'io' | 'console';
-
 /** What's open in a folder: its files in tab order and the one shown ('' = none). */
 export interface OpenFiles {
   files: OpenFile[];
@@ -346,21 +299,13 @@ export interface StatePatch {
   /** Replaces what's open in each folder given (no files removes it). */
   openFiles?: Record<string, OpenFiles>;
   layout?: string;
-  explorerWidth?: number;
-  explorerHidden?: boolean;
-  ioPanelWidth?: number;
   stdinHeight?: number;
-  ioPanelCollapsed?: boolean;
   stdinCollapsed?: boolean;
   outputCollapsed?: boolean;
-  ioMode?: IOMode;
-  testCases?: boolean;
   casesAllShown?: boolean;
   caseHeights?: CaseHeights;
   casePanel?: CasePanel;
   timer?: Timer;
-  terminal?: TerminalLayout;
-  board?: BoardLayout;
 }
 
 export interface RunRequest {

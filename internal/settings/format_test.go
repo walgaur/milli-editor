@@ -42,7 +42,7 @@ func TestSettingsFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "\n\nformat = 1\n\n[") {
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "\n\nformat = 2\n\n[") {
 		t.Fatalf("no format line on top:\n%.300s", data)
 	}
 
@@ -95,26 +95,26 @@ func TestStateFormat(t *testing.T) {
 		}
 	}
 	// A bad value is left at its default; the next save puts it right.
-	put("explorer_width = 'wide'\nio_panel_width = 400\n")
+	put("stdin_height = 'high'\nlast_folder = '/a'\n")
 	got, err := st.State()
-	if err != nil || got.ExplorerWidth != 0 || got.IOPanelWidth != 400 {
-		t.Fatalf("bad value: %d %d, %v", got.ExplorerWidth, got.IOPanelWidth, err)
+	if err != nil || got.StdinHeight != 0 || got.LastFolder != "/a" {
+		t.Fatalf("bad value: %d %q, %v", got.StdinHeight, got.LastFolder, err)
 	}
-	w := 250
-	if err := st.PatchState(api.StatePatch{ExplorerWidth: &w}); err != nil {
+	h := 250
+	if err := st.PatchState(api.StatePatch{StdinHeight: &h}); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "format = 4\n") || !strings.Contains(string(data), "explorer_width = 250") {
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "format = 5\n") || !strings.Contains(string(data), "stdin_height = 250") {
 		t.Fatalf("saved:\n%s", data)
 	}
 
 	// Written by a newer Milli: read, never saved over.
-	newer := "format = 99\nexplorer_width = 300\nsomething_new = 'kept'\n"
+	newer := "format = 99\nstdin_height = 300\nsomething_new = 'kept'\n"
 	put(newer)
-	if got, err = st.State(); err != nil || got.ExplorerWidth != 300 {
-		t.Fatalf("newer: %d, %v", got.ExplorerWidth, err)
+	if got, err = st.State(); err != nil || got.StdinHeight != 300 {
+		t.Fatalf("newer: %d, %v", got.StdinHeight, err)
 	}
-	if err := st.PatchState(api.StatePatch{ExplorerWidth: &w}); err != nil {
+	if err := st.PatchState(api.StatePatch{StdinHeight: &h}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SetLastFolder("/a"); err != nil {
@@ -136,11 +136,11 @@ func TestStateTimerSplit(t *testing.T) {
 		{"", api.Timer{Shown: "stopwatch"}},
 	} {
 		st := newTestStore(t)
-		text := "format = 2\nexplorer_width = 250\n[timer]\n" + c.timer + "\n"
+		text := "format = 2\nstdin_height = 250\n[timer]\n" + c.timer + "\n"
 		if err := os.WriteFile(filepath.Join(st.StateDir(), stateFile), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := st.State(); err != nil || got.Timer != c.want || got.ExplorerWidth != 250 {
+		if got, err := st.State(); err != nil || got.Timer != c.want || got.StdinHeight != 250 {
 			t.Errorf("%q: %+v, %v", c.timer, got.Timer, err)
 		}
 	}
@@ -164,6 +164,7 @@ func TestMoveLegacy(t *testing.T) {
 last_folder = '/a'
 recent_folders = ['/a', '/b']
 explorer_width = 280
+stdin_height = 90
 [timer]
 mode = 'countdown'
 duration = 60000
@@ -180,6 +181,7 @@ files = [{path = 'x.cpp', case = 2}, {path = 'y.py'}]
 [open_files.'']
 files = [{path = 't.py'}]
 `)
+	write(settingsFile, "[terminal]\nmode = 'dropdown'\n")
 	write("stdin/0123.toml", "folder = '/a'\n[texts]\n'x.cpp' = \"1 2\\n\"\n")
 	write("stdin/4567.toml", "folder = ''\n[texts]\n't.py' = 't'\n")
 	write(sessionFile, "[current]\nid_hash = 'abc'\n")
@@ -195,7 +197,7 @@ files = [{path = 't.py'}]
 	if want := (api.Timer{Shown: "timer", StartedAt: 5, Timer: 1000, Length: 60_000}); got.Timer != want {
 		t.Fatalf("timer: %+v", got.Timer)
 	}
-	if got.LastFolder != "/a" || got.ExplorerWidth != 280 || !slices.Equal(got.RecentFolders, []string{"/a", "/b"}) {
+	if got.LastFolder != "/a" || got.StdinHeight != 90 || got.Layout != `{"from":{"explorer_width":280,"terminal_mode":"dropdown"}}` || !slices.Equal(got.RecentFolders, []string{"/a", "/b"}) {
 		t.Fatalf("global part: %+v", got)
 	}
 	if !slices.Equal(got.RecentFiles["/a"], []string{"x.cpp", "y.py"}) || got.RecentFiles["/gone"] != nil ||
@@ -217,7 +219,7 @@ files = [{path = 't.py'}]
 			t.Errorf("%s left in the config folder", old)
 		}
 	}
-	if data, _ := os.ReadFile(filepath.Join(stateDir, stateFile)); !strings.Contains(string(data), "format = 4\n") || strings.Contains(string(data), "recent_files") {
+	if data, _ := os.ReadFile(filepath.Join(stateDir, stateFile)); !strings.Contains(string(data), "format = 5\n") || strings.Contains(string(data), "recent_files") {
 		t.Fatalf("state.toml:\n%s", data)
 	}
 	// A second start finds nothing to move.
@@ -226,6 +228,66 @@ files = [{path = 't.py'}]
 	}
 	if again, _ := st.State(); !reflect.DeepEqual(again, got) {
 		t.Fatal("changed by a second start")
+	}
+}
+
+// Before format 5 the layout was fields of its own, and the terminal's place a setting: the
+// first start puts them into the layout, once, whatever format it jumps from.
+func TestOldLayoutKept(t *testing.T) {
+	const fields = `explorer_width = 280
+explorer_hidden = true
+io_mode = 'console'
+[terminal]
+open = true
+dropdown_height = 60
+[[terminal.tabs]]
+name = 'server'
+[terminal.tabs.root]
+session = 'ab'
+cwd = '/a'
+[board]
+open = true
+`
+	const from = `"from":{"explorer_hidden":true,"explorer_width":280,"io_mode":"console",` +
+		`"terminal":{"dropdown_height":60,"open":true,"tabs":[{"name":"server","root":{"cwd":"/a","session":"ab"}}]},"terminal_mode":"dropdown"}`
+	for _, c := range []struct{ state, want string }{
+		{"format = 2\n" + fields, "{" + from + "}"},
+		{"format = 4\nlayout = ''\n" + fields, "{" + from + "}"},
+		{"format = 4\nlayout = '{\"v\":1,\"small\":{}}'\n" + fields, "{" + from + `,"small":{},"v":1}`},
+		{"format = 4\nlayout = '{\"v\":1}'\n", `{"v":1}`},
+		{"format = 5\nlayout = '{\"v\":1}'\n", `{"v":1}`},
+	} {
+		dir, stateDir := t.TempDir(), t.TempDir()
+		path := filepath.Join(stateDir, stateFile)
+		for p, text := range map[string]string{path: c.state, filepath.Join(dir, settingsFile): "format = 1\n[terminal]\nmode = 'dropdown'\nfont_size = 20\n"} {
+			if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var saved []byte
+		for range 2 {
+			st, err := NewStore(dir, stateDir, testLangs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := st.State(); err != nil || got.Layout != c.want {
+				t.Fatalf("%q:\n got %s\nwant %s (%v)", c.state[:12], got.Layout, c.want, err)
+			}
+			data, _ := os.ReadFile(path)
+			if !strings.Contains(string(data), "format = 5\n") || strings.Contains(string(data), "explorer_width =") || saved != nil && string(saved) != string(data) {
+				t.Fatalf("saved:\n%s", data)
+			}
+			saved = data
+			// The settings are read as before, and saved without it: it was needed only once.
+			settings, err := st.Settings()
+			if err != nil || settings.Terminal.FontSize != 20 || settings.Problem != "" {
+				t.Fatalf("settings: %+v, %v", settings, err)
+			}
+			settings.Version = ""
+			if _, err := st.SaveSettings(settings); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

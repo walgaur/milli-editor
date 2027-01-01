@@ -56,7 +56,7 @@ test('settings.toml', async ({ app: page, api }) => {
   });
 
   await test.step("a value Milli can't read: its default is used, Settings says why nothing is saved", async () => {
-    expect(good).toMatch(/\nformat = 1\n/);
+    expect(good).toMatch(/\nformat = 2\n/);
     write('settings.toml', good.replace(/(\[editor\]\n(?:(?!\[).*\n)*?)font_size = \d+/, "$1font_size = 'big'"));
     await page.reload();
     await expect(page.locator(sel.statusbar)).toContainText('14 px'); // the default
@@ -69,7 +69,7 @@ test('settings.toml', async ({ app: page, api }) => {
   });
 
   await test.step('written by a newer Milli: read, and never saved over', async () => {
-    write('settings.toml', good.replace(/\nformat = 1\n/, '\nformat = 99\nsomething_new = true\n'));
+    write('settings.toml', good.replace(/\nformat = 2\n/, '\nformat = 99\nsomething_new = true\n'));
     await page.reload();
     await expect(page.locator(sel.statusbar)).toContainText('21 px');
     await page.keyboard.press('Control+Comma');
@@ -93,7 +93,7 @@ test('settings.toml', async ({ app: page, api }) => {
 
   await test.step('state.toml reads well too', async () => {
     expect(read('state.toml')).toMatch(/^# What Milli remembers/);
-    expect(read('state.toml')).toMatch(/explorer_width = \d+/);
+    expect(read('state.toml')).toMatch(/stdin_height = \d+/);
     // In the state folder, not with the settings (which may be synced with dotfiles).
     expect(fs.existsSync(path.join(cfg(), 'state.toml'))).toBe(false);
   });

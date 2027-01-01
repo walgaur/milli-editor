@@ -142,7 +142,6 @@ var choiceTypeNames = map[string]string{
 	"editor.theme":         "ThemeName",
 	"editor.engine":        "EditorEngineId",
 	"editor.autoSave":      "AutoSave",
-	"terminal.mode":        "TerminalMode",
 	"terminal.colorTheme":  "TerminalThemeId",
 	"terminal.cursorStyle": "TerminalCursor",
 }
