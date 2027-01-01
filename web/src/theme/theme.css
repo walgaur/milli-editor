@@ -13,7 +13,7 @@
 :root[data-editor-theme="dark"] .editor-area,
 :root[data-terminal-theme="dark"] .terminal-pane {
   color-scheme: dark;
-  /* Sections (Files, the editor, the run panel) are one tone, a clear step up from the
+  /* Sections (the panes) are one tone, a clear step up from the
      page, as in light; the Default editor theme takes that tone too (engines). */
   --canvas: #0a0a0c;
   --surface: #1e1f24;

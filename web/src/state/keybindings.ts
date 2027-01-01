@@ -403,7 +403,7 @@ export function installKeybindings(app: AppActionHandlers): void {
         runApp[action.id as AppActionId]();
         return;
       }
-      // Line actions also work in the I/O tab's text boxes (STDIN, test case input and
+      // Line actions also work in the panels' text boxes (STDIN, test case input and
       // expected output), with the same shortcuts as in the editor.
       if (action && isLineAction(action.id) && e.target instanceof HTMLTextAreaElement && e.target.matches(LINE_BOXES)) {
         e.preventDefault();

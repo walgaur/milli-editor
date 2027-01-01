@@ -1,4 +1,4 @@
-/* Test cases (Tests mode of the run panel): the row of numbered pills, the selected case as a
+/* Test cases (the Tests panel): the row of numbered pills, the selected case as a
    card (note, input, expected output, its ⋯ and Run), and under it the result of its last
    run: a verdict banner, then stdout (line by line against the expected output) and stderr. */
 

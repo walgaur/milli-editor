@@ -1,4 +1,4 @@
-// Per-file test cases (I/O tab, test case mode). The server keeps them in the open folder
+// Per-file test cases (the Tests panel). The server keeps them in the open folder
 // (.milli/tests, so they go into git) or, for the temporary files, in Milli's data folder.
 // They're loaded when a file is shown and saved ~0.5 s after an edit, from the version
 // they were read at: when they changed on disk meanwhile (a git pull), the save is refused
