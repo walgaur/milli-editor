@@ -16,6 +16,11 @@ export const sel = {
   editorArea: '.editor-area',
 };
 
+/** The hint showing for what the pointer is on (Milli's own, in place of the browser's tooltip). */
+export function hint(page: Page): Locator {
+  return page.locator('.hover-hint.shown');
+}
+
 /** Clicks a file or folder in the tree by its name. */
 export async function clickTree(page: Page, name: string): Promise<void> {
   await page

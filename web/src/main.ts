@@ -21,7 +21,7 @@ import { mountTerminal } from './components/terminalPanel';
 import { mountToast } from './components/toast';
 import { mountTopbar } from './components/topbar';
 import { activeRun, store } from './state/appState';
-import { installKeybindings } from './state/keybindings';
+import { installKeybindings, isShortcutLabel } from './state/keybindings';
 import { initReopen } from './state/reopen';
 import { runActive } from './state/run';
 import { startSession } from './state/session';
@@ -29,6 +29,7 @@ import { applyLocalSettings } from './state/settings';
 import { saveActive } from './state/tabs';
 import { applyAppearance } from './theme/appearance';
 import { h } from './util/dom';
+import { installHints } from './util/hints';
 import { APP_NAME } from './util/logo';
 
 function buildShell(root: HTMLElement): void {
@@ -106,6 +107,7 @@ if (!root) throw new Error('#app element missing');
 // The browser's copy of the settings first, so the page doesn't flash the defaults.
 applyLocalSettings();
 applyAppearance(store);
+installHints(isShortcutLabel);
 void startSession({
   build: () => {
     installPrompts();

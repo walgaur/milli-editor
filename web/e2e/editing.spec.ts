@@ -4,7 +4,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { RunList } from '../src/api/types';
 import { expect, test } from './fixtures';
-import { closeTab, currentTab, fileTab, openFile, renameBox, sel, statusItem, tabNames, terminalScreen, unsavedTabs } from './helpers';
+import {
+  closeTab,
+  currentTab,
+  escapeRegExp,
+  fileTab,
+  hint,
+  openFile,
+  renameBox,
+  sel,
+  statusItem,
+  tabNames,
+  terminalScreen,
+  unsavedTabs,
+} from './helpers';
 
 for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
   test(`${engine}: type, save and run`, { tag: '@quick' }, async ({ api, workspace: ws, launch }) => {
@@ -261,7 +274,7 @@ for (const [engine, dark, light] of [
   });
 }
 
-test('a long file name scrolls while hovered, in Files and on its tab; the tooltip has it in full', async ({ workspace: ws, launch }) => {
+test('a long file name scrolls while hovered, in Files and on its tab; the hint has it in full', async ({ workspace: ws, launch }) => {
   const long = 'frequency-of-frequencies-with-a-much-longer-name-than-fits.cpp';
   ws.put(`cpp_toolkit/${long}`, 'int main() {}\n');
   ws.put('a.py', 'print(1)\n');
@@ -276,8 +289,9 @@ test('a long file name scrolls while hovered, in Files and on its tab; the toolt
     ['Files', row],
     ['the tab', tab],
   ] as const) {
-    expect((await el.getAttribute('title'))?.split('\n')[0], where).toBe(long);
+    await page.mouse.move(0, 0); // none where it has just clicked
     await el.hover();
+    await expect(hint(page), where).toContainText(new RegExp(`^${escapeRegExp(long)}`));
     const name = el.locator('.tree-name, .tab-name');
     await expect(name, where).toHaveClass(/marquee/);
     // It moves: the text is somewhere else a moment later.

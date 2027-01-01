@@ -162,6 +162,7 @@
   --z-menu: 200; /* context menus */
   --z-toast: 300;
   --z-popover: 1000; /* popup menus and the timer panel */
+  --z-hint: 1100;
 
   /* Motion. */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);

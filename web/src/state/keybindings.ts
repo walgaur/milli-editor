@@ -222,6 +222,11 @@ export function withShortcut(label: string, id: ActionId): string {
   return combo ? `${label} (${combo})` : label;
 }
 
+/** Whether `text` is an action's shortcut as shown (formatCombo), or the key that closes things. */
+export function isShortcutLabel(text: string): boolean {
+  return text === 'Esc' || ACTIONS.some((a) => formatCombo(bindingFor(a.id)) === text);
+}
+
 /** Human-readable combo, e.g. "Ctrl+Shift+K" or "⌘⇧K" on macOS. */
 export function formatCombo(combo: string): string {
   if (!combo) return '';
