@@ -12,6 +12,7 @@ import type {
   TreeEntry,
   Workspace,
 } from '../api/types';
+import type { LineEnding } from '../util/lineEndings';
 import { absPath } from '../util/paths';
 import { defaultSettings } from './settingsDefaults';
 import { Store } from './store';
@@ -32,6 +33,8 @@ export interface Tab {
   message: string;
   /** Editor content differs from what was last loaded/saved. */
   dirty: boolean;
+  /** How its lines end (documents.ts; set once it's ready). */
+  lineEnding: LineEnding;
   saving: boolean;
   /** Version token of the disk content the editor is based on. */
   diskVersion: string;

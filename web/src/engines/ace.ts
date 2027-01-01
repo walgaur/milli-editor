@@ -144,6 +144,7 @@ export const createAceEngine: EngineFactory = ({ host, settings: initial, onCurs
 
     constructor(content: string, languageId: string, onChange: () => void) {
       this.session = ace.createEditSession(content);
+      this.session.setNewLineMode('unix'); // not what the first pasted text has
       // No background syntax checker (Ace's JavaScript mode would start one): milli doesn't
       // lint, and must be off before the mode is set, or the worker starts at once.
       this.session.setUseWorker(false);

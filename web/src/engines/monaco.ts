@@ -156,6 +156,7 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
       // Opaque unique URIs: renames never collide with existing models.
       const uri = monaco.Uri.from({ scheme: 'milli', path: `/${++uriSeq}` });
       this.model = monaco.editor.createModel(content, languageId, uri);
+      this.model.setEOL(monaco.editor.EndOfLineSequence.LF); // a single line would get the browser's system's
       applyBracketColors(this.model);
       applyIndentation(this.model);
       this.subscription = this.model.onDidChangeContent(onChange);

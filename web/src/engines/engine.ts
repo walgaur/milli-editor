@@ -6,6 +6,7 @@ import type { EditorActionId } from '../state/keybindings';
 
 /** One open document inside an engine, with its own undo history, cursor and scroll. */
 export interface EditorSession {
+  /** The text, with "\n" line endings only (as it was given: see documents.ts). */
   getValue(): string;
   /** Replaces the whole text as one undoable edit, keeping cursor and scroll where possible. */
   replaceAll(text: string): void;

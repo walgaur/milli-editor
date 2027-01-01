@@ -76,6 +76,7 @@ test("a save doesn't download the file back", async ({ api, workspace, launch })
   });
   const page = await launch();
   await openFile(page, 'a.py');
+  await expect(page.locator('.status-cursor')).toBeVisible(); // it's loaded: that download doesn't count
   const reads: number[] = [];
   page.on('response', (r) => {
     if (r.url().includes('/api/v1/fs/file?path=a.py')) reads.push(r.status());

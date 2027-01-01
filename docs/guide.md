@@ -151,7 +151,7 @@ bob 50
 
 ## Status bar
 
-Left: a red **Disconnected** while [Milli can't be reached](#editing) (nothing when it can), save state, cursor position (click to go to a line) and tab size. Right: editor engine, colour theme, light/dark and font size.
+Left: a red **Disconnected** while [Milli can't be reached](#editing) (nothing when it can), save state, cursor position (click to go to a line), tab size and line endings (`LF` as on Linux and macOS, or `CRLF` as on Windows). Milli keeps the line endings a file has; click them to convert the file. Right: editor engine, colour theme, light/dark and font size.
 
 **System usage** (on by default): the machine's CPU (with a one-minute sparkline) and memory, plus **DISK**, the size of the open folder. Click for details; turn it off in Settings → General.
 

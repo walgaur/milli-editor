@@ -1,15 +1,22 @@
 // Open documents, independent of the editor engine. Each document has its on-disk content
 // (for the dirty check) and, once an engine is loaded, an engine session holding the live
 // text, undo history and view state. Switching engines moves every document's text across.
+// The engines' text has "\n" only; the file's own line endings are kept here (lineEndings.ts).
 import type { EditorEngine, EditorSession } from '../engines/engine';
 import { createEmitter } from '../util/emitter';
+import { joinContent, type LineEnding, splitContent } from '../util/lineEndings';
 import { getTab, updateTab } from './appState';
 
 interface Doc {
   path: string;
   languageId: string;
-  /** Content as last loaded from or saved to disk. */
+  /** Content as last loaded from or saved to disk, and its text and line ending. */
   savedContent: string;
+  savedText: string;
+  savedEnding: LineEnding;
+  /** How its lines end when it's saved, and whether it starts with a byte order mark. */
+  ending: LineEnding;
+  mark: boolean;
   /** Live text while no engine session exists (before the engine loads, or mid-switch). */
   text: string;
   session: EditorSession | null;
@@ -29,14 +36,39 @@ export function onDocumentEdit(listener: (path: string) => void): () => void {
   return edits.on(listener);
 }
 
-function contentOf(doc: Doc): string {
+function textOf(doc: Doc): string {
   return doc.session ? doc.session.getValue() : doc.text;
 }
 
-function syncDirty(doc: Doc): void {
-  const dirty = contentOf(doc) !== doc.savedContent;
+function isEdited(doc: Doc, text: string): boolean {
+  return text !== doc.savedText || (doc.ending !== doc.savedEnding && text.includes('\n'));
+}
+
+/** What saving writes. Unedited, that's exactly what is on disk (also with mixed line endings). */
+function contentOf(doc: Doc): string {
+  const text = textOf(doc);
+  return isEdited(doc, text) ? joinContent(text, doc.ending, doc.mark) : doc.savedContent;
+}
+
+/** Notes what is on disk now. */
+function setSaved(doc: Doc, content: string): void {
+  const { text, ending } = splitContent(content);
+  doc.savedContent = content;
+  doc.savedText = text;
+  doc.savedEnding = ending ?? doc.ending;
+}
+
+function setText(doc: Doc, text: string): void {
+  if (textOf(doc) === text) return;
+  if (doc.session) doc.session.replaceAll(text);
+  else doc.text = text;
+}
+
+/** Shows in the tab whether the document is edited, and its line ending. */
+function syncTab(doc: Doc): void {
+  const dirty = isEdited(doc, textOf(doc));
   const tab = getTab(doc.path);
-  if (tab && tab.dirty !== dirty) updateTab(doc.path, { dirty });
+  if (tab && (tab.dirty !== dirty || tab.lineEnding !== doc.ending)) updateTab(doc.path, { dirty, lineEnding: doc.ending });
 }
 
 /**
@@ -52,7 +84,7 @@ function onEdit(doc: Doc): void {
   clearTimeout(doc.cleanCheck);
   doc.cleanCheck = setTimeout(() => {
     doc.cleanCheck = undefined;
-    if (docs.get(doc.path) === doc) syncDirty(doc);
+    if (docs.get(doc.path) === doc) syncTab(doc);
   }, CLEAN_CHECK_DELAY_MS);
 }
 
@@ -81,9 +113,23 @@ export function attachEngine(next: EditorEngine | null): void {
 
 export function createDocument(path: string, content: string, languageId: string): void {
   disposeDocument(path);
-  const doc: Doc = { path, languageId, savedContent: content, text: content, session: null, cleanCheck: undefined };
+  const { text, ending, mark } = splitContent(content);
+  const own = ending ?? 'LF';
+  const doc: Doc = {
+    path,
+    languageId,
+    savedContent: content,
+    savedText: text,
+    savedEnding: own,
+    ending: own,
+    mark,
+    text,
+    session: null,
+    cleanCheck: undefined,
+  };
   docs.set(path, doc);
   openSession(doc);
+  syncTab(doc);
 }
 
 /** The engine session for a document, if the engine has loaded. */
@@ -100,30 +146,40 @@ export function getContent(path: string): string | undefined {
 export function markSaved(path: string, content?: string): void {
   const doc = docs.get(path);
   if (!doc) return;
-  doc.savedContent = content ?? contentOf(doc);
-  syncDirty(doc);
+  setSaved(doc, content ?? contentOf(doc));
+  syncTab(doc);
 }
 
-/** Replaces the whole content as an undoable edit (a reload can be undone) and marks it saved. */
+/** Replaces the whole content with what's on disk, as an undoable edit (a reload can be undone). */
 export function replaceContent(path: string, content: string): void {
   const doc = docs.get(path);
   if (!doc) return;
-  if (contentOf(doc) !== content) {
-    if (doc.session) doc.session.replaceAll(content);
-    else doc.text = content;
-  }
-  markSaved(path, content);
+  const { text, ending, mark } = splitContent(content);
+  doc.ending = ending ?? doc.ending;
+  doc.mark = mark;
+  setText(doc, text);
+  setSaved(doc, content);
+  syncTab(doc);
 }
 
 /** Sets the live text as an unsaved edit; what's on disk stays the saved content. */
 export function setEditedContent(path: string, content: string): void {
   const doc = docs.get(path);
   if (!doc) return;
-  if (contentOf(doc) !== content) {
-    if (doc.session) doc.session.replaceAll(content);
-    else doc.text = content;
-  }
-  syncDirty(doc);
+  const { text, ending, mark } = splitContent(content);
+  doc.ending = ending ?? doc.ending;
+  doc.mark ||= mark;
+  setText(doc, text);
+  syncTab(doc);
+}
+
+/** Changes how the file's lines end, as an unsaved edit. */
+export function setLineEnding(path: string, ending: LineEnding): void {
+  const doc = docs.get(path);
+  if (!doc || doc.ending === ending) return;
+  doc.ending = ending;
+  syncTab(doc);
+  edits.emit(path); // autosave saves it like any edit
 }
 
 export function setDocumentLanguage(path: string, languageId: string): void {

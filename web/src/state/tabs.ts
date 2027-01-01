@@ -33,6 +33,7 @@ function newTab(path: string): Tab {
     status: 'loading',
     message: '',
     dirty: false,
+    lineEnding: 'LF',
     saving: false,
     diskVersion: '',
     deletedOnDisk: false,

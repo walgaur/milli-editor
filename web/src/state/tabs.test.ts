@@ -11,7 +11,7 @@ vi.mock('../api/client', async (importOriginal) => {
 });
 
 const { getTab, store } = await import('./appState');
-const { getContent, setEditedContent } = await import('./documents');
+const { getContent, setEditedContent, setLineEnding } = await import('./documents');
 const { handleFSEvent } = await import('./events');
 const { openFile, overwriteDisk, saveFile } = await import('./tabs');
 
@@ -96,4 +96,50 @@ it('a deleted file is made again by Save', async () => {
   expect(await saveFile(path)).toBe(true);
   expect(disk()).toBe('v1');
   expect(getTab(path)?.deletedOnDisk).toBe(false);
+});
+
+describe('line endings', () => {
+  const start = async (content: string) => {
+    store.set({ tabs: [], activePath: null });
+    server.fake.files.set(path, content);
+    await openFile(path);
+  };
+
+  it('a Windows file stays one when it is edited', async () => {
+    await start('\uFEFFa\r\nb\r\n');
+    expect(getTab(path)).toMatchObject({ lineEnding: 'CRLF', dirty: false });
+    edit('a\r\nb2\r\n');
+    await saveFile(path);
+    expect(disk()).toBe('\uFEFFa\r\nb2\r\n');
+  });
+
+  it('follows another program converting it, without an edit', async () => {
+    await start('a\r\nb\r\n');
+    server.fake.files.set(path, 'a\nb\n');
+    handleFSEvent({ type: 'changed', path });
+    await vi.waitFor(() => expect(getTab(path)).toMatchObject({ lineEnding: 'LF', dirty: false }));
+    expect(getContent(path)).toBe('a\nb\n');
+  });
+
+  it('converting here is an edit until it is saved, or picked back', async () => {
+    await start('a\nb\n');
+    setLineEnding(path, 'CRLF');
+    expect(getTab(path)).toMatchObject({ lineEnding: 'CRLF', dirty: true });
+    setLineEnding(path, 'LF');
+    expect(getTab(path)?.dirty).toBe(false);
+    setLineEnding(path, 'CRLF');
+    await saveFile(path);
+    expect(disk()).toBe('a\r\nb\r\n');
+    expect(getTab(path)?.dirty).toBe(false);
+  });
+
+  it('a file with both kinds is as it was until it is edited', async () => {
+    await start('a\r\nb\r\nc\n');
+    expect(getTab(path)).toMatchObject({ lineEnding: 'CRLF', dirty: false });
+    await saveFile(path);
+    expect(disk()).toBe('a\r\nb\r\nc\n');
+    edit('a\r\nb\r\nc2\n');
+    await saveFile(path);
+    expect(disk()).toBe('a\r\nb\r\nc2\r\n');
+  });
 });

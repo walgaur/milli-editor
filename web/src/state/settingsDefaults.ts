@@ -40,6 +40,7 @@ export const STATUS_ITEMS: { id: string; label: string }[] = [
   { id: 'save', label: 'Saved or not' },
   { id: 'cursor', label: 'Line and column' },
   { id: 'indent', label: 'Tab size' },
+  { id: 'eol', label: 'Line endings' },
   { id: 'runs', label: 'Running programs' },
   { id: 'engine', label: 'Editor engine' },
   { id: 'colors', label: 'Color theme' },

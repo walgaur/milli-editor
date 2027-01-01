@@ -1,4 +1,4 @@
-// Status bar along the bottom. Left: about the file (save state, cursor, tab size).
+// Status bar along the bottom. Left: about the file (save state, cursor, tab size, line endings).
 // Right: running programs, the machine's CPU / memory / disk use, then how the editor looks
 // (engine, color theme, light/dark, font size). Every control here is also in Settings; both
 // change the same settings. Right-click it to choose which items show.
@@ -7,6 +7,7 @@ import { colorThemeName } from '../engines/themes';
 import { pageLanguage } from '../languages';
 import { activeTab, store } from '../state/appState';
 import { onCursor } from '../state/cursor';
+import { setLineEnding } from '../state/documents';
 import { runEditorAction } from '../state/editorBridge';
 import { changeFontSize, withShortcut } from '../state/keybindings';
 import { highlightLanguageId } from '../state/languages';
@@ -15,10 +16,16 @@ import { EDITOR_ENGINES, engineName, STATUS_ITEMS, TAB_SIZES } from '../state/se
 import { saveActive } from '../state/tabs';
 import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
+import type { LineEnding } from '../util/lineEndings';
 import { colorThemeMenu } from './colorThemes';
 import { type MenuEntry, type MenuItem, showMenu, togglePicker } from './menu';
 import { runsStatus } from './runsStatus';
 import { systemStatus } from './systemStatus';
+
+const LINE_ENDINGS: { id: LineEnding; hint: string }[] = [
+  { id: 'LF', hint: 'Linux, macOS' },
+  { id: 'CRLF', hint: 'Windows' },
+];
 
 function item(cls: string, title: string, onClick: (el: HTMLButtonElement) => void): HTMLButtonElement {
   const b: HTMLButtonElement = h('button', {
@@ -66,6 +73,20 @@ export function mountStatusbar(parent: HTMLElement): void {
       })),
     ),
   );
+  const lineEnding = item('status-eol', 'Line endings', (el) => {
+    const tab = activeTab();
+    if (!tab) return;
+    togglePicker(
+      el,
+      'Line endings',
+      LINE_ENDINGS.map((e) => ({
+        label: e.id,
+        hint: e.hint,
+        checked: tab.lineEnding === e.id,
+        run: () => setLineEnding(tab.path, e.id),
+      })),
+    );
+  });
 
   // --- Right: how the editor looks ---
   const engine = item('status-engine', 'Editor engine', (el) =>
@@ -115,7 +136,7 @@ export function mountStatusbar(parent: HTMLElement): void {
   const runs = runsStatus();
   const font = h('div', { class: 'status-font', attrs: { role: 'group', 'aria-label': 'Font size' } }, [fontDown, fontSize, fontUp]);
   const bar = h('footer', { class: 'statusbar' }, [
-    h('div', { class: 'status-group' }, [connection, save, cursor, tabSize]),
+    h('div', { class: 'status-group' }, [connection, save, cursor, tabSize, lineEnding]),
     h('div', { class: 'status-group' }, [runs, systemStatus(), engine, colorTheme, themeToggle, font]),
   ]);
   parent.append(bar);
@@ -125,6 +146,7 @@ export function mountStatusbar(parent: HTMLElement): void {
     save,
     cursor,
     indent: tabSize,
+    eol: lineEnding,
     runs,
     engine,
     colors: colorTheme,
@@ -189,6 +211,17 @@ export function mountStatusbar(parent: HTMLElement): void {
   store.select(
     (s) => `${s.activePath && pageLanguage(highlightLanguageId(s.activePath))?.tabs ? 'Tab size' : 'Spaces'}: ${s.settings.editor.tabSize}`,
     (label) => fill(tabSize, label, undefined, true),
+  );
+
+  store.select(
+    () => {
+      const tab = activeTab();
+      return tab?.status === 'ready' ? tab.lineEnding : '';
+    },
+    (ending) => {
+      lineEnding.hidden = ending === '';
+      fill(lineEnding, ending, undefined, true);
+    },
   );
 
   // Editor settings.
