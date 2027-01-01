@@ -1,7 +1,19 @@
-// A stand-in for the server's files, for tests of the code that keeps your text: it answers
-// like /fs/file, /cases, /stdin and /workspace do, and any call can be held back (to let
+// A stand-in for the server, for tests of the code that keeps your text and follows runs: it
+// answers like /fs, /cases, /stdin, /state, /run and /workspace do, and any call can be held back (to let
 // something else happen first) or made to fail. Use it in vi.mock('../api/client').
-import type { FileContent, FileVersion, SaveFileRequest, SaveStdin, TestCase, TestCases, Workspace } from '../api/types';
+import type {
+  FileContent,
+  FileVersion,
+  Language,
+  RunRequest,
+  SaveFileRequest,
+  SaveStdin,
+  StatePatch,
+  TestCase,
+  TestCases,
+  Workspace,
+} from '../api/types';
+import { isWithin, replacePrefix } from '../util/paths';
 
 type Client = typeof import('../api/client');
 
@@ -12,8 +24,14 @@ export class FakeServer {
   stdin = new Map<string, string>();
   /** Other folders that can be opened, with their files: opening one puts them in `files`. */
   folders = new Map<string, Map<string, string>>();
+  /** What the page asked to remember, in order. */
+  patches: StatePatch[] = [];
+  /** The runs started. Their events are the test's to send (dispatchRunEvent). */
+  runs: { id: string; request: RunRequest; stopped: boolean }[] = [];
+  languages: Language[] = [];
   /** Nothing gets through: every call fails as it does when Milli can't be reached. */
   down = false;
+  private started = 0;
   private readonly held = new Map<string, Promise<void>>();
   private readonly failures = new Map<string, Error>();
 
@@ -74,7 +92,25 @@ export class FakeServer {
         }),
       getStdin: () => answer('getStdin', () => ({ texts: Object.fromEntries(this.stdin) })),
       saveStdin: ({ path, text }: SaveStdin) => answer('saveStdin', () => void this.stdin.set(path, text)),
-      patchState: () => answer('patchState', () => undefined),
+      patchState: (patch: StatePatch) => answer('patchState', () => void this.patches.push(structuredClone(patch))),
+      renameEntry: (from: string, to: string) =>
+        answer('renameEntry', () => {
+          const moved = <T>(all: Map<string, T>) =>
+            new Map([...all].map(([p, v]): [string, T] => [isWithin(p, from) ? replacePrefix(p, from, to) : p, v]));
+          this.files = moved(this.files);
+          this.cases = moved(this.cases);
+        }),
+      startRun: (request: RunRequest) =>
+        answer('startRun', () => {
+          const id = `r${++this.started}`; // never used again: events that come late name it
+          this.runs.push({ id, request, stopped: false });
+          return { id };
+        }),
+      stopRunById: (id: string) =>
+        answer('stopRunById', () => {
+          for (const run of this.runs) if (run.id === id) run.stopped = true;
+        }),
+      getLanguages: () => answer('getLanguages', () => this.languages),
       openWorkspace: (root: string) =>
         answer('openWorkspace', (): Workspace => {
           const files = this.folders.get(root);
