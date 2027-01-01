@@ -1,8 +1,8 @@
 // The terminal after a reload or a lost connection: nothing is typed at the prompt by itself,
 // and a pane comes back with its shell.
-import net from 'node:net';
 import type { Page } from '@playwright/test';
 import { type Api, expect, test } from './fixtures';
+import { openTunnel } from './tunnel';
 
 const shells = async (api: Api): Promise<string[]> =>
   (await api.call<{ terminals: { id: string }[] }>('GET', '/api/v1/terminals')).terminals.map((t) => t.id);
@@ -55,26 +55,9 @@ test('a reload does not answer old questions from programs again', async ({ api,
 test('a pane comes back after the connection was lost for a while', async ({ api, launch }) => {
   await oneTerminal(api);
   const page = await launch();
-  // Milli behind a tunnel that can be cut.
-  const milli = new URL(api.origin);
-  const open = new Set<net.Socket>();
-  let cut = false;
-  const tunnel = net.createServer((from) => {
-    if (cut) return from.destroy();
-    const to = net.connect(Number(milli.port), '127.0.0.1');
-    for (const s of [from, to]) {
-      open.add(s);
-      s.on('error', () => {}).on('close', () => {
-        open.delete(s);
-        from.destroy();
-        to.destroy();
-      });
-    }
-    from.pipe(to).pipe(from);
-  });
-  await new Promise<void>((ready) => tunnel.listen(0, '127.0.0.1', ready));
+  const tunnel = await openTunnel(api.origin);
   try {
-    await page.goto(`http://${milli.hostname}:${(tunnel.address() as net.AddressInfo).port}/`);
+    await page.goto(tunnel.url);
     await expect(page.locator('.topbar')).toBeVisible();
     await page.keyboard.press('Control+Backquote');
     await expect(screen(page)).toBeVisible();
@@ -84,16 +67,14 @@ test('a pane comes back after the connection was lost for a while', async ({ api
     // It's the same page all along, not one that reloaded.
     await page.evaluate(() => Object.assign(window, { same: true }));
 
-    cut = true;
-    for (const s of open) s.destroy();
+    tunnel.cut();
     await page.waitForTimeout(3500);
-    cut = false;
+    tunnel.restore();
     await page.waitForTimeout(1500);
     await expect(page.locator('.terminal-pane .xterm')).toBeVisible({ timeout: 15_000 });
     expect(await shells(api)).toEqual(before);
     expect(await page.evaluate(() => 'same' in window)).toBe(true);
   } finally {
-    for (const s of open) s.destroy();
     tunnel.close();
   }
 });

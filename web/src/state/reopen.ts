@@ -5,7 +5,7 @@
 import * as api from '../api/client';
 import type { OpenFile, OpenFiles, Workspace } from '../api/types';
 import { overTestLimit } from '../util/size';
-import { getTab, store } from './appState';
+import { getTab, showToast, store } from './appState';
 import { onStdinEdit, onStdinTaken, stdinOf, takeStdin } from './stdin';
 import { reopenFiles } from './tabs';
 import { onCasesChange, pickCaseAt, pickedCaseAt } from './testcases';
@@ -20,7 +20,7 @@ let lastSaved = '';
 
 const keyOf = (ws: Workspace): string => (ws.temporary ? '' : ws.root);
 
-/** Files whose STDIN text changed since it was saved. */
+/** Files whose STDIN text changed since it was saved (too long to save, too: until it's shorter). */
 const stdinChanged = new Set<string>();
 
 function openNow(): OpenFiles {
@@ -44,41 +44,53 @@ function current(): string | null {
 function scheduleSave(): void {
   if (current() === null) return;
   clearTimeout(timer);
-  timer = setTimeout(saveNow, SAVE_DELAY);
+  timer = setTimeout(() => void saveNow(), SAVE_DELAY);
 }
 
-function saveNow(): void {
+async function saveNow(): Promise<void> {
   clearTimeout(timer);
   timer = undefined;
   const key = current();
   if (key === null) return;
-  saveStdin(key);
+  const stdin = saveStdin(key);
   const open = openNow();
   const text = JSON.stringify(open);
-  if (text === lastSaved) return;
+  if (text === lastSaved) return stdin;
   lastSaved = text;
   store.set({ openFiles: { ...store.get().openFiles, [key]: open } });
-  void api.patchState({ openFiles: { [key]: open } }).catch(() => {
+  const files = api.patchState({ openFiles: { [key]: open } }).catch(() => {
     if (lastSaved === text) lastSaved = ''; // not saved: the next change sends it all again
   });
+  await Promise.all([stdin, files]);
 }
 
 /** Sends the STDIN texts changed: each file's on its own. */
-function saveStdin(key: string): void {
-  for (const path of stdinChanged) {
+async function saveStdin(key: string): Promise<void> {
+  const sent: Promise<void>[] = [];
+  for (const path of [...stdinChanged]) {
+    const text = stdinOf(path);
+    if (getTab(path) && overTestLimit(text)) continue; // not kept until it's shorter (its box shows it)
     stdinChanged.delete(path);
     if (!getTab(path)) continue; // closed: its text goes with its tab
-    const text = stdinOf(path);
-    if (overTestLimit(text)) continue; // not kept until it's shorter (its box shows it)
-    void api.saveStdin({ folder: key, path, text }).catch(() => {
-      stdinChanged.add(path); // not saved: sent again with the next change
-    });
+    sent.push(
+      api.saveStdin({ folder: key, path, text }).catch((err: unknown) => {
+        if (current() !== key) return; // another folder is open now
+        stdinChanged.add(path); // sent again with the next change, or once Milli answers again
+        showToast(`Couldn't keep the STDIN text: ${api.errorMessage(err)}`);
+      }),
+    );
   }
+  await Promise.all(sent);
 }
 
-/** Sends a change still waiting (the page is going away). */
-export function flushOpenFiles(): void {
-  if (timer !== undefined) saveNow();
+/** Whether a STDIN text is held up: not just waiting for its moment, but too long, or its save failed. */
+export function stdinHeldUp(): boolean {
+  return [...stdinChanged].some((path) => getTab(path) && (timer === undefined || overTestLimit(stdinOf(path))));
+}
+
+/** Sends what isn't saved yet (the page is going away, or Milli answers again). */
+export async function flushOpenFiles(): Promise<void> {
+  if (timer !== undefined || stdinChanged.size > 0 || lastSaved === '') await saveNow();
 }
 
 /**
@@ -86,7 +98,7 @@ export function flushOpenFiles(): void {
  * being left. Whatever happens (a Cancel too), what's open then is saved for the folder open then.
  */
 export async function switchingFolders<T>(run: () => Promise<T>): Promise<T> {
-  flushOpenFiles();
+  void flushOpenFiles();
   switching = true;
   try {
     return await run();

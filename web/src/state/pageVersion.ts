@@ -7,8 +7,7 @@
 // it offers the reload.
 import * as api from '../api/client';
 import { showToast } from './appState';
-import { flushPending } from './flush';
-import { hasUnsavedTabs } from './tabs';
+import { flushPending, wouldLoseWork } from './flush';
 
 /** index.html's ETag when this page was loaded, and the version then. */
 let loadedPage: string | null = null;
@@ -50,8 +49,8 @@ export async function catchUpIfUpdated(): Promise<void> {
 async function outOfDate(): Promise<void> {
   if (handled) return;
   handled = true;
-  if (!hasUnsavedTabs()) {
-    await flushPending();
+  await flushPending();
+  if (!wouldLoseWork()) {
     location.reload();
     return;
   }

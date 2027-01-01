@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { type Api, expect, test } from './fixtures';
-import { openFile } from './helpers';
+import { openFile, scribble } from './helpers';
 
 const FILE = path.join('.milli', 'board.excalidraw');
 
@@ -22,22 +22,6 @@ const boardBtn = (page: Page) => page.locator('.topbar .top-btn[aria-label="Boar
 function scene(dir: string): Scene | null {
   const p = path.join(dir, FILE);
   return fs.existsSync(p) ? (JSON.parse(fs.readFileSync(p, 'utf8')) as Scene) : null;
-}
-
-/** Draws a squiggle with the pen (Excalidraw's Draw tool) across the board. */
-async function scribble(page: Page, dy = 0): Promise<void> {
-  const canvas = page.locator('.board .excalidraw canvas.interactive');
-  await expect(canvas).toBeVisible();
-  await page.locator('.board .excalidraw').focus();
-  await page.keyboard.press('7');
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error('no canvas');
-  const x = box.x + box.width / 2 - 120;
-  const y = box.y + box.height / 2 + dy;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  for (let i = 1; i <= 12; i++) await page.mouse.move(x + i * 20, y + (i % 2 ? 18 : -18), { steps: 2 });
-  await page.mouse.up();
 }
 
 const drawn = (dir: string) => (scene(dir)?.elements ?? []).filter((e) => !e.isDeleted).map((e) => e.type);

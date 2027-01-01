@@ -243,7 +243,9 @@ test("a test case's input or expected output over 16 KB is red and says so", asy
   await page.locator('.case-input').fill(big);
   await expect(page.locator('.case-input.over-limit')).toBeVisible();
   await expect(page.locator('.case-expected.over-limit')).toHaveCount(0);
-  await expect(page.locator('.case-too-big')).toHaveText("Over 16 KB: not saved or run until it's shorter.");
+  await expect(page.locator('.case-too-big')).toHaveText(
+    "Over 16 KB: not run, and none of this file's cases are saved, until it's shorter.",
+  );
   await page.locator('.case-input').fill('1');
   await page.locator('.case-expected').fill(big);
   await expect(page.locator('.case-expected.over-limit')).toBeVisible();

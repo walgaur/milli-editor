@@ -1,24 +1,33 @@
-// Saving what's still waiting, in one place: the page going away and the page handing the
-// editor to another one both use it.
-import { flushBoardLayout, flushBoardSave } from './board';
+// Saving what isn't saved yet, in one place: the page going away, the page handing the editor
+// to another one, and Milli answering again after it couldn't be reached all use it.
+import { boardHeldUp, flushBoardLayout, flushBoardSave } from './board';
 import { flushLayout } from './layout';
-import { flushOpenFiles } from './reopen';
+import { flushOpenFiles, stdinHeldUp } from './reopen';
 import { flushSettings } from './settings';
+import { hasUnsavedTabs } from './tabs';
 import { flushTerminalLayout } from './terminal';
-import { flushCaseSaves } from './testcases';
+import { casesHeldUp, flushCaseSaves } from './testcases';
 
 /**
- * Sends every change still waiting for its debounce: settings, layout, the terminal's
- * and the board's layout, test cases and the board's drawing. Used when the page is going away (reload, close) and when it
- * hands the editor to another page, so both lists can't drift apart.
+ * Sends every change still waiting for its debounce, or whose save failed: settings, layout,
+ * the terminal's and the board's layout, STDIN texts, test cases and the board's drawing (the
+ * files themselves are saved by the person, or by autosave). It never rejects.
  */
 export function flushPending(): Promise<void> {
   flushSettings();
   flushLayout();
   flushTerminalLayout();
   flushBoardLayout();
-  flushOpenFiles();
-  return Promise.all([flushCaseSaves(), flushBoardSave()])
+  return Promise.all([flushOpenFiles(), flushCaseSaves(), flushBoardSave()])
     .then(() => {})
     .catch(() => {});
+}
+
+/**
+ * Whether leaving the page now would lose work: files with unsaved edits, or test cases, STDIN
+ * texts or a drawing that couldn't be saved. What's only waiting for its debounce doesn't
+ * count (flushPending sends it), so ask before flushing, or once that's done.
+ */
+export function wouldLoseWork(): boolean {
+  return hasUnsavedTabs() || casesHeldUp() || stdinHeldUp() || boardHeldUp();
 }

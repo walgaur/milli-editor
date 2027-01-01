@@ -49,8 +49,10 @@ export interface BoardViewOptions {
 export interface BoardView {
   /** Reads the open folder's board and shows it, unless it's what is shown already. */
   load(): Promise<void>;
-  /** Saves now what's waiting. */
+  /** Saves now what isn't saved yet. */
   flush(): Promise<void>;
+  /** Whether the last save failed, and the drawing isn't saved since. */
+  heldUp(): boolean;
   /** Measures where it is again (after it moved: slid in). */
   remeasure(): void;
   focus(): void;
@@ -91,7 +93,11 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
   /** The look of a new board, so only a change to it (or a drawing) makes the file. */
   let freshLook = '';
   let lastPrint = '';
+  /** The drawing as it is now, if it isn't saved yet. */
   let latest: Latest | null = null;
+  let failed = false;
+  /** A drawing the server found too large: sent again only once it changed. */
+  let tooLarge: string | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving: Promise<void> = Promise.resolve();
 
@@ -116,6 +122,11 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
         if (!drawn && `${now.appState.theme}:${now.appState.viewBackgroundColor}` === freshLook) return;
       }
       const content = serialize(now);
+      if (content === tooLarge) {
+        latest ??= now;
+        return;
+      }
+      failed = false;
       if (content === disk.content) return;
       try {
         const res = await api.saveBoard({ content, baseVersion: disk.version, folder: disk.folder });
@@ -133,6 +144,9 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
               : "The board's last change wasn't saved: another folder was opened.",
           );
         } else {
+          latest ??= now; // kept, and sent again with the next change, or once Milli answers again
+          failed = true;
+          if (api.isApiError(err) && err.status === 413) tooLarge = content;
           showToast(`Couldn't save the board: ${api.errorMessage(err)}`);
         }
       }
@@ -167,6 +181,9 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
     } else {
       data = { appState: { theme: opts.defaultTheme() } };
     }
+    if (failed) showToast(`The board's last change wasn't saved: ${FILE} changed meanwhile.`);
+    latest = null; // it was made on another version than the one shown now
+    failed = false;
     disk = { content: board.content, version: board.version, folder: board.folder };
     scene = { ...data, scrollToContent: true };
     const look = scene.appState ?? {};
@@ -230,6 +247,7 @@ export function createBoardView(el: HTMLElement, opts: BoardViewOptions): BoardV
   return {
     load,
     flush: save,
+    heldUp: () => failed,
     remeasure: () => excalidraw?.refresh(),
     focus,
   };

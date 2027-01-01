@@ -52,8 +52,7 @@ export function mountBoard(app: HTMLElement): void {
           defaultTheme: () => (store.get().settings.editor.theme === 'dark' ? 'dark' : 'light'),
           hide,
         });
-        const shown = view;
-        setBoardSaver(() => shown.flush());
+        setBoardSaver(view);
         return view;
       })
       .catch((err: unknown) => {

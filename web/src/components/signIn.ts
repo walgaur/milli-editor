@@ -6,9 +6,8 @@
 import * as api from '../api/client';
 import { ErrorCode, type SessionStatus, type TakeOver } from '../api/types';
 import { signedOutMessage, when } from '../state/access';
-import { flushPending } from '../state/flush';
+import { flushPending, wouldLoseWork } from '../state/flush';
 import { leavePage } from '../state/session';
-import { hasUnsavedTabs } from '../state/tabs';
 import { h, trapFocus } from '../util/dom';
 import { logo } from '../util/logo';
 import { confirmDialog } from './confirmDialog';
@@ -111,10 +110,11 @@ function signInError(err: unknown): string {
 
 /** Log out (asks first when there are unsaved edits, which would be lost). */
 export async function logOut(): Promise<void> {
-  if (hasUnsavedTabs()) {
+  await flushPending(); // settings, layout and test cases still waiting to be saved
+  if (wouldLoseWork()) {
     const choice = await confirmDialog({
       title: 'Log out with unsaved changes?',
-      message: 'Files you haven’t saved lose their changes.',
+      message: 'Changes that aren’t saved yet are lost.',
       buttons: [
         { label: 'Log Out', value: 'out', kind: 'danger' },
         { label: 'Cancel', value: 'cancel' },
@@ -123,7 +123,6 @@ export async function logOut(): Promise<void> {
     });
     if (choice !== 'out') return;
   }
-  await flushPending(); // settings, layout and test cases still waiting to be saved
   leavePage();
   try {
     await api.logOut();

@@ -50,3 +50,21 @@ export async function editorEnd(page: Page): Promise<void> {
 export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/** Draws a squiggle with the pen (Excalidraw's Draw tool) across the board. */
+export async function scribble(page: Page, dy = 0): Promise<void> {
+  const canvas = page.locator('.board .excalidraw canvas.interactive');
+  await expect(canvas).toBeVisible();
+  // Measured while the board slides in, it would be above the window.
+  await page.locator('.board').evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished)).then(() => {}));
+  await page.locator('.board .excalidraw').focus();
+  await page.keyboard.press('7');
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('no canvas');
+  const x = box.x + box.width / 2 - 120;
+  const y = box.y + box.height / 2 + dy;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(x + i * 20, y + (i % 2 ? 18 : -18), { steps: 2 });
+  await page.mouse.up();
+}

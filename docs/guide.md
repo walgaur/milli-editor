@@ -43,6 +43,8 @@ Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a te
 
 **Autosave** (Settings → Editor, on by default): **After a delay** saves a file a moment after you stop typing (1 second; **Autosave delay** changes it), **When focus leaves** saves it when you switch to another file, tab or window, and **Off** leaves saving to <kbd>Ctrl</kbd>+<kbd>S</kbd> (Run saves too). With either of the first two, hiding the tab or switching windows saves at once. A file that changed or was deleted on disk meanwhile isn't saved by itself: the notice above the editor asks what to keep.
 
+**When Milli can't be reached** (it was stopped, or the network dropped): test cases, STDIN texts, the drawing board, settings and files with autosave on are saved as soon as it answers again. Leaving or reloading the page before that asks first.
+
 **Changed outside Milli** (git, a terminal, another editor): an open file shows what's on disk now, also after its folder was deleted and came back. With unsaved edits your text stays, and Milli asks before it saves over the other version. A file that's gone keeps its text here; **Save** makes it again, with its folder.
 
 **Go to file** (<kbd>Ctrl</kbd>+<kbd>P</kbd>): type part of a name (`bfs`; letters in order also match, so `bfsit` finds `bfs_iterative.cpp`). Put a folder first to search only inside it: `hello/test` looks for `test` under `hello/`. With nothing typed, recently opened files come first. `.git`, `node_modules`, `__pycache__`, virtual environments and the like are skipped; huge folders list the first 20,000 files.
@@ -80,7 +82,7 @@ Pick **Tests** at the top of the run panel (or Settings → Running) to give a f
 - Its result sits under the card: the verdict (**Passed**, **Wrong answer**, **Runtime error** with the signal and exit code, **Time limit exceeded**, **Compilation error**, …) with the time and memory, then **stdout** and **stderr**, each in its own box with Copy. Nothing printed shows as an empty, hatched box.
 - **Checked like a judge:** line by line, ignoring `\r`, trailing spaces and empty lines at the end. After a wrong answer, stdout shows the lines both share once and, where they differ, the expected line (−) and then yours (+), the first difference within them underlined. An empty expected output means the program should print nothing, so any output is a wrong answer.
 - A result is the run's: editing a case afterwards (its input or expected output) doesn't change it; it's marked **Outdated** until the case runs again.
-- Up to 50 cases per file; a case's input and its expected output can be 16 KB each (a longer one turns red and isn't saved or run until it's shorter). Right-click a pill (or ⋯) to run, duplicate or delete a case.
+- Up to 50 cases per file; a case's input and its expected output can be 16 KB each (a longer one turns red and isn't run, and none of the file's cases are saved, until it's shorter). Right-click a pill (or ⋯) to run, duplicate or delete a case.
 
 ### Where test cases are saved
 

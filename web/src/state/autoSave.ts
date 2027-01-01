@@ -12,25 +12,33 @@ import { leftEditor } from './oneEditor';
 import { saveFile } from './tabs';
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Files whose autosave failed (Milli couldn't be reached). */
+const failed = new Set<string>();
 
 function mode(): 'off' | 'delay' | 'focus' {
   return store.get().settings.editor.autoSave;
 }
 
 /** Saves a file now, if it has unsaved edits autosave may save. */
-function saveIfEdited(path: string): void {
+async function saveIfEdited(path: string): Promise<void> {
   clearTimeout(timers.get(path));
   timers.delete(path);
+  failed.delete(path);
   const tab = getTab(path);
   if (tab?.status !== 'ready' || !tab.dirty || tab.deletedOnDisk || tab.notice === 'conflict') return;
   if (store.get().signedOut || leftEditor()) return; // the save would be refused
-  void saveFile(path);
+  if (!(await saveFile(path))) failed.add(path);
+}
+
+/** Milli answers again: saves the files whose autosave failed meanwhile. */
+export async function retryAutoSaves(): Promise<void> {
+  if (mode() !== 'off') await Promise.all([...failed].map(saveIfEdited));
 }
 
 /** Saves every file with unsaved edits (leaving the page, or "focus" leaving the window). */
 function saveAll(): void {
   if (mode() === 'off') return;
-  for (const tab of store.get().tabs) saveIfEdited(tab.path);
+  for (const tab of store.get().tabs) void saveIfEdited(tab.path);
 }
 
 /** Starts autosaving (call once, when the page is built). */
@@ -40,14 +48,14 @@ export function initAutoSave(): void {
     clearTimeout(timers.get(path));
     timers.set(
       path,
-      setTimeout(() => saveIfEdited(path), store.get().settings.editor.autoSaveDelay),
+      setTimeout(() => void saveIfEdited(path), store.get().settings.editor.autoSaveDelay),
     );
   });
   // "focus": another file or tab chosen saves the one left.
   store.select(
     (s) => s.activePath,
     (_, previous) => {
-      if (previous && mode() === 'focus') saveIfEdited(previous);
+      if (previous && mode() === 'focus') void saveIfEdited(previous);
     },
   );
   // Turned off: nothing waiting is saved after all.
@@ -69,7 +77,7 @@ export function initAutoSave(): void {
       const moved = replacePrefix(p, from, to);
       timers.set(
         moved,
-        setTimeout(() => saveIfEdited(moved), store.get().settings.editor.autoSaveDelay),
+        setTimeout(() => void saveIfEdited(moved), store.get().settings.editor.autoSaveDelay),
       );
     }
   });

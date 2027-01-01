@@ -55,8 +55,10 @@ export interface FileCases {
   selected: string;
   outcomes: Map<string, CaseOutcome>;
   compile: CompileOutcome | null;
-  /** Ids of cases over the size limit (not saved until they fit). */
+  /** Ids of cases over the size limit: none of the file's cases are saved until they fit. */
   tooLarge: Set<string>;
+  /** Edited, and the edits haven't been sent (or couldn't be). */
+  unsaved: boolean;
 }
 
 export type CasesChange =
@@ -129,6 +131,7 @@ async function loadCases(path: string): Promise<FileCases> {
     outcomes: new Map(),
     compile: null,
     tooLarge: new Set(),
+    unsaved: false,
   };
   files.set(path, entry);
   changed(path);
@@ -170,8 +173,8 @@ function unreadable(err: unknown): FileCases['problem'] {
 
 /**
  * Reads a file's saved cases again (they changed on disk). Cases that say the same keep
- * their ids, so their last results stay. Waits while edits are waiting to be saved: the
- * save then finds out about the change itself.
+ * their ids, so their last results stay. Edits that aren't saved yet are never replaced: they
+ * are saved instead, and that save finds out about the change itself.
  */
 export async function reloadCases(path: string, force = false): Promise<void> {
   const entry = files.get(path);
@@ -181,6 +184,7 @@ export async function reloadCases(path: string, force = false): Promise<void> {
     reloadAfterSave.add(path);
     return;
   }
+  if (entry.unsaved && !force) return save(path); // an earlier save failed, or a case is too large
   let saved: TestCases;
   try {
     saved = await api.getTestCases(path);
@@ -194,7 +198,7 @@ export async function reloadCases(path: string, force = false): Promise<void> {
     }
     return;
   }
-  if (files.get(path) !== entry || pendingSaves.has(path) || savesInFlight.has(path)) return; // edited meanwhile
+  if (files.get(path) !== entry || pendingSaves.has(path) || savesInFlight.has(path) || (entry.unsaved && !force)) return; // edited meanwhile
   entry.file = saved.file ?? '';
   if (!force && entry.status === 'ready' && !entry.notice && saved.version === entry.version) return; // nothing new (often our own save)
   const old = entry.cases;
@@ -215,6 +219,7 @@ export async function reloadCases(path: string, force = false): Promise<void> {
   entry.status = 'ready';
   entry.notice = null;
   entry.problem = null;
+  entry.unsaved = false;
   changed(path);
 }
 
@@ -349,13 +354,19 @@ function flagTooLarge(entry: FileCases): void {
   entry.tooLarge = new Set(entry.cases.filter(caseOverLimit).map((c) => c.id));
 }
 
-export function caseTooLarge(path: string, id: string): boolean {
-  return files.get(path)?.tooLarge.has(id) ?? false;
+/** Whether a case is too large, or else which one (counted from 1) keeps its edits from being saved. */
+export function caseTooLarge(path: string, id: string): boolean | number {
+  const entry = files.get(path);
+  if (!entry || entry.tooLarge.size === 0) return false;
+  if (entry.tooLarge.has(id)) return true;
+  return entry.unsaved && entry.cases.findIndex((c) => entry.tooLarge.has(c.id)) + 1;
 }
 
 // ---------------------------------------------------------------- saving
 
 function scheduleSave(path: string): void {
+  const entry = files.get(path);
+  if (entry) entry.unsaved = true;
   clearTimeout(pendingSaves.get(path));
   pendingSaves.set(
     path,
@@ -376,15 +387,18 @@ async function save(path: string): Promise<void> {
     await done;
   } finally {
     savesInFlight.delete(path);
-    if (reloadAfterSave.delete(path) && !pendingSaves.has(path)) void reloadCases(path);
+    if (reloadAfterSave.delete(path) && !pendingSaves.has(path) && !entry.unsaved) void reloadCases(path);
   }
 }
 
 async function send(path: string, entry: FileCases): Promise<void> {
+  entry.unsaved = false; // an edit made while it's on its way sets it again
   try {
     const cases = entry.cases.map(({ id, input, expected, note }) => ({ id, input, expected, note: note || undefined }));
     entry.version = (await api.saveTestCases({ path, cases, version: entry.version })).version;
   } catch (err) {
+    if (api.isApiError(err, ErrorCode.InvalidPath) || api.isApiError(err, ErrorCode.NotFound)) return; // no file to keep them for
+    entry.unsaved = true;
     if (api.isApiError(err, ErrorCode.Conflict)) {
       entry.notice = 'changed';
       changed(path);
@@ -398,14 +412,21 @@ async function send(path: string, entry: FileCases): Promise<void> {
       return;
     }
     if (api.isApiError(err, ErrorCode.CaseTooLarge)) return;
-    if (api.isApiError(err, ErrorCode.InvalidPath) || api.isApiError(err, ErrorCode.NotFound)) return;
     showToast(`Couldn't keep the test cases: ${api.errorMessage(err)}`);
   }
 }
 
-/** Saves every pending edit now (before closing a tab, renaming or switching folders). */
+/** Whether edits are held up: not just waiting for their moment, but refused or failed. */
+export function casesHeldUp(): boolean {
+  return [...files].some(([path, e]) => e.unsaved && (!pendingSaves.has(path) || e.tooLarge.size > 0 || e.notice !== null));
+}
+
+/**
+ * Saves every edit that isn't saved yet: before closing a tab, renaming or switching folders,
+ * and when Milli can be reached again after a save failed.
+ */
 export async function flushCaseSaves(prefix?: string): Promise<void> {
-  const paths = [...pendingSaves.keys()].filter((p) => prefix === undefined || isWithin(p, prefix));
+  const paths = [...files].filter(([p, e]) => e.unsaved && (prefix === undefined || isWithin(p, prefix))).map(([p]) => p);
   await Promise.all(
     paths.map((p) => {
       clearTimeout(pendingSaves.get(p));
@@ -419,7 +440,7 @@ export async function flushCaseSaves(prefix?: string): Promise<void> {
  * output of their last run) are dropped, as its console output is. The cases stay loaded.
  */
 function closeFileCases(path: string): void {
-  if (pendingSaves.has(path)) void flushCaseSaves(path);
+  void flushCaseSaves(path);
   const entry = files.get(path);
   if (entry && (entry.outcomes.size > 0 || entry.compile)) {
     entry.outcomes = new Map();

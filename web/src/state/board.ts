@@ -84,14 +84,25 @@ export function isInBoard(target: EventTarget | null): boolean {
   return !!boardRoot && target instanceof Node && boardRoot.contains(target);
 }
 
-let saver: (() => Promise<void>) | null = null;
-
-/** The board's view registers how to save what it has pending. */
-export function setBoardSaver(fn: () => Promise<void>): void {
-  saver = fn;
+interface BoardSaver {
+  /** Saves what isn't saved yet. */
+  flush(): Promise<void>;
+  /** Whether the last save failed, and the drawing isn't saved since. */
+  heldUp(): boolean;
 }
 
-/** Saves the drawing now if a save is waiting (the page is going away or handing over). */
+let saver: BoardSaver | null = null;
+
+/** The board's view registers itself once it's loaded. */
+export function setBoardSaver(view: BoardSaver): void {
+  saver = view;
+}
+
+/** Saves the drawing now if it isn't saved yet (the page is going away or handing over, or Milli answers again). */
 export function flushBoardSave(): Promise<void> {
-  return saver ? saver() : Promise.resolve();
+  return saver ? saver.flush() : Promise.resolve();
+}
+
+export function boardHeldUp(): boolean {
+  return saver?.heldUp() ?? false;
 }

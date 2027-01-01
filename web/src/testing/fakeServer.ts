@@ -1,13 +1,17 @@
 // A stand-in for the server's files, for tests of the code that keeps your text: it answers
-// like /fs/file does, and any call can be held back (to let something else happen first) or
+// like /fs/file, /cases and /stdin do, and any call can be held back (to let something else happen first) or
 // made to fail. Use it in vi.mock('../api/client').
-import type { FileContent, FileVersion, SaveFileRequest } from '../api/types';
+import type { FileContent, FileVersion, SaveFileRequest, SaveStdin, TestCase, TestCases } from '../api/types';
 
 type Client = typeof import('../api/client');
 
 export class FakeServer {
   /** What's on disk. */
   files = new Map<string, string>();
+  cases = new Map<string, TestCase[]>();
+  stdin = new Map<string, string>();
+  /** Nothing gets through: every call fails as it does when Milli can't be reached. */
+  down = false;
   private readonly held = new Map<string, Promise<void>>();
   private readonly failures = new Map<string, Error>();
 
@@ -29,6 +33,7 @@ export class FakeServer {
       const gate = this.held.get(name);
       this.held.delete(name);
       await gate;
+      if (this.down) throw new real.ApiError(0, 'unreachable', 'Cannot reach the milli server.');
       const failure = this.failures.get(name);
       this.failures.delete(name);
       if (failure) throw failure;
@@ -38,6 +43,10 @@ export class FakeServer {
       const content = this.files.get(path);
       if (content === undefined) throw new real.ApiError(404, 'not_found', `${path}: not found`);
       return { path, content, version: `v:${content}` };
+    };
+    const savedCases = (path: string): TestCases => {
+      const cases = structuredClone(this.cases.get(path) ?? []);
+      return { path, cases, version: cases.map((c) => `${c.input}>${c.expected}`).join('|'), file: '' };
     };
     return {
       ...real,
@@ -54,6 +63,16 @@ export class FakeServer {
           this.files.set(path, content);
           return { path, version: read(path).version };
         }),
+      getTestCases: (path: string) => answer('getTestCases', () => savedCases(path)),
+      saveTestCases: ({ path, cases, version }: Pick<TestCases, 'path' | 'cases' | 'version'>) =>
+        answer('saveTestCases', () => {
+          if (version !== savedCases(path).version) throw new real.ApiError(409, 'conflict', `${path}'s cases changed on disk`);
+          this.cases.set(path, structuredClone(cases));
+          return { version: savedCases(path).version };
+        }),
+      getStdin: () => answer('getStdin', () => ({ texts: Object.fromEntries(this.stdin) })),
+      saveStdin: ({ path, text }: SaveStdin) => answer('saveStdin', () => void this.stdin.set(path, text)),
+      patchState: () => answer('patchState', () => undefined),
       getTree: async () => ({ path: '', entries: [] }),
     };
   }

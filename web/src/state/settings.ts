@@ -168,8 +168,9 @@ export function updateSettings(mutate: (draft: Settings) => void): void {
   saveToDisk();
 }
 
-/** Sends any pending settings save immediately (e.g. on page unload). */
+/** Saves now what isn't saved yet (the page is going away, or Milli answers again after a save failed). */
 export function flushSettings(): void {
+  if (unsaved.length > 0) saveToDisk();
   saveToDisk.flush();
 }
 

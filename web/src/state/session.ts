@@ -5,8 +5,8 @@ import * as api from '../api/client';
 import type { SessionStatus } from '../api/types';
 import { checkAccess, reportActivity } from './access';
 import { showToast, store } from './appState';
-import { initAutoSave } from './autoSave';
-import { flushPending } from './flush';
+import { initAutoSave, retryAutoSaves } from './autoSave';
+import { flushPending, wouldLoseWork } from './flush';
 import { watchGit } from './git';
 import { applyLanguages } from './languages';
 import { applyServerState } from './layout';
@@ -14,7 +14,6 @@ import { claimEditor, collectHandoffs, leaveEditor, leftEditor } from './oneEdit
 import { startPageEvents } from './pageEvents';
 import { catchUpIfUpdated, rememberPage } from './pageVersion';
 import { syncSettingsFromDisk } from './settings';
-import { hasUnsavedTabs } from './tabs';
 import { setWorkspace } from './workspace';
 
 /** The screens the session asks for (components build them; state doesn't touch the DOM). */
@@ -82,7 +81,8 @@ export async function startSession(ui: SessionUI): Promise<void> {
     taken: leave,
     // The other page saved its settings as it left: read them again before taking its tabs.
     handoff: () => void loaded.then(() => Promise.all([syncSettingsFromDisk().catch(() => {}), collectHandoffs()])),
-    reconnected: () => void catchUpIfUpdated(),
+    // What couldn't be saved meanwhile goes first: an update reloads the page.
+    reconnected: () => void Promise.all([retryAutoSaves(), flushPending()]).then(catchUpIfUpdated),
   });
   await loaded;
   if (store.get().signedOut) return;
@@ -114,8 +114,9 @@ function watchPageExit(): void {
   });
   window.addEventListener('beforeunload', (e) => {
     api.pageUnloading();
+    const losing = wouldLoseWork(); // before the flush: what it sends may fail again
     void flushPending();
-    if (hasUnsavedTabs() && !leftEditor() && !leaving) {
+    if (losing && !leftEditor() && !leaving) {
       e.preventDefault();
       e.returnValue = '';
     }

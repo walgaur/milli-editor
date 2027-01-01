@@ -517,9 +517,14 @@ export function createCasesView(): CasesView {
     syncNote();
     show(inputBox, c?.input ?? '');
     show(expectedBox, c?.expected ?? '');
-    const big = !!(c && path && caseTooLarge(path, c.id));
-    tooBig.hidden = !big;
-    tooBig.textContent = big ? `Over ${kilobytes(MAX_TEST_BYTES)}: not saved or run until it's shorter.` : '';
+    const big = c && path ? caseTooLarge(path, c.id) : false;
+    tooBig.hidden = big === false;
+    tooBig.textContent =
+      big === true
+        ? `Over ${kilobytes(MAX_TEST_BYTES)}: not run, and none of this file's cases are saved, until it's shorter.`
+        : big
+          ? `Not saved: case ${big} is over ${kilobytes(MAX_TEST_BYTES)}.`
+          : '';
     const n = c ? (entry()?.cases.findIndex((x) => x.id === c.id) ?? -1) + 1 : 0;
     const note = (c?.note ?? '').split('\n')[0].trim();
     foldedTitle.replaceChildren(
