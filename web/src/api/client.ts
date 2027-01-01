@@ -413,6 +413,8 @@ export interface PageEventHandlers {
   taken: () => void;
   /** Unsaved edits from the page that had the editor are waiting to be collected. */
   handoff: () => void;
+  /** Anything arrived, if only the server's regular "ping": the connection is alive. */
+  heard: () => void;
   open?: () => void;
   /** `closed`: the browser gave up (an answer other than 200) and won't reconnect by itself. */
   error?: (closed: boolean) => void;
@@ -429,6 +431,7 @@ export function openPageEvents(system: boolean, on: PageEventHandlers): () => vo
   });
   const listen = <T>(name: string, fn: (v: T) => void): void => {
     source.addEventListener(name, (msg) => {
+      on.heard();
       let value: T;
       try {
         value = JSON.parse((msg as MessageEvent<string>).data) as T;
@@ -445,6 +448,7 @@ export function openPageEvents(system: boolean, on: PageEventHandlers): () => vo
   listen('run', on.run);
   listen('taken', on.taken);
   listen('handoff', on.handoff);
+  listen('ping', () => {});
   if (on.open) source.onopen = on.open;
   const onError = on.error;
   if (onError) source.onerror = () => onError(source.readyState === EventSource.CLOSED);

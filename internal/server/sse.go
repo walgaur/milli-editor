@@ -8,8 +8,9 @@ import (
 	"time"
 )
 
-// sseHeartbeat: a comment sent this often keeps an idle event stream from being closed by
-// proxies and browsers.
+// sseHeartbeat: a "ping" event sent this often keeps an idle event stream from being closed
+// by proxies and browsers, and shows each side that the other is still there: dropSilent
+// here, the page's own check there (pageEvents.ts, SILENT_MS: more than two of these).
 const sseHeartbeat = 20 * time.Second
 
 // sseRetry: how long a browser waits before it opens a dropped stream again (its own choice
@@ -18,7 +19,7 @@ const sseRetry = time.Second
 
 // streamSSE answers with a Server-Sent Events stream: next is called repeatedly to wait
 // for the next event and send it (as JSON in a "data:" line) until it returns false.
-// Comments keep idle connections alive.
+// Pings keep idle connections alive.
 func streamSSE(w http.ResponseWriter, r *http.Request, next func(send func(event string, v any) bool) bool) {
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -55,7 +56,7 @@ func streamSSE(w http.ResponseWriter, r *http.Request, next func(send func(event
 			case <-r.Context().Done():
 				return
 			case <-heartbeat.C:
-				write([]byte(": ping\n\n"))
+				write([]byte("event: ping\ndata: {}\n\n"))
 			}
 		}
 	}()

@@ -49,16 +49,16 @@ func (s *Server) pageEvents(w http.ResponseWriter, r *http.Request) {
 		defer unsub()
 		gitStatus = ch
 	}
-	var mine *page
-	var notify chan struct{}
+	var stream *pageStream
+	var notify, replaced chan struct{}
 	var systemWish chan bool
 	client := q.Get("client")
 	// A session no page has open ends after a while (the browser was closed).
 	defer s.cfg.Auth.Attach(sessionCookie(r), client)()
 	if client != "" {
-		p, release := s.pages.attach(client)
+		st, release := s.pages.attach(client)
 		defer release()
-		mine, notify, systemWish = p, p.notify, p.system
+		stream, notify, replaced, systemWish = st, st.notify, st.replaced, st.system
 	}
 	// A page connecting without the editor (it was taken while the page was away) is told.
 	checked := client == ""
@@ -73,6 +73,8 @@ func (s *Server) pageEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return false
+		case <-replaced: // the page opened another
+			return false
 		case ev := <-fsEvents:
 			return send("fs", ev)
 		case l := <-runLists:
@@ -85,10 +87,10 @@ func (s *Server) pageEvents(w http.ResponseWriter, r *http.Request) {
 		case st := <-gitStatus:
 			return send("git", st)
 		case <-notify:
-			events := s.pages.drain(mine)
+			events := s.pages.drain(stream)
 			for i, e := range events {
 				if !send(e.name, e.data) {
-					s.pages.requeue(mine, events[i:]) // for when the page reconnects
+					s.pages.requeue(stream, events[i:]) // for when the page reconnects
 					return false
 				}
 			}

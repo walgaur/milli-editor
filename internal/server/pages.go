@@ -13,6 +13,7 @@ import (
 // many programs it runs: browsers allow only 6 connections per server for http:// pages,
 // shared by all tabs. Events wait in the page's queue while its stream reconnects; a page
 // whose stream stays away for pageGrace is gone (closed or reloaded), and its runs stop.
+// A connection that died without a word is noticed by dropSilent and ends the same way.
 //
 // The same hub knows which page has the editor (editor.go).
 
@@ -38,14 +39,30 @@ type pageHub struct {
 }
 
 type page struct {
-	system    chan bool // the latest "system usage on or off" for its event stream
 	queue     []queuedEvent
 	bytes     int
-	notify    chan struct{}
-	conns     int
+	stream    *pageStream // its open event stream (nil: none)
 	gone      *time.Timer
 	connected bool      // its event stream has connected at least once
 	droppedAt time.Time // when its last event stream closed
+}
+
+// pageStream is one connection of a page's event stream. A page has one at a time: a newer
+// one replaces it, as the page only opens another when it lost the first, which the server
+// may not have noticed yet.
+type pageStream struct {
+	page     *page
+	notify   chan struct{} // events are waiting
+	system   chan bool     // the latest "system usage on or off"
+	replaced chan struct{} // closed when a newer stream takes over
+}
+
+// wake tells the stream that events are waiting.
+func (st *pageStream) wake() {
+	select {
+	case st.notify <- struct{}{}:
+	default:
+	}
 }
 
 type queuedEvent struct {
@@ -65,30 +82,29 @@ func (h *pageHub) expect(client string) {
 	h.mu.Unlock()
 }
 
-// getLocked returns the page, creating it (and its gone timer, until it connects).
 // wantSystem tells a page's event stream to carry system usage or not; false when the page
 // has no stream open.
 func (h *pageHub) wantSystem(client string, on bool) bool {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	p, ok := h.pages[client]
-	connected := ok && p.conns > 0
-	h.mu.Unlock()
-	if !connected {
+	if !ok || p.stream == nil {
 		return false
 	}
 	// Only the latest wish counts: one waiting is replaced.
 	select {
-	case <-p.system:
+	case <-p.stream.system:
 	default:
 	}
-	p.system <- on
+	p.stream.system <- on
 	return true
 }
 
+// getLocked returns the page, creating it (and its gone timer, until it connects).
 func (h *pageHub) getLocked(client string) *page {
 	p, ok := h.pages[client]
 	if !ok {
-		p = &page{notify: make(chan struct{}, 1), system: make(chan bool, 1)}
+		p = &page{}
 		h.pages[client] = p
 		h.armLocked(client, p)
 	}
@@ -101,7 +117,7 @@ func (h *pageHub) armLocked(client string, p *page) {
 	}
 	p.gone = time.AfterFunc(h.grace, func() {
 		h.mu.Lock()
-		if h.pages[client] != p || p.conns > 0 {
+		if h.pages[client] != p || p.stream != nil {
 			h.mu.Unlock()
 			return
 		}
@@ -124,19 +140,17 @@ func (h *pageHub) publish(client, name string, v any) {
 		return
 	}
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	p, ok := h.pages[client]
 	if !ok {
-		h.mu.Unlock()
 		return
 	}
 	if p.bytes+len(data) <= maxPageQueue || !droppable(v) {
 		p.queue = append(p.queue, queuedEvent{name: name, data: data})
 		p.bytes += len(data)
 	}
-	h.mu.Unlock()
-	select {
-	case p.notify <- struct{}{}:
-	default:
+	if p.stream != nil {
+		p.stream.wake()
 	}
 }
 
@@ -147,50 +161,61 @@ func droppable(v any) bool {
 	return ok && e.Type == api.RunEventOutput
 }
 
-// attach marks a page connected (its gone timer stops) until release is called.
-func (h *pageHub) attach(client string) (*page, func()) {
+// attach marks a page connected (its gone timer stops) until release is called. A stream it
+// still had open is replaced.
+func (h *pageHub) attach(client string) (*pageStream, func()) {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	p := h.getLocked(client)
-	p.conns++
+	if p.stream != nil {
+		close(p.stream.replaced)
+	}
+	st := &pageStream{page: p, notify: make(chan struct{}, 1), system: make(chan bool, 1), replaced: make(chan struct{})}
+	p.stream = st
 	p.connected = true
 	if p.gone != nil {
 		p.gone.Stop()
 		p.gone = nil
 	}
-	h.mu.Unlock()
-	select {
-	case p.notify <- struct{}{}: // deliver anything queued meanwhile
-	default:
-	}
-	var once sync.Once
-	return p, func() {
-		once.Do(func() {
-			h.mu.Lock()
-			if p.conns--; p.conns == 0 && h.pages[client] == p {
-				p.droppedAt = time.Now()
-				h.armLocked(client, p)
-			}
-			h.mu.Unlock()
-		})
+	st.wake() // deliver anything queued meanwhile
+	return st, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if p.stream != st {
+			return // replaced, or released already
+		}
+		p.stream = nil
+		p.droppedAt = time.Now()
+		h.armLocked(client, p)
 	}
 }
 
-// drain takes the page's queued events. What couldn't be sent goes back with requeue.
-func (h *pageHub) drain(p *page) []queuedEvent {
+// drain takes the page's queued events for st; none once a newer stream replaced it. What
+// couldn't be sent goes back with requeue.
+func (h *pageHub) drain(st *pageStream) []queuedEvent {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	p := st.page
+	if p.stream != st {
+		return nil
+	}
 	q := p.queue
 	p.queue, p.bytes = nil, 0
 	return q
 }
 
 // requeue puts events taken by drain but not sent back at the front of the queue, so a
-// stream that broke mid-way doesn't lose them: the page gets them when it reconnects.
-func (h *pageHub) requeue(p *page, unsent []queuedEvent) {
+// stream that broke mid-way doesn't lose them: the page gets them when it reconnects, or
+// now if it already has.
+func (h *pageHub) requeue(st *pageStream, unsent []queuedEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	p := st.page
 	for _, e := range unsent {
 		p.bytes += len(e.data)
 	}
 	p.queue = append(unsent, p.queue...)
+	if p.stream != nil {
+		p.stream.wake()
+	}
 }

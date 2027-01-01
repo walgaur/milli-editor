@@ -164,8 +164,11 @@ func (s *Server) Serve(ctx context.Context, lns []net.Listener, ready func()) er
 		// the event stream stay open for hours.
 		IdleTimeout: 2 * time.Minute,
 		BaseContext: func(net.Listener) context.Context { return ctx },
-		ConnContext: withPeerInfo, // where each connection came from, and who opened it (onlyMe)
-		ErrorLog:    slog.NewLogLogger(s.cfg.Log.Handler(), slog.LevelWarn),
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			dropSilent(c)
+			return withPeerInfo(ctx) // where it came from, and who opened it (onlyMe)
+		},
+		ErrorLog: slog.NewLogLogger(s.cfg.Log.Handler(), slog.LevelWarn),
 	}
 	errCh := make(chan error, len(lns))
 	for _, ln := range lns {

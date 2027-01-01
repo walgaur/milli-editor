@@ -129,6 +129,8 @@ Every API error is JSON (`{"error": {"code": …, "message": …}}`), including 
 
 Browsers allow only 6 connections to an `http://` server, shared by every tab. So each page opens one Server-Sent Events stream, `GET /api/v1/events?client=<id>&system=0|1`, and everything arrives on it. System usage is switched on and off on the open stream (`POST /pages/{id}/system`: a hidden page doesn't need it); reopening it would lose the file changes made meanwhile, which aren't kept for a page. A dropped stream is opened again after 1 s (`retry:`); gone for 2 s, the status bar says Disconnected.
 
+A connection can also die without a word: a laptop goes to sleep, Wi-Fi is gone. Each side notices by itself. The server sends a `ping` event every 20 s, and Linux closes a connection whose other end confirms nothing for 30 s (`dropSilent`, `TCP_USER_TIMEOUT`), so a dead one is noticed within a minute. Behind a reverse proxy, the proxy has to notice first. The page opens its stream and its terminals again when it has heard nothing for 50 s (`checkSilence` in `state/pageEvents.ts`).
+
 | Event | Sent to | What |
 |---|---|---|
 | `fs` | every page | A file was created, changed or deleted. `resync` means too much changed at once: reload the tree. |
@@ -138,7 +140,7 @@ Browsers allow only 6 connections to an `http://` server, shared by every tab. S
 | `run` | the page that started the run | Its run's events: `started`, `phase`, `output`, `caseStart`, `caseResult`, `result`. |
 | `taken`, `handoff` | one page | The editor was taken over; unsaved edits are waiting to be collected. |
 
-The per-page events (`run`, `taken`, `handoff`) go through `server/pages.go`. Each page has a queue, and events wait there while its stream reconnects. Events taken for a stream that then broke are put back at the front. A slow page loses run *output* once its queue passes 32 MiB, but never a `result`. A page whose stream stays away for 5 s is treated as gone, and its runs stop.
+The per-page events (`run`, `taken`, `handoff`) go through `server/pages.go`. Each page has a queue, and events wait there while its stream reconnects. A page has one stream at a time: a newer one replaces the older, which the server may not know is dead yet. Events taken for a stream that then broke are put back at the front. A slow page loses run *output* once its queue passes 32 MiB, but never a `result`. A page whose stream stays away for 5 s is treated as gone, and its runs stop.
 
 **The editor lease** (`server/editor.go`): Milli is open in one place at a time. A page claims the editor (`POST /pages/{id}/claim`), and other pages get 409 `open_elsewhere` on any change. Taking over tells the old page (`taken`). The old page then leaves its unsaved edits (`POST /pages/{id}/handoff`), and the new page collects them. Handoffs expire after 10 minutes.
 

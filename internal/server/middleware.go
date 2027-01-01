@@ -176,7 +176,7 @@ type peerInfo struct {
 type peerInfoKey struct{}
 
 // withPeerInfo gives each connection a place for its peerInfo (http.Server.ConnContext).
-func withPeerInfo(ctx context.Context, _ net.Conn) context.Context {
+func withPeerInfo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, peerInfoKey{}, &peerInfo{})
 }
 
@@ -342,7 +342,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 }
 
 // statusRecorder notes a response's status, and the start of a server error's body. The
-// event stream and terminals need its Flush, Hijack and Unwrap (http.ResponseController).
+// event stream and terminals need its FlushError, Hijack and Unwrap (http.ResponseController).
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
@@ -366,10 +366,10 @@ func (r *statusRecorder) Write(p []byte) (int, error) {
 	return r.ResponseWriter.Write(p)
 }
 
-func (r *statusRecorder) Flush() {
-	if f, ok := r.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
+// FlushError (not Flush, which can't tell) says when the connection broke: the event stream
+// then keeps what it couldn't send.
+func (r *statusRecorder) FlushError() error {
+	return http.NewResponseController(r.ResponseWriter).Flush()
 }
 
 func (r *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {

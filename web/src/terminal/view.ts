@@ -38,6 +38,8 @@ export interface TerminalView {
   /** Search the output: next (or previous) match of text; false when there's none. */
   find(text: string, previous?: boolean): boolean;
   clearFind(): void;
+  /** Its connection died without the browser noticing: a new one takes its place. */
+  reconnect(): void;
   dispose(): void;
 }
 
@@ -269,6 +271,12 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
     clearFind() {
       search.clearDecorations();
       term.clearSelection();
+    },
+    reconnect() {
+      if (!ws) return; // noticed after all: trying again already
+      ws.onopen = ws.onmessage = ws.onclose = null;
+      ws.close();
+      connect();
     },
     dispose() {
       disposed = true;

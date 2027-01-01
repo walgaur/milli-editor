@@ -49,7 +49,7 @@ func (h *pageHub) ownerHereLocked(now time.Time) bool {
 		return false
 	}
 	if p, ok := h.pages[h.owner]; ok && p.connected {
-		return p.conns > 0 || now.Sub(p.droppedAt) < dropWait
+		return p.stream != nil || now.Sub(p.droppedAt) < dropWait
 	}
 	return now.Sub(h.claimedAt) < claimWait
 }

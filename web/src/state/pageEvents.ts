@@ -34,6 +34,34 @@ const MAX_RETRY_MS = 30_000;
 const SHOW_DROP_MS = 2000;
 let dropTimer: ReturnType<typeof setTimeout> | undefined;
 
+/**
+ * The server sends something every 20 s at least (sse.go). Nothing for this long: the
+ * connection died without the browser noticing, as it does while a laptop sleeps.
+ */
+const SILENT_MS = 50_000;
+const SILENT_CHECK_MS = 5000;
+let heardAt = 0;
+let silent = false;
+let silentTimer: ReturnType<typeof setInterval> | undefined;
+const silentListeners: (() => void)[] = [];
+
+/** Runs fn when the connection died silently: the page's other connections did too. */
+export function onSilentConnection(fn: () => void): void {
+  silentListeners.push(fn);
+}
+
+/** Two checks in a row: after a sleep, what had arrived before it is handled first. */
+function checkSilence(): void {
+  const was = silent;
+  silent = Date.now() - heardAt > SILENT_MS;
+  if (!silent || !was || store.get().signedOut) return;
+  silent = false;
+  failed = true;
+  connectionLost();
+  connect();
+  for (const fn of silentListeners) fn();
+}
+
 function connectionLost(): void {
   dropTimer ??= setTimeout(() => store.set({ disconnected: true }), SHOW_DROP_MS);
 }
@@ -47,6 +75,7 @@ function connectionBack(): void {
 function connect(): void {
   close?.();
   clearTimeout(retryTimer);
+  heardAt = Date.now();
   withSystem = systemWanted();
   close = api.openPageEvents(withSystem, {
     fs: handleFSEvent,
@@ -56,7 +85,11 @@ function connect(): void {
     run: dispatchRunEvent,
     taken: () => editor.taken(),
     handoff: () => editor.handoff(),
+    heard: () => {
+      heardAt = Date.now();
+    },
     open: () => {
+      heardAt = Date.now();
       retryDelay = 0;
       connectionBack();
       if (!opened) {
@@ -120,6 +153,7 @@ export function startPageEvents(events: EditorEvents): void {
   if (close) return;
   editor = events;
   connect();
+  silentTimer = setInterval(checkSilence, SILENT_CHECK_MS);
   store.select(
     (s) => s.settings.editor.showSystemUsage,
     () => update(),
@@ -129,6 +163,7 @@ export function startPageEvents(events: EditorEvents): void {
 
 /** Closes the stream for good (the editor moved to another page). */
 export function stopPageEvents(): void {
+  clearInterval(silentTimer);
   clearTimeout(retryTimer);
   close?.();
   close = null;

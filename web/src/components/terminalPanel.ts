@@ -7,6 +7,7 @@ import { showToast, store } from '../state/appState';
 import { focusEditor, goTo } from '../state/editorBridge';
 import { editorColors, onEditorColors } from '../state/editorColors';
 import { changeTerminalFontSize, withShortcut } from '../state/keybindings';
+import { onSilentConnection } from '../state/pageEvents';
 import { partFailed } from '../state/pageVersion';
 import { updateSettings } from '../state/settings';
 import { shallowEqual } from '../state/store';
@@ -103,6 +104,9 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
   let views: ViewModule | null = null;
   let loading: Promise<void> | null = null;
   const shown = new Map<string, TerminalView>();
+  onSilentConnection(() => {
+    for (const v of shown.values()) v.reconnect();
+  });
 
   function load(): void {
     loading ??= import('../terminal/view')

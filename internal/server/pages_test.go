@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -265,6 +266,78 @@ func TestPageEventsRequeued(t *testing.T) {
 	}
 	if strings.Join(got, ",") != "1,2,3" {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// A page that connects again while its old stream is still there (the connection died without
+// a word) gets everything from then on, and what the old one took but couldn't send.
+func TestNewerStreamReplacesTheOld(t *testing.T) {
+	var gone atomic.Int32
+	hub := newPageHub(30*time.Millisecond, func(string) { gone.Add(1) })
+	old, releaseOld := hub.attach("p")
+	hub.publish("p", "run", 1)
+	taken := hub.drain(old)
+	st, release := hub.attach("p")
+	select {
+	case <-old.replaced:
+	default:
+		t.Fatal("the old stream wasn't told")
+	}
+	<-st.notify // as attach left it
+	hub.publish("p", "run", 2)
+	<-st.notify
+	if got := hub.drain(old); len(got) != 0 {
+		t.Fatalf("the old stream took %d events", len(got))
+	}
+	hub.requeue(old, taken)
+	select {
+	case <-st.notify:
+	default:
+		t.Fatal("nobody told the new stream about the events that came back")
+	}
+	if got := hub.drain(st); len(got) != 2 || string(got[0].data) != "1" {
+		t.Fatalf("the new stream got %v", got)
+	}
+	releaseOld() // late: the page is still here
+	time.Sleep(80 * time.Millisecond)
+	if gone.Load() != 0 {
+		t.Fatal("the page counts as gone while its new stream is open")
+	}
+	release()
+	for deadline := time.Now().Add(5 * time.Second); gone.Load() != 1; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the page never left")
+		}
+	}
+}
+
+// What a page's broken connection couldn't carry arrives once it reconnects, through
+// everything a request passes (the wrapper that logs answers once hid the error).
+func TestEventsSurviveABrokenConnection(t *testing.T) {
+	s, _ := newTestServer(t)
+	ts := httptest.NewServer(s.handler)
+	t.Cleanup(ts.Close)
+	for i := range 20 {
+		page := fmt.Sprintf("p%d", i)
+		conn, err := net.Dial("tcp", ts.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, _ := http.NewRequest("GET", "http://"+host+"/api/v1/events?client="+page, nil)
+		r.AddCookie(sessionCookieOf(s))
+		if err := r.Write(conn); err != nil {
+			t.Fatal(err)
+		}
+		(&eventStream{body: conn}).waitFor(t, "retry: 1000\n\n")
+		s.pages.claim(page, true)
+		_ = conn.(*net.TCPConn).SetLinger(0) // closing resets it, as a network that broke does
+		conn.Close()
+		s.pages.publish(page, "run", "output")
+		s.pages.publish(page, "run", "result")
+		stream := openEvents(t, s, ts, "?client="+page)
+		stream.waitFor(t, "data: \"output\"\n\n")
+		stream.waitFor(t, "data: \"result\"\n\n")
+		stream.body.Close()
 	}
 }
 

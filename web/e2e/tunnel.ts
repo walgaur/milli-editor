@@ -6,6 +6,8 @@ export interface Tunnel {
   /** Drops every connection and refuses new ones. */
   cut(): void;
   restore(): void;
+  /** The connections open now carry nothing any more, and nobody is told. New ones work. */
+  freeze(): void;
   close(): void;
 }
 
@@ -38,6 +40,9 @@ export async function openTunnel(origin: string): Promise<Tunnel> {
     },
     restore: () => {
       down = false;
+    },
+    freeze: () => {
+      for (const s of open) s.unpipe().pause();
     },
     close: () => {
       drop();
