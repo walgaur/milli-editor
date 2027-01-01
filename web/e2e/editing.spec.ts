@@ -7,6 +7,7 @@ import { expect, test } from './fixtures';
 import {
   closeTab,
   currentTab,
+  editorEnd,
   escapeRegExp,
   fileTab,
   hint,
@@ -40,6 +41,81 @@ for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
     await expect(page.locator('.iopanel')).toContainText('77');
   });
 }
+
+for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
+  test(`${engine}: brackets close by themselves, and Tab goes to the next tab stop`, async ({ api, workspace: ws, launch }) => {
+    ws.put('a.py', 'x = 1\n\ny = 2\nz = 3\n');
+    await api.settings((s) => {
+      s.editor.engine = engine;
+      s.editor.autoSave = 'off';
+    });
+    const page = await launch();
+    await openFile(page, 'a.py');
+    await editorEnd(page);
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.type('f(1'); // the closing one is there already
+    await page.keyboard.type(')'); // and typed over
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('#');
+    // Lines selected: they move in, and back out with Shift.
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('Shift+End');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Control+KeyS');
+    await expect.poll(() => ws.read('a.py')).toBe('x = 1\nf(1)    #\n    y = 2\n    z = 3\n');
+  });
+}
+
+test('the cursor and the scroll stay, going to another file and back and changing the editor', async ({ api, workspace: ws, launch }) => {
+  ws.put('a.py', Array.from({ length: 300 }, (_, i) => `line_${i + 1} = 1`).join('\n'));
+  ws.put('b.py', 'b = 1\n');
+  await api.settings((s) => {
+    s.editor.engine = 'monaco';
+  });
+  const page = await launch();
+  await openFile(page, 'b.py');
+  await openFile(page, 'a.py');
+  await statusItem(page, 'cursor').click();
+  await page.keyboard.type('200');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('End');
+  const cursor = statusItem(page, 'cursor');
+  await expect(cursor).toHaveText('Ln 200, Col 13');
+  // Scrolled a little further down than the cursor needs.
+  await page.mouse.move(500, 400);
+  await page.mouse.wheel(0, 200);
+  /** The first line on screen. */
+  const firstLine = () =>
+    page.evaluate(() => {
+      const top = document.querySelector('.editor-body')!.getBoundingClientRect().top;
+      const on = [...document.querySelectorAll('.view-line, .cm-line, .ace_line')].filter(
+        (l) => l.getBoundingClientRect().bottom > top + 8,
+      );
+      return Math.min(...on.map((l) => Number(l.textContent?.match(/line_(\d+)/)?.[1] ?? 999)));
+    });
+  await page.waitForTimeout(200);
+  const before = await firstLine();
+  expect(before).toBeGreaterThan(170);
+
+  for (const engine of ['Monaco', 'CodeMirror', 'Ace', 'Monaco']) {
+    if (!(await statusItem(page, 'engine').textContent())?.includes(engine)) {
+      await statusItem(page, 'engine').click();
+      await page.locator('.popup-item', { hasText: new RegExp(`^${engine}`) }).click();
+      await expect(statusItem(page, 'engine')).toContainText(engine);
+      await expect(cursor).toHaveText('Ln 200, Col 13');
+    }
+    await fileTab(page, 'b.py').click();
+    await expect(cursor).toHaveText('Ln 1, Col 1');
+    await fileTab(page, 'a.py').click();
+    await expect(cursor).toHaveText('Ln 200, Col 13');
+    await expect.poll(async () => Math.abs((await firstLine()) - before), { message: engine }).toBeLessThan(4);
+  }
+});
 
 test('a file changed on disk while it is edited is never saved over without asking', async ({ api, workspace: ws, launch }) => {
   ws.put('c.py', 'n = 1\n');

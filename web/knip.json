@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": ["src/util/logoArt.ts", "src/api/shapes.gen.ts", "stubs/**"],
+  "ignore": ["src/util/logoArt.ts", "src/api/shapes.gen.ts", "stubs/**", "e2e/views/page.ts"],
   "ignoreDependencies": ["@fontsource-variable/inter", "@excalidraw/mermaid-to-excalidraw"],
   "ignoreBinaries": ["clang++", "go", "openssl"],
   "ignoreExportsUsedInFile": { "interface": true, "type": true }

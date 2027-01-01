@@ -104,7 +104,7 @@ Settings and the language picker pick up new languages automatically.
 
 ## Extension points
 
-- **More editor engines:** implement `EditorEngine` in `web/src/engines/<name>.ts`, add it to `loadEngine` and `EDITOR_ENGINES`, and to `Engines` in `internal/settings/rules.go` (then `make rules`).
+- **More editor engines:** implement `EditorEngine` in `web/src/engines/<name>.ts` (an open file is an `EditorSession`, where someone is in it an `EditorPlace`, an editor on the page an `EditorView`; `web/e2e/views.spec.ts` checks one file in two views), add it to `loadEngine` and `EDITOR_ENGINES`, and to `Engines` in `internal/settings/rules.go` (then `make rules`).
 
 ## How it works
 

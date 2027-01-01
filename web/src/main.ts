@@ -4,10 +4,10 @@ import './theme/theme.css';
 import './styles/index.css';
 
 import { mountBoard } from './components/boardPanel';
+import { mountCodeEditor } from './components/codeEditor';
 import { toggleQuickSettings } from './components/commandBar/palette';
 import { installPrompts } from './components/confirmDialog';
 import { mountDiffView } from './components/diffView';
-import { mountEditor } from './components/editor';
 import { mountExplorer } from './components/explorer';
 import { mountIOPanel } from './components/iopanel';
 import { mountOpenFolderDialog } from './components/openFolderDialog';
@@ -48,7 +48,7 @@ function buildShell(root: HTMLElement): void {
   center.append(editorRow);
   main.append(center);
   mountTabs(editorArea);
-  mountEditor(editorArea);
+  mountCodeEditor(editorArea);
   mountDiffView(editorArea);
 
   mountIOPanel(main);

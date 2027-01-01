@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Two views of one file</title>
+<style>
+body { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: 100vh; }
+#a, #b { position: relative; min-width: 0; height: 400px; }
+#a > *, #b > * { height: 100%; }
+</style>
+</head>
+<body>
+<div id="a"></div>
+<div id="b"></div>
+<script type="module" src="./page.ts"></script>
+</body>
+</html>

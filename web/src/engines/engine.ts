@@ -5,51 +5,72 @@ import type { CursorPosition } from '../state/cursor';
 import type { EditorActionId } from '../state/keybindings';
 import type { Indentation } from '../util/indentation';
 
-/** One open document inside an engine, with its own undo history, cursor and scroll. */
+/** An open file inside an engine: its text and its undo history, whatever shows it. */
 export interface EditorSession {
   /** The text, with "\n" line endings only (as it was given: see documents.ts). */
   getValue(): string;
-  /** Replaces the whole text as one undoable edit, keeping cursor and scroll where possible. */
+  /** Replaces the whole text as one undoable edit. Every place keeps its cursor and scroll where it can. */
   replaceAll(text: string): void;
   /** Sets the highlighting language (a language's id, e.g. "cpp", or "plaintext"; its colours are in languages.ts). */
   setLanguage(languageId: string): void;
   /** What Tab and a new line insert, and how wide a tab shows (documents.ts decides; engines don't guess). */
   setIndentation(indentation: Indentation): void;
+  /** Makes a place in the file: at its start, or the same as `from` (a second view opens where the first one is). */
+  place(from?: EditorPlace): EditorPlace;
+  /** Its places go with it (a view that shows one is empty then). */
   dispose(): void;
 }
 
-/** A mounted editor view that can show one session at a time. */
-export interface EditorEngine {
-  /** Creates a session; onChange fires after every content change. */
-  createSession(content: string, languageId: string, indentation: Indentation, onChange: () => void): EditorSession;
-  /** Shows a session (null = none), restoring its cursor and scroll. */
-  show(session: EditorSession | null): void;
+/**
+ * Where someone is in a file: cursors, selections, scroll and folded lines. One for each tab that
+ * shows the file, kept while the tab is in the back. Only its engine looks inside.
+ */
+export interface EditorPlace {
+  dispose(): void;
+}
+
+/** An editor on the page. It shows one place at a time, and a place is in one view at a time. */
+export interface EditorView {
+  /** Shows a place as it was left (null = nothing). */
+  show(place: EditorPlace | null): void;
   focus(): void;
+  /** Moves the cursor to a line and column (1-based) and scrolls to it. */
+  goTo(line: number, column: number): void;
+  /** The cursor (1-based), or null when nothing is shown. */
+  cursorPosition(): CursorPosition | null;
+  /** Runs an editor action; returns false if the engine can't. */
+  runAction(id: EditorActionId): boolean;
+  /** Scroll state in pixels (null when nothing is shown). */
+  scrollMetrics(): ScrollMetrics | null;
+  scrollTo(top: number): void;
+  /** Subscribes to scrolling; returns an unsubscribe function. */
+  onScroll(listener: () => void): () => void;
+  dispose(): void;
+}
+
+/** One per page: what the files and the views have in common. */
+export interface EditorEngine {
+  /** Opens a file's text; onChange fires after every change, once, whichever view it was made in. */
+  createSession(content: string, languageId: string, indentation: Indentation, onChange: () => void): EditorSession;
+  /**
+   * Makes a view that fills `host`. onCursorActivity is called when its cursor or selection may
+   * have moved: keep it cheap.
+   */
+  createView(host: HTMLElement, onCursorActivity: () => void): EditorView;
   updateSettings(settings: EditorSettings): void;
   /** Re-measures character sizes (after a font finished loading). */
   refreshFonts(): void;
-  /** Moves the cursor to a line and column (1-based) of the shown document and scrolls to it. */
-  goTo(line: number, column: number): void;
-  /** Cursor of the shown document (1-based), or null when nothing is shown. */
-  cursorPosition(): CursorPosition | null;
-  /** Runs an editor action on the shown session; returns false if the engine can't. */
-  runAction(id: EditorActionId): boolean;
   /**
    * True if the engine draws its own minimap (driven by `settings.minimap`). Otherwise milli
-   * draws a shared one using the scroll methods below.
+   * draws a shared one using the views' scroll methods.
    */
   readonly nativeMinimap: boolean;
-  /** Scroll state of the shown document in pixels (null when nothing is shown). */
-  scrollMetrics(): ScrollMetrics | null;
-  scrollTo(top: number): void;
-  /** Subscribes to scrolling of the shown document; returns an unsubscribe function. */
-  onScroll(listener: () => void): () => void;
   /**
-   * Background and default text color of the current color theme (CSS colors), for the
-   * shared minimap. Valid once `onThemeApplied` fired.
+   * Background and default text colour of the colour theme (CSS colours), or null while they
+   * can't be told: before the chosen theme is applied (`onThemeApplied`), or without a view.
    */
-  editorColors(): EditorColors;
-  /** Disposes the view (sessions must be disposed by their owner first). */
+  editorColors(): EditorColors | null;
+  /** Sessions and views must be disposed by their owners first. */
   dispose(): void;
 }
 
@@ -66,12 +87,9 @@ export interface ScrollMetrics {
   viewport: number;
 }
 
-/** Everything an engine needs to mount itself. Shortcuts are dispatched by milli. */
+/** Everything an engine needs to start. Shortcuts are dispatched by milli. */
 export interface EngineContext {
-  host: HTMLElement;
   settings: EditorSettings;
-  /** Called when the cursor or selection of the shown document may have moved. Cheap. */
-  onCursorActivity(): void;
   /** Called after a color theme finished loading and is shown (themes may load async). */
   onThemeApplied(): void;
 }

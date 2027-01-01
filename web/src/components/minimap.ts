@@ -3,7 +3,7 @@
 // drag the slider to scroll, wheel to scroll. Drawing is batched per animation frame, and
 // re-reading the text after edits waits for a short typing pause, so it costs nothing per
 // keystroke. Detached (Monaco has its own; or turned off), it reads nothing.
-import type { EditorEngine } from '../engines/engine';
+import type { EditorView } from '../engines/engine';
 import { h } from '../util/dom';
 
 export const MINIMAP_WIDTH = 90;
@@ -14,8 +14,8 @@ const TEXT_REFRESH_DELAY_MS = 120;
 
 export interface Minimap {
   readonly element: HTMLElement;
-  /** Attaches to an engine (null detaches). */
-  setEngine(engine: EditorEngine | null): void;
+  /** Attaches to a view (null detaches). */
+  setView(view: EditorView | null): void;
   /** The shown document's text changed (or another document is shown). */
   textChanged(immediate?: boolean): void;
   setTabSize(size: number): void;
@@ -29,7 +29,7 @@ export function createMinimap(getText: () => string | null): Minimap {
   const element = h('div', { class: 'milli-minimap', attrs: { 'aria-hidden': 'true' } }, [canvas]);
   const ctx = canvas.getContext('2d');
 
-  let engine: EditorEngine | null = null;
+  let view: EditorView | null = null;
   let unsubscribeScroll: (() => void) | null = null;
   let lines: string[] = [];
   let tabSize = 4;
@@ -51,7 +51,7 @@ export function createMinimap(getText: () => string | null): Minimap {
 
   function refreshText(): void {
     // Detached (minimap off, or an engine with its own): don't copy and split the document.
-    const text = engine ? getText() : null;
+    const text = view ? getText() : null;
     lines = text === null ? [] : text.split('\n');
     schedule();
   }
@@ -66,7 +66,7 @@ export function createMinimap(getText: () => string | null): Minimap {
 
   /** Geometry shared by drawing and mouse handling. */
   function geometry(): { contentPx: number; offset: number; sliderTop: number; sliderHeight: number; canvasHeight: number } | null {
-    const m = engine?.scrollMetrics();
+    const m = view?.scrollMetrics();
     if (!m || m.height <= 0) return null;
     const canvasHeight = element.clientHeight;
     const contentPx = lines.length * LINE_HEIGHT;
@@ -129,9 +129,9 @@ export function createMinimap(getText: () => string | null): Minimap {
 
   // --- Mouse: click to jump, drag the slider, wheel to scroll ---
   canvas.addEventListener('mousedown', (e) => {
-    const m = engine?.scrollMetrics();
+    const m = view?.scrollMetrics();
     const g = geometry();
-    if (!engine || !m || !g || e.button !== 0) return;
+    if (!view || !m || !g || e.button !== 0) return;
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
     const y = e.clientY - rect.top;
@@ -139,21 +139,21 @@ export function createMinimap(getText: () => string | null): Minimap {
     if (grab < 0 || grab > g.sliderHeight) {
       // Jump so the clicked line is centered, then keep dragging from the slider's middle.
       const lineY = (y + g.offset) / g.contentPx;
-      engine.scrollTo(Math.max(0, lineY * m.height - m.viewport / 2));
+      view.scrollTo(Math.max(0, lineY * m.height - m.viewport / 2));
       grab = g.sliderHeight / 2;
     }
     const startOffset = g.offset;
     const fits = g.contentPx <= g.canvasHeight;
     const onMove = (ev: MouseEvent): void => {
-      const metrics = engine?.scrollMetrics();
-      if (!engine || !metrics) return;
+      const metrics = view?.scrollMetrics();
+      if (!view || !metrics) return;
       const sliderTop = ev.clientY - rect.top - grab;
       if (fits) {
-        engine.scrollTo(Math.max(0, ((sliderTop + startOffset) / g.contentPx) * metrics.height));
+        view.scrollTo(Math.max(0, ((sliderTop + startOffset) / g.contentPx) * metrics.height));
       } else {
         const track = Math.max(1, g.canvasHeight - g.sliderHeight);
         const ratio = Math.min(1, Math.max(0, sliderTop / track));
-        engine.scrollTo(ratio * (metrics.height - metrics.viewport));
+        view.scrollTo(ratio * (metrics.height - metrics.viewport));
       }
     };
     const onUp = (): void => {
@@ -166,10 +166,10 @@ export function createMinimap(getText: () => string | null): Minimap {
   canvas.addEventListener(
     'wheel',
     (e) => {
-      const m = engine?.scrollMetrics();
-      if (!engine || !m || e.ctrlKey) return;
+      const m = view?.scrollMetrics();
+      if (!view || !m || e.ctrlKey) return;
       e.preventDefault();
-      engine.scrollTo(Math.max(0, m.top + e.deltaY));
+      view.scrollTo(Math.max(0, m.top + e.deltaY));
     },
     { passive: false },
   );
@@ -185,23 +185,23 @@ export function createMinimap(getText: () => string | null): Minimap {
 
   return {
     element,
-    setEngine(next) {
+    setView(next) {
       readColors();
-      // The same engine again (it's set on every editor-settings change): the text is current.
-      if (next === engine) {
+      // The same view again (it's set on every editor-settings change): the text is current.
+      if (next === view) {
         schedule();
         return;
       }
       unsubscribeScroll?.();
       unsubscribeScroll = null;
-      engine = next;
-      if (engine) unsubscribeScroll = engine.onScroll(schedule);
+      view = next;
+      if (view) unsubscribeScroll = view.onScroll(schedule);
       refreshText();
     },
     textChanged(immediate = false) {
       // Not in use (off, or the engine draws its own): nothing to redraw while typing.
-      // Turning it on reads the text afresh (setEngine).
-      if (!engine) return;
+      // Turning it on reads the text afresh (setView).
+      if (!view) return;
       clearTimeout(textTimer);
       if (immediate) refreshText();
       else textTimer = setTimeout(refreshText, TEXT_REFRESH_DELAY_MS);

@@ -1,10 +1,11 @@
 // Open documents, independent of the editor engine. Each document has its on-disk content
-// (for the dirty check) and, once an engine is loaded, an engine session holding the live
-// text, undo history and view state. Switching engines moves every document's text across.
+// (for the dirty check) and, once an engine is loaded, an engine session holding the live text
+// and undo history, and a place in it (cursor, scroll) for each tab that shows it. Switching
+// engines moves every document's text across.
 // How a file is indented is decided here too: as its text is, else as its language and the
 // setting say, with the size picked for it over both.
 // The engines' text has "\n" only; the file's own line endings are kept here (lineEndings.ts).
-import type { EditorEngine, EditorSession } from '../engines/engine';
+import type { EditorEngine, EditorPlace, EditorSession } from '../engines/engine';
 import { pageLanguage } from '../languages';
 import { createEmitter } from '../util/emitter';
 import { detectIndentation, type Indentation } from '../util/indentation';
@@ -27,6 +28,8 @@ interface Doc {
   /** Live text while no engine session exists (before the engine loads, or mid-switch). */
   text: string;
   session: EditorSession | null;
+  /** Where each tab that has shown it is in it. They go with the session. */
+  places: Map<string, EditorPlace>;
   /** Pending deferred "is it back to the saved text?" comparison. */
   cleanCheck: ReturnType<typeof setTimeout> | undefined;
 }
@@ -132,12 +135,14 @@ function closeSession(doc: Doc): void {
   doc.text = doc.session.getValue();
   doc.session.dispose();
   doc.session = null;
+  doc.places.clear();
 }
 
 /**
  * Replaces the editor engine (null detaches it). Open documents keep their text and dirty
- * state; undo history belongs to the old engine and is lost. (The editor puts the shown
- * document's cursor and scroll back; the other documents start at the top.)
+ * state; undo history belongs to the old engine and is lost. (Each pane puts the cursor and
+ * scroll of what it shows back; the other documents start at the top.) Nothing may be shown
+ * in the old engine's views any more.
  */
 export function attachEngine(next: EditorEngine | null): void {
   for (const doc of docs.values()) closeSession(doc);
@@ -161,6 +166,7 @@ export function createDocument(path: string, content: string, languageId: string
     found: detectIndentation(text),
     text,
     session: null,
+    places: new Map(),
     cleanCheck: undefined,
   };
   docs.set(path, doc);
@@ -169,9 +175,16 @@ export function createDocument(path: string, content: string, languageId: string
   syncIndentation(doc);
 }
 
-/** The engine session for a document, if the engine has loaded. */
-export function getSession(path: string): EditorSession | null {
-  return docs.get(path)?.session ?? null;
+/** A tab's place in the document it shows, made the first time it's asked for; null until an engine has loaded. */
+export function getPlace(path: string, tab: string): EditorPlace | null {
+  const doc = docs.get(path);
+  if (!doc?.session) return null;
+  let place = doc.places.get(tab);
+  if (!place) {
+    place = doc.session.place();
+    doc.places.set(tab, place);
+  }
+  return place;
 }
 
 export function getContent(path: string): string | undefined {

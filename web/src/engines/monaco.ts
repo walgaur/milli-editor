@@ -1,4 +1,5 @@
-// Monaco engine: one editor instance, one text model per document (VS Code's editor).
+// Monaco engine (VS Code's editor): a file is a text model, which views share as they are; a
+// place is what Monaco calls a view state.
 import * as monaco from 'monaco-editor/editor/editor.api';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 // Only the editor features milli needs (no suggest, hover, parameter hints, code actions, ...).
@@ -17,9 +18,10 @@ import 'monaco-editor/features/multicursor/register';
 import 'monaco-editor/features/smartSelect/register';
 import 'monaco-editor/features/wordOperations/register';
 import type { EditorSettings } from '../api/types';
+import type { CursorPosition } from '../state/cursor';
 import type { EditorActionId } from '../state/keybindings';
 import type { Indentation } from '../util/indentation';
-import { type EditorEngine, type EditorSession, type EngineFactory, editorFontFamily } from './engine';
+import { type EditorPlace, type EditorSession, type EditorView, type EngineFactory, editorFontFamily, type ScrollMetrics } from './engine';
 import { resolvedColorTheme } from './themes';
 import { applyVSCodeTheme, type LoadedTheme, registerTextMateLanguages } from './vscode/textmate';
 
@@ -77,49 +79,190 @@ function applyBracketColors(model: monaco.editor.ITextModel): void {
   model.updateOptions({ bracketColorizationOptions: { enabled: true, independentColorPoolPerBracketType: false } });
 }
 
-export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActivity, onThemeApplied }) => {
+class MonacoSession implements EditorSession {
+  readonly model: monaco.editor.ITextModel;
+  readonly places = new Set<MonacoPlace>();
+  private readonly subscription: monaco.IDisposable;
+
+  constructor(content: string, languageId: string, indentation: Indentation, onChange: () => void) {
+    // Opaque unique URIs: renames never collide with existing models.
+    const uri = monaco.Uri.from({ scheme: 'milli', path: `/${++uriSeq}` });
+    this.model = monaco.editor.createModel(content, languageId, uri);
+    this.model.setEOL(monaco.editor.EndOfLineSequence.LF); // a single line would get the browser's system's
+    applyBracketColors(this.model);
+    this.setIndentation(indentation);
+    this.subscription = this.model.onDidChangeContent(onChange);
+  }
+
+  getValue(): string {
+    return this.model.getValue();
+  }
+
+  replaceAll(text: string): void {
+    const shown = [...this.places].flatMap((p) => (p.view ? [[p.view.editor, p.view.editor.saveViewState()] as const] : []));
+    this.model.pushStackElement();
+    this.model.pushEditOperations([], [{ range: this.model.getFullModelRange(), text }], () => null);
+    this.model.pushStackElement();
+    for (const [editor, state] of shown) editor.restoreViewState(state);
+  }
+
+  setLanguage(languageId: string): void {
+    if (this.model.getLanguageId() === languageId) return;
+    monaco.editor.setModelLanguage(this.model, languageId);
+  }
+
+  setIndentation({ tabs, size }: Indentation): void {
+    this.model.updateOptions({ insertSpaces: !tabs, tabSize: size, indentSize: size });
+  }
+
+  place(from?: EditorPlace): EditorPlace {
+    return new MonacoPlace(this, from as MonacoPlace | undefined);
+  }
+
+  dispose(): void {
+    for (const place of this.places) place.dispose();
+    this.subscription.dispose();
+    this.model.dispose();
+  }
+}
+
+class MonacoPlace implements EditorPlace {
+  /** The view it's in, and how it was left in the last one. */
+  view: MonacoView | null = null;
+  state: monaco.editor.ICodeEditorViewState | null = null;
+
+  constructor(
+    readonly session: MonacoSession,
+    from?: MonacoPlace,
+  ) {
+    session.places.add(this);
+    if (from) this.state = from.view?.editor.saveViewState() ?? from.state;
+  }
+
+  dispose(): void {
+    this.view?.show(null);
+    this.session.places.delete(this);
+  }
+}
+
+class MonacoView implements EditorView {
+  readonly editor: monaco.editor.IStandaloneCodeEditor;
+  private shown: MonacoPlace | null = null;
+
+  constructor(
+    host: HTMLElement,
+    settings: EditorSettings,
+    onCursorActivity: () => void,
+    private readonly views: Set<MonacoView>,
+  ) {
+    views.add(this);
+    this.editor = monaco.editor.create(host, {
+      model: null,
+      ...options(settings),
+      detectIndentation: false, // documents.ts does, the same way for every engine
+      // Highlighting only: no completion, hints, hovers or lightbulbs.
+      quickSuggestions: false,
+      suggestOnTriggerCharacters: false,
+      wordBasedSuggestions: 'off',
+      parameterHints: { enabled: false },
+      hover: { enabled: 'off' },
+      lightbulb: { enabled: monaco.editor.ShowLightbulbIconMode.Off },
+      inlineSuggest: { enabled: false },
+      codeLens: false,
+      links: false,
+      multiCursorModifier: 'ctrlCmd', // Ctrl/Cmd+click adds a cursor, as in the other engines
+      mouseWheelZoom: false, // Ctrl+wheel is handled by milli for every engine
+      // Lean: skip per-keystroke decorations that add typing latency.
+      occurrencesHighlight: 'off',
+      selectionHighlight: false,
+      bracketPairColorization: { enabled: true },
+      guides: { bracketPairs: false, highlightActiveIndentation: false },
+      renderWhitespace: 'none',
+      stickyScroll: { enabled: false },
+      unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false, nonBasicASCII: false },
+      automaticLayout: true,
+      scrollBeyondLastLine: false,
+      renderLineHighlight: 'line', // VS Code's default
+      smoothScrolling: false,
+      fixedOverflowWidgets: true,
+      padding: { top: 8 },
+    });
+
+    this.editor.onDidChangeCursorPosition(onCursorActivity);
+    this.editor.onDidChangeModel(onCursorActivity);
+  }
+
+  show(place: EditorPlace | null): void {
+    const next = place as MonacoPlace | null;
+    if (next === this.shown) return;
+    next?.view?.show(null);
+    if (this.shown) {
+      this.shown.state = this.editor.saveViewState();
+      this.shown.view = null;
+    }
+    this.shown = next;
+    this.editor.setModel(next?.session.model ?? null);
+    if (!next) return;
+    next.view = this;
+    if (next.state) this.editor.restoreViewState(next.state);
+  }
+
+  focus(): void {
+    this.editor.focus();
+  }
+
+  goTo(line: number, column: number): void {
+    if (!this.shown) return;
+    const position = { lineNumber: line, column: Math.max(column, 1) };
+    this.editor.setPosition(position);
+    this.editor.revealPositionInCenterIfOutsideViewport(position);
+    this.editor.focus();
+  }
+
+  cursorPosition(): CursorPosition | null {
+    const p = this.shown ? this.editor.getPosition() : null;
+    return p ? { line: p.lineNumber, column: p.column } : null;
+  }
+
+  runAction(id: EditorActionId): boolean {
+    const action = this.editor.getAction(ACTION_IDS[id]);
+    if (!action || !this.shown) return false;
+    this.editor.focus();
+    void action.run();
+    return true;
+  }
+
+  scrollMetrics(): ScrollMetrics | null {
+    if (!this.shown) return null;
+    return { top: this.editor.getScrollTop(), height: this.editor.getScrollHeight(), viewport: this.editor.getLayoutInfo().height };
+  }
+
+  scrollTo(top: number): void {
+    this.editor.setScrollTop(top);
+  }
+
+  onScroll(listener: () => void): () => void {
+    const sub = this.editor.onDidScrollChange(listener);
+    return () => sub.dispose();
+  }
+
+  dispose(): void {
+    this.show(null);
+    this.editor.dispose();
+    this.views.delete(this);
+  }
+}
+
+export const createMonacoEngine: EngineFactory = ({ settings: initial, onThemeApplied }) => {
   setupEnvironment();
-  const editor = monaco.editor.create(host, {
-    model: null,
-    // Until the VS Code theme has loaded (a moment), Monaco's built-in theme of the same kind.
-    theme: settings.theme === 'dark' ? 'vs-dark' : 'vs',
-    ...options(settings),
-    detectIndentation: false, // documents.ts does, the same way for every engine
-    // Highlighting only: no completion, hints, hovers or lightbulbs.
-    quickSuggestions: false,
-    suggestOnTriggerCharacters: false,
-    wordBasedSuggestions: 'off',
-    parameterHints: { enabled: false },
-    hover: { enabled: 'off' },
-    lightbulb: { enabled: monaco.editor.ShowLightbulbIconMode.Off },
-    inlineSuggest: { enabled: false },
-    codeLens: false,
-    links: false,
-    multiCursorModifier: 'ctrlCmd', // Ctrl/Cmd+click adds a cursor, as in the other engines
-    mouseWheelZoom: false, // Ctrl+wheel is handled by milli for every engine
-    // Lean: skip per-keystroke decorations that add typing latency.
-    occurrencesHighlight: 'off',
-    selectionHighlight: false,
-    bracketPairColorization: { enabled: true },
-    guides: { bracketPairs: false, highlightActiveIndentation: false },
-    renderWhitespace: 'none',
-    stickyScroll: { enabled: false },
-    unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false, nonBasicASCII: false },
-    automaticLayout: true,
-    scrollBeyondLastLine: false,
-    renderLineHighlight: 'line', // VS Code's default
-    smoothScrolling: false,
-    fixedOverflowWidgets: true,
-    padding: { top: 8 },
-  });
-
-  editor.onDidChangeCursorPosition(onCursorActivity);
-  editor.onDidChangeModel(onCursorActivity);
-
-  let shown: MonacoSession | null = null;
+  let settings = initial;
+  const views = new Set<MonacoView>();
   let theme: LoadedTheme | null = null;
   let themeId = '';
   let disposed = false;
+
+  // One theme for the whole page. Until VS Code's has loaded (a moment), Monaco's built-in one of the same kind.
+  monaco.editor.setTheme(initial.theme === 'dark' ? 'vs-dark' : 'vs');
 
   function applyTheme(s: EditorSettings): void {
     const id = vscodeThemeId(s);
@@ -137,101 +280,21 @@ export const createMonacoEngine: EngineFactory = ({ host, settings, onCursorActi
       },
     );
   }
-  applyTheme(settings);
+  applyTheme(initial);
 
-  class MonacoSession implements EditorSession {
-    readonly model: monaco.editor.ITextModel;
-    viewState: monaco.editor.ICodeEditorViewState | null = null;
-    private readonly subscription: monaco.IDisposable;
-
-    constructor(content: string, languageId: string, indentation: Indentation, onChange: () => void) {
-      // Opaque unique URIs: renames never collide with existing models.
-      const uri = monaco.Uri.from({ scheme: 'milli', path: `/${++uriSeq}` });
-      this.model = monaco.editor.createModel(content, languageId, uri);
-      this.model.setEOL(monaco.editor.EndOfLineSequence.LF); // a single line would get the browser's system's
-      applyBracketColors(this.model);
-      this.setIndentation(indentation);
-      this.subscription = this.model.onDidChangeContent(onChange);
-    }
-
-    getValue(): string {
-      return this.model.getValue();
-    }
-
-    replaceAll(text: string): void {
-      const viewState = shown === this ? editor.saveViewState() : null;
-      this.model.pushStackElement();
-      this.model.pushEditOperations([], [{ range: this.model.getFullModelRange(), text }], () => null);
-      this.model.pushStackElement();
-      if (viewState) editor.restoreViewState(viewState);
-    }
-
-    setLanguage(languageId: string): void {
-      if (this.model.getLanguageId() === languageId) return;
-      monaco.editor.setModelLanguage(this.model, languageId);
-    }
-
-    setIndentation({ tabs, size }: Indentation): void {
-      this.model.updateOptions({ insertSpaces: !tabs, tabSize: size, indentSize: size });
-    }
-
-    dispose(): void {
-      if (shown === this) engine.show(null);
-      this.subscription.dispose();
-      this.model.dispose();
-    }
-  }
-
-  const engine: EditorEngine = {
+  return {
     createSession: (...of) => new MonacoSession(...of),
-    show(session) {
-      if (shown) shown.viewState = editor.saveViewState();
-      const next = session as MonacoSession | null;
-      editor.setModel(next?.model ?? null);
-      if (next?.viewState) editor.restoreViewState(next.viewState);
-      shown = next;
-    },
-    focus: () => editor.focus(),
-    runAction(id) {
-      const action = editor.getAction(ACTION_IDS[id]);
-      if (!action || !shown) return false;
-      editor.focus();
-      void action.run();
-      return true;
-    },
-    refreshFonts: () => monaco.editor.remeasureFonts(),
-    goTo(line, column) {
-      if (!shown) return;
-      editor.setPosition({ lineNumber: line, column: Math.max(column, 1) });
-      editor.revealPositionInCenterIfOutsideViewport({ lineNumber: line, column: Math.max(column, 1) });
-      editor.focus();
-    },
-    cursorPosition() {
-      const p = shown ? editor.getPosition() : null;
-      return p ? { line: p.lineNumber, column: p.column } : null;
-    },
-    nativeMinimap: true,
-    scrollMetrics: () =>
-      shown ? { top: editor.getScrollTop(), height: editor.getScrollHeight(), viewport: editor.getLayoutInfo().height } : null,
-    scrollTo: (top) => editor.setScrollTop(top),
-    onScroll(listener) {
-      const sub = editor.onDidScrollChange(listener);
-      return () => sub.dispose();
-    },
+    createView: (host, onCursorActivity) => new MonacoView(host, settings, onCursorActivity, views),
     updateSettings(s) {
-      editor.updateOptions(options(s));
+      settings = s;
+      for (const { editor } of views) editor.updateOptions(options(s));
       applyTheme(s);
     },
-    editorColors: () =>
-      theme
-        ? { background: theme.background, foreground: theme.foreground }
-        : settings.theme === 'dark'
-          ? { background: '#1E1E1E', foreground: '#D4D4D4' }
-          : { background: '#FFFFFF', foreground: '#000000' },
+    refreshFonts: () => monaco.editor.remeasureFonts(),
+    nativeMinimap: true,
+    editorColors: () => theme && { background: theme.background, foreground: theme.foreground },
     dispose() {
       disposed = true;
-      editor.dispose();
     },
   };
-  return engine;
 };

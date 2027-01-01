@@ -4,7 +4,7 @@
    Settings (set on <html> by appearance.ts); its shades are derived here.
    The editor card and Show Changes sit on the editor theme's own background, and the terminal
    on its theme's, which Light/Dark doesn't change: inside them it's the palette of that
-   theme's kind instead ([data-editor-theme] on <html>, set by editor.ts with --editor-bg;
+   theme's kind instead ([data-editor-theme] on <html>, set by codeEditor.ts with --editor-bg;
    [data-theme] on the terminal, by terminalPanel.ts), with the theme's own background and
    text (below). */
 
@@ -172,7 +172,7 @@
   --dur-spin: 800ms; /* one turn of a spinner */
   --dur-pulse: 900ms; /* one half of a "running" pulse */
   /* Set from TypeScript (these are the values until then): the editor's font, colours,
-     size and tab size (editor.ts, editorColors.ts, diffView.ts), and the terminal's
+     size and tab size (codeEditor.ts, editorColors.ts, diffView.ts), and the terminal's
      background, text colour and font (terminalPanel.ts). */
   --font-code: var(--font-mono);
   --editor-bg: var(--surface);
