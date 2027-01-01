@@ -1,5 +1,6 @@
 # Release: runs when a version tag is pushed (git tag v0.1.0 && git push origin v0.1.0).
-# Lints and tests (the same checks as CI, on the tagged commit itself), then GoReleaser builds
+# Lints, tests and checks for known vulnerabilities, on the tagged commit itself (only CI also
+# runs the cgroup tests and arm64: tag a commit CI has passed). Then GoReleaser builds
 # the binaries, .tar.gz files and .rpm/.deb packages and creates a draft release on GitHub with
 # them. Every file gets GitHub's build provenance: anyone can check a download came from this
 # repository's release workflow with `gh attestation verify <file> --repo walgaur/milli-editor`.
@@ -26,6 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the release notes need the history and the previous tag
+          persist-credentials: false # the packages' build code runs here: no token in .git
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -42,6 +44,12 @@ jobs:
           (cd web && npm ci)
           make lint
           make test
+        env:
+          MILLI_TEST_REQUIRE: all,-cgroups # a missing tool fails, as in CI
+
+      # As in CI. A hole found since then stops the release: update Go or the module first.
+      - name: Vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
       # A stable tag can sit on the same commit as its pre-releases (v0.0.6 and v0.0.6-rc.3):
       # GoReleaser would pick the pre-release tag, so name the pushed tag. A stable release's

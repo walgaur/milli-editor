@@ -24,8 +24,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
+      # A fixed version: it runs next to the secret. Dependabot doesn't update it; raise it by
+      # hand when COPR asks for a newer one.
       - name: Install copr-cli
-        run: pipx install copr-cli
+        run: pipx install copr-cli==2.9
 
       - name: Build in COPR
         env:
