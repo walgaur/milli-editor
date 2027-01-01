@@ -69,6 +69,9 @@ function bindGlobalShortcuts(): void {
     run: () => {
       if (!activeRun().running) void runActive();
     },
+    compileRun: () => {
+      if (!activeRun().running) void runActive(true);
+    },
   });
 }
 

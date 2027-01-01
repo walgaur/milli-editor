@@ -23,6 +23,10 @@ import (
 // the flags, the file's name and text, and the helper. It holds what the build made (a
 // program, or a folder such as Java's classes) and what the compiler printed (its warnings
 // show again). Any trouble with the cache just means a normal compile.
+//
+// Files of the user's that the compiler reads from elsewhere (a header through -I or an
+// absolute path, a library through -L) are not part of the hash: after changing one, the
+// person picks "Compile and run" (Request.Rebuild).
 
 // buildsKept is how many builds the cache keeps (the least recently used go first).
 const buildsKept = 30
@@ -79,6 +83,11 @@ func (c *buildCache) get(key, out string) (log []byte, ok bool) {
 	now := time.Now()
 	_ = os.Chtimes(dir, now, now) // used: kept longer
 	return log, true
+}
+
+// drop forgets a kept build.
+func (c *buildCache) drop(key string) {
+	_ = os.RemoveAll(filepath.Join(c.dir, key))
 }
 
 // put keeps the build at out, with what its compiler printed.

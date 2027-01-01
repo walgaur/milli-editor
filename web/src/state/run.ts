@@ -140,9 +140,10 @@ async function follow(path: string, req: RunRequest, f: Follow): Promise<void> {
 /**
  * Saves the active tab and runs its current editor content. The save runs alongside the run
  * (the run sends the editor text, so it never waits for the disk); a failed save is reported
- * but doesn't stop the run.
+ * but doesn't stop the run. `rebuild` compiles even when the program was built before from the
+ * same code ("Compile and run").
  */
-export async function runActive(): Promise<void> {
+export async function runActive(rebuild = false): Promise<void> {
   const tab = activeTab();
   if (tab?.status !== 'ready' || runOf(tab.path).running) return;
   if (isUnsaved(tab)) void saveFile(tab.path);
@@ -155,9 +156,9 @@ export async function runActive(): Promise<void> {
     setRun(tab.path, { needsLanguage: true, result: null, mode, cases: testCases });
     return;
   }
-  if (otherRunning(tab.path, () => void runActive())) return;
+  if (otherRunning(tab.path, () => void runActive(rebuild))) return;
   if (testCases) {
-    await runCases(tab.path, language.id, null);
+    await runCases(tab.path, language.id, null, rebuild);
     return;
   }
 
@@ -176,6 +177,7 @@ export async function runActive(): Promise<void> {
       content: getContent(tab.path) ?? '',
       stdin: interactive ? '' : stdinOf(tab.path),
       interactive,
+      rebuild,
       path: tab.path,
     },
     {
@@ -210,7 +212,7 @@ export async function runOneCase(id: string): Promise<void> {
  * Compiles once and runs the program per test case (all, or only `only`). Each case's
  * output and result go to its outcome in the test case state.
  */
-async function runCases(path: string, language: string, only: string[] | null): Promise<void> {
+async function runCases(path: string, language: string, only: string[] | null, rebuild = false): Promise<void> {
   const entry = await ensureCases(path);
   if (runOf(path).running) return;
   const cases = entry.cases.filter((c) => !only || only.includes(c.id));
@@ -225,7 +227,7 @@ async function runCases(path: string, language: string, only: string[] | null): 
   caseRunStarted(path, ids);
   await follow(
     path,
-    { fileName: basename(path), language, content: getContent(path) ?? '', stdin: '', cases: cases.map((c) => c.input), path },
+    { fileName: basename(path), language, content: getContent(path) ?? '', stdin: '', cases: cases.map((c) => c.input), rebuild, path },
     {
       mode: 'io',
       interactive: false,

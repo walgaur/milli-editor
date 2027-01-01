@@ -519,6 +519,44 @@ func TestBuildCache(t *testing.T) {
 	}
 }
 
+// A header from another folder changed: Run uses the kept build, Rebuild compiles and keeps
+// the new one. After a rebuild that failed, the old program doesn't run.
+func TestRebuild(t *testing.T) {
+	requireToolchain(t, "cpp")
+	lib := t.TempDir()
+	header := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(lib, "value.h"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := newTestRunner(t, func(s *api.Settings) {
+		cpp := s.Languages["cpp"]
+		cpp.Flags = "-I" + lib
+		s.Languages["cpp"] = cpp
+	})
+	r.builds = &buildCache{dir: t.TempDir()}
+	check := func(what string, rebuild bool, status, stdout string, reused bool) {
+		t.Helper()
+		res := runBuffered(r, context.Background(), Request{
+			FileName: "a.cpp", Rebuild: rebuild,
+			Content: "#include <cstdio>\n#include \"value.h\"\nint main(){ std::printf(\"%d\", VALUE); }\n",
+		})
+		if res.Status != status || res.Stdout != stdout || res.BuildReused != reused {
+			t.Fatalf("%s: %s, %q, reused %v", what, res.Status, res.Stdout, res.BuildReused)
+		}
+	}
+	header("#define VALUE 1\n")
+	check("first run", false, api.StatusSuccess, "1", false)
+	header("#define VALUE 2\n")
+	check("run", false, api.StatusSuccess, "1", true)
+	check("rebuild", true, api.StatusSuccess, "2", false)
+	check("run after the rebuild", false, api.StatusSuccess, "2", true)
+	header("")
+	check("rebuild that fails", true, api.StatusCompileError, "", false)
+	check("run after it", false, api.StatusCompileError, "", false)
+}
+
 // The cache keeps the builds used last, buildsKept of them.
 func TestBuildCacheKeepsTheLast(t *testing.T) {
 	dir := t.TempDir()

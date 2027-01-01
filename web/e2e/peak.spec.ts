@@ -94,7 +94,7 @@ test('running unchanged C++ again reuses its build; a change builds anew', async
   await run(page);
   expect(await meta(page)).toMatch(/^Compiled in /);
   await run(page);
-  expect(await meta(page)).toMatch(/^Same build as before \(the code didn't change\), ran in /);
+  expect(await meta(page)).toMatch(/^Same build as before \(this file didn't change\), ran in /);
   // A change in the code: compiled again.
   await page.locator(sel.editorArea).click({ position: { x: 300, y: 60 } });
   await page.keyboard.press('Control+End');

@@ -24,6 +24,7 @@ func (s *Server) runStart(_ *http.Request, in api.RunRequest) (int, any, error) 
 		Stdin:       in.Stdin,
 		Interactive: in.Interactive,
 		Cases:       in.Cases,
+		Rebuild:     in.Rebuild,
 		Path:        in.Path,
 		Folder:      s.root(),
 		Client:      in.Client,

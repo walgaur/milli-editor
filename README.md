@@ -74,6 +74,7 @@ Install them the usual way for your system. Milli finds every version you have (
 | Keys | Action |
 |---|---|
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Run |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | Compile and run, even if nothing changed |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save |
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Open a file by name |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | Find any setting |

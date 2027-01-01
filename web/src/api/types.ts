@@ -367,6 +367,8 @@ export interface RunRequest {
   interactive?: boolean;
   /** Run once per input (compiled once) instead of once with `stdin`. */
   cases?: string[];
+  /** Compile even when a build of the same code is kept. */
+  rebuild?: boolean;
   /** The file's workspace-relative path and this page's id (for the list of running programs). */
   path?: string;
   client?: string;

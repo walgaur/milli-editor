@@ -6,8 +6,9 @@ import { activeRun, store } from '../../state/appState';
 import { toggleBoard } from '../../state/board';
 import { installedFonts } from '../../state/fonts';
 import { canShowChanges } from '../../state/git';
+import { effectiveLanguage } from '../../state/languages';
 import { resizeLayout, toggleExplorer } from '../../state/layout';
-import { toggleRun } from '../../state/run';
+import { runActive, toggleRun } from '../../state/run';
 import { newScratch } from '../../state/scratch';
 import { previewSettings, updateSettings } from '../../state/settings';
 import { AUTO_SAVES, EDITOR_ENGINES, engineName, TAB_SIZES, TERMINAL_THEMES } from '../../state/settingsDefaults';
@@ -312,8 +313,12 @@ export function actionItems(): Item[] {
   });
   const path = store.get().activePath;
   const items: Item[] = [];
-  if (path)
-    items.push(action(activeRun().running ? `Stop ${basename(path)}` : `Run ${basename(path)}`, 'run execute compile start', toggleRun));
+  if (path) {
+    const running = activeRun().running;
+    items.push(action(`${running ? 'Stop' : 'Run'} ${basename(path)}`, 'run execute compile start', toggleRun));
+    if (!running && effectiveLanguage(path)?.kind === 'compiled')
+      items.push(action(`Compile and run ${basename(path)}`, 'rebuild build again fresh recompile', () => void runActive(true)));
+  }
   for (const lang of store.get().languages) {
     items.push(action(`New ${lang.name} file`, `scratch create ${lang.extensions.join(' ')}`, () => void newScratch(lang.id)));
   }

@@ -57,6 +57,8 @@ Moving, copying and deleting lines also work in the I/O tab's boxes (STDIN, a te
 
 Run (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the file if needed, then compiles and runs it.
 
+**Compile and run** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>, or the arrow on the Run button, for compiled languages) always compiles. Run starts the program built before when the file, the flags and the compiler are the same. Use Compile and run after changing something else the program is built from: a header or library of yours in another folder (`-I`, `-L`, an `#include` with a full path) or one the system updated.
+
 - **The same environment every time.** A program gets Milli's environment, made steady whatever terminal or service Milli was started from: no colour forced on (Console shows plain text, not escape codes), `NO_COLOR=1`, `TERM=dumb`, a UTF-8 locale when none is set, and none of systemd's variables.
 - **Every file has its own input, output and console,** and one program runs at a time. Running another file while one is still going (waiting for input, say) offers **Stop it and run**. A running file's tab shows a spinner. Closing a file's tab stops its program; closing or reloading the browser tab stops all of its programs.
 - **I/O tab** (default): what you type in STDIN is the program's entire input, up to 16 KB (a longer one turns red, its size shows, and it isn't saved or run until it's shorter). Empty STDIN means end-of-input right away (`input()` raises `EOFError`). Each file's STDIN is kept: a reload or a restart brings it back.
@@ -341,7 +343,7 @@ The `.toml` files are plain text, easy to read and edit. Change settings in Sett
 
 Set in Settings → Running.
 
-- **Unchanged code isn't compiled again.** C and C++ keep their last builds: running the same code again (▶ on one case, Run after editing only an input) runs that build at once, and its warnings show again. Any change to the code, the flags or the compiler builds anew. Hover the output's time to see which it was.
+- **Unchanged code isn't compiled again.** Compiled languages keep their last builds: running the same code again (▶ on one case, Run after editing only an input) runs that build at once, and its warnings show again. Any change to the file, the flags or the compiler builds anew; a header or library from another folder isn't looked at (**Compile and run** always compiles). Hover the output's time to see which it was.
 - **Time limit** (default 5 seconds, wall clock; 0 means none). A program that runs longer is stopped with **Time limit exceeded**, and the next test case still runs. It counts the program only, not compiling (a compiler gets 60 seconds), and never applies in **Console**, where the program may be waiting for you to type. **Stop** kills the whole process tree at any time, even during compilation.
 - **Memory limit** (default 1024 MB) applies to the program (with every process it starts), not the compiler; a compiler is stopped at 2 GB.
 - **Stack:** 256 MB (or the memory limit, if lower), as judges allow, so deep recursion (a DFS on a million nodes) doesn't crash at the usual 8 MB.

@@ -16,6 +16,8 @@ type RunRequest struct {
 	// Cases runs the program once per input (compiled once), instead of once with Stdin.
 	// Not with Interactive. At most MaxTestCases, each input at most MaxTestBytes.
 	Cases []string `json:"cases,omitempty"`
+	// Rebuild compiles even when a build of the same code is kept, and keeps the new one.
+	Rebuild bool `json:"rebuild,omitempty"`
 }
 
 // Types of run event. A run's events reach the page that started it as "run" events on

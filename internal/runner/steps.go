@@ -127,7 +127,9 @@ func (r *Runner) build(ctx context.Context, x execution, vars language.Vars) (ok
 	}
 	// The same code built before (▶ on one case, Run after editing an input): use that build.
 	key := r.builds.key(x, steps)
-	if key != "" {
+	if key != "" && x.req.Rebuild {
+		r.builds.drop(key) // also when this build fails: the old one must not run after it
+	} else if key != "" {
 		if log, ok := r.builds.get(key, vars.Out); ok {
 			if len(log) > 0 {
 				x.obs.Output(StreamCompile, log)

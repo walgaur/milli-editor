@@ -150,6 +150,15 @@
     display: none;
   }
 
+  /* ▶ alone beside the arrow, so the file's name keeps its room. */
+  .run-split:has(.run-more:not([hidden])) .run-label {
+    display: none;
+  }
+
+  .run-split:has(.run-more:not([hidden])) > .btn-run {
+    padding: 0 10px;
+  }
+
   .island-file {
     max-width: 120px;
   }

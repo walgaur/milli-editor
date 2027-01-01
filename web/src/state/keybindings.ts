@@ -30,6 +30,7 @@ export type EditorActionId =
 /** Actions milli handles itself (they work anywhere in the UI). */
 export type AppActionId =
   | 'run'
+  | 'compileRun'
   | 'save'
   | 'quickOpen'
   | 'commandBar'
@@ -59,6 +60,7 @@ export interface ActionDef {
 /** Every configurable action, in the order shown in Settings. Defaults follow VS Code. */
 export const ACTIONS: readonly ActionDef[] = [
   { id: 'run', label: 'Run file', group: 'General', scope: 'app', defaultKey: 'Mod+Enter' },
+  { id: 'compileRun', label: 'Compile and run file', group: 'General', scope: 'app', defaultKey: 'Mod+Shift+Enter' },
   { id: 'save', label: 'Save file', group: 'General', scope: 'app', defaultKey: 'Mod+S' },
   { id: 'quickOpen', label: 'Go to file (search files by name)', group: 'General', scope: 'app', defaultKey: 'Mod+P' },
   { id: 'commandBar', label: 'Command bar (files, actions and settings)', group: 'General', scope: 'app', defaultKey: 'Mod+K' },
@@ -281,6 +283,7 @@ export function actionForCombo(combo: string, overrides = store.get().settings.k
 
 export interface AppActionHandlers {
   run(): void;
+  compileRun(): void;
   save(): void;
   quickOpen(): void;
   commandBar(): void;
@@ -310,6 +313,7 @@ export function isCapturingShortcut(): boolean {
 export function installKeybindings(app: AppActionHandlers): void {
   const runApp: Record<AppActionId, () => void> = {
     run: app.run,
+    compileRun: app.compileRun,
     save: app.save,
     quickOpen: app.quickOpen,
     commandBar: app.commandBar,
@@ -406,12 +410,14 @@ const TERMINAL_KEYS = new Set<ActionId>([
   'openSettings',
   'toggleTimer',
   'run',
+  'compileRun',
 ]);
 
 /** App actions that work while the board has focus (the rest of the keys go to Excalidraw). */
 const BOARD_KEYS = new Set<ActionId>([
   'toggleBoard',
   'run',
+  'compileRun',
   'save',
   'quickOpen',
   'quickSettings',

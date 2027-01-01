@@ -38,6 +38,8 @@ type Request struct {
 	StdinStream io.Reader
 	// Cases runs the compiled program once per input instead of once with Stdin.
 	Cases []string
+	// Rebuild compiles even when a build of the same code is kept (see buildcache.go).
+	Rebuild bool
 	// Shown in the list of running programs.
 	Path   string // workspace-relative path of the file
 	Folder string // the open folder

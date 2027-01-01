@@ -8,13 +8,13 @@ import { bindingFor, formatCombo, withShortcut } from '../state/keybindings';
 import { detectLanguage, effectiveLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
 import { toggleExplorer } from '../state/layout';
 import { setLanguageOverride } from '../state/overrides';
-import { toggleRun } from '../state/run';
+import { runActive, toggleRun } from '../state/run';
 import { showOrHideTerminal, terminalStore } from '../state/terminal';
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, type IconName, icon } from '../util/icons';
 import { logo } from '../util/logo';
 import { basename } from '../util/paths';
-import { type MenuEntry, togglePicker } from './menu';
+import { closeMenu, type MenuEntry, menuOpenFor, showMenu, togglePicker } from './menu';
 import { openSettings } from './settings';
 import { logOut } from './signIn';
 import { timerButton } from './timer';
@@ -54,7 +54,18 @@ export function mountTopbar(parent: HTMLElement): void {
   const runLabel = h('span', { class: 'run-label', text: 'Run' });
   const runKey = h('span', { class: 'run-key' });
   const runBtn = h('button', { class: 'btn-run', attrs: { type: 'button' }, on: { click: toggleRun } }, [runIcon, runLabel, runKey]);
-  const island = h('div', { class: 'island' }, [fileBtn, versionBtn, runBtn]);
+  // For compiled languages: Run starts the program built before when the file didn't change.
+  const runMore = h(
+    'button',
+    {
+      class: 'run-more',
+      title: 'More ways to run',
+      attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-label': 'More ways to run' },
+      on: { click: () => openRunMenu() },
+    },
+    [icon('chevronDown', 12)],
+  );
+  const island = h('div', { class: 'island' }, [fileBtn, versionBtn, h('div', { class: 'run-split' }, [runBtn, runMore])]);
 
   // --- Right ---
   const termBtn = iconBtn('terminal', 'Terminal', showOrHideTerminal);
@@ -154,6 +165,8 @@ export function mountTopbar(parent: HTMLElement): void {
     // Run/Stop is about the active file; other files may be running too.
     const running = run.running;
     runBtn.disabled = !running && !ready;
+    runMore.hidden = running || lang?.kind !== 'compiled';
+    runMore.disabled = !ready;
     runBtn.classList.toggle('running', running);
     runLabel.textContent = running ? 'Stop' : 'Run';
     runBtn.title = running ? `Stop ${tab ? basename(tab.path) : 'the program'}` : withShortcut('Run the active file', 'run');
@@ -200,6 +213,15 @@ export function mountTopbar(parent: HTMLElement): void {
       });
     }
     togglePicker(fileBtn, `Language of ${basename(path)}`, items, 'below');
+  }
+
+  function openRunMenu(): void {
+    if (menuOpenFor(runMore)) {
+      closeMenu();
+      return;
+    }
+    const r = runMore.getBoundingClientRect();
+    showMenu([{ label: withShortcut('Compile and run', 'compileRun'), run: () => void runActive(true) }], r.left, r.bottom + 6, runMore);
   }
 
   function openVersions(): void {
