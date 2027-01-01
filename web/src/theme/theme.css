@@ -65,10 +65,10 @@
   --text: #1b1c1f;
   --muted: #5d616a;
   --faint: #6b6f78;
-  --ok: #23874f;
-  --bad: #c93c3c;
+  --ok: #1a6d3e;
+  --bad: #b32d2d;
   --on-bad: #fff;
-  --warn: #a8691a;
+  --warn: #80490a;
   --shadow: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.06);
   --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
   --backdrop: rgba(15, 23, 42, 0.32);

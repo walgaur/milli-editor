@@ -61,6 +61,23 @@ export function scrollIntoRow(row: HTMLElement, item: HTMLElement, room = 12): v
   else if (left + item.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left + item.offsetWidth - row.clientWidth + room;
 }
 
+/**
+ * Left and Right in a row of tabs go to the one beside the focused one, and open it. (The
+ * focus goes first: what opens then knows that it's being looked through by keyboard.)
+ */
+export function arrowKeys(row: HTMLElement): void {
+  row.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const tabs = [...row.querySelectorAll<HTMLElement>('[role=tab]')];
+    const at = tabs.indexOf(e.target as HTMLElement); // not in a box inside one (a rename)
+    const next = at < 0 ? undefined : tabs[at + (e.key === 'ArrowLeft' ? -1 : 1)];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+    next.click();
+  });
+}
+
 export function clearChildren(el: Element): void {
   while (el.firstChild) el.removeChild(el.firstChild);
 }

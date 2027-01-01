@@ -9,7 +9,7 @@
   justify-content: space-between;
   height: calc(30px + var(--ui-grow));
   padding: 2px 10px;
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-sm);
   user-select: none;
 }
@@ -116,7 +116,7 @@
 }
 
 .sys-label {
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: 0.04em;

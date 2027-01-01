@@ -63,7 +63,7 @@ export function mountExplorer(parent: HTMLElement): void {
       actionBtn('openFolder', 'Open Folder…', () => store.set({ modal: 'openFolder' })),
     ]),
   ]);
-  const tree = h('div', { class: 'tree', attrs: { role: 'tree', tabindex: '-1' } });
+  const tree = h('div', { class: 'tree', attrs: { role: 'tree', tabindex: '-1', 'aria-label': 'Files' } });
   // The list's full height (so the scrollbar is right), and the rows drawn, moved to where
   // they belong in it.
   const listBody = h('div', { class: 'tree-body' });

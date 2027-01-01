@@ -812,7 +812,7 @@ export function createCasesView(): CasesView {
     if (r?.runTimeMs != null) meta.push(formatMs(r.runTimeMs));
     const peak = r ? formatPeak(r) : null;
     if (peak) meta.push(peak);
-    return h('div', { class: `case-verdict ${tone}`, attrs: { role: 'status' } }, [
+    return h('div', { class: `case-verdict ${tone}` }, [
       h('span', { class: 'case-verdict-mark', attrs: { 'aria-hidden': 'true' } }, [mark]),
       h('div', { class: 'case-verdict-text' }, [
         h('span', { class: 'case-verdict-title', text: title }),

@@ -170,15 +170,16 @@ export function mountDiffView(editorArea: HTMLElement): void {
 
   function foldRow(f: Fold, columns: number): HTMLElement {
     const row = h(
-      'div',
+      'button',
       {
         class: 'diff-fold',
         title: 'Show these lines',
-        attrs: { role: 'button', tabindex: '0' },
+        attrs: { type: 'button' },
         on: {
           click: () => {
             open.add(f.start);
             render();
+            body.focus({ preventScroll: true }); // the row is gone
           },
         },
       },

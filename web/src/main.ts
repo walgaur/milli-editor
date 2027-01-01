@@ -13,6 +13,7 @@ import { mountIOPanel } from './components/iopanel';
 import { mountOpenFolderDialog } from './components/openFolderDialog';
 import { showOpenElsewhere } from './components/pageScreens';
 import { initQuickOpen, toggleQuickOpen } from './components/quickOpen';
+import { mountRunAnnouncer } from './components/runAnnouncer';
 import { mountSettingsModal, openSettings } from './components/settings';
 import { showSignIn } from './components/signIn';
 import { mountStatusbar } from './components/statusbar';
@@ -57,6 +58,7 @@ function buildShell(root: HTMLElement): void {
   mountSettingsModal();
   mountOpenFolderDialog();
   mountToast(root);
+  mountRunAnnouncer(root);
 
   // Nothing typed while another folder opens could be saved.
   let focused: Element | null = null;

@@ -9,7 +9,7 @@ import { activeRun, activeTab, type Layout, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
 import { onStdinTaken, setStdin, stdinOf } from '../state/stdin';
 import { fileCases, onCasesChange } from '../state/testcases';
-import { h } from '../util/dom';
+import { arrowKeys, h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
 import { clamp, makeResizable } from '../util/resize';
 import { kilobytes, overTestLimit } from '../util/size';
@@ -73,10 +73,9 @@ export function mountIOPanel(parent: HTMLElement): void {
     on: { click: () => resizeLayout({ ioPanelCollapsed: true }) },
   });
   hidePanel.append(icon('panelHide'));
-  const tabBar = h('div', { class: 'io-tabs card-head' }, [
-    h('div', { class: 'segmented io-modes', attrs: { role: 'tablist', 'aria-label': 'How to run' } }, modeButtons),
-    hidePanel,
-  ]);
+  const modes = h('div', { class: 'segmented io-modes', attrs: { role: 'tablist', 'aria-label': 'How to run' } }, modeButtons);
+  arrowKeys(modes);
+  const tabBar = h('div', { class: 'io-tabs card-head' }, [modes, hidePanel]);
 
   // --- Input tab: STDIN over STDOUT ---
   const stdin = h('textarea', {

@@ -93,6 +93,7 @@ export function systemStatus(): HTMLElement {
 
   // --- Details panel ---
   let panel: HTMLElement | null = null;
+  const panelBody = h('div', { class: 'sys-panel-body' });
   let last: SystemState | null = null;
 
   function togglePanel(): void {
@@ -103,43 +104,12 @@ export function systemStatus(): HTMLElement {
   let floating: Floating | null = null;
 
   function openPanel(): void {
-    panel = h('div', { class: 'popover sys-panel', attrs: { role: 'dialog', 'aria-label': 'System usage' } });
-    floating = openFloating(panel, {
-      anchor: button,
-      place: placePanel,
-      onClose: () => {
-        floating = null;
-        panel = null;
-      },
-    });
-    renderPanel();
-  }
-
-  function closePanel(): void {
-    floating?.close();
-  }
-
-  /** Above the button, right edges lined up. */
-  function placePanel(): void {
-    if (panel) placeNear(panel, button, 'above', 'end');
-  }
-
-  function renderPanel(): void {
-    if (!panel) return;
-    const st = last?.latest;
-    panel.replaceChildren();
-    panel.append(
+    panel = h('div', { class: 'popover sys-panel', attrs: { role: 'dialog', 'aria-label': 'System usage' } }, [
       h('div', { class: 'sys-panel-head' }, [
         h('strong', { text: 'System' }),
         h('span', { class: 'sys-panel-sub', text: 'the machine running milli' }),
       ]),
-    );
-    if (!st) {
-      panel.append(h('div', { class: 'sys-panel-empty', text: last?.unavailable ? 'System usage is unavailable.' : 'Measuring…' }));
-    } else {
-      panel.append(...panelRows(st, last?.cpuHistory ?? []));
-    }
-    panel.append(
+      panelBody,
       h('div', { class: 'sys-panel-foot' }, [
         h('button', {
           class: 'link-btn',
@@ -166,6 +136,35 @@ export function systemStatus(): HTMLElement {
           },
         }),
       ]),
+    ]);
+    floating = openFloating(panel, {
+      anchor: button,
+      place: placePanel,
+      onClose: () => {
+        floating = null;
+        panel = null;
+      },
+    });
+    renderPanel();
+  }
+
+  function closePanel(): void {
+    floating?.close();
+  }
+
+  /** Above the button, right edges lined up. */
+  function placePanel(): void {
+    if (panel) placeNear(panel, button, 'above', 'end');
+  }
+
+  /** Only what was measured is drawn anew (every 2 seconds): a button replaced while it's pressed would miss its click. */
+  function renderPanel(): void {
+    if (!panel) return;
+    const st = last?.latest;
+    panelBody.replaceChildren(
+      ...(st
+        ? panelRows(st, last?.cpuHistory ?? [])
+        : [h('div', { class: 'sys-panel-empty', text: last?.unavailable ? 'System usage is unavailable.' : 'Measuring…' })]),
     );
     placePanel();
   }

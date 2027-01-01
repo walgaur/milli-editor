@@ -59,6 +59,8 @@ function match(label: string, extra: string, query: string): { score: number; ra
 
 interface Row {
   el: HTMLElement;
+  /** What it stands for, in the first step. */
+  item?: Item;
   run: () => void;
   preview?: () => void;
 }
@@ -80,7 +82,14 @@ function showPalette(only: 'all' | 'settings'): void {
   if (only === 'all' && store.get().workspace) {
     refreshFileList()
       .then(() => {
-        if (open && step.kind === 'root' && input.value.trim()) render();
+        if (!open || step.kind !== 'root' || !input.value.trim()) return;
+        // Files found now come first: what was highlighted stays so, or Enter would open one of them.
+        const was = rows[active]?.item;
+        render();
+        const at = was
+          ? rows.findIndex((r) => r.item?.label === was.label && r.item.tab === was.tab && r.item.keywords === was.keywords)
+          : -1;
+        if (at > 0) setActive(at);
       })
       .catch(() => {});
   }
@@ -264,6 +273,7 @@ function showPalette(only: 'all' | 'settings'): void {
             ],
             () => choose(item),
           );
+          r.item = item;
           list.append(r.el);
           rows.push(r);
         }

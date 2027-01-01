@@ -15,13 +15,24 @@ import { colorThemeOptions, setColorTheme } from '../colorThemes';
 
 export type Syncers = (() => void)[];
 
+/** Rows made so far: each label has an id of its own. */
+let rows = 0;
+
 export class Controls {
   constructor(private readonly syncers: Syncers) {}
 
   /** A setting: label (and hint) on the left, its control on the right. `keywords` help search. */
   row(label: string, control: HTMLElement, hint?: string, keywords = ''): HTMLElement {
+    // The label names the control too; one made of several is a group of that name.
+    const id = `setting-${++rows}`;
+    const fields = control.matches('button, input, select') ? [control] : [...control.querySelectorAll('input, select')];
+    if (fields.length === 1) fields[0].setAttribute('aria-labelledby', id);
+    if (fields[0] !== control) {
+      control.setAttribute('role', 'group');
+      control.setAttribute('aria-labelledby', id);
+    }
     return h('div', { class: 'settings-row', dataset: { keywords } }, [
-      h('div', { class: 'settings-label' }, [h('span', { text: label }), hint ? h('small', { text: hint }) : null]),
+      h('div', { class: 'settings-label' }, [h('span', { text: label, attrs: { id } }), hint ? h('small', { text: hint }) : null]),
       control,
     ]);
   }

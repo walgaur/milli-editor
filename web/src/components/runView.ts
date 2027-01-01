@@ -82,7 +82,7 @@ export function createRunView(mode: IOMode): RunView {
   const messages = h('div', { class: 'output-messages' });
   const compilePre = h('pre', { class: 'output-pre warn' });
   const compileBlock = h('div', { class: 'output-block' }, [h('div', { class: 'output-label', text: 'Compiler output' }), compilePre]);
-  const consolePre = h('pre', { class: 'output-pre console', attrs: { 'aria-live': 'polite' } });
+  const consolePre = h('pre', { class: 'output-pre console' });
   const inputField = h('input', {
     class: 'console-input',
     attrs: {

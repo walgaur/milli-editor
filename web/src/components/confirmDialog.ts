@@ -33,7 +33,7 @@ export function confirmDialog<V extends string>(opts: DialogOptions<V>): Promise
       }),
     );
 
-    const dialog = h('div', { class: 'modal dialog', attrs: { role: 'alertdialog', 'aria-modal': 'true' } }, [
+    const dialog = h('div', { class: 'modal dialog', attrs: { role: 'alertdialog', 'aria-modal': 'true', 'aria-label': opts.title } }, [
       h('h2', { class: 'dialog-title', text: opts.title }),
       opts.message ? h('p', { class: 'dialog-message', text: opts.message }) : null,
       h('div', { class: 'dialog-actions' }, buttons),

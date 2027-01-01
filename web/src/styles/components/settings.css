@@ -216,7 +216,7 @@
 }
 
 .settings-label small {
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-xs-plus);
 }
 
@@ -348,7 +348,7 @@
 
 .settings-hint {
   margin: 0 0 6px;
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-sm);
 }
 
@@ -373,7 +373,7 @@
 }
 
 .shortcut-label small {
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-xs-plus);
 }
 
@@ -665,7 +665,7 @@
 }
 
 .language-hint {
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-xs-plus);
   line-height: 1.45;
 }

@@ -118,7 +118,8 @@ export function mountEditor(parent: HTMLElement): void {
       placeholder.hidden = true;
       engine.show(session);
       if (colorsPending) applyEditorColors();
-      engine.focus();
+      // Not while the open files are looked through with the arrow keys (arrowKeys).
+      if (!document.activeElement?.matches('.tab:focus-visible')) engine.focus();
       minimap.textChanged(true);
     } else {
       engine?.show(null);
