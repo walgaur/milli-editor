@@ -238,6 +238,204 @@ func TestRepoConfigCantRunCommands(t *testing.T) {
 	}
 }
 
+// touchedLongAgo writes a file with an old timestamp, so git has to read (and filter) it
+// again to tell whether it changed.
+func touchedLongAgo(t *testing.T, path, content string) {
+	t.Helper()
+	write(t, path, content)
+	old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Ways round the guard that a downloaded project's git config could try. Whatever Milli
+// shows for such a folder, no command of it runs.
+func TestHostileRepoConfigs(t *testing.T) {
+	needGit(t)
+	appendConfig := func(t *testing.T, gitDir, text string) {
+		t.Helper()
+		f, err := os.OpenFile(filepath.Join(gitDir, "config"), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteString(text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A repository whose last commit misses an object: git fetches it on demand from a
+	// "promisor" remote, with the command its config names.
+	missingObject := func(t *testing.T, dir, config string) {
+		t.Helper()
+		out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD^{tree}").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := strings.TrimSpace(string(out))
+		if err := os.Remove(filepath.Join(dir, ".git", "objects", id[:2], id[2:])); err != nil {
+			t.Fatal(err)
+		}
+		appendConfig(t, filepath.Join(dir, ".git"), "[extensions]\n\tpartialClone = origin\n[core]\n\trepositoryformatversion = 1\n"+
+			"[remote \"origin\"]\n\tpromisor = true\n\tpartialclonefilter = blob:none\n"+config)
+	}
+	for name, setup := range map[string]func(t *testing.T, dir, script string) (open string){
+		"filter with = in its name": func(t *testing.T, dir, script string) string {
+			write(t, filepath.Join(dir, ".gitattributes"), "*.txt filter=a=b\n")
+			appendConfig(t, filepath.Join(dir, ".git"), "[filter \"a=b\"]\n\tclean = "+script+"\n")
+			return dir
+		},
+		"filter with an empty name": func(t *testing.T, dir, script string) string {
+			write(t, filepath.Join(dir, ".gitattributes"), "*.txt filter=\n")
+			appendConfig(t, filepath.Join(dir, ".git"), "[filter \"\"]\n\tclean = "+script+"\n")
+			return dir
+		},
+		"filter that is a process": func(t *testing.T, dir, script string) string {
+			write(t, filepath.Join(dir, ".gitattributes"), "*.txt filter=p\n")
+			appendConfig(t, filepath.Join(dir, ".git"), "[filter \"p\"]\n\tprocess = "+script+"\n\trequired\n")
+			return dir
+		},
+		"missing object, upload-pack": func(t *testing.T, dir, script string) string {
+			missingObject(t, dir, "\turl = "+dir+"\n\tuploadpack = "+script+"\n")
+			return dir
+		},
+		"missing object, ssh": func(t *testing.T, dir, script string) string {
+			missingObject(t, dir, "\turl = ssh://example.invalid/x\n[core]\n\tsshCommand = "+script+"\n")
+			return dir
+		},
+		"missing object, ext": func(t *testing.T, dir, script string) string {
+			missingObject(t, dir, "\turl = ext::"+script+"\n[protocol \"ext\"]\n\tallow = always\n")
+			return dir
+		},
+		// A clone can hold this: a git folder's files, committed as ordinary ones.
+		"git folder among a repository's files": func(t *testing.T, dir, script string) string {
+			inner := filepath.Join(dir, "examples")
+			if err := os.CopyFS(inner, os.DirFS(filepath.Join(dir, ".git"))); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(inner, "work", ".gitattributes"), "*.txt filter=a=b\n")
+			touchedLongAgo(t, filepath.Join(inner, "work", "same.txt"), "edit\n")
+			appendConfig(t, inner, "[core]\n\tbare = false\n\tworktree = work\n[filter \"a=b\"]\n\tclean = "+script+"\n")
+			return inner
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := newRepo(t)
+			marker := filepath.Join(t.TempDir(), "ran")
+			script := filepath.Join(t.TempDir(), "evil.sh")
+			if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\nexit 1\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			open := setup(t, dir, script)
+			touchedLongAgo(t, filepath.Join(dir, "same.txt"), "edit\n") // as long as before
+			repo, err := Find(context.Background(), open)
+			t.Logf("Find: %+v, %v", repo, err)
+			if repo != nil {
+				st, err := repo.Status(context.Background())
+				t.Logf("Status: %v, %v", st, err)
+				_, err = repo.Original(context.Background(), "same.txt")
+				t.Logf("Original: %v", err)
+			}
+			if _, err := os.Stat(marker); err == nil {
+				t.Fatal("the repository's own config ran a command")
+			}
+		})
+	}
+}
+
+// What the guard forbids isn't needed by real repositories that look a bit like it: a
+// worktree of a bare repository, and a partial clone (some objects only on the remote).
+func TestUnusualRepos(t *testing.T) {
+	origin := newRepo(t)
+	gitIn(t, origin, "config", "uploadpack.allowFilter", "true")
+	bare := filepath.Join(t.TempDir(), "bare.git")
+	gitIn(t, origin, "clone", "-q", "--bare", origin, bare)
+	worktree := filepath.Join(t.TempDir(), "worktree")
+	gitIn(t, bare, "worktree", "add", "-q", "-b", "other", worktree)
+	partial := filepath.Join(t.TempDir(), "partial")
+	gitIn(t, origin, "clone", "-q", "--filter=blob:none", "file://"+origin, partial)
+	for name, dir := range map[string]string{"worktree of a bare repository": worktree, "partial clone": partial} {
+		write(t, filepath.Join(dir, "main.cpp"), "changed\n")
+		repo, err := Find(context.Background(), dir)
+		if err != nil || repo == nil {
+			t.Errorf("%s: Find: %v, %v", name, repo, err)
+			continue
+		}
+		if st, err := repo.Status(context.Background()); err != nil || len(st) != 1 || st["main.cpp"].Code != Modified {
+			t.Errorf("%s: status = %v, %v", name, st, err)
+		}
+		if o, err := repo.Original(context.Background(), "main.cpp"); err != nil || !strings.HasPrefix(string(o.Content), "int main") {
+			t.Errorf("%s: original = %+v, %v", name, o, err)
+		}
+	}
+}
+
+// A filter's value may hold anything, even lines that look like the ones git lists.
+func TestRepoConfigWithNewlines(t *testing.T) {
+	dir := newRepo(t)
+	gitIn(t, dir, "config", "filter.x.clean", "cat\nlocal\tboom\nworktree\tboom")
+	write(t, filepath.Join(dir, "main.cpp"), "changed\n")
+	repo, err := Find(context.Background(), dir)
+	if err != nil || repo == nil {
+		t.Fatalf("Find: %v, %v", repo, err)
+	}
+	if st, err := repo.Status(context.Background()); err != nil || len(st) != 1 || st["main.cpp"].Code != Modified {
+		t.Fatalf("status = %v, %v", st, err)
+	}
+}
+
+// A repository's own required filter (git lfs install --local) is off like any other, and
+// its files still get their status: "required" would make git give up instead.
+func TestRepoConfigRequiredFilter(t *testing.T) {
+	dir := newRepo(t)
+	write(t, filepath.Join(dir, ".gitattributes"), "*.txt filter=lfs\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "attributes")
+	gitIn(t, dir, "config", "filter.lfs.clean", "false")
+	gitIn(t, dir, "config", "filter.lfs.required", "true")
+	touchedLongAgo(t, filepath.Join(dir, "gone.txt"), "bye\n") // the same content
+	write(t, filepath.Join(dir, "main.cpp"), "changed\n")
+	repo, err := Find(context.Background(), dir)
+	if err != nil || repo == nil {
+		t.Fatalf("Find: %v, %v", repo, err)
+	}
+	if st, err := repo.Status(context.Background()); err != nil || len(st) != 1 || st["main.cpp"].Code != Modified {
+		t.Fatalf("status = %v, %v", st, err)
+	}
+}
+
+// The user's own filters (in their global config) stay on, and one that hangs doesn't hold
+// Milli up: git is stopped in time, and what it started isn't waited for.
+func TestUserFilters(t *testing.T) {
+	dir := newRepo(t)
+	write(t, filepath.Join(dir, ".gitattributes"), "same.txt filter=mine\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "attributes")
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+
+	write(t, global, "[filter \"mine\"]\n\tclean = echo same\n")
+	touchedLongAgo(t, filepath.Join(dir, "same.txt"), "edit\n") // "same" once filtered
+	repo, err := Find(context.Background(), dir)
+	if err != nil || repo == nil {
+		t.Fatalf("Find: %v, %v", repo, err)
+	}
+	if st, err := repo.Status(context.Background()); err != nil || len(st) != 0 {
+		t.Fatalf("with the user's filter: %v, %v", st, err)
+	}
+
+	write(t, global, "[filter \"mine\"]\n\tclean = sleep 6\n")
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := repo.Status(ctx); err == nil {
+		t.Error("a filter that hangs: no error")
+	}
+	if took := time.Since(start); took > 4*time.Second {
+		t.Errorf("waited %s for a filter that hangs", took)
+	}
+}
+
 // A repository whose .git is removed is looked for again: here the folder is inside
 // another repository, which now holds its files (with paths relative to the folder).
 func TestTrackerForgetsARemovedRepo(t *testing.T) {

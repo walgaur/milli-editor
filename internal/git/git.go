@@ -54,7 +54,9 @@ var (
 	ErrInvalidPath = errors.New("invalid path")
 )
 
-// Find returns the repository holding dir, nil if there is none.
+// Find returns the repository holding dir, nil if there is none. An error is also given for
+// a repository whose own commands can't be switched off (see repoFilters): git must not run
+// in it.
 func Find(ctx context.Context, dir string) (*Repo, error) {
 	if _, err := exec.LookPath("git"); err != nil {
 		return nil, ErrNoGit
@@ -68,7 +70,11 @@ func Find(ctx context.Context, dir string) (*Repo, error) {
 		return nil, nil
 	}
 	r := &Repo{Top: lines[0], Prefix: lines[1], GitDir: lines[2]}
-	r.guard = repoFilters(ctx, r.Top)
+	guard, err := repoFilters(ctx, r.Top)
+	if err != nil {
+		return nil, err
+	}
+	r.guard = guard
 	return r, nil
 }
 
@@ -78,30 +84,39 @@ func Find(ctx context.Context, dir string) (*Repo, error) {
 // Opening a folder runs git status, and git runs a file's "clean" filter while checking
 // whether the file changed. A downloaded project could define one as any command, so
 // only the user's own (global and system) filters are kept, such as Git LFS's.
-// core.fsmonitor, the other command a repository can set, is off for every command (run).
-func repoFilters(ctx context.Context, top string) []string {
-	out, err := run(ctx, top, "config", "--show-scope", "--includes", "--get-regexp", `^filter\..+\.(clean|smudge|process)$`)
+// The other commands a repository can set are off for every command (see command, gitEnv).
+//
+// An error means the filters aren't known to be off: the repository mustn't be used.
+func repoFilters(ctx context.Context, top string) ([]string, error) {
+	out, err := run(ctx, top, "config", "-z", "--show-scope", "--includes", "--get-regexp", `^filter\..*\.(clean|smudge|process|required)$`)
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return nil, nil // nothing matches
+	}
 	if err != nil {
-		return nil // none (git config exits 1 when nothing matches)
+		return nil, err
 	}
 	var guard []string
-	seen := map[string]bool{}
-	for line := range strings.Lines(string(out)) {
-		scope, rest, _ := strings.Cut(line, "\t")
+	// With -z: the scope, then the key and (after a newline) its value, each ending in NUL.
+	// A value can hold anything else, newlines included.
+	fields := strings.Split(string(out), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		scope, entry := fields[i], fields[i+1]
 		if scope != "local" && scope != "worktree" {
 			continue
 		}
-		key, _, _ := strings.Cut(rest, " ")
-		name := strings.TrimPrefix(key[:strings.LastIndexByte(key, '.')], "filter.")
-		if seen[name] {
-			continue
+		key, _, _ := strings.Cut(entry, "\n")
+		if strings.Contains(key, "=") {
+			// "-c" ends the key at the first "=", so it can't switch this one off.
+			return nil, fmt.Errorf("the repository's config defines a filter with \"=\" in its name: %q", key)
 		}
-		seen[name] = true
-		for _, cmd := range []string{"clean", "smudge", "process"} {
-			guard = append(guard, "-c", "filter."+name+"."+cmd+"=")
+		filter := key[:strings.LastIndexByte(key, '.')]
+		if key != filter+".required" {
+			guard = append(guard, "-c", key+"=")
 		}
+		// Git gives up on a required filter that has no command.
+		guard = append(guard, "-c", filter+".required=false")
 	}
-	return guard
+	return guard, nil
 }
 
 // Change is a changed file: its status code, and for a renamed file its old path.
@@ -232,8 +247,7 @@ func (r *Repo) run(ctx context.Context, args ...string) ([]byte, error) {
 	return run(ctx, r.Top, append(slices.Clip(r.guard), args...)...)
 }
 
-// run runs a git command in dir. core.fsmonitor is always off: a repository's config can
-// set it to any command, which git status would run.
+// run runs a git command in dir (see command).
 func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -247,12 +261,20 @@ func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-// command is a git command in dir, set up the safe way (see run).
+// command is a git command in dir, set up so that the repository's config can't make it run
+// commands (its filters are switched off by Repo.guard):
+//   - core.fsmonitor can be any command, which git status would run.
+//   - A git folder stored as ordinary files in a repository (what a bare repository looks
+//     like) came with a clone, config included: it's not taken for a repository.
+//
+// Git's own children (the user's filters) may outlive it when it's stopped: their output
+// isn't waited for.
 func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	base := []string{"--no-optional-locks", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false"}
+	base := []string{"--no-optional-locks", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit"}
 	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
 	cmd.Dir = dir
 	cmd.Env = gitEnv()
+	cmd.WaitDelay = time.Second
 	return cmd
 }
 
@@ -312,7 +334,9 @@ func firstCommand(args []string) string {
 }
 
 // gitEnv is milli's environment without anything pointing git elsewhere, in English,
-// and never asking for anything (a password, an editor).
+// and never asking for anything (a password, an editor). It never fetches either: git would
+// get an object that's missing from a remote, with a command the repository's config names
+// (older versions know only GIT_ALLOW_PROTOCOL).
 func gitEnv() []string {
 	var env []string
 	for _, kv := range os.Environ() {
@@ -323,5 +347,6 @@ func gitEnv() []string {
 		}
 		env = append(env, kv)
 	}
-	return append(env, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	return append(env, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0",
+		"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=")
 }
