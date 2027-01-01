@@ -111,6 +111,7 @@ export class FakeServer {
       patchState: (patch: StatePatch) => answer('patchState', () => void this.patches.push(structuredClone(patch))),
       renameEntry: (from: string, to: string) =>
         answer('renameEntry', () => {
+          if (![...this.files.keys()].some((p) => isWithin(p, from))) throw new real.ApiError(404, 'not_found', `${from} not found`);
           const moved = <T>(all: Map<string, T>) =>
             new Map([...all].map(([p, v]): [string, T] => [isWithin(p, from) ? replacePrefix(p, from, to) : p, v]));
           this.files = moved(this.files);

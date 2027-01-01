@@ -207,8 +207,8 @@ test('a file renamed while it is being saved, and edited while it is renamed', a
   sendSaved();
   await expect.poll(() => exists('b.py')).toBe(true);
 
-  // Until the answer is here, the old name is a deleted file: its bar is above the text.
-  await expect(page.getByText('File was deleted on disk')).toBeVisible();
+  // The old name is gone from the disk, but that isn't a deletion: no bar says so.
+  await expect(page.locator('.editor-area .notice-bar')).toBeHidden();
   await page.locator('.editor-area').click({ position: { x: 300, y: 300 } });
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' second');

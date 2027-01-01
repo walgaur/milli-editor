@@ -15,6 +15,7 @@ const { openFile, readyToClose, saveFile } = await import('./codeFiles');
 const { getContent, setEditedContent } = await import('./documents');
 const { setPrompts } = await import('./prompts');
 const { ensureCases, fileCases, flushCaseSaves, pickCaseAt, pickedCaseAt, resetCases, updateCase } = await import('./testcases');
+const { handleFSEvent } = await import('./events');
 const { renameEntry } = await import('./workspace');
 
 const ws = { root: '/w', name: 'w', sep: '/', temporary: false, prompt: false, missing: '', home: '/h', recent: [] };
@@ -178,5 +179,34 @@ describe('test cases', () => {
     pickCaseAt('a.py', 1);
     await renameEntry('a.py', 'z.py');
     expect(pickedCaseAt('z.py')).toBe(1);
+  });
+});
+
+describe('the disk says the old name is gone', () => {
+  it("before the rename's answer is here: the file isn't shown as deleted", async () => {
+    await openFile('a.py');
+    const release = server.fake.holdAnswer('renameEntry');
+    const rename = renameEntry('a.py', 'z.py');
+    await settle();
+    handleFSEvent({ type: 'deleted', path: 'a.py' });
+    await settle();
+    expect(fileAt('a.py')?.deletedOnDisk).toBe(false);
+    release();
+    await rename;
+    await settle();
+    expect(fileAt('z.py')?.deletedOnDisk).toBe(false);
+  });
+
+  it('and it really was deleted: shown once the rename has failed', async () => {
+    await openFile('a.py');
+    const release = server.fake.hold('renameEntry');
+    const rename = renameEntry('a.py', 'z.py').catch(() => 'failed');
+    await settle();
+    server.fake.files.delete('a.py');
+    handleFSEvent({ type: 'deleted', path: 'a.py' });
+    release();
+    expect(await rename).toBe('failed');
+    await settle();
+    expect(fileAt('a.py')?.deletedOnDisk).toBe(true);
   });
 });

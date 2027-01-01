@@ -3,6 +3,7 @@ import type { FSEvent } from '../api/types';
 import { dirname, isWithin } from '../util/paths';
 import { store } from './appState';
 import { checkDiskChange, checkFilesWithin, markDeletedOnDisk } from './codeFiles';
+import { savesHeld } from './holdSaves';
 import { casesChangedOnDisk } from './testcases';
 import { refreshDir } from './workspace';
 
@@ -50,10 +51,14 @@ export function handleFSEvent(event: FSEvent): void {
     case 'changed':
       checkFilesWithin(event.path);
       break;
-    case 'deleted':
+    case 'deleted': {
       scheduleTreeRefresh(dirname(event.path));
-      markDeletedOnDisk(event.path);
+      // While a rename is on its way this may be the old name, which isn't a deletion: looked at after.
+      const held = savesHeld();
+      if (held) void held.then(() => checkFilesWithin(event.path));
+      else markDeletedOnDisk(event.path);
       break;
+    }
     case 'resync':
       for (const dir of Object.keys(store.get().tree.children)) scheduleTreeRefresh(dir);
       for (const file of store.get().files) void checkDiskChange(file.path);
