@@ -7,6 +7,7 @@ import { showToast, store } from '../state/appState';
 import { focusEditor, goTo } from '../state/editorBridge';
 import { editorColors, onEditorColors } from '../state/editorColors';
 import { changeTerminalFontSize, withShortcut } from '../state/keybindings';
+import { partFailed } from '../state/pageVersion';
 import { updateSettings } from '../state/settings';
 import { shallowEqual } from '../state/store';
 import { openFile } from '../state/tabs';
@@ -110,7 +111,12 @@ export function mountTerminal(main: HTMLElement, center: HTMLElement): void {
         renderBody();
       })
       .catch((err: unknown) => {
-        showToast(`Couldn't load the terminal: ${String(err)}`);
+        loading = null;
+        bodyKey = ''; // showing it again tries again
+        void partFailed('the terminal', err, load).then((why) => {
+          const note = body.querySelector('.terminal-loading');
+          if (why && note) note.textContent = why;
+        });
       });
   }
 

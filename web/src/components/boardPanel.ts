@@ -6,6 +6,7 @@ import { showToast, store } from '../state/appState';
 import { boardStore, hideBoard, hideBoardForTerminal, setBoardRoot, setBoardSaver } from '../state/board';
 import { focusEditor } from '../state/editorBridge';
 import { withShortcut } from '../state/keybindings';
+import { partFailed } from '../state/pageVersion';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
 
@@ -56,8 +57,10 @@ export function mountBoard(app: HTMLElement): void {
         return view;
       })
       .catch((err: unknown) => {
-        showToast(`Couldn't load the board: ${String(err)}`);
         loading = null;
+        void partFailed('the board', err, () => {
+          if (boardStore.get().layout.open) focus();
+        }).then((why) => why && showToast(why));
         return null;
       });
     return loading;

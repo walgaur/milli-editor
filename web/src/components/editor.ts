@@ -10,6 +10,7 @@ import { connectEditor } from '../state/editorBridge';
 import { setEditorColors } from '../state/editorColors';
 import { changeFontSize } from '../state/keybindings';
 import { highlightLanguageId } from '../state/languages';
+import { partFailed } from '../state/pageVersion';
 import { settingsSynced } from '../state/settings';
 import { engineName } from '../state/settingsDefaults';
 import { keepMine, overwriteDisk, reloadFromDisk, saveActive } from '../state/tabs';
@@ -93,14 +94,14 @@ export function mountEditor(parent: HTMLElement): void {
       void document.fonts.ready.then(() => next.refreshFonts());
     } catch (err) {
       if (seq !== loadSeq) return;
-      const why = err instanceof Error ? err.message : String(err);
-      if (previous) {
-        // The editor in use stays (it still has every file): typing goes on.
-        engineStatus = null;
-        showToast(`Couldn't load the ${engineName(id)} editor: ${why}. Still using the one you had.`);
-      } else {
-        engineStatus = `Couldn't load the ${engineName(id)} editor: ${why}`;
-      }
+      // The editor in use stays (it still has every file): typing goes on.
+      if (previous) engineStatus = null;
+      const why = await partFailed(`the ${engineName(id)} editor`, err, () => {
+        if (seq === loadSeq) void switchEngine(id);
+      });
+      if (seq !== loadSeq) return;
+      if (previous && why) showToast(`${why} Still using the one you had.`);
+      else if (!previous) engineStatus = why || engineStatus;
     }
     showActive();
     if (engine !== previous && cursor && shownPath === store.get().activePath && !host.hidden) {

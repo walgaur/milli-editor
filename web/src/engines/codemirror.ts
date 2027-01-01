@@ -110,7 +110,11 @@ async function loadTheme(id: string, dark: boolean): Promise<Extension> {
   if (id === DEFAULT_COLOR_THEME) return defaultTheme(dark);
   if (id === 'one-dark') return oneDark;
   themePack ??= import('@uiw/codemirror-themes-all') as Promise<Record<string, unknown>>;
-  const ext = (await themePack)[CODEMIRROR_EXPORTS[id]];
+  const pack = await themePack.catch((err: unknown) => {
+    themePack = null; // asked for again the next time
+    throw err;
+  });
+  const ext = pack[CODEMIRROR_EXPORTS[id]];
   if (!ext) throw new Error(`unknown CodeMirror theme ${id}`);
   return ext as Extension;
 }
