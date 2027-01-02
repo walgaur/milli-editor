@@ -198,6 +198,11 @@
   outline: none;
 }
 
+.menu-item:disabled {
+  background: none;
+  color: var(--faint);
+}
+
 /* A check box item: room for the tick on the left. */
 .menu-item.checkable {
   padding-left: 30px;

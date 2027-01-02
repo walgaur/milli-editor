@@ -4,9 +4,11 @@ import {
   currentTab,
   currentTabName,
   dividerLeftOf,
+  keyboardSeen,
   openFile,
   panel,
   panelPane,
+  panelTab,
   sel,
   statusItem,
   topButton,
@@ -67,8 +69,8 @@ test('narrow windows: the run panel goes below; on a phone, Files is a drawer', 
   await page.reload();
   await page.setViewportSize({ width: 740, height: 760 });
   const editor = await page.locator('.editor-area').boundingBox();
-  const panel = await panelPane(page, 'input').boundingBox();
-  expect(panel?.y ?? 0).toBeGreaterThan((editor?.y ?? 0) + (editor?.height ?? 0) - 1);
+  const input = await panelPane(page, 'input').boundingBox();
+  expect(input?.y ?? 0).toBeGreaterThan((editor?.y ?? 0) + (editor?.height ?? 0) - 1);
   expect(editor?.width ?? 0).toBeGreaterThan(400);
 
   await page.setViewportSize({ width: 400, height: 760 });
@@ -79,6 +81,18 @@ test('narrow windows: the run panel goes below; on a phone, Files is a drawer', 
   await page.locator('.tree-name', { hasText: /^n\.py$/ }).click();
   await expect(currentTabName(page)).toHaveText('n.py');
   await expect(page.locator(sel.files)).toBeHidden();
+
+  // Escape puts the drawer away too, and the keyboard is in the code again.
+  await topButton(page, 'Files').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator(sel.files)).toBeHidden();
+  await expect.poll(() => keyboardSeen(page)).toBe(true);
+
+  // A reload leaves the panel in front that was.
+  await panel(page, 'tests');
+  await page.waitForTimeout(600); // saved
+  await page.reload();
+  await expect(panelTab(page, 'tests')).toHaveClass(/front/);
 
   // Back on a wide window, Files is still where it was.
   await page.setViewportSize({ width: 1280, height: 800 });

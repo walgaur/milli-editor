@@ -151,8 +151,7 @@
   --shadow-knob: 0 1px 2px rgba(0, 0, 0, 0.3);
 
   /* Stacking, lowest first. Inside a card: */
-  --z-local: 1;
-  --z-local-2: 2;
+  --z-local: 2;
   --z-handle: 5; /* the resize gaps between cards */
   --z-inline-pop: 10; /* the explorer's rename error */
   --z-inline-menu: 20; /* the font picker's list */

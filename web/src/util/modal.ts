@@ -21,7 +21,9 @@ export interface Modal {
 export function openModal(dialog: HTMLElement, opts: ModalOptions): Modal {
   const backdrop = h('div', { class: 'modal-backdrop' }, [dialog]);
   backdrop.addEventListener('mousedown', (e) => {
-    if (e.target === backdrop) opts.dismiss();
+    if (e.target !== backdrop) return;
+    e.preventDefault(); // the keyboard goes back to where it was, not to what was pressed
+    opts.dismiss();
   });
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape' || opts.escapeTaken?.()) return;

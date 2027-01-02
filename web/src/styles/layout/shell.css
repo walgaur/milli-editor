@@ -22,7 +22,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip; /* (hidden could still be scrolled, by what gets the keyboard in it) */
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow);

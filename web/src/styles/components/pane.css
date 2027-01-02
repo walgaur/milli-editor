@@ -12,6 +12,7 @@
 /* (No transform, filter, clip-path or contain on a pane: Monaco's menus would be cut off at it.) */
 .pane {
   position: absolute;
+  outline: none;
 }
 
 .pane.editor-area {
@@ -24,6 +25,7 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  overflow: clip;
 }
 
 /* What's in front in the pane fills it. */
@@ -491,7 +493,6 @@
 }
 
 .pane.floating > .pane-body {
-  overflow: hidden;
   border-radius: 0 0 var(--radius-card) var(--radius-card);
 }
 

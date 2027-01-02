@@ -51,6 +51,18 @@ test('panes, panels, sizes and tabs are there again after a reload', { tag: '@qu
   await expect(codePanes(page).filter({ has: fileTab(page, 'c.py') })).toContainText('# c.py');
   await expect(codePanes(page).filter({ has: fileTab(page, 'b.py') })).toContainText('# b.py');
   await expect.poll(() => keyboardSeen(page)).toBe(true);
+
+  // Whichever pane has the keyboard: the same file is the current one, and the keyboard is in it.
+  for (const name of ['c.py', 'b.py']) {
+    await fileTab(page, name).click();
+    await page.waitForTimeout(600); // saved
+    await page.reload();
+    await expect(codePanes(page)).toHaveCount(2);
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.closest('.pane')?.querySelector('.tab.front')?.textContent))
+      .toBe(name);
+    await expect(currentTabName(page)).toHaveText(name);
+  }
 });
 
 test('the layout of an older Milli is taken over', async ({ api, launch }) => {

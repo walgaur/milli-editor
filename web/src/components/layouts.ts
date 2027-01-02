@@ -260,6 +260,7 @@ export function layoutMenu(button: HTMLElement): () => void {
       pictures.sync();
       places.sync();
       bar.textContent = label();
+      bar.disabled = !canArrange(); // a narrow window always has it
     };
     const menu = h('div', { class: 'popover layout-menu', attrs: { role: 'dialog', 'aria-label': 'Layout' } }, [
       pictures.el,

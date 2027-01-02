@@ -88,7 +88,7 @@
   position: absolute;
   top: 4px;
   right: 16px;
-  z-index: var(--z-local-2);
+  z-index: var(--z-local);
   width: min(200px, calc(100% - 32px));
   height: calc(28px + var(--ui-grow));
   padding: 0 8px;

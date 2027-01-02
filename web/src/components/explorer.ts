@@ -97,6 +97,8 @@ export function createFiles(): PartView {
   let pressed = false;
   /** Something changed meanwhile. */
   let waiting = false;
+  /** The folder the terminal is in. */
+  let terminalHere: string | null = null;
   /** The folder the rows are of. */
   let shownRoot: string | undefined;
   /** Where the rows were before they changed last, and when that was (they may be drawn again while they move). */
@@ -135,7 +137,6 @@ export function createFiles(): PartView {
     () => render(),
   );
   // The folder the terminal is in (when it's in the open folder) is marked.
-  let terminalHere: string | null = null;
   store.select(terminalFolder, (here) => {
     terminalHere = here;
     render();
@@ -172,7 +173,9 @@ export function createFiles(): PartView {
     }
     const empty = !!workspace && state.children['']?.length === 0 && !edit;
     if (empty) {
+      const had = tree.contains(document.activeElement);
       tree.replaceChildren(h('div', { class: 'tree-empty', text: 'This folder is empty. Use New File to start.' }));
+      if (had) tree.focus();
       return;
     }
     if (listBody.parentNode !== tree) tree.replaceChildren(listBody);
@@ -240,6 +243,8 @@ export function createFiles(): PartView {
     }
     if (hadFocus) input.focus();
     else if (focusedRow && focusedPath !== null) listWindow.querySelector<HTMLElement>(`[data-path="${CSS.escape(focusedPath)}"]`)?.focus();
+    // The row that had the keyboard is gone (deleted), or the box for a name: it stays in here.
+    if ((hadFocus || focusedRow) && !tree.contains(document.activeElement)) tree.focus({ preventScroll: true });
     rendering = false;
     // The rows' height follows the UI size: measured from a drawn row, and drawn again if it
     // wasn't what the list was laid out with.

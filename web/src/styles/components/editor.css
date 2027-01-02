@@ -54,7 +54,7 @@
   right: 0;
   bottom: 0;
   width: 90px;
-  z-index: var(--z-local-2);
+  z-index: var(--z-local);
   background: var(--editor-bg);
   box-shadow: -1px 0 0 var(--line);
   cursor: default;

@@ -100,6 +100,38 @@ describe('a reload', () => {
     expect(store.get().activePath).toBe('b.py');
   });
 
+  it('keeps the file in a folded pane the current one', async () => {
+    splitTab(idOf('b.py'), 'right');
+    showTab(idOf('a.py'));
+    const { dock } = store.get();
+    foldPane(dock.code);
+    showTab(':input');
+    const before = [shown(), store.get().activePath];
+    await reload();
+    expect([shown(), store.get().activePath]).toEqual(before);
+  });
+
+  it('leaves the kept layout alone until the files are back', async () => {
+    splitTab(idOf('b.py'), 'bottom');
+    const before = shown();
+    await save();
+    await flushOpenFiles();
+    const layout = savedLayout() ?? '';
+    const { openFiles } = store.get();
+    vi.resetModules();
+    const again = await import('./dock');
+    const state = await import('./appState');
+    const { restoreOpenFiles: back } = await import('./reopen');
+    state.store.set({ workspace: ws, ...noFiles(), openFiles });
+    again.applyDock({ ...EMPTY, layout });
+    again.setDesk(room(2544), 2560);
+    again.setDesk(room(1424), 1440);
+    again.showTab(':input');
+    again.flushDock();
+    await back(ws);
+    expect(dockText(state.store.get().dock).replace(/f\d+/g, (id) => state.fileById(id as 'f1')?.path ?? id)).toBe(before);
+  });
+
   it('brings back a second view of a file, and its changes', async () => {
     splitCurrent();
     await reload();
@@ -226,19 +258,47 @@ describe('terminals', () => {
 });
 
 describe('the window', () => {
-  it('narrow: one column, which is not saved; wide again, all is where it was', async () => {
+  it('narrow: one column, which leaves the wide layout alone; wide again, all is where it was', async () => {
     splitTab(idOf('b.py'), 'right');
     placePanel(':tests', 'bottom');
     await save();
     const before = shown();
-    const layout = savedLayout();
+    const wide = () => JSON.parse(savedLayout() ?? '').small;
+    const layout = wide();
     setDesk(room(700), 700);
     expect(shown()).toBe('row(:files* | col(a.py b.py* | :tests :console :input*))');
     setDesk(room(400), 400);
     expect(shown()).toBe('col(a.py b.py* | :tests :console :input*)');
     showTab(':console');
     await save();
-    expect(savedLayout()).toBe(layout);
+    expect(wide()).toEqual(layout);
+    setDesk(room(1424), 1440);
+    expect(shown()).toBe(before);
+  });
+
+  it('narrow: a reload keeps the column as it is, made narrow again it is made anew', async () => {
+    for (const width of [700, 400]) {
+      setDesk(room(width), width);
+      showTab(':tests');
+      await openFile('a.py');
+      const before = shown();
+      expect(before).toContain(':tests*');
+      await reload();
+      expect(shown()).toBe(before);
+      expect(store.get().activePath).toBe('a.py');
+      setDesk(room(1424), 1440);
+      showTab(':input');
+      setDesk(room(width), width);
+      expect(shown()).toContain(':input*');
+      setDesk(room(1424), 1440);
+    }
+  });
+
+  it('narrow: a file shown twice has one tab; wide again, both are back', () => {
+    splitCurrent();
+    const before = shown();
+    setDesk(room(400), 400);
+    expect(shown()).toBe('col(a.py b.py* | :console :input* :tests)');
     setDesk(room(1424), 1440);
     expect(shown()).toBe(before);
   });

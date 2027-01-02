@@ -43,7 +43,9 @@ export function removePreset(preset: Preset): void {
   setPresets(mine().filter((p) => p !== preset));
 }
 
-export const toggleBar = (): void => setBarHidden(!store.get().barHidden);
+export function toggleBar(): void {
+  if (canArrange()) setBarHidden(!store.get().barHidden); // (a narrow window always has it)
+}
 
 /** Settings → Layout → Reset: the usual layout, with the top bar. */
 export function resetPanes(): void {

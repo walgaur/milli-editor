@@ -64,6 +64,8 @@ export interface SavedTerminal {
   cwd: string;
   /** The name someone gave it ('' = named after what runs in it). */
   name: string;
+  /** What ran in it: its tab says so until the shell is heard from again. */
+  title?: string;
 }
 
 interface OldTerminalPane {

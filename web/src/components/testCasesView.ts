@@ -210,7 +210,7 @@ export function createTests(resultPart: PartView): PartView {
   notice.hidden = true;
   const scroller = h('div', { class: 'cases-scroll' }, [card, splitter]);
   const empty = h('div', { class: 'panel-empty cases-empty' });
-  const view = h('div', { class: 'io-view cases-view' }, [notice, pillRow, scroller, empty]);
+  const view = h('div', { class: 'io-view cases-view', attrs: { tabindex: '-1' } }, [notice, pillRow, scroller, empty]);
 
   let path: string | null = null;
   let visible = false;
@@ -250,6 +250,13 @@ export function createTests(resultPart: PartView): PartView {
   // --- Rendering ---
 
   /** Another file, or seen again. */
+  /** The keyboard came before the cases were read: it goes on to the input when they are. */
+  let waiting = false;
+  function focus(): void {
+    waiting = !selected();
+    (waiting ? view : inputBox).focus({ preventScroll: true });
+  }
+
   function refresh(): void {
     if (!visible) return;
     const file = activeFile();
@@ -263,6 +270,9 @@ export function createTests(resultPart: PartView): PartView {
     renderPills();
     renderNotice();
     syncCard();
+    if (!waiting || !selected()) return;
+    waiting = false;
+    if (document.activeElement === view) focus();
   }
 
   /** No file (or one still opening): a quiet empty state instead of the case. */
@@ -675,7 +685,7 @@ export function createTests(resultPart: PartView): PartView {
   return {
     el: view,
     slot: scroller,
-    focus: () => (selected() ? inputBox : view).focus({ preventScroll: true }),
+    focus,
     shown(on) {
       visible = on;
       refresh();

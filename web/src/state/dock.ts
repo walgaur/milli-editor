@@ -4,7 +4,8 @@
 // files, and what's saved.
 //
 // Two layouts are kept, for small windows and for big ones: what suits one leaves the other too
-// little room. Which pane shows which file belongs to the folder (reopen.ts saves it).
+// little room. A narrow window has one column, made from those; it's kept only for a reload.
+// Which pane shows which file belongs to the folder (reopen.ts saves it).
 import * as api from '../api/client';
 import type { State } from '../api/types';
 import { aim, type Held, heldWindow, land, type TabRows, type Target } from '../dock/aim';
@@ -37,13 +38,14 @@ const PHONE = 600;
 
 type Wide = 'small' | 'big';
 type Screen = Wide | 'narrow' | 'phone';
+const SCREENS: readonly Screen[] = ['small', 'big', 'narrow', 'phone'];
 const isWide = (s: Screen): s is Wide => s === 'small' || s === 'big';
 
 let desk: Desk = { box: { x: 0, y: 0, w: 1424, h: 810 }, row: 36 };
 let screen: Screen = 'small';
 /** The layouts as they're saved, and the folder's rows of tabs for each. */
-let kept: Partial<Record<Wide, SavedDock>> = {};
-let rows: Partial<Record<Wide, Row[]>> = {};
+let kept: Partial<Record<Screen, SavedDock>> = {};
+let rows: Partial<Record<Screen, Row[]>> = {};
 
 const dock = (): Dock => store.get().dock;
 
@@ -344,13 +346,23 @@ export function evenDivider(divider: Divider, inDrop = false): void {
   commit(moves.even(dock(), desk, divider, inDrop));
 }
 
+/** Whether the room there is was known before: if not, the page has just been loaded. */
+let measured = false;
+
 /** The room there is for the panes changed (the window did, or the app's font size). */
 export function setDesk(next: Desk, windowWidth: number): void {
+  const resized = measured;
+  measured = true;
   desk = next;
   const now: Screen = windowWidth <= PHONE ? 'phone' : windowWidth < NARROW ? 'narrow' : next.box.w < BIG ? 'small' : 'big';
   if (now === screen) return;
   keep();
   screen = now;
+  if (resized && !isWide(now)) {
+    // The column is made anew from what's here now.
+    delete kept[now];
+    delete rows[now];
+  }
   restore();
 }
 
@@ -358,10 +370,12 @@ export function setDesk(next: Desk, windowWidth: number): void {
 
 /** Another folder is being opened: the files closing for it don't change the layout. */
 let held = false;
+/** The files that were open are back. Until then panes of code are missing from what's shown. */
+let filesBack = false;
 
-/** Notes the layout as it is. A narrow window's isn't kept: the wide one comes back after it. */
+/** Notes the layout as it is, for this size of window: a wide one comes back after a narrow one. */
 function keep(): void {
-  if (held || !isWide(screen)) return;
+  if (held || !filesBack) return;
   kept[screen] = saveLayout(dock());
   rows[screen] = saveRows(dock());
 }
@@ -372,7 +386,7 @@ let saved = '';
 
 const persist = debounce(() => {
   keep();
-  const terminals = store.get().terminals.map(({ id, session, cwd, name }): SavedTerminal => ({ id, session, cwd, name }));
+  const terminals = store.get().terminals.map(({ id, session, cwd, name, title }): SavedTerminal => ({ id, session, cwd, name, title }));
   const { presets: mine, barHidden } = store.get();
   const text = JSON.stringify({ v: 1, ...kept, terminals, ...(mine.length > 0 ? { mine } : {}), ...(barHidden ? { barHidden } : {}) });
   if (held || text === saved) return;
@@ -414,14 +428,15 @@ interface Saved {
 
 function read(text: string): Saved {
   try {
-    const { v, small, big, terminals, mine, barHidden, from } = JSON.parse(text) as {
+    const { v, terminals, mine, barHidden, from, ...sizes } = JSON.parse(text) as {
       v?: number;
       terminals?: unknown;
       mine?: unknown;
       barHidden?: unknown;
       from?: OldLayout;
     } & typeof kept;
-    const layouts = v === 1 ? { ...(small?.tree ? { small } : {}), ...(big?.tree ? { big } : {}) } : {};
+    const layouts: typeof kept = {};
+    for (const s of SCREENS) if (v === 1 && sizes[s]?.tree) layouts[s] = sizes[s];
     if (v === 1 && Array.isArray(terminals)) {
       return {
         layouts,
@@ -458,11 +473,17 @@ function use(text: string, { layouts, terminals, presets, barHidden, asSaved }: 
   saved = asSaved ? text : '';
   kept = layouts;
   const known = store.get().terminals;
-  const title = (session: string): string => known.find((t) => t.session === session)?.title ?? '';
+  const titleNow = (session: string): string | undefined => known.find((t) => t.session === session)?.title;
   store.set({
     presets,
     barHidden,
-    terminals: terminals.map(({ id, session = '', cwd = '', name = '' }) => ({ id, session, cwd, name, title: title(session) })),
+    terminals: terminals.map(({ id, session = '', cwd = '', name = '', title = '' }) => ({
+      id,
+      session,
+      cwd,
+      name,
+      title: titleNow(session) || title,
+    })),
   });
   restore();
 }
@@ -485,19 +506,24 @@ function load(was: Dock): Dock {
   return moves.giveTabs(draw(was, terminals), desk, terminals);
 }
 
+/** What was there, for a narrow window. */
+const column = (was: Dock): SavedDock => oneColumn(was, screen === 'narrow' && !was.hidden.includes(':files'));
+
+/** Its files, each once: two views of one have no use on top of each other. */
+function allFiles(was: Dock): Row {
+  const tabs = saveRows(was).flatMap((r) => r.tabs.filter(isFileTab));
+  const nameOf = (k: TabKey): string => (isTextTab(k) ? fileOf(k) : k);
+  return { tabs: tabs.filter((k, i) => tabs.findIndex((other) => nameOf(other) === nameOf(k)) === i), front: 0 };
+}
+
 function draw(was: Dock, terminals: readonly TerminalKey[]): Dock {
-  const now = saveRows(was);
-  if (!isWide(screen)) {
-    const all: Row = { tabs: now.flatMap((r) => r.tabs.filter(isFileTab)), front: 0 };
-    const files = screen === 'narrow' && !was.hidden.includes(':files');
-    return loadLayout(oneColumn(was, files), complete([all]), terminals);
-  }
-  const layout = kept[screen] ?? kept[screen === 'big' ? 'small' : 'big'] ?? DEFAULT_LAYOUT;
+  const now = isWide(screen) ? saveRows(was) : [allFiles(was)];
+  const other = isWide(screen) ? (kept[screen === 'big' ? 'small' : 'big'] ?? DEFAULT_LAYOUT) : column(was);
   const list = complete(rows[screen] ?? now);
   try {
-    return loadLayout(layout, list, terminals);
+    return loadLayout(kept[screen] ?? other, list, terminals);
   } catch {
-    return loadLayout(DEFAULT_LAYOUT, list, terminals); // damaged
+    return loadLayout(isWide(screen) ? DEFAULT_LAYOUT : column(was), list, terminals); // damaged
   }
 }
 
@@ -537,7 +563,7 @@ export function savePanes(): string {
       }),
       front,
     }));
-  return JSON.stringify({ ...(rows.small ? { small: named(rows.small) } : {}), ...(rows.big ? { big: named(rows.big) } : {}) });
+  return JSON.stringify(Object.fromEntries(Object.entries(rows).map(([s, list]) => [s, named(list)])));
 }
 
 /** Puts the open files back where they were in this folder, `active` as the current one. */
@@ -552,11 +578,11 @@ export function restorePanes(text: string | undefined, active: string | null): v
     const front = keys[r.front];
     return { tabs, front: front ? tabs.indexOf(front) : -1 };
   };
+  filesBack = true;
   rows = {};
   try {
-    const all = JSON.parse(text ?? '{}') as Partial<Record<Wide, NamedRow[]>>;
-    if (all.small) rows.small = all.small.map(row);
-    if (all.big) rows.big = all.big.map(row);
+    const all = JSON.parse(text ?? '{}') as Partial<Record<Screen, NamedRow[]>>;
+    for (const s of SCREENS) if (all[s]) rows[s] = all[s].map(row);
   } catch {
     rows = {}; // damaged: all in one pane
   }

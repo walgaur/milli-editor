@@ -94,7 +94,8 @@ export function mountDock(parent: HTMLElement): void {
   function create(id: PaneId): Drawn {
     const row = createRow(id);
     const body = h('div', { class: 'pane-body' });
-    const pane = h('section', { class: 'pane card', dataset: { pane: id } }, [row.el, body]);
+    // It has the keyboard itself when nothing in it can (a press on an empty spot, or it's folded).
+    const pane = h('section', { class: 'pane card', dataset: { pane: id }, attrs: { tabindex: '-1' } }, [row.el, body]);
     const drawn: Drawn = { el: pane, body, row, code: null, tab: null, at: '', grips: [] };
     panes.set(id, drawn);
     return drawn;
@@ -290,6 +291,17 @@ export function mountDock(parent: HTMLElement): void {
     if (inside && pane) focusPane(pane);
   });
 
+  // What had it is gone from the page (a dialog, and what had opened it), or is switched off now
+  // (a case's Run, pressed): it comes back here.
+  document.addEventListener('focusout', (e) => {
+    const was = e.target as Element;
+    if (e.relatedTarget) return;
+    requestAnimationFrame(() => {
+      const gone = was.getClientRects().length === 0 || was.matches(':disabled');
+      if (gone && document.activeElement === document.body && !document.querySelector(OVER)) toFront();
+    });
+  });
+
   // A window comes to the top with a press anywhere on it, also where nothing takes the keyboard.
   el.addEventListener(
     'pointerdown',
@@ -307,13 +319,19 @@ export function mountDock(parent: HTMLElement): void {
     if (!p) return;
     if (front === '' || isTextTab(front)) p.code?.focus();
     else partOf(front).focus();
+    if (!p.el.contains(document.activeElement)) p.el.focus({ preventScroll: true });
   }
 
-  /** What had the keyboard went out of sight: it goes to what's in front where it was. */
+  /**
+   * What had the keyboard went out of sight, or the layout has it in another pane now (after a
+   * reload it waits in the only pane there is until the files are back): it goes to what's in front there.
+   */
   function keepKeyboard(): void {
     const active = document.activeElement;
     const gone = (one: Element): boolean => one.getClientRects().length === 0 || (drop.contains(one) && !drop.classList.contains('open'));
-    const lost = active === null || active === document.body ? inside : el.contains(active) && gone(active);
+    const pane = active && el.contains(active) ? active.closest<HTMLElement>('.pane')?.dataset.pane : undefined;
+    const elsewhere = pane !== undefined && pane !== store.get().dock.focus;
+    const lost = active === null || active === document.body ? inside : elsewhere || (el.contains(active) && gone(active));
     if (lost) toFront();
   }
 
@@ -450,6 +468,9 @@ const GRIPS: readonly Grip[] = [
 
 /** The panels that are about the current file. */
 const RUN_PANELS = new Set<string>([':console', ':input', ':output', ':tests', ':result']);
+
+/** What lies over the page and has the keyboard to itself. */
+const OVER = '.modal-backdrop:not(.closing), .popover';
 
 /** What it shows belongs to the tab: made with it, and gone with it. */
 const hasOwn = (tab: TabKey): boolean => isFileTab(tab) || isTerminal(tab);

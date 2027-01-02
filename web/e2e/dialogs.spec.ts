@@ -1,7 +1,7 @@
 // Modal dialogs: Escape goes to the one on top, does a dialog's own first step (clearing the
 // settings search) before closing it, and a click on the dimmed backdrop dismisses.
 import { expect, test } from './fixtures';
-import { openFile, sel } from './helpers';
+import { dividerLeftOf, keyboardSeen, openFile, panelPane, sel } from './helpers';
 
 test('Escape and the backdrop close the top dialog only', async ({ app: page }) => {
   const settings = page.locator('.settings-modal');
@@ -66,4 +66,44 @@ test('shortcuts wait while a question is open', async ({ workspace, launch }) =>
   expect(workspace.read('keep.py')).toBe('print(1)\n');
   await page.keyboard.press('Control+p');
   await expect(page.locator('.qs-input')).toBeFocused();
+});
+
+test('the keyboard is never nowhere', async ({ app: page, workspace: ws }) => {
+  for (const n of ['a.py', 'b.py']) ws.put(n, 'print(1)\n');
+  await openFile(page, 'a.py');
+  const choose = async (what: RegExp): Promise<void> => {
+    await page.locator('.tree-row[data-path="b.py"]').click({ button: 'right' });
+    await page.locator('.context-menu .menu-item', { hasText: what }).click();
+  };
+  const question = page.getByRole('alertdialog');
+
+  await choose(/^Rename/);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => keyboardSeen(page), 'a rename given up').toBe(true);
+
+  await choose(/^Delete/);
+  await expect(question).toBeVisible();
+  await page.mouse.click(5, 400);
+  await expect(question).toHaveCount(0);
+  await expect.poll(() => keyboardSeen(page), 'a press beside the question').toBe(true);
+
+  await choose(/^Delete/);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tree-row[data-path="b.py"]')).toHaveCount(0);
+  await expect.poll(() => keyboardSeen(page), 'deleted').toBe(true);
+
+  const input = panelPane(page, 'input');
+  const row = (await input.locator('.pane-body').boundingBox())!;
+  await page.mouse.click(row.x + 3, row.y + 3);
+  await expect.poll(() => keyboardSeen(page), 'a press on an empty spot').toBe(true);
+
+  await input.locator('textarea').first().click();
+  const files = (await page.locator('.tree').boundingBox())!;
+  const edge = (await (await dividerLeftOf(page, input)).boundingBox())!;
+  await page.mouse.move(edge.x + edge.width / 2, files.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + 1000, files.y + 200, { steps: 4 });
+  await page.mouse.up();
+  await expect(input).not.toHaveAttribute('data-folded', '');
+  await expect.poll(() => keyboardSeen(page), 'folded by its edge').toBe(true);
 });

@@ -28,6 +28,28 @@ test('saved in the folder, in .milli/tests, which Files doesn’t show', { tag: 
   await expect(page.locator(sel.treeName, { hasText: '.milli' })).toHaveCount(0);
 });
 
+test('Tests has the keyboard from the first press on its name', async ({ app: page, workspace }) => {
+  workspace.put('sum.py', 'print(1)\n');
+  let read = (): void => {};
+  const asked = new Promise<void>((go) => {
+    read = go;
+  });
+  await page.route('**/api/v1/cases?*', async (route) => {
+    await asked;
+    await route.continue();
+  });
+  await openFile(page, 'sum.py');
+  await page.locator('.pane.editor-area .pane-body').click();
+  await panelTab(page, 'tests').click();
+  await expect(page.locator('.cases-view'), 'not in the code any more').toBeFocused();
+  read();
+  await expect(page.locator(input)).toBeFocused();
+
+  // Its Run is switched off while it runs.
+  await page.locator('.case-run').click();
+  await expect(page.locator(input)).toBeFocused();
+});
+
 test('a change on disk (a git pull) shows in the panel', async ({ workspace, launch }) => {
   workspace.put('sum.py', 'print(1)\n');
   workspace.put(casesFile, "[[case]]\ninput = '1 2'\n");
