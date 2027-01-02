@@ -83,32 +83,38 @@ export async function leaveEditor(): Promise<string | null> {
   stopPageEvents();
   // Save what was pending (the server allows it for a moment after losing the editor).
   await flushPending();
+  return handOver();
+}
 
+/**
+ * Sends the session to the page that has the editor. Resolves with a note when that failed and
+ * unsaved edits are still only here; it can be called again then.
+ */
+export async function handOver(): Promise<string> {
   const s = store.get();
-  let note = '';
-  if (s.workspace) {
-    const data: Handoff = {
-      root: s.workspace.root,
-      tabs: s.files
-        .filter((t) => t.status === 'ready')
-        .map((t) => ({
-          path: t.path,
-          case: pickedCaseAt(t.path),
-          ...(isUnsaved(t) ? { edits: { content: getContent(t.path) ?? '', baseVersion: t.deletedOnDisk ? '' : t.diskVersion } } : {}),
-        })),
-      active: s.activePath,
-      stdin: allStdin(),
-    };
-    try {
-      await api.handOver(data);
-    } catch (err) {
-      if (s.files.some(isUnsaved)) {
-        left = false; // closing should still warn: the edits are only here
-        note = `Your unsaved changes couldn't be moved (${api.errorMessage(err)}). They are lost if you close or reload this page.`;
-      }
+  if (!s.workspace) return '';
+  const data: Handoff = {
+    root: s.workspace.root,
+    tabs: s.files
+      .filter((t) => t.status === 'ready')
+      .map((t) => ({
+        path: t.path,
+        case: pickedCaseAt(t.path),
+        ...(isUnsaved(t) ? { edits: { content: getContent(t.path) ?? '', baseVersion: t.deletedOnDisk ? '' : t.diskVersion } } : {}),
+      })),
+    active: s.activePath,
+    stdin: allStdin(),
+  };
+  try {
+    await api.handOver(data);
+    left = true;
+  } catch (err) {
+    if (s.files.some(isUnsaved)) {
+      left = false; // closing should still warn: the edits are only here
+      return `Your unsaved changes couldn't be moved (${api.errorMessage(err)}). They are lost if you close or reload this page.`;
     }
   }
-  return note;
+  return '';
 }
 
 /** Picks up the session another page left for this one (when it took the editor over). */

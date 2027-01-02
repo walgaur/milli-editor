@@ -90,3 +90,40 @@ test('one editor at a time, and "Use here" moves the session', async ({ app: A, 
   await D.goto(base);
   await expect(D.locator(sel.topbar)).toBeVisible();
 });
+
+// The hand-over can fail (Milli restarts, the network): the text is still in the old tab, which
+// says so and can send it again.
+test('unsaved edits that couldn’t be moved can be sent again', async ({ app: A, workspace, context }) => {
+  workspace.put('a.txt', 'one\n');
+  await A.reload();
+  await openFile(A, 'a.txt');
+  await editorEnd(A);
+  await A.keyboard.type('typed in A');
+  await expect(unsavedTabs(A)).toBeVisible();
+  await A.route('**/handoff', (route) => route.abort());
+
+  const B = await context.newPage();
+  await B.goto(server().link);
+  await B.locator(`${sel.elsewhere} .btn`).click();
+  await expect(B.locator(sel.topbar)).toBeVisible();
+  const again = A.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeFocused();
+  await again.click(); // still no luck
+  await expect(again).toBeFocused();
+  await expect(A.locator('.open-elsewhere-note')).toContainText("couldn't be moved");
+  await expect(unsavedTabs(B)).toHaveCount(0);
+
+  await A.unroute('**/handoff');
+  await again.click();
+  await expect(again).toHaveCount(0);
+  await expect(A.locator('.open-elsewhere-note')).toHaveCount(0);
+  await expect(unsavedTabs(B).locator(sel.tabName)).toHaveText(['a.txt']);
+  await B.keyboard.press('Control+s');
+  await expect.poll(() => workspace.read('a.txt')).toContain('typed in A');
+
+  // Nothing is only in the old tab any more: closing it doesn't warn.
+  const dialogs: string[] = [];
+  A.on('dialog', (d) => dialogs.push(d.type()));
+  await A.close({ runBeforeUnload: true });
+  expect(dialogs).toEqual([]);
+});
