@@ -9,12 +9,12 @@ import * as monaco from 'monaco-editor/editor/editor.api';
 import { loadWASM, OnigScanner, OnigString } from 'vscode-oniguruma';
 import onigWasmUrl from 'vscode-oniguruma/release/onig.wasm?url';
 import { type IGrammar, INITIAL, type IRawTheme, parseRawGrammar, Registry, type StateStack } from 'vscode-textmate';
-import { LANGUAGE_IDS, pageLanguage } from '../../languages';
+import { PAGE_LANGUAGES, pageLanguage } from '../../languages';
 
 type IRawThemeSetting = IRawTheme['settings'][number];
 
 /** Grammar scope → file in ./grammars. Other scopes the grammars reference (asm, glsl, ...) aren't bundled. */
-const GRAMMAR_FILES: Record<string, string> = Object.assign({}, ...LANGUAGE_IDS.map((id) => pageLanguage(id)?.monaco?.grammars ?? {}));
+const GRAMMAR_FILES: Record<string, string> = Object.assign({}, ...PAGE_LANGUAGES.map((id) => pageLanguage(id)?.monaco?.grammars ?? {}));
 
 const grammarSources = import.meta.glob<string>('./grammars/*.json', { query: '?raw', import: 'default' });
 const themeSources = import.meta.glob<string>('./themes/*.json', { query: '?raw', import: 'default' });
@@ -263,7 +263,7 @@ async function registerProvider(languageId: string): Promise<void> {
  * first time a document in that language is opened.
  */
 export function registerTextMateLanguages(): void {
-  for (const languageId of LANGUAGE_IDS) {
+  for (const languageId of PAGE_LANGUAGES) {
     const conf = pageLanguage(languageId)?.monaco?.conf;
     if (!conf) continue;
     monaco.languages.register({ id: languageId });

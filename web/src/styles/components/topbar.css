@@ -205,6 +205,18 @@
   color: var(--text);
 }
 
+/* A file that isn't run says what it is, where the version and Run would be. */
+.island-format {
+  flex: none;
+  padding: 0 12px;
+  color: var(--muted);
+}
+
+.island-format:empty,
+.run-split[hidden] {
+  display: none;
+}
+
 /* Run, and for compiled languages the arrow with Compile and run: one button in two parts. */
 .run-split {
   display: inline-flex;

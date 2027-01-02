@@ -7,7 +7,7 @@ import { isTextTab } from '../dock/moves';
 import { type CodeFile, runOf, showToast, store } from '../state/appState';
 import { closeTabs, isUnsaved } from '../state/codeFiles';
 import { focusFront, showTab } from '../state/dock';
-import { effectiveLanguage } from '../state/languages';
+import { fileKind } from '../state/languages';
 import { nameAndFolder, renameEntry } from '../state/workspace';
 import { h } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
@@ -105,7 +105,7 @@ export function createFileTab(tab: TabKey): Kept<FileTab> {
       el.tabIndex = front ? 0 : -1;
       spinner.hidden = !running;
       dir.hidden = !showDir || !dir.textContent;
-      const nowLanguage = effectiveLanguage(path)?.id;
+      const nowLanguage = fileKind(path);
       if (text && nowLanguage !== language) {
         language = nowLanguage;
         const next = fileIcon(language);

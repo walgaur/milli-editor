@@ -106,6 +106,8 @@ scripts/make-icons.sh renders the PNG icons (app and tray) from SVG: `make icons
 
 Settings and the language picker pick up new languages automatically.
 
+**A format** (JSON, YAML, TOML, Markdown: written, not run) is known only to the page: one entry in `FORMATS` in [`web/src/languages.ts`](../web/src/languages.ts) with its name, file extensions, mark and colours, and its grammar in `scripts/vscode-grammars.sh`. Add a sample to `web/e2e/formats.spec.ts`.
+
 ## Extension points
 
 - **More editor engines:** implement `EditorEngine` in `web/src/engines/<name>.ts` (an open file is an `EditorSession`, where someone is in it an `EditorPlace`, an editor on the page an `EditorView`; `web/e2e/views.spec.ts` checks one file in two views), add it to `loadEngine` and `EDITOR_ENGINES`, and to `Engines` in `internal/settings/rules.go` (then `make rules`).

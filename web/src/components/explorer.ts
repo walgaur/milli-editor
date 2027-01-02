@@ -8,7 +8,7 @@ import { ErrorCode, type TreeEntry } from '../api/types';
 import { absolutePath, showToast, store } from '../state/appState';
 import { openFile } from '../state/codeFiles';
 import { canShowChanges, GIT_LABELS, gitCode, gitFolderChanged, gitStore } from '../state/git';
-import { effectiveLanguage } from '../state/languages';
+import { fileKind } from '../state/languages';
 import { setFilesDrawer } from '../state/layout';
 import { newTerminal, terminalFolder } from '../state/terminal';
 import {
@@ -293,7 +293,7 @@ export function createFiles(): PartView {
     const git = !showGit ? '' : isDir ? (gitFolderNew ? 'U' : gitFolderChanged(entry.path) ? 'dir' : '') : gitCode(entry.path);
     const chevron = h('span', { class: 'tree-chevron' });
     if (isDir) chevron.append(icon(expanded ? 'chevronDown' : 'chevronRight', 11));
-    const langId = isDir ? undefined : effectiveLanguage(entry.path)?.id;
+    const langId = isDir ? undefined : fileKind(entry.path);
 
     const name = renaming ? null : marqueeName(entry.name, 'tree-name');
     const row = h(

@@ -8,13 +8,14 @@
 import * as api from '../api/client';
 import { ErrorCode, MAX_TEST_BYTES, type RunEvent, type RunRequest, type RunResult, type StdinRequest, type TestCase } from '../api/types';
 import type { PanelId } from '../dock/panels';
+import { languageName } from '../languages';
 import { basename, isWithin, replacePrefix } from '../util/paths';
 import { kilobytes, overTestLimit } from '../util/size';
 import { activeFile, dismissToast, fileAt, fileById, runningPath, runOf, setRun, showToast, store } from './appState';
 import { activateFile, isUnsaved, saveFile } from './codeFiles';
 import { getContent } from './documents';
 import { onFileClosed, onFileMoved } from './files';
-import { effectiveLanguage, refreshLanguages } from './languages';
+import { effectiveFormat, effectiveLanguage, refreshLanguages } from './languages';
 import { revealFills, visiblePanels } from './panels';
 import { localResult, streamRun } from './runEvents';
 import { fillsFor, NOTHING, type RunFills } from './runFills';
@@ -196,6 +197,11 @@ async function run(path: string, fills: RunFills, cases: TestCase[], rebuild: bo
   if (runOf(path).running) return; // started while this one waited for the cases
   const panel: OutputPanel | null = fills.console ? 'console' : fills.input ? 'input' : null;
   const language = effectiveLanguage(path);
+  const format = effectiveFormat(path);
+  if (format) {
+    showToast(`${basename(path)} is ${languageName(format)}: there's nothing to run.`, 'info');
+    return;
+  }
   if (!language) {
     if (panel) emitConsole({ kind: 'reset', path, panel });
     setRun(path, { needsLanguage: true, result: null, fills });

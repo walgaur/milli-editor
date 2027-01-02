@@ -5,7 +5,7 @@
 import * as api from '../api/client';
 import { fileAt, showToast, store } from '../state/appState';
 import { openFile } from '../state/codeFiles';
-import { effectiveLanguage } from '../state/languages';
+import { fileKind } from '../state/languages';
 import { h } from '../util/dom';
 import { highlighted } from '../util/highlight';
 import { fileIcon, icon } from '../util/icons';
@@ -301,7 +301,7 @@ function showQuickOpen(): void {
       const name = basename(m.path);
       const dir = m.path.slice(0, m.path.length - name.length).replace(/\/$/, '');
       const el = h('div', { class: 'qs-row qo-row', attrs: { id: `qo-${i}`, role: 'option' }, title: m.path }, [
-        fileIcon(effectiveLanguage(m.path)?.id),
+        fileIcon(fileKind(m.path)),
         h('span', { class: 'qs-label' }, highlighted(name, m.ranges)),
         h('span', { class: 'qs-tab', text: dir }),
         fileAt(m.path) ? h('span', { class: 'qo-open', text: 'open' }) : null,

@@ -9,7 +9,7 @@ import { testsDot } from '../components/testsDot';
 import { fileById, store } from '../state/appState';
 import { enterPane, focusFront, foldPane, hideTab, hideTerminals, maximizePane, putBackWindow, showTab } from '../state/dock';
 import { withShortcut } from '../state/keybindings';
-import { effectiveLanguage } from '../state/languages';
+import { fileKind } from '../state/languages';
 import { newTerminal } from '../state/terminal';
 import { arrowKeys, h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { fileIcon, icon } from '../util/icons';
@@ -156,11 +156,11 @@ export function createRow(pane: PaneId): Row {
       // The first thing to go is this name; its language's mark stays.
       const short = stepFor(items, room - whole) > 0;
       about.hidden = !named || room < ROOM.heading;
-      const key = `${s.about}|${short}|${named && effectiveLanguage(s.about)?.id}`;
+      const key = `${s.about}|${short}|${named && fileKind(s.about)}`;
       if (!about.hidden && about.dataset.key !== key) {
         about.dataset.key = key;
         about.title = name;
-        about.replaceChildren(fileIcon(effectiveLanguage(s.about)?.id), ...(short ? [] : [h('span', { text: name })]));
+        about.replaceChildren(fileIcon(fileKind(s.about)), ...(short ? [] : [h('span', { text: name })]));
       }
       const left = about.hidden ? room : room - (short ? ROOM.mark : whole);
       list.dataset.fit = s.folded === 'upright' || alone ? '0' : String(stepFor(items, left));

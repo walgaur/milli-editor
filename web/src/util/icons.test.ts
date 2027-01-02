@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANGUAGE_IDS, pageLanguage } from '../languages';
+import { PAGE_LANGUAGES, pageLanguage } from '../languages';
 import { ICONS } from './icons';
 
 interface Line {
@@ -96,7 +96,7 @@ describe.each(Object.entries(ICONS))('icon %s', (_name, body) => {
   });
 });
 
-it.each(LANGUAGE_IDS)('the mark of %s stays inside its 15 px and has a colour for light and dark', (id) => {
+it.each(PAGE_LANGUAGES)('the mark of %s stays inside its 15 px and has a colour for light and dark', (id) => {
   const mark = pageLanguage(id)?.mark ?? '';
   const { points } = read(mark);
   expect(points.length).toBeGreaterThan(0);

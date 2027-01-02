@@ -16,7 +16,7 @@ import { saveActive } from './state/codeFiles';
 import { canArrange, enterNextPane, maximizePane, splitCurrent, togglePanel } from './state/dock';
 import { changeFontSize, changeTerminalFontSize } from './state/fontSize';
 import { canShowChanges } from './state/git';
-import { effectiveLanguage } from './state/languages';
+import { effectiveFormat, effectiveLanguage } from './state/languages';
 import { toggleExplorer } from './state/layout';
 import { focusedPanel } from './state/panels';
 import { toggleBar } from './state/presets';
@@ -40,7 +40,11 @@ const APP_ACTIONS = {
     key: 'Mod+Enter',
     icon: () => (activeRun().running ? 'stop' : 'play'),
     words: 'run execute compile start',
-    now: () => ofFile(activeRun().running ? 'Stop' : 'Run'),
+    now: () => {
+      const path = store.get().activePath;
+      const running = activeRun().running;
+      return (running || (path !== null && !effectiveFormat(path))) && ofFile(running ? 'Stop' : 'Run');
+    },
     // The shortcut never stops a program, and fills the panel the keyboard is in.
     run: (byKey) => {
       if (!byKey) toggleRun();

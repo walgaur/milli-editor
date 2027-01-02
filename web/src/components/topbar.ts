@@ -4,10 +4,20 @@
 import type { ActionId } from '../actions';
 import type { Language } from '../api/types';
 import { type Dock, seenTabs, seesTerminal } from '../dock/moves';
+import { formatOf, languageName } from '../languages';
 import { actionOf, nameNow, runAction } from '../state/actionRegistry';
 import { type AppState, activeFile, activeRun, store } from '../state/appState';
 import { compactShortcut, withShortcut } from '../state/keybindings';
-import { detectLanguage, effectiveLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
+import {
+  detectLanguage,
+  effectiveFormat,
+  effectiveLanguage,
+  fileKind,
+  isPinned,
+  overrideFor,
+  pickVersion,
+  refreshLanguages,
+} from '../state/languages';
 import { setLanguageOverride } from '../state/overrides';
 import { toggleRun } from '../state/run';
 import { clearChildren, h } from '../util/dom';
@@ -66,6 +76,8 @@ export function mountTopbar(parent: HTMLElement): void {
     { class: 'island-seg version-btn', attrs: { type: 'button', 'aria-haspopup': 'menu' }, on: { click: () => openVersions() } },
     [versionLabel, icon('chevronDown', 11)],
   );
+  /** For a file that isn't run: what it is, in the place of the version. */
+  const formatName = h('span', { class: 'island-format' });
   const runIcon = h('span', { class: 'run-icon' });
   const runLabel = h('span', { class: 'run-label', text: 'Run' });
   const runKey = h('span', { class: 'run-key' });
@@ -85,7 +97,8 @@ export function mountTopbar(parent: HTMLElement): void {
     },
     [icon('chevronDown', 11)],
   );
-  const island = h('div', { class: 'island' }, [fileBtn, versionBtn, h('div', { class: 'run-split' }, [runBtn, runMore])]);
+  const runSplit = h('div', { class: 'run-split' }, [runBtn, runMore]);
+  const island = h('div', { class: 'island' }, [fileBtn, versionBtn, formatName, runSplit]);
 
   // --- Right ---
   const termBtn = actionBtn('terminal', 'Terminal', 'toggleTerminal');
@@ -165,22 +178,26 @@ export function mountTopbar(parent: HTMLElement): void {
     const lang = effectiveOf(file?.path);
     const override = file ? overrideFor(file.path) : undefined;
 
+    const format = file && effectiveFormat(file.path);
+
     const key = `${file?.path ?? ''}|${lang?.id ?? ''}|${override ? 1 : 0}`;
     if (fileBtn.dataset.key !== key) {
       fileBtn.dataset.key = key;
       clearChildren(fileIconSlot);
-      if (file) fileIconSlot.append(fileIcon(lang?.id));
+      if (file) fileIconSlot.append(fileIcon(fileKind(file.path)));
       fileName.textContent = file ? basename(file.path) : 'Nothing open';
       swapped(fileName);
       fileBtn.classList.toggle('dim', !file);
       fileBtn.classList.toggle('overridden', !!override);
-      fileBtn.title = !file
-        ? ''
-        : lang
-          ? `${lang.name}${override ? ' (chosen for this file)' : ''}. Click to change the language.`
-          : 'No language for this file. Click to choose one.';
+      formatName.textContent = format ? languageName(format) : '';
+      fileBtn.title =
+        !file || format
+          ? ''
+          : lang
+            ? `${lang.name}${override ? ' (chosen for this file)' : ''}. Click to change the language.`
+            : 'No language for this file. Click to choose one.';
     }
-    fileBtn.disabled = !ready;
+    fileBtn.disabled = !ready || !!format;
 
     renderVersion(lang, ready);
     const run = activeRun(s);
@@ -189,6 +206,7 @@ export function mountTopbar(parent: HTMLElement): void {
     // Run/Stop is about the active file; another file may be the one running.
     const running = run.running && stopShown(file?.path ?? '', run.startedAt);
     runBtn.disabled = !running && !ready;
+    runSplit.hidden = !!format && !running;
     runMore.hidden = running || lang?.kind !== 'compiled';
     runMore.disabled = !ready;
     runBtn.classList.toggle('running', running);
@@ -221,10 +239,11 @@ export function mountTopbar(parent: HTMLElement): void {
     const path = file.path;
     const override = overrideFor(path);
     const detected = detectLanguage(path);
+    const format = formatOf(path);
     const items: MenuEntry[] = [];
     if (override || !detected) {
       items.push({
-        label: `Auto (${detected ? detected.name : 'none'})`,
+        label: `Auto (${detected?.name ?? (format ? languageName(format) : 'none')})`,
         hint: 'From the file name',
         checked: !override,
         run: () => setLanguageOverride(path, null),

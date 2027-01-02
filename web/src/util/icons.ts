@@ -1,6 +1,5 @@
 // Milli's own icons, drawn by hand on a 15 px grid, and the languages' marks for files.
-import { LANGUAGE_NAMES, type LanguageId } from '../api/languages.gen';
-import { pageLanguage } from '../languages';
+import { languageName, type PAGE_LANGUAGES, pageLanguage } from '../languages';
 import { h, svg } from './dom';
 
 // Lines are 1.2 px wide with round ends. A straight line runs through the middle of a pixel
@@ -126,12 +125,14 @@ export function languageMark(langId: string, size: IconSize = 15): SVGElement | 
   return lang && draw(`language ${langId}`, lang.mark, size);
 }
 
-/** A language's mark (or its initials when it has none), or a plain file icon when `langId` is undefined. */
+/** A language's or format's mark (or its initials when it has none), or a plain file icon when `langId` is undefined. */
 export function fileIcon(langId: string | undefined): HTMLElement {
   if (!langId) return h('span', { class: 'file-icon generic' }, [icon('file')]);
   const mark = languageMark(langId);
   if (!mark) return h('span', { class: 'file-icon lang-badge', text: langId.slice(0, 2), attrs: { 'aria-hidden': 'true' } });
-  return h('span', { class: 'file-icon', attrs: { role: 'img', 'aria-label': LANGUAGE_NAMES[langId as LanguageId] } }, [mark]);
+  return h('span', { class: 'file-icon', attrs: { role: 'img', 'aria-label': languageName(langId as (typeof PAGE_LANGUAGES)[number]) } }, [
+    mark,
+  ]);
 }
 
 export function folderIcon(): HTMLElement {

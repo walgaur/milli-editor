@@ -1,28 +1,11 @@
 // Every language Milli has (as the server lists them) is coloured in every editor, has its
 // logo, and gets starter code: a language added without one of them fails here. One whose
 // colours are left out on purpose in an engine goes in PLAIN.
-import type { Page } from '@playwright/test';
 import type { Language } from '../src/api/types';
 import { expect, test } from './fixtures';
-import { fileTab, openFile, panelPane, sel, statusItem } from './helpers';
+import { colours, fileTab, LINES, openFile, panelPane, sel, statusItem } from './helpers';
 
 const PLAIN: string[] = []; // "ace:zig"
-
-/** The different colours the shown code has. */
-const colours = (page: Page, line: string) =>
-  page.locator(line).evaluateAll((lines) => {
-    const seen = new Set<string>();
-    for (const l of lines) {
-      const walk = document.createTreeWalker(l, NodeFilter.SHOW_TEXT);
-      while (walk.nextNode()) {
-        const parent = walk.currentNode.parentElement;
-        if (parent && walk.currentNode.textContent?.trim()) seen.add(getComputedStyle(parent).color);
-      }
-    }
-    return seen.size;
-  });
-
-const LINES = { monaco: '.view-line', codemirror: '.cm-line', ace: '.ace_text-layer .ace_line' } as const;
 
 for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
   test(`${engine}: every language is coloured`, { tag: '@quick' }, async ({ api, workspace: ws, launch }) => {

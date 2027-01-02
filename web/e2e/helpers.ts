@@ -288,3 +288,20 @@ export async function scribble(page: Page, dy = 0): Promise<void> {
   for (let i = 1; i <= 12; i++) await page.mouse.move(x + i * 20, y + (i % 2 ? 18 : -18), { steps: 2 });
   await page.mouse.up();
 }
+
+/** The different colours the shown code has. */
+export const colours = (page: Page, line: string): Promise<number> =>
+  page.locator(line).evaluateAll((lines) => {
+    const seen = new Set<string>();
+    for (const l of lines) {
+      const walk = document.createTreeWalker(l, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const parent = walk.currentNode.parentElement;
+        if (parent && walk.currentNode.textContent?.trim()) seen.add(getComputedStyle(parent).color);
+      }
+    }
+    return seen.size;
+  });
+
+/** A line of code in each editor. */
+export const LINES = { monaco: '.view-line', codemirror: '.cm-line', ace: '.ace_text-layer .ace_line' } as const;

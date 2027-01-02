@@ -7,7 +7,7 @@
 import * as api from '../../api/client';
 import { showToast, store } from '../../state/appState';
 import { bindingFor, formatCombo } from '../../state/keybindings';
-import { effectiveLanguage } from '../../state/languages';
+import { fileKind } from '../../state/languages';
 import { cancelPreview } from '../../state/settings';
 import { h } from '../../util/dom';
 import { highlighted } from '../../util/highlight';
@@ -276,11 +276,7 @@ function showPalette(only: 'all' | 'settings'): void {
           const r = row(
             `qs-${n++}`,
             [
-              title === 'Files'
-                ? fileIcon(effectiveLanguage(item.keywords ?? '')?.id)
-                : item.kind === 'action' && item.icon
-                  ? icon(item.icon)
-                  : null,
+              title === 'Files' ? fileIcon(fileKind(item.keywords ?? '')) : item.kind === 'action' && item.icon ? icon(item.icon) : null,
               h('span', { class: 'qs-label' }, highlighted(item.label, m.ranges)),
               h('span', { class: 'qs-tab', text: item.tab }),
               valueEl(item),

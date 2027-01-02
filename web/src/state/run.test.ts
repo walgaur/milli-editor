@@ -123,6 +123,13 @@ describe('a run', () => {
     expect(runs()).toEqual([]);
     expect(runOf('notes').needsLanguage).toBe(true);
   });
+
+  it('of a file that is never run asks for nothing and starts nothing', async () => {
+    await openFile('a.json');
+    await start('a.json');
+    expect(runs()).toEqual([]);
+    expect(runOf('a.json').needsLanguage).toBe(false);
+  });
 });
 
 describe('Stop', () => {

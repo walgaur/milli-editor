@@ -68,6 +68,8 @@ Moving, copying and deleting lines also work in the panels' boxes (STDIN, a test
 
 **Read-only files** (`chmod 444 notes.py`) aren't saved: a notice above the editor says so, and your changes stay there. Run still uses what the editor shows. To save them, make the file writable (`chmod u+w notes.py`).
 
+**JSON, YAML, TOML and Markdown** files have colours, and <kbd>Ctrl</kbd>+<kbd>/</kbd> comments lines out in each one's way. They aren't run, so the top bar says what the file is where Run would be. (Standard JSON has no comments: many programs refuse a file with them.)
+
 **Changed outside Milli** (git, a terminal, another editor): an open file shows what's on disk now, also after its folder was deleted and came back. With unsaved edits your text stays, and Milli asks before it saves over the other version. A file that's gone keeps its text here; **Save** makes it again, with its folder.
 
 **Go to file** (<kbd>Ctrl</kbd>+<kbd>P</kbd>): type part of a name (`bfs`; letters in order also match, so `bfsit` finds `bfs_iterative.cpp`). Put a folder first to search only inside it: `hello/test` looks for `test` under `hello/`. With nothing typed, recently opened files come first. `.git`, `node_modules`, `__pycache__`, virtual environments and the like are skipped; huge folders list the first 20,000 files.

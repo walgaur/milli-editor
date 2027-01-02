@@ -1,6 +1,7 @@
 // Language resolution for files: extension detection and per-file overrides.
 import * as api from '../api/client';
 import type { Language } from '../api/types';
+import { type FormatId, formatOf } from '../languages';
 import { extname } from '../util/paths';
 import { absolutePath, showToast, store } from './appState';
 import { settingsSaved, updateSettings } from './settings';
@@ -28,9 +29,19 @@ export function effectiveLanguage(relPath: string): Language | undefined {
   return overrideFor(relPath) ?? detectLanguage(relPath);
 }
 
-/** Highlighting language for a file: its language's id, understood by every engine. */
+/** The format of a file that's written but not run (JSON, Markdown…), unless it was given a language. */
+export function effectiveFormat(relPath: string): FormatId | undefined {
+  return effectiveLanguage(relPath) ? undefined : formatOf(relPath);
+}
+
+/** What kind of text a file is: its language's id or its format's. Nothing for plain text. */
+export function fileKind(relPath: string): string | undefined {
+  return effectiveLanguage(relPath)?.id ?? formatOf(relPath);
+}
+
+/** What the editor colours a file as: an id every engine understands. */
 export function highlightLanguageId(relPath: string): string {
-  return effectiveLanguage(relPath)?.id ?? 'plaintext';
+  return fileKind(relPath) ?? 'plaintext';
 }
 
 /** Counts refreshLanguages calls, so an answer that arrives after a newer ask is dropped. */
