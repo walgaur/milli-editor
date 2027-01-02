@@ -72,7 +72,7 @@ async function start(port: number): Promise<Started> {
     const timer = setTimeout(() => reject(new Error(`milli did not start within 15 s:\n${out}`)), 15_000);
     const read = (chunk: Buffer) => {
       out += chunk.toString();
-      const m = out.match(/milli running at (http:\/\/\S+)/);
+      const m = out.match(/milli \S+ running at (http:\/\/\S+)/);
       if (m) {
         clearTimeout(timer);
         resolve(m[1]);

@@ -733,3 +733,68 @@ func TestStdin(t *testing.T) {
 		t.Fatalf("stdin files left: %d", len(entries))
 	}
 }
+
+// A settings.toml that's a link (into a dotfiles folder) stays one: the file there changes.
+func TestSaveSettingsThroughALink(t *testing.T) {
+	st := newTestStore(t)
+	dotfiles := filepath.Join(t.TempDir(), "settings.toml")
+	if err := os.WriteFile(dotfiles, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(st.Dir(), settingsFile)
+	_ = os.Remove(link)
+	if err := os.Symlink(dotfiles, link); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := st.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Editor.FontSize = 19
+	if _, err := st.SaveSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	if to, err := os.Readlink(link); err != nil || to != dotfiles {
+		t.Fatalf("the link: %q, %v", to, err)
+	}
+	if data, _ := os.ReadFile(dotfiles); !strings.Contains(string(data), "19") {
+		t.Fatalf("the file it leads to:\n%s", data)
+	}
+}
+
+// The folders' files of a newer Milli stay, whatever this one makes of its state.toml.
+func TestNewerStateKeepsItsFolders(t *testing.T) {
+	st := newTestStore(t)
+	folders := filepath.Join(st.StateDir(), foldersDir)
+	if err := os.MkdirAll(folders, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{
+		filepath.Join(st.StateDir(), stateFile):        "format = 99\n[[recent_folders]]\npath = '/a'\n",
+		filepath.Join(st.StateDir(), folderName("/a")): "format = 99\nfolder = '/a'\n",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.SetLastFolder("/b"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(st.StateDir(), folderName("/a"))); err != nil {
+		t.Fatalf("/a's file: %v", err)
+	}
+}
+
+func TestForgetLanguages(t *testing.T) {
+	st := newTestStore(t)
+	if _, err := patched(st, api.StatePatch{LanguageOverrides: map[string]string{"/gone/a": "c", "/w/b": "python"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ForgetLanguages(func(path string) bool { return strings.HasPrefix(path, "/gone/") }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.State()
+	if err != nil || len(got.LanguageOverrides) != 1 || got.LanguageOverrides["/w/b"] != "python" {
+		t.Fatalf("%v, %v", got.LanguageOverrides, err)
+	}
+}

@@ -105,7 +105,8 @@ func (s *Server) connectTerminal(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // Accept has answered
 	}
-	term.Serve(r.Context(), conn, client)
+	why := term.Serve(r.Context(), conn, client)
+	s.cfg.Log.Debug("terminal disconnected from its page", "id", term.ID, "why", why)
 }
 
 // isWebSocket reports whether r is a WebSocket handshake websocket.Accept takes (RFC 6455):

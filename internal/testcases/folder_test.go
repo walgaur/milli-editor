@@ -380,3 +380,27 @@ func TestFolderNamedPipe(t *testing.T) {
 		t.Fatal("reading a named pipe blocked")
 	}
 }
+
+// On a disk that ignores case, a.c and A.c are one file, and so are their cases' files: a
+// rename that changes only the case keeps them. (Here one is a link to the other's folder.)
+func TestFolderRenameToTheSameFile(t *testing.T) {
+	root, f := testFolder(t, "src/a.c")
+	p := func(rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
+	if err := put(f, p("src/a.c"), []api.TestCase{tc("1", "in", "")}); err != nil {
+		t.Fatal(err)
+	}
+	f.Move(p("src/a.c"), p("src/a.c"))
+	if got := get(t, f, p("src/a.c")); len(got) != 1 {
+		t.Fatalf("the same name: %d cases left", len(got))
+	}
+	if err := os.Symlink("src", p(".milli/tests/SRC")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("src", p("SRC")); err != nil {
+		t.Fatal(err)
+	}
+	f.Move(p("src"), p("SRC"))
+	if got := get(t, f, p("SRC/a.c")); len(got) != 1 || got[0].Input != "in" {
+		t.Fatalf("another case: %+v", got)
+	}
+}

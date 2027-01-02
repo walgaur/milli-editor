@@ -79,7 +79,7 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 			log.Warn("after a crash, the temporary files will stay until the next start", "err", err)
 		}
 	})
-	if cases, err := testcases.OpenDefault(log); err == nil {
+	if cases, err := testcases.OpenDefault(); err == nil {
 		// A folder keeps its files' test cases in itself (.milli/tests); the temporary
 		// files keep theirs in Milli's data folder.
 		ws.SetTestCases(func(root string, temporary bool) workspace.CaseStore {
@@ -91,7 +91,7 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	} else {
 		log.Warn("test cases won't be kept", "err", err)
 	}
-	if err := openWorkspace(ws, log); err != nil {
+	if err := openWorkspace(ws, store, log); err != nil {
 		return p, err
 	}
 	// Temporary files exist only while Milli runs.
@@ -127,7 +127,7 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 	go sessions.Run(ctx)
 	p.closers = append(p.closers, func() { stop(); sessions.Close() })
 
-	terminals := terminal.NewManager()
+	terminals := terminal.NewManager(log)
 	languages := toolchain.NewCatalog(a.langs, detector, languageSettings(store))
 	diag := diagnostics{
 		about:     a.about,
@@ -168,13 +168,16 @@ func (a *app) build(store *settings.Store, at instance.Address, webDir string, l
 
 // openWorkspace opens the last folder or temporary files, and clears away what a crashed
 // Milli left of its own.
-func openWorkspace(ws *workspace.Service, log *slog.Logger) error {
+func openWorkspace(ws *workspace.Service, store *settings.Store, log *slog.Logger) error {
 	kept := workspace.KeptTemporary()
 	if err := ws.Init(); err != nil { // deletes the crashed one's folder
 		return fmt.Errorf("open workspace: %w", err)
 	}
 	if !kept {
 		forgetTemporary(log)
+		if err := store.ForgetLanguages(workspace.TemporaryGone); err != nil {
+			log.Warn("couldn't delete the languages picked for temporary files", "err", err)
+		}
 	}
 	return nil
 }

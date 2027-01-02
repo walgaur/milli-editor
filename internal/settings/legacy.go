@@ -17,6 +17,9 @@ import (
 // stdin/<hash>.toml with each folder's STDIN texts, and session.toml. moveLegacy moves it
 // all to the state folder, once: the folders' parts each to its folder's file. Nothing is
 // lost; the old files go only once the new ones are written.
+//
+// v0.0.7 and older are the ones that wrote format 1: this file can go a few releases after
+// the first stable one that has it.
 
 const legacyStdinDir = "stdin"
 

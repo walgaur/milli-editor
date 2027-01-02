@@ -347,7 +347,14 @@ func (f *Folder) transferFile(root *os.Root, src, dst string, move bool) {
 	if err != nil || !exists {
 		return
 	}
-	if _, there, _ := f.read(root, dst); !there && move {
+	_, there, _ := f.read(root, dst)
+	if there && sameFile(root, src, dst) {
+		if move { // on a disk that ignores case, a.toml is A.toml: only its name changes
+			_ = root.Rename(src, dst)
+		}
+		return
+	}
+	if !there && move {
 		if root.MkdirAll(filepath.Dir(dst), 0o755) == nil && root.Rename(src, dst) == nil {
 			f.prune(root, filepath.Dir(src))
 		}
@@ -364,6 +371,12 @@ func (f *Folder) transferFile(root *os.Root, src, dst string, move bool) {
 	if move {
 		_ = f.remove(root, src)
 	}
+}
+
+func sameFile(root *os.Root, a, b string) bool {
+	ai, errA := root.Stat(a)
+	bi, errB := root.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ai, bi)
 }
 
 // maxFileBytes caps a case file read: room for cases larger than Milli keeps (written by

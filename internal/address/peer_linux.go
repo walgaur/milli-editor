@@ -62,9 +62,10 @@ func findPeer(table []byte, mine, theirs netip.AddrPort) (int, bool) {
 	return 0, false
 }
 
-// sameAddrPort compares addresses, taking 127.0.0.1 and ::ffff:127.0.0.1 as the same.
+// sameAddrPort compares addresses, taking 127.0.0.1 and ::ffff:127.0.0.1 as the same, and
+// fe80::1%eth0 and fe80::1 (/proc doesn't say the network card).
 func sameAddrPort(a, b netip.AddrPort) bool {
-	return a.Port() == b.Port() && a.Addr().Unmap() == b.Addr().Unmap()
+	return a.Port() == b.Port() && a.Addr().Unmap().WithZone("") == b.Addr().Unmap().WithZone("")
 }
 
 // parseProcAddr reads "0100007F:1F90" (IPv4) or a 32-digit IPv6 address and a port.

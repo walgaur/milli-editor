@@ -145,9 +145,12 @@ func TestNextStartAfterACrash(t *testing.T) {
 	if err := store.SetStdin(api.SaveStdin{Path: "sol.py", Text: "typed"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.PatchState(api.StatePatch{LanguageOverrides: map[string]string{file: "c"}}); err != nil {
+		t.Fatal(err)
+	}
 
 	ws := workspace.NewService(noFolder{}, nil)
-	if err := openWorkspace(ws, slog.New(slog.DiscardHandler)); err != nil {
+	if err := openWorkspace(ws, store, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	defer ws.Close()
@@ -156,6 +159,9 @@ func TestNextStartAfterACrash(t *testing.T) {
 	}
 	if tc, err := testcases.NewStore(casesDir).Get(file); err != nil || len(tc.Cases) != 0 {
 		t.Fatalf("its test cases are still there: %+v, %v", tc, err)
+	}
+	if st, err := store.State(); err != nil || len(st.LanguageOverrides) != 0 {
+		t.Fatalf("its language is still there: %v, %v", st.LanguageOverrides, err)
 	}
 	if left := store.Stdin(""); len(left) != 0 {
 		t.Fatalf("its STDIN texts are still there: %v", left)

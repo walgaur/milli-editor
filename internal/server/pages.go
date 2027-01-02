@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,8 +22,8 @@ const (
 	// pageGrace: a page whose event stream stays disconnected this long is gone.
 	pageGrace = 5 * time.Second
 	// maxPageQueue bounds the events waiting for a page that is slow or reconnecting.
-	// Past it a run's output is dropped; results and other events are always kept, so a
-	// run never looks unfinished.
+	// Past it a run's output is dropped, and its result says so; results and other events are
+	// always kept, so a run never looks unfinished.
 	maxPageQueue = 32 << 20
 )
 
@@ -41,10 +42,17 @@ type pageHub struct {
 type page struct {
 	queue     []queuedEvent
 	bytes     int
-	stream    *pageStream // its open event stream (nil: none)
+	lost      map[outputOf]bool // whose output was dropped (queue full), until its result
+	stream    *pageStream       // its open event stream (nil: none)
 	gone      *time.Timer
 	connected bool      // its event stream has connected at least once
 	droppedAt time.Time // when its last event stream closed
+}
+
+// outputOf names a run's output, or that of one of its test cases (-1: none).
+type outputOf struct {
+	run  string
+	kase int
 }
 
 // pageStream is one connection of a page's event stream. A page has one at a time: a newer
@@ -145,20 +153,41 @@ func (h *pageHub) publish(client string, name api.PageEventName, v any) {
 	if !ok {
 		return
 	}
-	if p.bytes+len(data) <= maxPageQueue || !droppable(v) {
-		p.queue = append(p.queue, queuedEvent{name: name, data: data})
-		p.bytes += len(data)
+	if e, ok := v.(api.PageRunEvent); ok {
+		of := outputOf{run: e.Run, kase: -1}
+		if e.Case != nil {
+			of.kase = *e.Case
+		}
+		switch {
+		case e.Type == api.RunEventOutput && p.bytes+len(data) > maxPageQueue:
+			if p.lost == nil {
+				p.lost = map[outputOf]bool{}
+			}
+			p.lost[of] = true // the page is far behind: it goes without this
+			return
+		case e.Result != nil && p.lost[of]:
+			delete(p.lost, of)
+			e.Result = withoutSome(*e.Result)
+			if data, err = json.Marshal(e); err != nil {
+				return
+			}
+		}
 	}
+	p.queue = append(p.queue, queuedEvent{name: name, data: data})
+	p.bytes += len(data)
 	if p.stream != nil {
 		p.stream.wake()
 	}
 }
 
-// droppable reports whether an event may be dropped when a page's queue is full: a run's
-// output may (the page is far behind anyway); its result may not.
-func droppable(v any) bool {
-	e, ok := v.(api.PageRunEvent)
-	return ok && e.Type == api.RunEventOutput
+// withoutSome is a result some of whose output the page never got: it says so, and isn't a
+// success (a test case can't be judged by half its output).
+func withoutSome(res api.RunResult) *api.RunResult {
+	if res.Status == api.StatusSuccess {
+		res.Status = api.StatusOutputLimitExceeded
+	}
+	res.Message = strings.TrimSpace(res.Message + " Part of the output is missing: it was too much to show at once.")
+	return &res
 }
 
 // attach marks a page connected (its gone timer stops) until release is called. A stream it

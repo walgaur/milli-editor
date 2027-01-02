@@ -181,8 +181,9 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
       retries = 0;
       unacked = 0;
       repeat = 'no';
-      // What it shows is replayed from the server: start clean.
-      term.reset();
+      // What it shows is replayed from the server: start clean, after what it has yet to draw
+      // (a page that was far behind has more).
+      term.write('', () => term.reset());
       sendSize();
     };
     socket.onmessage = (e) => {
@@ -206,6 +207,7 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
       const repeated = repeat === 'next';
       if (repeated) repeat = 'writing';
       term.write(data, () => {
+        if (ws !== socket) return; // from a connection before this one
         if (repeated) repeat = 'no';
         unacked += data.length;
         if (unacked >= ACK_BYTES) flushAck();

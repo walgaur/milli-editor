@@ -65,6 +65,9 @@ func Execute(build about.Build) int {
 	root := a.rootCmd()
 	err := root.ExecuteContext(ctx)
 	if r, ok := errors.AsType[*restartError](err); ok {
+		if ctx.Err() != nil {
+			return 0 // told to stop meanwhile: the temporary files' cleaner deletes them
+		}
 		stop()
 		err = fmt.Errorf("restart milli: %w", update.Restart(r.exe)) // returns only on failure
 	}

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -53,10 +54,17 @@ type Manager struct {
 	order    []string // ids, oldest first
 	starting int      // shells being started (they count towards MaxTerminals)
 	closed   bool
+	log      *slog.Logger
 }
 
-// NewManager returns an empty Manager.
-func NewManager() *Manager { return &Manager{sessions: map[string]*Session{}} }
+// NewManager returns an empty Manager. With MILLI_LOG=debug, log gets each shell's start and
+// end (nil: nothing is logged).
+func NewManager(log *slog.Logger) *Manager {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &Manager{sessions: map[string]*Session{}, log: log}
+}
 
 // ErrEnded: the shell ended as soon as it started, as with a wrong shell setting.
 var ErrEnded = errors.New("ended as soon as it started")
@@ -85,9 +93,17 @@ func (m *Manager) Start(spec Spec) (*Session, error) {
 	m.starting++ // the slot is taken; the shell starts without holding the lock
 	m.mu.Unlock()
 
-	s, err := start(spec, func(s *Session) { m.remove(s.ID) })
+	s, err := start(spec, func(s *Session) {
+		m.remove(s.ID)
+		m.log.Debug("terminal ended", "id", s.ID, "code", s.exitStatus())
+	})
 	if err == nil {
 		err = s.endedAtOnce()
+	}
+	if err != nil {
+		m.log.Debug("terminal didn't start", "shell", spec.Shell[0], "err", err)
+	} else {
+		m.log.Debug("terminal started", "id", s.ID, "shell", s.shell)
 	}
 
 	m.mu.Lock()

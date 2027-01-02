@@ -224,6 +224,9 @@ func askSignIn(p *prompter, login settings.Login, ans *setupAnswers) error {
 	fmt.Fprintln(p.out, "4. Password")
 	// A domain (reverse proxy) needs a password: anyone who reaches the proxy reaches Milli.
 	domain := ans.publicURL != ""
+	if !domain {
+		fmt.Fprintln(p.out, "   Without one, your sandboxed apps (Flatpak) can use Milli too, and so run anything as you.")
+	}
 	keep := false
 	var err error
 	switch {

@@ -304,7 +304,7 @@ var headers = map[string]string{
 }
 
 // write saves v as a file's TOML, after the file's header, and returns what was written
-// and the file's new stamp.
+// and the file's new stamp. A link (to a dotfiles folder) stays one.
 func (s *Store) write(name string, v any) ([]byte, stamp, error) {
 	data, err := toml.Marshal(v)
 	if err != nil {
@@ -315,7 +315,7 @@ func (s *Store) write(name string, v any) ([]byte, stamp, error) {
 		header += tomldoc.FormatLine(n) + "\n"
 	}
 	data = append([]byte(header), data...)
-	if err := fsutil.WriteFile(s.path(name), data, 0o600); err != nil {
+	if err := fsutil.WriteThrough(s.path(name), data, 0o600); err != nil {
 		return nil, stamp{}, fmt.Errorf("write %s: %w", name, err)
 	}
 	st, _ := s.statFile(name)

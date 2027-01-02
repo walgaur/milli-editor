@@ -111,7 +111,7 @@ func waitForParent(pid int) {
 // forgetTemporary deletes what Milli keeps elsewhere about temporary files that are gone:
 // their test cases, their open tabs and STDIN texts.
 func forgetTemporary(log *slog.Logger) {
-	if cases, err := testcases.OpenDefault(log); err == nil {
+	if cases, err := testcases.OpenDefault(); err == nil {
 		cases.DeleteWhere(workspace.TemporaryGone)
 	}
 	if dir, err := settings.DefaultStateDir(); err == nil {

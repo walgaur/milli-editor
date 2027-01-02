@@ -41,7 +41,7 @@ The workflows' actions are pinned to commits (a tag can be moved to other code),
 
 ## Linux only, kept apart
 
-Milli runs on Linux only. Code that needs Linux (`/proc`, cgroups, `Pdeathsig`, the peer check) lives in `*_linux.go` files, each with a `*_other.go` stand-in that says "not known here" (or refuses, for the peer check). `make lint` checks that everything but the tray (whose library needs cgo on macOS) and what imports it still builds for macOS, so the split doesn't rot.
+Milli runs on Linux only. Code that needs Linux (`/proc`, cgroups, `Pdeathsig`, the peer check) lives in `*_linux.go` files, each with a `*_other.go` stand-in that says "not known here" (or refuses, for the peer check); `cli`, which isn't built there, needs none. `make lint` checks that everything but the tray (whose library needs cgo on macOS) and what imports it still builds for macOS, so the split doesn't rot.
 
 ## Layout
 

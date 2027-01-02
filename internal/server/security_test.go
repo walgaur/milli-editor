@@ -1,10 +1,16 @@
 package server
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"milli/internal/address"
 	"milli/internal/api"
@@ -157,5 +163,73 @@ func TestWrongMethodAndPath(t *testing.T) {
 			rec.Header().Get("Allow") != c.allow || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
 			t.Errorf("%s %s: %d allow=%q %s", c.method, c.path, rec.Code, rec.Header().Get("Allow"), rec.Body)
 		}
+	}
+}
+
+// A page on another port of localhost sends the session's cookie too (the same site), and no
+// Origin to load an image: the browser says where it comes from.
+func TestRequestsFromElsewhere(t *testing.T) {
+	s, _ := newTestServer(t)
+	for from, want := range map[string]int{
+		"": http.StatusOK, "same-origin": http.StatusOK, "none": http.StatusOK,
+		"same-site": http.StatusForbidden, "cross-site": http.StatusForbidden,
+	} {
+		rec := do(t, s, req{method: "GET", path: "/api/v1/settings", headers: map[string]string{"Sec-Fetch-Site": from}})
+		if rec.Code != want {
+			t.Errorf("Sec-Fetch-Site %q: %d, want %d", from, rec.Code, want)
+		}
+	}
+	// Following a link to Milli's page is fine.
+	if rec := do(t, s, req{method: "GET", path: "/", headers: map[string]string{"Sec-Fetch-Site": "cross-site"}}); rec.Code != http.StatusOK {
+		t.Errorf("a link to the page: %d", rec.Code)
+	}
+}
+
+// A connection that announces a body and never sends it ends, signed in or not; one that
+// sends it stays open for the next request.
+func TestBodyThatNeverComes(t *testing.T) {
+	old := bodyReadTimeout
+	t.Cleanup(func() { bodyReadTimeout = old }) // last: once the server has stopped
+	bodyReadTimeout = 300 * time.Millisecond
+	s, _ := newTestServer(t)
+	lns, err := address.Listen("", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, lns, nil) }()
+	t.Cleanup(func() { cancel(); <-done })
+	addr := lns[0].Addr().String()
+	open := func(request string) (net.Conn, *bufio.Reader) {
+		t.Helper()
+		c, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+		fmt.Fprintf(c, request, addr)
+		return c, bufio.NewReader(c)
+	}
+	for _, line := range []string{"PUT /api/v1/settings", "POST /api/v1/session"} {
+		_, in := open(line + " HTTP/1.1\r\nHost: %s\r\nContent-Length: 100\r\n\r\n")
+		if _, err := io.ReadAll(in); err != nil {
+			t.Errorf("%s: still open: %v", line, err)
+		}
+	}
+	signIn := "POST /api/v1/session HTTP/1.1\r\nHost: %s\r\nContent-Length: 15\r\n\r\n{\"password\":\"\"}"
+	c, in := open(signIn)
+	for range 2 {
+		res, err := http.ReadResponse(in, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, res.Body)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("sign in: %d", res.StatusCode)
+		}
+		time.Sleep(2 * bodyReadTimeout)
+		fmt.Fprintf(c, signIn, addr)
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"milli/internal/fsutil"
 )
 
-// Actions accepted by Control.
+// Actions are what `milli service` can do: install (Install) and the rest (Control).
 var Actions = []string{"install", "uninstall", "start", "stop", "restart"}
 
 const unitName = "milli.service"
@@ -95,11 +95,9 @@ func systemctl(args ...string) error {
 	return nil
 }
 
-// Control performs a service action (install, uninstall, start, stop, restart).
+// Control performs a service action other than install (Install).
 func Control(action string) error {
 	switch action {
-	case "install":
-		return install()
 	case "uninstall":
 		return uninstall()
 	case "start", "stop", "restart":
@@ -112,36 +110,40 @@ func Control(action string) error {
 	}
 }
 
-func install() error {
+// Install sets the service up, to start at login. replaced are the lines changed by hand in
+// a unit installed before that it replaced.
+func Install() (replaced []string, err error) {
 	if _, err := exec.LookPath("systemctl"); err != nil {
-		return errNoSystemd // before writing a unit nothing would read
+		return nil, errNoSystemd // before writing a unit nothing would read
 	}
 	exe, err := Executable()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	path, err := unitPath()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
+		return nil, fmt.Errorf("create %s: %w", filepath.Dir(path), err)
 	}
+	unit := Unit(exe, os.Getenv("PATH"))
 	// Installed before: lines of your own in it go to a drop-in, not lost.
 	if old, err := os.ReadFile(path); err == nil {
 		if _, kept := refreshed(string(old), exe); len(kept) > 0 {
 			if err := keep(path, kept); err != nil {
-				return err
+				return nil, err
 			}
 		}
+		replaced = changedLines(string(old), unit)
 	}
-	if err := fsutil.WriteThrough(path, []byte(Unit(exe, os.Getenv("PATH"))), 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
+	if err := fsutil.WriteThrough(path, []byte(unit), 0o644); err != nil {
+		return nil, fmt.Errorf("write %s: %w", path, err)
 	}
 	if err := systemctl("daemon-reload"); err != nil {
-		return err
+		return replaced, err
 	}
-	return systemctl("enable", unitName) // starts with the user session from now on
+	return replaced, systemctl("enable", unitName) // starts with the user session from now on
 }
 
 func uninstall() error {

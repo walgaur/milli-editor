@@ -97,7 +97,7 @@ test.beforeAll(async () => {
     const timer = setTimeout(() => reject(new Error(`milli did not start:\n${out}`)), 15_000);
     const read = (chunk: Buffer): void => {
       out += chunk.toString();
-      if (out.includes('milli running at')) {
+      if (out.includes(' running at http')) {
         clearTimeout(timer);
         resolve();
       }

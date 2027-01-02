@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/coder/websocket"
 
@@ -22,7 +23,9 @@ import (
 // that output before: this one doesn't answer the questions programs asked in it once more.
 //
 // The page acks output once it has shown it; milli stops reading the terminal while more
-// than highWater bytes are unacked, so a flood (`yes`) can't swamp the page.
+// than highWater bytes are unacked, so a flood (`yes`) can't swamp the page. A page that acks
+// nothing for silentFor (its computer sleeps) is disconnected, so the program goes on, as it
+// does without a page; it connects again by itself and gets the recent output.
 
 // attachment is the page connected to a terminal (one at a time).
 type attachment struct {
@@ -32,8 +35,13 @@ type attachment struct {
 	pending atomic.Int64
 	acked   chan struct{} // signalled when acks arrive
 	gone    chan struct{}
+	silent  atomic.Bool // gone because it acked nothing
 	once    sync.Once
 }
+
+// silentFor is how long the program in a terminal waits for a page that shows nothing of its
+// output (a variable for tests).
+var silentFor = 10 * time.Second
 
 func newAttachment(client string) *attachment {
 	return &attachment{
@@ -53,6 +61,10 @@ func (a *attachment) send(data []byte) {
 		select {
 		case <-a.acked:
 		case <-a.gone:
+			return
+		case <-time.After(silentFor):
+			a.silent.Store(true)
+			a.detach()
 			return
 		}
 	}
@@ -125,8 +137,9 @@ const maxFrame = 256 << 10
 // maxMessage is the largest message a page may send (it sends a paste in smaller pieces).
 const maxMessage = 1 << 20
 
-// Serve connects a page to the terminal until either goes away.
-func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string) {
+// Serve connects a page to the terminal until either goes away, and says why it ended (for
+// the log).
+func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string) (why string) {
 	conn.SetReadLimit(maxMessage)
 	a, history, again := s.attach(client)
 	defer s.release(a)
@@ -135,6 +148,7 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 
 	// Writer: the recent output, then live output and control messages.
 	writeDone := make(chan struct{})
+	why = "the connection closed" // the writer may know better
 	go func() {
 		defer close(writeDone)
 		defer cancel()
@@ -176,6 +190,12 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 					return
 				}
 			case <-a.gone:
+				if a.silent.Load() {
+					why = "the page showed none of its output"
+					conn.Close(websocket.StatusTryAgainLater, "the page is too far behind")
+					return
+				}
+				why = "another tab took it over"
 				conn.Close(api.TerminalTaken, "the terminal is open in another tab")
 				return
 			case <-s.done:
@@ -194,9 +214,11 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 				if s.stopping.Load() {
 					// Milli is stopping, maybe to restart as a new version: no "exit", so the
 					// page keeps the pane and gets a new shell in its folder once Milli is back.
-					conn.Close(websocket.StatusGoingAway, "milli is stopping")
+					why = "milli is stopping"
+					conn.Close(websocket.StatusGoingAway, why)
 					return
 				}
+				why = "its shell ended"
 				writeJSON(api.TerminalMessage{Type: api.TerminalSaysExit, Code: s.exitStatus()})
 				conn.Close(websocket.StatusNormalClosure, "exited")
 				return
@@ -239,4 +261,5 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 	cancel()
 	<-writeDone
 	conn.CloseNow()
+	return why
 }

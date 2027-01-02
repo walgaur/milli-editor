@@ -19,7 +19,8 @@ import (
 //
 // Your own settings for the service belong in a drop-in (`systemctl --user edit milli`),
 // which Milli never touches. Lines added to milli.service itself (as an older guide said
-// to) are moved to one, keptDropIn, before the unit is rewritten.
+// to) are moved to one, keptDropIn, before the unit is rewritten. Lines Milli writes itself
+// are written anew: a change made to one is lost, and the caller is told which.
 
 // keptDropIn holds the lines moved out of milli.service.
 const keptDropIn = "50-kept-from-unit.conf"
@@ -39,33 +40,52 @@ func InService() bool {
 // Refresh brings the installed unit up to date with this Milli; restart tells whether the
 // service must be restarted for that to apply: when how it runs changed ([Service]). The
 // rest only matters to its next start, and a restart deletes the temporary files. A unit
-// that isn't installed is left alone.
-func Refresh() (restart bool, err error) {
+// that isn't installed is left alone. replaced are the lines changed by hand that it
+// replaced.
+func Refresh() (restart bool, replaced []string, err error) {
 	path, err := installedUnit()
 	if err != nil {
-		return false, nil
+		return false, nil, nil
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	exe, err := Executable()
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	want, kept := refreshed(string(data), exe)
 	if want == string(data) {
-		return false, nil
+		return false, nil, nil
 	}
 	if len(kept) > 0 {
 		if err := keep(path, kept); err != nil {
-			return false, err
+			return false, nil, err
 		}
 	}
 	if err := fsutil.WriteThrough(path, []byte(want), 0o644); err != nil {
-		return false, fmt.Errorf("write %s: %w", path, err)
+		return false, nil, fmt.Errorf("write %s: %w", path, err)
 	}
-	return runsOtherwise(string(data), want), systemctl("daemon-reload")
+	return runsOtherwise(string(data), want), changedLines(string(data), want), systemctl("daemon-reload")
+}
+
+// changedLines are the lines of an old unit that the new one has differently because someone
+// changed them. Another path to the program isn't that, nor another PATH.
+func changedLines(old, unit string) []string {
+	now := sectionLines(unit)
+	var out []string
+	for _, l := range sectionLines(old) {
+		ours := slices.ContainsFunc(now, func(n unitLine) bool { return n.section == l.section && n.key == l.key })
+		switch {
+		case !ours || slices.Contains(now, l): // kept elsewhere, or the same
+		case l.key == "Description" || l.key == "ConditionFileIsExecutable" || l.key == "Environment PATH":
+		case l.key == "ExecStart" && strings.HasSuffix(l.text, " serve"):
+		default:
+			out = append(out, l.text)
+		}
+	}
+	return out
 }
 
 // runsOtherwise reports whether two units run the service differently ([Service]).

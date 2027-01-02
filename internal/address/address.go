@@ -64,7 +64,8 @@ func HostName(hostport string) string {
 
 // ParsePublicURL checks the address users open milli at when it sits behind a reverse
 // proxy or a domain, e.g. "https://milli.example.com". Only scheme and host count: no
-// path, query or user info. "" means none.
+// path, query or user info. "" means none. The scheme's own port (:443 for https) is left
+// out, as browsers do in the Origin they send.
 func ParsePublicURL(s string) (*url.URL, error) {
 	if s == "" {
 		return nil, nil
@@ -83,7 +84,8 @@ func ParsePublicURL(s string) (*url.URL, error) {
 	case u.Path != "" && u.Path != "/":
 		return nil, fmt.Errorf("public URL %q can't have a path: milli must be served at the root of its address", s)
 	}
-	return &url.URL{Scheme: u.Scheme, Host: strings.ToLower(u.Host)}, nil
+	ownPort := map[string]string{"http": ":80", "https": ":443"}[u.Scheme]
+	return &url.URL{Scheme: u.Scheme, Host: strings.TrimSuffix(strings.ToLower(u.Host), ownPort)}, nil
 }
 
 // Links are the addresses to open milli at, best first.

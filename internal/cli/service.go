@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -30,7 +31,18 @@ func (a *app) serviceCmd() *cobra.Command {
 						return err
 					}
 				}
-				if err := service.Control(action); err != nil {
+				var replaced []string
+				var err error
+				if action == "install" {
+					replaced, err = service.Install()
+				} else {
+					err = service.Control(action)
+				}
+				if len(replaced) > 0 {
+					fmt.Fprintf(cmd.OutOrStdout(), "These lines of milli.service were changed by hand and are now as Milli writes them\n"+
+						"(to keep changes of yours, use `systemctl --user edit milli`):\n  %s\n", strings.Join(replaced, "\n  "))
+				}
+				if err != nil {
 					return err
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "milli service: %s done\n", action)

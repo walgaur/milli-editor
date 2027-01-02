@@ -4,18 +4,33 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
 	"milli/internal/api"
 )
 
+// bodyReadTimeout is how long reading a request's body may take: a large file over a slow
+// line fits; a connection kept open by sending a body byte by byte, or not at all, doesn't.
+// (A variable for tests.)
+var bodyReadTimeout = 2 * time.Minute
+
+// limitBodyTime gives every request with a body bodyReadTimeout to send it, also one that's
+// answered without reading it (the HTTP server then reads the rest). decode lifts the limit
+// once it has the whole body; the HTTP server does before the connection's next request. Not
+// a limit for the whole server: terminals and the event stream stay open for hours.
+func limitBodyTime(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength != 0 { // -1: not said
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyReadTimeout))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // Request body limits.
 const (
-	// bodyReadTimeout is how long reading a request's body may take: a large file over a
-	// slow line fits; a connection kept open by sending a body byte by byte doesn't.
-	bodyReadTimeout = 2 * time.Minute
-
 	maxSmallBody = 1 << 20  // settings, state, paths, terminal and editor requests
 	maxLargeBody = 16 << 20 // a file's content
 	// maxRunBody fits a file plus the largest set of inputs (escaped).
@@ -43,13 +58,8 @@ var errTooLarge = errors.New("the request is too large")
 
 // decode reads a JSON body into v: at most limit bytes, one JSON value, no unknown fields.
 func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) error {
-	// A body sent very slowly would hold the connection for ever: it has bodyReadTimeout.
-	// (Not on the whole server: terminals and the event stream stay open for hours.)
-	rc := http.NewResponseController(w)
-	if rc.SetReadDeadline(time.Now().Add(bodyReadTimeout)) == nil {
-		defer func() { _ = rc.SetReadDeadline(time.Time{}) }()
-	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	body := http.MaxBytesReader(w, r.Body, limit)
+	dec := json.NewDecoder(body)
 	dec.DisallowUnknownFields()
 	err := dec.Decode(v)
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
@@ -60,6 +70,9 @@ func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) error {
 	}
 	if dec.More() {
 		return badRequest(errors.New("invalid JSON body: more than one value"))
+	}
+	if _, err := io.Copy(io.Discard, body); err == nil { // all of it is here (limitBodyTime)
+		_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
 	}
 	return nil
 }

@@ -99,6 +99,9 @@ func TestParsePublicURL(t *testing.T) {
 		"https://milli.example.com":  "https://milli.example.com",
 		"https://Milli.Example.com/": "https://milli.example.com",
 		"http://10.0.0.5:8080":       "http://10.0.0.5:8080",
+		"https://x.example:443":      "https://x.example", // as browsers write it
+		"http://[::1]:80/":           "http://[::1]",
+		"http://x.example:443":       "http://x.example:443",
 	} {
 		u, err := ParsePublicURL(in)
 		if err != nil {

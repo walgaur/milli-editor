@@ -86,6 +86,15 @@ func TestRefreshed(t *testing.T) {
 		t.Errorf("a unit without the condition: kept %v, restart %v\n%s", kept, runsOtherwise(bare, got), got)
 	}
 
+	// Lines Milli writes that were changed by hand are named; a program elsewhere isn't one.
+	if changed := changedLines(old, got); len(changed) != 0 {
+		t.Errorf("an old unit nobody changed: %q", changed)
+	}
+	edited := strings.NewReplacer("/usr/bin/milli serve", "/opt/milli serve --port 8080", "Restart=on-failure", "Restart=always").Replace(current)
+	if changed := changedLines(edited, current); !slices.Equal(changed, []string{"ExecStart=/opt/milli serve --port 8080", "Restart=always"}) {
+		t.Errorf("changed by hand: %q", changed)
+	}
+
 	// The drop-in gets them once, however often it's kept.
 	unitFile := filepath.Join(t.TempDir(), "milli.service")
 	for range 2 {

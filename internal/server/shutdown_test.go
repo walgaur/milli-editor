@@ -42,7 +42,7 @@ func TestShutdownStopsProgramsAndTerminals(t *testing.T) {
 			t.Fatal(err)
 		}
 		cfg.Runner = run
-		cfg.Terminals = terminal.NewManager()
+		cfg.Terminals = terminal.NewManager(nil)
 	})
 
 	// Each writes its process id, then waits for ever.

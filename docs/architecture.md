@@ -32,7 +32,7 @@ flowchart TD
   tray --> instance & service & settings & process & address & fsutil
   instance --> settings & address
   service --> fsutil
-  runner --> process & toolchain & language & pubsub
+  runner --> process & toolchain & language & pubsub & fsutil
   terminal --> process
   toolchain --> language
   sysinfo --> pubsub
@@ -52,7 +52,7 @@ flowchart TD
 | | `webui` | Serves the built page (embedded, or from `--web-dir`), its files stored gzipped and sent that way. |
 | | `tray` | The top-bar icon and the controller that drives Milli for it. |
 | | `instance` | One Milli per user: `milli.lock` and where the running one listens. |
-| | `service` | The systemd user unit. As the service starts, it brings the unit up to date with this version (and restarts once if it must run differently), moving lines of the user's own to a drop-in. |
+| | `service` | The systemd user unit. As the service starts, it brings the unit up to date with this version (and restarts once if it must run differently), moving lines of the user's own to a drop-in and naming the ones it replaced. |
 | | `update` | Notices when the milli program file is replaced (an upgrade), so the server and the tray restart as the new version. |
 | | `about` | What Milli is, who made it and how this copy was built (`milli about`, `GET /about`). |
 | | `auth` | Signing in: the password's hash, the one signed-in session and taking it over. |
@@ -70,7 +70,7 @@ flowchart TD
 | Foundations | `api` | The contract with the page: request, response and event types. No logic. |
 | | `pubsub` | `Latest[T]`: the latest value to every subscriber; the producer runs only while someone listens. |
 | | `tomldoc` | The format number of `settings.toml`, `state.toml` and the test case files, reading them value by value (a bad one keeps its default), and the test that a key change bumps the format. |
-| | `fsutil` | Atomic file writes, copies, binary-file detection. |
+| | `fsutil` | Atomic file writes, copies, binary-file detection, and whether a folder is private to this user. |
 | | `address` | Listening, local-address checks, the links printed for the user. |
 
 Every package starts with a doc comment that says what it does and how its files are split. Read that first.
@@ -134,7 +134,7 @@ A second Ctrl+C ends Milli at once.
 1. `securityHeaders`: `nosniff`, no framing, no referrer, the Content-Security-Policy (only Milli's own scripts), and over HTTPS `Strict-Transport-Security`.
 2. `onlyMe`: unless Milli has a public URL (a reverse proxy in front, usually running as its own user), a connection from this machine (from a loopback address or one of the machine's own addresses) is accepted only when the user running Milli opened it, with or without a password. Linux lists each TCP socket's owner in `/proc/net/tcp`; `address.PeerUID` finds the client's socket there, once per connection (`withPeerInfo`). If it can't tell, the request is refused.
 3. `checkHost`: without a password, the `Host` must be `localhost` or an IP address, and a public URL isn't allowed at all (a domain needs a password). This blocks DNS rebinding (another site's name pointed at this machine, whose page could otherwise sign in). With a password, any `Host` is fine.
-4. `checkOrigin`: a request with an `Origin` must come from the page's own address.
+4. `checkOrigin`: a request with an `Origin` must come from the page's own address. One without it to the API (an image on a page at another port of `localhost`, which gets the cookie too) is refused when the browser says it comes from elsewhere (`Sec-Fetch-Site`).
 5. `/api/v1/session` and `/session/takeover` (signing in, `handlers_session.go`) answer without a session.
 6. The rest of `/api/`:
    1. `requireAuth`: the session cookie (`__Host-milli_session` over HTTPS, `milli_session` over plain HTTP), or the token cookie (`milli_token`) only for what the tray does (`GET /runs`, `POST /run/{id}/stop`) straight from this machine (`trayRequest`). A request with the session runs within the session's context, so it ends (event stream, terminal) when the session does.
@@ -148,7 +148,7 @@ Handlers are built from two helpers in `respond.go`:
 - `answer(fn)` for GETs;
 - `withBody(limit, fn)` for requests with a JSON body. It enforces the size limit, rejects unknown fields and a second JSON value, and answers 413 when the body is too large.
 
-Slow clients: headers must arrive within 10 s, a handler waits at most 2 minutes for a body (`decode`), and a connection idle between requests closes after 2 minutes. A client that announces a body and never sends it can still hold its connection. There's no limit on a whole request, as terminals and the event stream stay open for hours.
+Slow clients: headers must arrive within 10 s, a body within 2 minutes, whether a handler reads it or not (`limitBodyTime`), and a connection idle between requests closes after 2 minutes. There's no limit on a whole request, as terminals and the event stream stay open for hours.
 
 Domain errors become HTTP statuses through one table in `errors.go`. When a package gains a sentinel error, add it there.
 
@@ -169,7 +169,7 @@ A connection can also die without a word: a laptop goes to sleep, Wi-Fi is gone.
 | `run` | the page that started the run | Its run's events: `started`, `phase`, `output`, `caseStart`, `caseResult`, `result`. |
 | `taken`, `handoff` | one page | The editor was taken over; unsaved edits are waiting to be collected. |
 
-The per-page events (`run`, `taken`, `handoff`) go through `server/pages.go`. Each page has a queue, and events wait there while its stream reconnects. A page has one stream at a time: a newer one replaces the older, which the server may not know is dead yet. Events taken for a stream that then broke are put back at the front. A slow page loses run *output* once its queue passes 32 MiB, but never a `result`. A page whose stream stays away for 5 s is treated as gone, and its runs stop.
+The per-page events (`run`, `taken`, `handoff`) go through `server/pages.go`. Each page has a queue, and events wait there while its stream reconnects. A page has one stream at a time: a newer one replaces the older, which the server may not know is dead yet. Events taken for a stream that then broke are put back at the front. A slow page loses run *output* once its queue passes 32 MiB, but never a `result`, which then says that some is missing. A page whose stream stays away for 5 s is treated as gone, and its runs stop.
 
 **The editor lease** (`server/editor.go`): Milli is open in one place at a time. A page claims the editor (`POST /pages/{id}/claim`), and other pages get 409 `open_elsewhere` on any change. Taking over tells the old page (`taken`). The old page then leaves its unsaved edits (`POST /pages/{id}/handoff`), and the new page collects them. Handoffs expire after 10 minutes.
 
@@ -212,7 +212,7 @@ A run isn't a sandbox. It's the user's own code with the user's own rights: it c
 - Binary messages carry terminal data both ways.
 - Text messages are JSON: `resize` and `ack` from the page; `info` (the program running and its folder) and `exit` from Milli.
 
-Milli stops reading the terminal while more than 2 MiB of output is unacknowledged, so a flood such as `yes` can't swamp the page. Input waits in a queue of its own (`inputLoop`, up to 16 MiB), so a paste into a program that isn't reading doesn't hold up the acknowledgements. The page sends a large paste in pieces of 64 KiB. The last 1 MiB of output is replayed when a page attaches. Only one page is attached at a time; a second one takes over, and the first gets close code 4001.
+Milli stops reading the terminal while more than 2 MiB of output is unacknowledged, so a flood such as `yes` can't swamp the page. A page that acknowledges nothing for 10 s (`silentFor`: its computer sleeps, say) is disconnected, so the program goes on as it does without a page; the page connects again by itself. Input waits in a queue of its own (`inputLoop`, up to 16 MiB), so a paste into a program that isn't reading doesn't hold up the acknowledgements. The page sends a large paste in pieces of 64 KiB. The last 1 MiB of output is replayed when a page attaches. Only one page is attached at a time; a second one takes over, and the first gets close code 4001.
 
 ## Files on disk
 

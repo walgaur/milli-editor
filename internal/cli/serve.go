@@ -102,6 +102,7 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 		return err
 	}
 
+	stop := ctx // ends only for a stop
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	exe, err := service.Executable()
@@ -120,7 +121,9 @@ func (a *app) serve(ctx context.Context, opts serveOptions) error {
 		}()
 	}
 	err = parts.server.Serve(ctx, lns, func() { printStartup(at, login.Password != nil, a.about.Version) })
-	err = restartIfAsked(ctx, exe, err)
+	if stop.Err() == nil { // a stop that came while it ended to restart wins
+		err = restartIfAsked(ctx, exe, err)
+	}
 	if _, ok := errors.AsType[*restartError](err); ok {
 		parts.keepTemporary() // not a stop: the new version takes the temporary files over
 	}
@@ -197,7 +200,11 @@ func refreshServiceUnit(log *slog.Logger) bool {
 	if !service.InService() {
 		return false
 	}
-	restart, err := service.Refresh()
+	restart, replaced, err := service.Refresh()
+	if len(replaced) > 0 {
+		log.Warn("milli.service was updated, and these lines changed by hand are now as Milli writes them; "+
+			"to keep changes of yours, use `systemctl --user edit milli`", "lines", replaced)
+	}
 	if err != nil {
 		log.Warn("couldn't update the service's unit", "err", err)
 		return false

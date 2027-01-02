@@ -2,6 +2,7 @@ package settings
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -130,8 +131,26 @@ func (s *Store) SetLastFolder(path string) error {
 	if err = s.writeState(st, doc); err != nil {
 		return err
 	}
-	s.keepFolders(st.RecentFolders)
+	if !doc.Newer { // a newer Milli may list its folders in a way this one can't read
+		s.keepFolders(st.RecentFolders)
+	}
 	return nil
+}
+
+// ForgetLanguages drops the languages picked for files that are gone.
+func (s *Store) ForgetLanguages(gone func(path string) bool) error {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	st, doc, err := s.stateDocLocked()
+	if err != nil {
+		return err
+	}
+	before := len(st.LanguageOverrides)
+	maps.DeleteFunc(st.LanguageOverrides, func(path, _ string) bool { return gone(path) })
+	if len(st.LanguageOverrides) == before {
+		return nil
+	}
+	return s.writeState(st, doc)
 }
 
 // cleanState keeps the state in range, the same way whether it was read from a file

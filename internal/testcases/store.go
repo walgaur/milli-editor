@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,78 +59,14 @@ func DefaultDir() (string, error) {
 	return filepath.Join(base, "milli", "cases"), nil
 }
 
-// OldDir is where milli kept cases before they moved to DefaultDir: the cache folder,
-// which cleaners may empty at any time.
-func OldDir() (string, error) {
-	base, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "milli", "cases"), nil
-}
-
-// MoveOld moves the cases in old into dir (each file whose name isn't in dir yet; a file
-// already in dir wins), then removes old and, when empty, its parent milli folder. It
-// returns how many files were moved. Nothing to move is not an error.
-func MoveOld(old, dir string) (int, error) {
-	entries, err := os.ReadDir(old)
-	if errors.Is(err, os.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return 0, fmt.Errorf("create %s: %w", dir, err)
-	}
-	moved := 0
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
-			continue
-		}
-		from, to := filepath.Join(old, e.Name()), filepath.Join(dir, e.Name())
-		if _, err := os.Lstat(to); err == nil {
-			continue // already there: keep the newer location's copy
-		}
-		if err := moveFile(from, to); err != nil {
-			return moved, fmt.Errorf("move %s: %w", e.Name(), err)
-		}
-		moved++
-	}
-	if err := os.RemoveAll(old); err != nil {
-		return moved, err
-	}
-	_ = os.Remove(filepath.Dir(old)) // ~/.cache/milli, only if nothing else is in it
-	return moved, nil
-}
-
-// moveFile renames, or copies and deletes when the folders are on different filesystems.
-func moveFile(from, to string) error {
-	if err := os.Rename(from, to); err == nil {
-		return nil
-	}
-	if err := fsutil.CopyFile(from, to, 0o600); err != nil {
-		return err
-	}
-	return os.Remove(from)
-}
-
 // NewStore keeps cases under dir (created on first write).
 func NewStore(dir string) *Store { return &Store{dir: dir} }
 
-// OpenDefault opens the store in DefaultDir. Cases Milli 0.0.1 kept in the cache folder
-// are moved there first (once; nothing to do afterwards).
-func OpenDefault(log *slog.Logger) (*Store, error) {
+// OpenDefault opens the store in DefaultDir.
+func OpenDefault() (*Store, error) {
 	dir, err := DefaultDir()
 	if err != nil {
 		return nil, err
-	}
-	if old, err := OldDir(); err == nil {
-		if n, err := MoveOld(old, dir); err != nil {
-			log.Warn("couldn't move test cases from the old folder", "from", old, "err", err)
-		} else if n > 0 {
-			log.Info("moved test cases to the data folder", "count", n, "to", dir)
-		}
 	}
 	return NewStore(dir), nil
 }

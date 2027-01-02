@@ -134,17 +134,19 @@ func (s *Server) onlyMe(next http.Handler) http.Handler {
 
 // sameMachine reports whether a connection (remote and local are its ends) came from this
 // machine: from a loopback address, or from one of the machine's own addresses (another
-// user could otherwise skip onlyMe by connecting to 192.168.1.5 instead of 127.0.0.1).
+// user could otherwise skip onlyMe by connecting to 192.168.1.5 instead of 127.0.0.1). A
+// link-local IPv6 address comes with its network card's name (fe80::1%eth0), which the
+// machine's list doesn't have: it's compared without.
 func sameMachine(remote, local string, own func() []netip.Addr) bool {
 	r, err := netip.ParseAddrPort(remote)
 	if err != nil {
 		return false
 	}
-	ip := r.Addr().Unmap()
+	ip := r.Addr().Unmap().WithZone("")
 	if ip.IsLoopback() {
 		return true
 	}
-	if l, err := netip.ParseAddrPort(local); err == nil && l.Addr().Unmap() == ip {
+	if l, err := netip.ParseAddrPort(local); err == nil && l.Addr().Unmap().WithZone("") == ip {
 		return true
 	}
 	return slices.Contains(own(), ip)
@@ -206,7 +208,9 @@ func (s *Server) connPeer(r *http.Request) (local bool, uid int, err error) {
 
 // checkOrigin rejects cross-origin requests: a present Origin must be the page's own
 // address, i.e. the request's Host, or the public URL (a proxy may rewrite the Host), and
-// https:// for a change or a terminal when the request came over HTTPS.
+// https:// for a change or a terminal when the request came over HTTPS. Browsers send no
+// Origin to load an image, say, but do tell it comes from elsewhere (Sec-Fetch-Site): a page
+// on another port of localhost is the same site, so its requests have the session's cookie.
 func (s *Server) checkOrigin(next http.Handler) http.Handler {
 	public := ""
 	if u := s.cfg.PublicURL; u != nil {
@@ -226,6 +230,10 @@ func (s *Server) checkOrigin(next http.Handler) http.Handler {
 				writeError(w, http.StatusForbidden, api.CodeForbidden, "cross-origin request rejected")
 				return
 			}
+		} else if from := r.Header.Get("Sec-Fetch-Site"); from != "" && from != "same-origin" && from != "none" &&
+			strings.HasPrefix(r.URL.Path, "/api/") {
+			writeError(w, http.StatusForbidden, api.CodeForbidden, "cross-origin request rejected")
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

@@ -39,6 +39,7 @@ func TestServesFolder(t *testing.T) {
 	write("index.html", "<p>one</p>")
 	write("assets/app-1234.js", "js")
 	write("logo.svg", "<svg/>")
+	write("excalidraw/fonts/Virgil/Virgil-Regular.woff2", "font")
 	h, err := New(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +60,11 @@ func TestServesFolder(t *testing.T) {
 		t.Fatalf("after a rebuild: %d %q", rec.Code, rec.Body)
 	}
 
-	// Hashed assets are cached for good; other files are served as they are.
+	// Hashed assets are cached for good, the board's fonts for a while (an upgrade may change
+	// one under the same name); other files are served as they are.
+	if rec := get(t, h, "GET", "/excalidraw/fonts/Virgil/Virgil-Regular.woff2", nil); rec.Code != 200 || rec.Header().Get("Cache-Control") != "public, max-age=604800" {
+		t.Fatalf("font: %d %q", rec.Code, rec.Header().Get("Cache-Control"))
+	}
 	if rec := get(t, h, "GET", "/assets/app-1234.js", nil); rec.Code != 200 || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
 		t.Fatalf("asset: %d %q", rec.Code, rec.Header().Get("Cache-Control"))
 	}

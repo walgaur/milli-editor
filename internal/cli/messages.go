@@ -23,14 +23,15 @@ func guideURL(version, section string) string {
 	return "https://github.com/walgaur/milli-editor/blob/" + ref + "/docs/guide.md#" + section
 }
 
-// printStartup prints the link(s) to open, and what to know when Milli can be reached from
+// printStartup prints the version and the link(s) to open, and what to know when Milli can be reached from
 // other machines: a warning without a password, and that plain HTTP can be read on the
 // network.
 func printStartup(at instance.Address, hasPassword bool, version string) {
 	links := at.Links()
-	fmt.Printf("milli running at %s\n", links[0])
+	start := "milli " + version + " running at"
+	fmt.Printf("%s %s\n", start, links[0])
 	for _, l := range links[1:] {
-		fmt.Printf("             or %s\n", l)
+		fmt.Printf("%*s %s\n", len(start), "or", l)
 	}
 	if address.IsLocal(at.Host) {
 		if !hasPassword && at.Public != nil {

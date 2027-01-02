@@ -27,25 +27,18 @@ import (
 	"milli/internal/auth"
 	"milli/internal/git"
 	"milli/internal/runner"
+	"milli/internal/settings"
 	"milli/internal/terminal"
+	"milli/internal/workspace"
 )
 
-// Services the handlers depend on. Handlers only decode, call these, and encode.
+// Services the handlers depend on that tests replace. Handlers only decode, call these and
+// the ones in Config, and encode.
 type (
 	// LanguageService lists languages with toolchain availability.
 	LanguageService interface {
 		List(ctx context.Context) []api.Language
 		Refresh()
-	}
-	// SettingsService reads and writes settings and UI state.
-	SettingsService interface {
-		Settings() (api.Settings, error)
-		SaveSettings(api.Settings) (api.Settings, error)
-		State() (api.State, error)
-		PatchState(api.StatePatch) error
-		// Stdin and SetStdin keep each open file's STDIN text, per folder.
-		Stdin(folder string) map[string]string
-		SetStdin(api.SaveStdin) error
 	}
 	// RunService executes code.
 	RunService interface {
@@ -72,34 +65,6 @@ type (
 	FontService interface {
 		List(refresh bool) []api.Font
 	}
-	// WorkspaceService manages the open folder and its files.
-	WorkspaceService interface {
-		Info() api.Workspace
-		Root() string
-		Open(path string) error
-		UseTemporary() error
-		MoveTemporary(path string, overwrite bool) error
-		Reveal(rel string) error
-		Browse(path string) (api.BrowseResult, error)
-		MakeFolder(parent, name string) (string, error)
-		Tree(rel string) (api.TreeResult, error)
-		ListFiles() (api.FileList, error)
-		Read(rel string) (api.FileContent, error)
-		Save(req api.SaveFileRequest) (api.FileVersion, error)
-		CreateFile(rel string) (api.FileVersion, error)
-		CreateDir(rel string) error
-		Rename(from, to string) error
-		Duplicate(rel string) (string, error)
-		Delete(rel string) error
-		TestCases(rel string) (api.TestCases, error)
-		SaveTestCases(in api.TestCases) (string, error)
-		DeleteTestCases(rel string) error
-		OrphanTestCases() api.OrphanCases
-		AttachTestCases(in api.AttachTestCases) error
-		Board() (api.Board, error)
-		SaveBoard(in api.SaveBoard) (api.BoardVersion, error)
-		Events() (<-chan api.FSEvent, func())
-	}
 )
 
 // Config configures the server.
@@ -116,9 +81,9 @@ type Config struct {
 	// its two ends), for onlyMe; nil reads /proc (address.PeerUID).
 	PeerUID   func(remote, local string) (int, error)
 	Languages LanguageService
-	Settings  SettingsService
+	Settings  *settings.Store // settings, and what Milli remembers
 	Runner    RunService
-	Workspace WorkspaceService
+	Workspace *workspace.Service // the open folder and its files
 	Fonts     FontService
 	// Terminals runs the built-in terminal (nil: no terminals).
 	Terminals *terminal.Manager

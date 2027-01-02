@@ -142,7 +142,7 @@ func outputHas(s string) func(string, []map[string]any) bool {
 }
 
 func TestTypeAndSeeOutput(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	p := connect(t, s, "page-1", true)
 	p.send("echo hello $((6*7))\r")
@@ -163,7 +163,7 @@ func TestTypeAndSeeOutput(t *testing.T) {
 
 // What runs and where: "sleep" while it runs, the folder after cd.
 func TestInfo(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	p := connect(t, s, "page-1", true)
 	dir := t.TempDir()
@@ -189,7 +189,7 @@ func TestInfo(t *testing.T) {
 
 // A page that comes back (a reload) sees what was there; the old connection is closed.
 func TestReattachReplays(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	p1 := connect(t, s, "page-1", true)
 	p1.send("echo before-reload\r")
@@ -213,7 +213,7 @@ func TestReattachReplays(t *testing.T) {
 
 // A page that doesn't keep up (no acks) pauses the program instead of being flooded.
 func TestFlowControl(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	p := connect(t, s, "page-1", false)
 	p.send("yes\r")
@@ -236,7 +236,7 @@ func TestFlowControl(t *testing.T) {
 // A large paste into a program that doesn't read its input (yes) waits; the program's output
 // goes on, as the page still says what it has shown.
 func TestPasteIntoABusyProgram(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	p := connect(t, s, "page-1", true)
 	p.send("yes\r")
@@ -250,7 +250,7 @@ func TestPasteIntoABusyProgram(t *testing.T) {
 
 // A large paste into a program that reads it arrives whole, in order.
 func TestLargePasteArrives(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	p := connect(t, s, "page-1", true)
 	file := filepath.Join(t.TempDir(), "pasted")
@@ -274,7 +274,7 @@ func TestLargePasteArrives(t *testing.T) {
 }
 
 func TestExitAndClose(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	p := connect(t, s, "page-1", true)
 	p.send("exit 3\r")
@@ -310,7 +310,7 @@ func TestExitAndClose(t *testing.T) {
 }
 
 func TestLimitAndShutdown(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	for range MaxTerminals {
 		startShell(t, m)
 	}
@@ -350,7 +350,7 @@ func TestHistoryKeepsTheEnd(t *testing.T) {
 // A shell that ends as soon as it starts (a wrong shell setting) is an error that says what
 // the shell said, and isn't listed as a terminal.
 func TestShellThatEndsAtOnce(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	sh, err := exec.LookPath("true")
 	if err != nil {
 		testenv.Need(t, "true", "no true")
@@ -391,7 +391,7 @@ func TestFirstLine(t *testing.T) {
 
 // Shutdown ends jobs that ignore the hang-up too (nohup), not just the shell.
 func TestShutdownKillsNohupJobs(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	p := connect(t, s, "c1", true)
@@ -419,7 +419,7 @@ func TestShutdownKillsNohupJobs(t *testing.T) {
 
 // Several shells that ignore the hang-up are waited for once, together.
 func TestShutdownWaitsOnce(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	for i := range 2 {
 		p := connect(t, startShell(t, m), "c"+strconv.Itoa(i), true)
 		p.send("trap '' HUP; echo rea''dy; while :; do sleep 0.1; done\r")
@@ -453,7 +453,7 @@ func TestShellDirEnv(t *testing.T) {
 
 // A terminal is busy while a program runs in its foreground, not while its shell waits.
 func TestBusy(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	p := connect(t, s, "page-1", true)
 	busy := func(want int) {
@@ -492,7 +492,7 @@ func TestEnv(t *testing.T) {
 // A page that attaches after the output that set the modes left the replay (a reload while
 // htop runs) still gets them, and its size makes the full-screen program draw itself again.
 func TestReattachRestoresModes(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	p := connect(t, s, "page-1", true)
 	p.send("sh -c 'trap \"echo REDRAWN\" WINCH; printf \"\\033[?1049h\\033[?1000h\"; yes | head -c 2500000; echo FLOODED; while :; do sleep 0.05; done'\r")
@@ -520,7 +520,7 @@ func TestReattachRestoresModes(t *testing.T) {
 // answer the questions in it once more (cursor position, colours), which the shell would
 // take for typing. The first page must answer: a shell may ask as it starts.
 func TestReattachSaysAgain(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	again := func(p *page) (said bool) {
 		p.waitFor("the first info and the replay", func(out string, ctrl []map[string]any) bool {
@@ -544,7 +544,7 @@ func TestReattachSaysAgain(t *testing.T) {
 // Output that ends inside an escape sequence: the rest of the sequence comes right after
 // its start, not after the modes.
 func TestReattachInsideASequence(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	s.mu.Lock()
 	for _, b := range []string{"abc\x1b[1mdef", "\x1b[38;2;10"} {
@@ -561,7 +561,7 @@ func TestReattachInsideASequence(t *testing.T) {
 
 // A new size that comes while a full-screen program is made to draw itself again stays.
 func TestRedrawKeepsTheLatestSize(t *testing.T) {
-	m := NewManager()
+	m := NewManager(nil)
 	s := startShell(t, m)
 	go s.redraw()
 	time.Sleep(redrawDelay / 3)
@@ -572,4 +572,21 @@ func TestRedrawKeepsTheLatestSize(t *testing.T) {
 	if rows, cols, err := pty.Getsize(s.pty); err != nil || rows != 48 || cols != 160 {
 		t.Errorf("size = %d rows, %d columns, %v; want 48, 160", rows, cols, err)
 	}
+}
+
+// A page that shows nothing of the output for silentFor (its computer sleeps) is
+// disconnected, and the program goes on. Not as "taken": the page connects again.
+func TestSilentPageDoesntHoldTheProgram(t *testing.T) {
+	old := silentFor
+	t.Cleanup(func() { silentFor = old }) // last: once the shell has ended
+	silentFor = 300 * time.Millisecond
+	m := NewManager(nil)
+	s := startShell(t, m)
+	p := connect(t, s, "page-1", false)
+	p.send("seq 1 1000000; echo all-\"done\"\r")
+	<-p.done
+	if p.code != websocket.StatusTryAgainLater {
+		t.Fatalf("closed with %v", p.code)
+	}
+	connect(t, s, "page-1", true).waitFor("the end of the output", outputHas("all-done"))
 }

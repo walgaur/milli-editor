@@ -149,65 +149,6 @@ func TestDefaultDirFollowsXDG(t *testing.T) {
 	}
 }
 
-func TestMoveOld(t *testing.T) {
-	root := t.TempDir()
-	cacheMilli := filepath.Join(root, "cache", "milli")
-	old := filepath.Join(cacheMilli, "cases")
-	dir := filepath.Join(root, "data", "milli", "cases")
-
-	// Cases saved by an older milli, read back through the new store after the move.
-	oldStore := NewStore(old)
-	if err := put(oldStore, "/p/a.cpp", []api.TestCase{tc("1", "in-a", "out-a")}); err != nil {
-		t.Fatal(err)
-	}
-	if err := put(oldStore, "/p/b.py", []api.TestCase{tc("1", "old-b", "")}); err != nil {
-		t.Fatal(err)
-	}
-	// b.py already has cases in the new place: those win.
-	newStore := NewStore(dir)
-	if err := put(newStore, "/p/b.py", []api.TestCase{tc("1", "new-b", "")}); err != nil {
-		t.Fatal(err)
-	}
-
-	n, err := MoveOld(old, dir)
-	if err != nil || n != 1 {
-		t.Fatalf("MoveOld = %d, %v; want 1, nil", n, err)
-	}
-	if got := get(t, newStore, "/p/a.cpp"); len(got) != 1 || got[0].Input != "in-a" {
-		t.Errorf("a.cpp after the move: %v", got)
-	}
-	if got := get(t, newStore, "/p/b.py"); len(got) != 1 || got[0].Input != "new-b" {
-		t.Errorf("b.py should keep the new copy: %v", got)
-	}
-	if _, err := os.Stat(cacheMilli); !os.IsNotExist(err) {
-		t.Errorf("the empty old milli cache folder should be gone: %v", err)
-	}
-
-	// Nothing left to move: a no-op.
-	if n, err := MoveOld(old, dir); n != 0 || err != nil {
-		t.Errorf("second MoveOld = %d, %v; want 0, nil", n, err)
-	}
-}
-
-func TestMoveOldKeepsOtherCacheFiles(t *testing.T) {
-	root := t.TempDir()
-	cacheMilli := filepath.Join(root, "cache", "milli")
-	old := filepath.Join(cacheMilli, "cases")
-	if err := put(NewStore(old), "/p/a.cpp", []api.TestCase{tc("1", "x", "")}); err != nil {
-		t.Fatal(err)
-	}
-	other := filepath.Join(cacheMilli, "something-else")
-	if err := os.WriteFile(other, []byte("keep"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := MoveOld(old, filepath.Join(root, "data")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(other); err != nil {
-		t.Errorf("an unrelated file in the old milli folder was removed: %v", err)
-	}
-}
-
 // Moving a folder re-keys the cases saved under it, including ones written before this
 // store was opened (an earlier session).
 func TestMoveFindsEarlierEntries(t *testing.T) {

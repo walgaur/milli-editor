@@ -458,7 +458,7 @@ func TestOnlyTheUserFromThisMachine(t *testing.T) {
 
 func TestSameMachine(t *testing.T) {
 	own := func() []netip.Addr {
-		return []netip.Addr{netip.MustParseAddr("10.1.2.3"), netip.MustParseAddr("2001:db8::3")}
+		return []netip.Addr{netip.MustParseAddr("10.1.2.3"), netip.MustParseAddr("2001:db8::3"), netip.MustParseAddr("fe80::1")}
 	}
 	for _, c := range []struct {
 		remote, local string
@@ -470,6 +470,9 @@ func TestSameMachine(t *testing.T) {
 		{"192.0.2.10:5000", "192.0.2.10:7070", true}, // to its own address, from it
 		{"10.1.2.3:5000", "192.0.2.10:7070", true},   // from another of its addresses
 		{"[2001:db8::3]:5000", "[2001:db8::9]:7070", true},
+		{"[fe80::1%eth0]:5000", "[fe80::2%eth0]:7070", true}, // link-local: the list has no card's name
+		{"[fe80::9%eth0]:5000", "[fe80::9%eth1]:7070", true},
+		{"[fe80::9%eth0]:5000", "[fe80::2%eth0]:7070", false},
 		{"203.0.113.5:5000", "192.0.2.10:7070", false},
 		{"not an address", "", false},
 	} {

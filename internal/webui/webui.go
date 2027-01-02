@@ -80,9 +80,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // serveFile serves one of the page's files, plain or gzipped (name.gz); false when there's
 // neither.
 func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, name string) bool {
-	cache := func() { // content-hashed by Vite: never changes
-		if strings.HasPrefix(name, "assets/") {
+	cache := func() {
+		switch {
+		case strings.HasPrefix(name, "assets/"): // content-hashed by Vite: never changes
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		case strings.HasPrefix(name, "excalidraw/fonts/"): // the board's; some have plain names
+			w.Header().Set("Cache-Control", "public, max-age=604800")
 		}
 	}
 	if info, err := fs.Stat(h.fsys, name); err == nil && !info.IsDir() {

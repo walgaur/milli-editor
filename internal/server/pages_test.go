@@ -356,6 +356,21 @@ func TestPageQueueBudget(t *testing.T) {
 	if len(events) >= 7 || !strings.Contains(string(events[len(events)-1].data), `"result"`) {
 		t.Fatalf("%d events, last %.60s", len(events), events[len(events)-1].data)
 	}
+	// The result says that some is missing, and the next run's nothing of the kind.
+	ok := api.RunEvent{Type: api.RunEventResult, Result: &api.RunResult{Status: api.StatusSuccess}}
+	for range 6 {
+		hub.publish("p", "run", api.PageRunEvent{Run: "r2", RunEvent: api.RunEvent{Type: api.RunEventOutput, Data: big}})
+	}
+	hub.publish("p", "run", api.PageRunEvent{Run: "r2", RunEvent: ok})
+	hub.publish("p", "run", api.PageRunEvent{Run: "r3", RunEvent: ok})
+	events = hub.drain(p)
+	missing, whole := string(events[len(events)-2].data), string(events[len(events)-1].data)
+	if !strings.Contains(missing, `"output_limit_exceeded"`) || !strings.Contains(missing, "Part of the output is missing") {
+		t.Fatalf("a run with output dropped: %s", missing)
+	}
+	if !strings.Contains(whole, `"success"`) || strings.Contains(whole, "missing") || ok.Result.Status != api.StatusSuccess {
+		t.Fatalf("the run after it: %s", whole)
+	}
 	hub.publish("nobody", "taken", struct{}{})
 	hub.mu.Lock()
 	_, known := hub.pages["nobody"]

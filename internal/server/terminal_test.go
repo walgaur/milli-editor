@@ -26,7 +26,7 @@ func TestTerminals(t *testing.T) {
 	t.Setenv("SHELL", sh)
 	base, _ := newTestServer(t)
 	cfg := base.cfg
-	cfg.Terminals = terminal.NewManager()
+	cfg.Terminals = terminal.NewManager(nil)
 	t.Cleanup(cfg.Terminals.Shutdown)
 	s := New(cfg)
 	srv := httptest.NewServer(s.handler)
@@ -142,7 +142,7 @@ func TestTerminalsOverRemoteAccess(t *testing.T) {
 	}
 	t.Setenv("SHELL", "/bin/sh")
 	exposed := newServerWith(t, "")
-	exposed.cfg.Terminals = terminal.NewManager()
+	exposed.cfg.Terminals = terminal.NewManager(nil)
 	t.Cleanup(exposed.cfg.Terminals.Shutdown)
 	exposed = New(exposed.cfg)
 	newTerminal := func(r req) *httptest.ResponseRecorder {
@@ -180,7 +180,7 @@ func TestSavingSettingsKeepsTerminals(t *testing.T) {
 	}
 	t.Setenv("SHELL", "/bin/sh")
 	s := newServerWith(t, "")
-	s.cfg.Terminals = terminal.NewManager()
+	s.cfg.Terminals = terminal.NewManager(nil)
 	t.Cleanup(s.cfg.Terminals.Shutdown)
 	s = New(s.cfg)
 	if rec := do(t, s, req{method: "POST", path: "/api/v1/terminals", body: `{}`}); rec.Code != 200 {
@@ -230,7 +230,7 @@ func TestTerminalsThroughABareProxy(t *testing.T) {
 	s := newPasswordServer(t)
 	cfg := s.cfg
 	cfg.PublicURL, _ = address.ParsePublicURL("https://milli.example.com")
-	cfg.Terminals = terminal.NewManager()
+	cfg.Terminals = terminal.NewManager(nil)
 	t.Cleanup(cfg.Terminals.Shutdown)
 	s = New(cfg)
 	id := signIn(t, s, "203.0.113.5")
