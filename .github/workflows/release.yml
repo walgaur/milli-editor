@@ -9,7 +9,7 @@
 #
 # Actions are pinned to a commit (a tag can be moved), the tools to a version; Dependabot
 # proposes updates (.github/dependabot.yml).
-name: release
+name: Release
 
 on:
   push:
@@ -22,18 +22,22 @@ permissions:
 
 jobs:
   release:
+    name: Build the draft release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the release notes need the history and the previous tag
           persist-credentials: false # the packages' build code runs here: no token in .git
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -48,13 +52,13 @@ jobs:
           MILLI_TEST_REQUIRE: all,-cgroups # a missing tool fails, as in CI
 
       # As in CI. A hole found since then stops the release: update Go or the module first.
-      - name: Vulnerabilities
+      - name: Check for known vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
       # A stable tag can sit on the same commit as its pre-releases (v0.0.6 and v0.0.6-rc.3):
       # GoReleaser would pick the pre-release tag, so name the pushed tag. A stable release's
       # notes start from the previous stable release, not from its own pre-releases.
-      - name: Tags
+      - name: Pick the tags
         run: |
           echo "GORELEASER_CURRENT_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
           case "$GITHUB_REF_NAME" in
@@ -63,7 +67,8 @@ jobs:
                [ -z "$prev" ] || echo "GORELEASER_PREVIOUS_TAG=$prev" >> "$GITHUB_ENV" ;;
           esac
 
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+      - name: Build the packages and the draft
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
           version: v2.20.7
@@ -72,6 +77,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Provenance for every file in checksums.txt: built here, from this tag's commit.
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - name: Sign where the files came from
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: dist/checksums.txt

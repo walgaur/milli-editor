@@ -1,11 +1,11 @@
 # Fedora COPR: when a GitHub release is published (the draft release.yml made, after you click
 # Publish), COPR builds that release's tag from source (packaging/milli-editor.spec,
 # .copr/Makefile). Pre-releases, drafts, tag pushes and branch pushes never build there.
-# It can also be run by hand (Actions → copr → Run workflow) for a tag or a branch: to build
-# again after a failure, or before the next release.
+# It can also be run by hand (Actions → Fedora package → Run workflow) for a tag or a branch:
+# to build again after a failure, or before the next release.
 # Needs the COPR_CONFIG secret: the API config shown at https://copr.fedorainfracloud.org/api/
 # (it expires after a few months: get a new one there and replace the secret).
-name: copr
+name: Fedora package
 
 on:
   release:
@@ -21,6 +21,7 @@ permissions:
 
 jobs:
   copr:
+    name: Build in COPR
     if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
