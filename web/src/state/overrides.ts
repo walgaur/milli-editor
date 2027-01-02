@@ -4,7 +4,7 @@ import type { Workspace } from '../api/types';
 import { absPath, relPath, replacePrefix } from '../util/paths';
 import { absolutePath, showToast, store } from './appState';
 import { setDocumentLanguage } from './documents';
-import { onFileMoved } from './files';
+import { onFileDeleted, onFileMoved } from './files';
 import { detectLanguage, highlightLanguageId } from './languages';
 
 function persist(patch: Record<string, string>): void {
@@ -55,6 +55,23 @@ function moveLanguageOverrides(fromRel: string, toRel: string): void {
   persist(patch);
 }
 
+/** A deleted file's language choice (or those of a deleted folder's files) goes with it. */
+function forgetLanguageOverrides(rel: string): void {
+  const gone = absolutePath(rel);
+  const ws = store.get().workspace;
+  if (!gone || !ws) return;
+  const overrides = { ...store.get().overrides };
+  const patch: Record<string, string> = {};
+  for (const key of Object.keys(overrides)) {
+    if (key !== gone && !key.startsWith(gone + ws.sep)) continue;
+    delete overrides[key];
+    patch[key] = '';
+  }
+  if (Object.keys(patch).length === 0) return;
+  store.set({ overrides });
+  persist(patch);
+}
+
 /** Gives a duplicated file (or the files of a duplicated folder) the overrides of the original. */
 export function copyLanguageOverrides(fromRel: string, toRel: string): void {
   const from = absolutePath(fromRel);
@@ -93,3 +110,4 @@ export function moveRootOverrides(from: Workspace, to: Workspace): void {
 }
 
 onFileMoved(moveLanguageOverrides);
+onFileDeleted(forgetLanguageOverrides);

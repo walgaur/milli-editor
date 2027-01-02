@@ -6,6 +6,7 @@ vi.mock('../api/client', async (importOriginal) => ({
 }));
 
 const { runOf, store } = await import('./appState');
+const { fileDeleted } = await import('./files');
 const { setLanguageOverride } = await import('./overrides');
 
 describe('setLanguageOverride', () => {
@@ -19,5 +20,12 @@ describe('setLanguageOverride', () => {
     expect(store.get().runs['a.txt'].needsLanguage).toBe(false);
     expect(store.get().runs['b.txt']).toBe(b); // untouched: still asking
     expect(store.get().overrides['/w/a.txt']).toBe('python');
+  });
+
+  it('goes with the file, or the folder, when it is deleted', () => {
+    store.set({ overrides: { '/w/a.txt': 'c', '/w/lib/b.txt': 'c', '/w/lib/c.txt': 'c', '/w/library.txt': 'c' } });
+    fileDeleted('a.txt');
+    fileDeleted('lib');
+    expect(store.get().overrides).toEqual({ '/w/library.txt': 'c' });
   });
 });
