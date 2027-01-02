@@ -4,8 +4,8 @@
 import type { EditorEngineId, Settings, TerminalThemeId } from '../../api/types';
 import { colorThemeId } from '../../engines/themes';
 import { store } from '../../state/appState';
+import { changeFontSize } from '../../state/fontSize';
 import { installedFonts } from '../../state/fonts';
-import { changeFontSize } from '../../state/keybindings';
 import { updateSettings } from '../../state/settings';
 import { ACCENT_PRESETS, EDITOR_ENGINES, FONT_SIZE_MAX, FONT_SIZE_MIN, STATUS_ITEMS, TERMINAL_THEMES } from '../../state/settingsDefaults';
 import { h } from '../../util/dom';

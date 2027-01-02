@@ -1,8 +1,9 @@
 // The editor-engine abstraction. milli can render documents with Monaco, CodeMirror or Ace;
 // each lives in its own module and is only downloaded when selected in Settings (load.ts).
+
+import type { EditorActionId } from '../actions';
 import type { EditorSettings } from '../api/types';
 import type { CursorPosition } from '../state/cursor';
-import type { EditorActionId } from '../state/keybindings';
 import type { Indentation } from '../util/indentation';
 
 /** An open file inside an engine: its text and its undo history, whatever shows it. */

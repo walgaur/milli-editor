@@ -1,9 +1,8 @@
 // Settings → Keyboard shortcuts: one row per action. Click a shortcut, press the new keys.
 // Escape cancels, Backspace removes the shortcut, ↺ restores the default.
+import { actions, type ListedAction } from '../state/actionRegistry';
 import { store } from '../state/appState';
 import {
-  ACTIONS,
-  type ActionDef,
   actionForCombo,
   bindingFor,
   comboFromEvent,
@@ -24,9 +23,9 @@ export interface ShortcutsEditor {
 }
 
 /** Stores a binding as an override, or drops the override when it equals the default. */
-function setBinding(action: ActionDef, combo: string): void {
+function setBinding(action: ListedAction, combo: string): void {
   updateSettings((d) => {
-    if (normalizeCombo(combo) === normalizeCombo(action.defaultKey)) delete d.keybindings[action.id];
+    if (normalizeCombo(combo) === normalizeCombo(action.key ?? '')) delete d.keybindings[action.id];
     else d.keybindings[action.id] = combo;
   });
 }
@@ -36,7 +35,7 @@ export function shortcutsEditor(): ShortcutsEditor {
   const rows: HTMLElement[] = [];
   let group = '';
 
-  for (const action of ACTIONS) {
+  for (const action of actions()) {
     if (action.group !== group) {
       group = action.group;
       rows.push(h('div', { class: 'shortcut-group', text: group }));
@@ -61,13 +60,13 @@ export function shortcutsEditor(): ShortcutsEditor {
   return { element, sync: () => syncers.forEach((fn) => fn()), dispose: () => setCapturingShortcut(false) };
 }
 
-function shortcutRow(action: ActionDef, syncers: (() => void)[]): HTMLElement {
+function shortcutRow(action: ListedAction, syncers: (() => void)[]): HTMLElement {
   const keyButton = h('button', { class: 'shortcut-key', attrs: { 'aria-label': `Shortcut for ${action.label}` } });
   const reset = h('button', {
     class: 'icon-btn',
     title: 'Restore default',
     attrs: { 'aria-label': `Restore the default shortcut for ${action.label}` },
-    on: { click: () => setBinding(action, action.defaultKey) },
+    on: { click: () => setBinding(action, action.key ?? '') },
   });
   reset.append(icon('reset'));
   const error = h('div', { class: 'shortcut-error' });

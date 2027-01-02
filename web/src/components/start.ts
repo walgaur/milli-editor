@@ -1,14 +1,15 @@
 // The Start screen, shown when no file is open: pick a language and a ready-to-run file
 // opens (scratch-first). Name it later, or never.
+import type { ActionId } from '../actions';
 import type { Language } from '../api/types';
 import { store } from '../state/appState';
+import { compactShortcut } from '../state/keybindings';
 import { newScratch } from '../state/scratch';
-import { h, isMac } from '../util/dom';
+import { h } from '../util/dom';
 import { icon, languageMark } from '../util/icons';
 
 export function renderStart(el: HTMLElement): void {
   const ws = store.get().workspace;
-  const mod = isMac() ? '⌘' : 'Ctrl';
   const cards = store.get().languages.map((lang) => languageCard(lang));
   const langs = h('div', { class: 'start-langs' }, cards);
   // Rows of up to five, as even as they go: six languages are 3 + 3, not 5 + 1.
@@ -27,7 +28,7 @@ export function renderStart(el: HTMLElement): void {
             h('button', { class: 'link-btn', text: 'Save to a folder…', on: { click: () => store.set({ modal: 'saveTemporary' }) } }),
           ])
         : null,
-      h('div', { class: 'start-hints' }, [hint(`${mod} P`, 'open a file'), hint(`${mod} ↵`, 'run'), hint(`${mod} \``, 'terminal')]),
+      h('div', { class: 'start-hints' }, [hint('quickOpen', 'open a file'), hint('run', 'run'), hint('toggleTerminal', 'terminal')]),
     ]),
   );
 }
@@ -47,6 +48,8 @@ function languageCard(lang: Language): HTMLElement {
   );
 }
 
-function hint(keys: string, what: string): HTMLElement {
-  return h('span', { class: 'start-hint' }, [h('kbd', { text: keys }), what]);
+/** A shortcut as it's set; nothing without one. */
+function hint(id: ActionId, what: string): HTMLElement | null {
+  const keys = compactShortcut(id);
+  return keys === '' ? null : h('span', { class: 'start-hint' }, [h('kbd', { text: keys }), what]);
 }

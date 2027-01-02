@@ -9,7 +9,7 @@ import { type CodeFile, fileById, store } from '../state/appState';
 import { keepMine, overwriteDisk, reloadFromDisk, saveFile } from '../state/codeFiles';
 import type { CursorPosition } from '../state/cursor';
 import { getContent, getPlace, onDocumentEdit } from '../state/documents';
-import { changeFontSize } from '../state/keybindings';
+import { changeFontSize } from '../state/fontSize';
 import { clearChildren, h } from '../util/dom';
 import { icon } from '../util/icons';
 import { basename } from '../util/paths';
@@ -105,12 +105,13 @@ export function createCodePane(onCursorActivity: () => void): CodePane {
   }
 
   ends.push(
-    // The Start screen lists the languages, which arrive after the page.
+    // The Start screen lists the languages, which arrive after the page, and a few shortcuts.
     store.select(
-      (s) => s.languages,
+      (s) => [s.languages, s.settings.keybindings] as const,
       () => {
         if (!file() && !placeholder.hidden) renderPlaceholder(placeholder, undefined, status);
       },
+      (a, b) => a.every((v, i) => v === b[i]),
     ),
     // The file's name or its readiness changed; and the placeholder is refreshed (startup
     // question, temporary-files note) when the workspace changes.

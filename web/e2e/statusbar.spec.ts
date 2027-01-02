@@ -65,7 +65,7 @@ test('shortcut labels follow the bindings', async ({ api, launch }) => {
   });
   const page = await launch();
   await expect(topButton(page, 'Terminal')).toHaveAttribute('title', 'Terminal (Alt+T)');
-  await expect(runButton(page).locator('.run-key')).toHaveText('Ctrl+R');
+  await expect(runButton(page).locator('.run-key')).toHaveText('Ctrl R');
   await api.settings((s) => {
     s.keybindings = {};
   });

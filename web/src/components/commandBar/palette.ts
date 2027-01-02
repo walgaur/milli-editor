@@ -6,6 +6,7 @@
 // it at the settings only.
 import * as api from '../../api/client';
 import { showToast, store } from '../../state/appState';
+import { bindingFor, formatCombo } from '../../state/keybindings';
 import { effectiveLanguage } from '../../state/languages';
 import { cancelPreview } from '../../state/settings';
 import { h } from '../../util/dom';
@@ -189,6 +190,12 @@ function showPalette(only: 'all' | 'settings'): void {
     }
   }
 
+  /** Its shortcut, so it's learnt where it's looked for. */
+  function shortcutEl({ action }: Item): HTMLElement | null {
+    const combo = action ? formatCombo(bindingFor(action)) : '';
+    return combo ? h('kbd', { text: combo }) : null;
+  }
+
   function choose(item: Item): void {
     switch (item.kind) {
       case 'toggle': {
@@ -277,6 +284,7 @@ function showPalette(only: 'all' | 'settings'): void {
               h('span', { class: 'qs-label' }, highlighted(item.label, m.ranges)),
               h('span', { class: 'qs-tab', text: item.tab }),
               valueEl(item),
+              shortcutEl(item),
               item.kind === 'choice' ? icon('chevronRight', 11) : null,
             ],
             () => choose(item),

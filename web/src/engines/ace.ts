@@ -8,10 +8,10 @@ import 'ace-builds/src-noconflict/theme-chrome';
 import 'ace-builds/src-noconflict/ext-searchbox';
 // Go to Line opens Ace's prompt: bundled, since Ace can't load its modules by itself here.
 import 'ace-builds/src-noconflict/ext-prompt';
+import type { EditorActionId } from '../actions';
 import type { EditorSettings } from '../api/types';
 import { pageLanguage } from '../languages';
 import type { CursorPosition } from '../state/cursor';
-import type { EditorActionId } from '../state/keybindings';
 import type { Indentation } from '../util/indentation';
 import { type EditorPlace, type EditorSession, type EditorView, type EngineFactory, editorFontFamily, type ScrollMetrics } from './engine';
 import { resolvedColorTheme } from './themes';

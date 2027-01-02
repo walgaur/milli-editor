@@ -31,7 +31,7 @@ vi.mock('../api/client', async (importOriginal) => {
 
 const { store } = await import('./appState');
 const { cancelPreview, previewSettings, settingsSaved, updateSettings } = await import('./settings');
-const { changeFontSize } = await import('./keybindings');
+const { changeFontSize } = await import('./fontSize');
 
 /** Lets every save that reached the server finish, until none is left. */
 async function finishSaves(): Promise<void> {

@@ -72,7 +72,7 @@ Moving, copying and deleting lines also work in the panels' boxes (STDIN, a test
 
 **Go to file** (<kbd>Ctrl</kbd>+<kbd>P</kbd>): type part of a name (`bfs`; letters in order also match, so `bfsit` finds `bfs_iterative.cpp`). Put a folder first to search only inside it: `hello/test` looks for `test` under `hello/`. With nothing typed, recently opened files come first. `.git`, `node_modules`, `__pycache__`, virtual environments and the like are skipped; huge folders list the first 20,000 files.
 
-**Command bar** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): one search for files, actions and every setting.
+**Command bar** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): one search for files, actions and every setting. Each action shows its shortcut. One without (Files, Show Changes, Log out) can get one in Settings → Keyboard.
 
 **Quick settings** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>): a search box like VS Code's command palette. Type to find a setting (loose matching: "wwr" finds Word wrap). Enter toggles a switch, opens a choice (theme, colour theme, font, editor engine, tab size) or takes a number. Escape goes back a step, then closes. <kbd>Ctrl</kbd>+<kbd>,</kbd> opens the full Settings with its search box ready.
 

@@ -119,6 +119,14 @@
   white-space: nowrap;
 }
 
+.qs-row kbd {
+  flex: none;
+  margin-left: auto;
+  border: 0;
+  background: var(--hover);
+  font-size: var(--fs-xs);
+}
+
 .qs-value {
   flex: none;
   max-width: 45%;

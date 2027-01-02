@@ -3,26 +3,24 @@ import './theme/fonts.css';
 import './theme/theme.css';
 import './styles/index.css';
 
-import { toggleQuickSettings } from './components/commandBar/palette';
+import { ACTIONS } from './actions';
 import { installPrompts } from './components/confirmDialog';
 import { mountFilesDrawer } from './components/filesDrawer';
 import { mountOpenFolderDialog } from './components/openFolderDialog';
 import { showOpenElsewhere } from './components/pageScreens';
-import { initQuickOpen, toggleQuickOpen } from './components/quickOpen';
+import { initQuickOpen } from './components/quickOpen';
 import { mountRunAnnouncer } from './components/runAnnouncer';
-import { mountSettingsModal, openSettings } from './components/settings';
+import { mountSettingsModal } from './components/settings';
 import { showSignIn } from './components/signIn';
 import { mountStatusbar } from './components/statusbar';
 import { mountToast } from './components/toast';
 import { mountTopbar } from './components/topbar';
 import { mountDock } from './dock/view';
-import { activeRun, store } from './state/appState';
-import { saveActive } from './state/codeFiles';
+import { registerActions } from './state/actionRegistry';
+import { store } from './state/appState';
 import { applyLocalDock } from './state/dock';
 import { installKeybindings, isShortcutLabel } from './state/keybindings';
-import { focusedPanel } from './state/panels';
 import { initReopen } from './state/reopen';
-import { runActive } from './state/run';
 import { startSession } from './state/session';
 import { applyLocalSettings } from './state/settings';
 import { applyAppearance } from './theme/appearance';
@@ -55,23 +53,6 @@ function buildShell(root: HTMLElement): void {
   );
 }
 
-/** One dispatcher for every configurable shortcut (Settings → Keyboard shortcuts). */
-function bindGlobalShortcuts(): void {
-  installKeybindings({
-    save: saveActive,
-    quickOpen: toggleQuickOpen,
-    commandBar: () => toggleQuickSettings(),
-    quickSettings: () => toggleQuickSettings('settings'),
-    openSettings: () => openSettings(),
-    run: () => {
-      if (!activeRun().running) void runActive({ only: focusedPanel() });
-    },
-    compileRun: () => {
-      if (!activeRun().running) void runActive({ rebuild: true, only: focusedPanel() });
-    },
-  });
-}
-
 /** Browser tab title: the active file and where it is saved. */
 function applyTitle(): void {
   store.select(
@@ -89,6 +70,7 @@ function applyTitle(): void {
 
 const root = document.getElementById('app');
 if (!root) throw new Error('#app element missing');
+registerActions(ACTIONS);
 // The browser's copy of the settings and the layout first, so the page doesn't flash the defaults.
 applyLocalSettings();
 applyLocalDock();
@@ -99,7 +81,7 @@ void startSession({
     installPrompts();
     applyTitle();
     buildShell(root);
-    bindGlobalShortcuts();
+    installKeybindings();
     initQuickOpen();
     initReopen();
   },

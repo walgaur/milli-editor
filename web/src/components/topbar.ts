@@ -1,17 +1,15 @@
 // The top row: on the left the logo, the Files toggle and the folder; in the middle the
 // island (the file, the version it runs with, Run); on the right the timer, the terminal,
 // the board, Layout, Settings and Log out. The island is the one place to look for "what runs, and how".
+import type { ActionId } from '../actions';
 import type { Language } from '../api/types';
 import { type Dock, seenTabs, seesTerminal } from '../dock/moves';
+import { actionOf, nameNow, runAction } from '../state/actionRegistry';
 import { type AppState, activeFile, activeRun, store } from '../state/appState';
-import { togglePanel } from '../state/dock';
-import { bindingFor, formatCombo, withShortcut } from '../state/keybindings';
+import { compactShortcut, withShortcut } from '../state/keybindings';
 import { detectLanguage, effectiveLanguage, isPinned, overrideFor, pickVersion, refreshLanguages } from '../state/languages';
-import { toggleExplorer } from '../state/layout';
 import { setLanguageOverride } from '../state/overrides';
-import { toggleBar } from '../state/presets';
-import { runActive, toggleRun } from '../state/run';
-import { showOrHideTerminals } from '../state/terminal';
+import { toggleRun } from '../state/run';
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, type IconName, icon } from '../util/icons';
 import { logo } from '../util/logo';
@@ -20,10 +18,11 @@ import { basename } from '../util/paths';
 import { hiddenBar } from './hiddenBar';
 import { layoutMenu } from './layouts';
 import { closeMenu, type MenuEntry, menuOpenFor, showMenu, togglePicker } from './menu';
-import { openSettings } from './settings';
-import { logOut } from './signIn';
 import { timerChip } from './timer';
 import { workspaceSwitcher } from './workspaceHeader';
+
+/** An action in a menu. */
+const actionEntry = (id: ActionId, label: string): MenuEntry => ({ label: withShortcut(label, id), run: () => runAction(id) });
 
 /** Stop takes Run's place only when a program has run this long: a fast one doesn't make it flicker. */
 const STOP_AFTER_MS = 140;
@@ -39,9 +38,18 @@ export function mountTopbar(parent: HTMLElement): void {
     b.append(icon(name));
     return b;
   };
+  /** A button for an action; its hint has the shortcut as it's set (Settings → Keyboard). */
+  const actionBtn = (name: IconName, label: string, id: ActionId): HTMLButtonElement => {
+    const b = iconBtn(name, label, () => runAction(id));
+    store.select(
+      (s) => s.settings.keybindings,
+      () => (b.title = withShortcut(label, id)),
+    );
+    return b;
+  };
 
   // --- Left ---
-  const filesBtn = iconBtn('explorer', 'Files', toggleExplorer);
+  const filesBtn = actionBtn('explorer', 'Files', 'toggleFiles');
   const left = h('div', { class: 'top-left' }, [logo('bar'), filesBtn, h('span', { class: 'top-sep' }), workspaceSwitcher()]);
 
   // --- The island ---
@@ -80,35 +88,30 @@ export function mountTopbar(parent: HTMLElement): void {
   const island = h('div', { class: 'island' }, [fileBtn, versionBtn, h('div', { class: 'run-split' }, [runBtn, runMore])]);
 
   // --- Right ---
-  const termBtn = iconBtn('terminal', 'Terminal', showOrHideTerminals);
-  const boardBtn = iconBtn('board', 'Board', () => togglePanel(':board'));
+  const termBtn = actionBtn('terminal', 'Terminal', 'toggleTerminal');
+  const boardBtn = actionBtn('board', 'Board', 'toggleBoard');
   const layoutBtn = iconBtn('layout', 'Layout', () => openLayouts());
   const openLayouts = layoutMenu(layoutBtn);
   // As Ctrl+, does: it checks for compilers installed since.
-  const settingsBtn = iconBtn('settings', 'Settings', () => openSettings());
+  const settingsBtn = actionBtn('settings', 'Settings', 'openSettings');
   const timer = timerChip(() => parent.classList.contains('bar-hidden'));
   const right = h('div', { class: 'top-right' }, [timer.el, termBtn, boardBtn, layoutBtn, settingsBtn]);
   // One click to log out (on a computer that isn’t yours, say).
-  right.append(iconBtn('logout', 'Log out', () => void logOut()));
-  // Shortcuts as set (Settings → Keyboard), ⌘ on a Mac.
-  const labelShortcuts = (): void => {
-    // The Run button shows its key compactly: "Ctrl ↵", "⌘ ↵".
-    runKey.textContent = formatCombo(bindingFor('run'))
-      .replace(/\+?Enter$/, ' ↵')
-      .trim();
-    runKey.hidden = runKey.textContent === '';
-    termBtn.title = withShortcut('Terminal', 'toggleTerminal');
-    boardBtn.title = withShortcut('Board', 'toggleBoard');
-  };
-  store.select((s) => s.settings.keybindings, labelShortcuts);
+  right.append(actionBtn('logout', 'Log out', 'logOut'));
+  store.select(
+    (s) => s.settings.keybindings,
+    () => {
+      runKey.textContent = compactShortcut('run');
+      runKey.hidden = runKey.textContent === '';
+    },
+  );
 
   const bar = h('header', { class: 'topbar' }, [left, island, right]);
   parent.append(bar);
   const bringOut = hiddenBar(parent, bar, timer.settle);
   bar.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    const label = store.get().barHidden ? 'Show the top bar' : 'Hide the top bar';
-    showMenu([{ label: withShortcut(label, 'toggleBar'), run: toggleBar }], e.clientX, e.clientY);
+    showMenu([actionEntry('toggleBar', nameNow(actionOf('toggleBar')))], e.clientX, e.clientY);
   });
 
   // Pressed while what it shows can be seen.
@@ -245,12 +248,7 @@ export function mountTopbar(parent: HTMLElement): void {
       return;
     }
     const r = runMore.getBoundingClientRect();
-    showMenu(
-      [{ label: withShortcut('Compile and run', 'compileRun'), run: () => void runActive({ rebuild: true }) }],
-      r.left,
-      r.bottom + 6,
-      runMore,
-    );
+    showMenu([actionEntry('compileRun', 'Compile and run')], r.left, r.bottom + 6, runMore);
   }
 
   function openVersions(): void {

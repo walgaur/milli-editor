@@ -57,10 +57,10 @@ import {
   keymap,
   lineNumbers,
 } from '@codemirror/view';
+import type { EditorActionId } from '../actions';
 import type { EditorSettings } from '../api/types';
 import { pageLanguage } from '../languages';
 import type { CursorPosition } from '../state/cursor';
-import type { EditorActionId } from '../state/keybindings';
 import type { Indentation } from '../util/indentation';
 import { type EditorPlace, type EditorSession, type EditorView, type EngineFactory, editorFontFamily, type ScrollMetrics } from './engine';
 import { CODEMIRROR_EXPORTS, colorThemeId, DEFAULT_COLOR_THEME } from './themes';

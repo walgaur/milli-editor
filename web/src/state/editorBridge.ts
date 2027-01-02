@@ -1,7 +1,7 @@
 // The mounted editor, for the rest of the page: move its cursor, run one of
 // its actions, and tell whether an element is inside it. components/codeEditor.ts connects it
 // once; until then (and while an engine loads) these do nothing.
-import type { EditorActionId } from './keybindings';
+import type { EditorActionId } from '../actions';
 
 export interface EditorHandle {
   /** Whether an element is inside the editor (keys pressed in it are editor keys). */

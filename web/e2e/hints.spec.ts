@@ -79,7 +79,7 @@ test('a title that changes under the pointer changes its hint', async ({ launch 
   const button = topButton(page, 'Settings');
   const title = (text: string) => button.evaluate((el, t) => el.setAttribute('title', t), text);
   await button.hover();
-  await expect(hint(page)).toHaveText('Settings');
+  await expect(hint(page)).toHaveText('SettingsCtrl+,');
   await title('Two\nlines');
   await expect(hint(page)).toHaveText('Two\nlines');
   await expect(button).toHaveAttribute('title', '');

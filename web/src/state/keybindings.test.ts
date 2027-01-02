@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { actionForCombo, bindingFor, comboFromEvent, formatCombo, isBindableCombo, normalizeCombo } from './keybindings';
+import { ACTIONS } from '../actions';
+import { actions, registerActions } from './actionRegistry';
+import { actionForCombo, bindingFor, comboFromEvent, compactShortcut, formatCombo, isBindableCombo, normalizeCombo } from './keybindings';
+
+registerActions(ACTIONS);
 
 /** A key press as the browser reports it (not on a Mac: Ctrl is Mod). */
 const press = (code: string, key: string, mods: Partial<KeyboardEvent> = {}): KeyboardEvent =>
@@ -26,6 +30,9 @@ describe('keyboard shortcuts', () => {
     expect(formatCombo('Mod+Shift+k')).toBe('Ctrl+Shift+K');
     expect(formatCombo('Alt+ArrowUp')).toBe('Alt+↑');
     expect(formatCombo('')).toBe('');
+    expect(compactShortcut('run')).toBe('Ctrl ↵');
+    expect(compactShortcut('quickOpen')).toBe('Ctrl P');
+    expect(compactShortcut('logOut')).toBe(''); // it has none at first
   });
 
   it("doesn't let a shortcut swallow ordinary typing", () => {
@@ -42,5 +49,20 @@ describe('keyboard shortcuts', () => {
     expect(actionForCombo('Mod+Alt+S', moved)?.id).toBe('save');
     expect(actionForCombo('Mod+S', moved)).toBeUndefined();
     expect(actionForCombo('Mod+S', { save: '' })).toBeUndefined(); // unbound
+  });
+});
+
+describe('the list of actions', () => {
+  it('gives no two the same shortcut, and none that swallows typing', () => {
+    const keys = actions().flatMap((a) => (a.key ? [normalizeCombo(a.key)] : []));
+    expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
+    expect(keys.filter((k) => !isBindableCombo(k))).toEqual([]);
+  });
+
+  it('keeps each group together, as Settings shows them', () => {
+    const groups = actions()
+      .map((a) => a.group)
+      .filter((g, i, all) => g !== all[i - 1]);
+    expect(groups).toEqual([...new Set(groups)]);
   });
 });

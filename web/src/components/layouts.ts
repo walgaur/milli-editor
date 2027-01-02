@@ -6,21 +6,11 @@ import { type Place, shownAt, terminalsOf } from '../dock/moves';
 import { PANELS, type PanelId } from '../dock/panels';
 import type { Preset } from '../dock/presets';
 import type { SavedNode } from '../dock/saved';
+import { actionOf, nameNow, runAction } from '../state/actionRegistry';
 import { showToast, store } from '../state/appState';
 import { canArrange, hideTerminals, putPanel, setPresets, takePanelAway } from '../state/dock';
 import { withShortcut } from '../state/keybindings';
-import {
-  canSave,
-  MAX_NAME,
-  mine,
-  pickPreset,
-  presetInUse,
-  ready,
-  removePreset,
-  renamePreset,
-  savePreset,
-  toggleBar,
-} from '../state/presets';
+import { canSave, MAX_NAME, mine, pickPreset, presetInUse, ready, removePreset, renamePreset, savePreset } from '../state/presets';
 import { placeTerminals } from '../state/terminal';
 import { h } from '../util/dom';
 import { type Floating, openFloating, placeNear } from '../util/floating';
@@ -245,14 +235,14 @@ export function layoutMenu(button: HTMLElement): () => void {
     }
     const pictures = layoutPictures();
     const places = placesTable();
-    const label = (): string => withShortcut(store.get().barHidden ? 'Show the top bar' : 'Hide the top bar', 'toggleBar');
+    const label = (): string => withShortcut(nameNow(actionOf('toggleBar')), 'toggleBar');
     const bar = h('button', {
       class: 'menu-item',
       attrs: { type: 'button' },
       on: {
         click: () => {
           open?.close();
-          toggleBar();
+          runAction('toggleBar');
         },
       },
     });
