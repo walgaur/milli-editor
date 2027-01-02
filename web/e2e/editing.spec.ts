@@ -2,6 +2,7 @@
 // stopped when its tab closes, and a tab's menu.
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Locator } from '@playwright/test';
 import type { RunList } from '../src/api/types';
 import { expect, test } from './fixtures';
 import {
@@ -11,7 +12,9 @@ import {
   escapeRegExp,
   fileTab,
   hint,
+  LINES,
   openFile,
+  panel,
   panelPane,
   renameBox,
   sel,
@@ -388,3 +391,43 @@ test('a long file name scrolls while hovered, in Files and on its tab; the hint 
   await page.waitForTimeout(300);
   await expect(short.locator('.tree-name')).not.toHaveClass(/marquee/);
 });
+
+for (const engine of ['monaco', 'codemirror', 'ace'] as const) {
+  test(`${engine}: a middle click doesn’t paste into the code, wherever it is`, async ({ api, workspace: ws, launch }) => {
+    await api.settings((s) => {
+      s.editor.engine = engine;
+    });
+    ws.put('a.txt', 'chosen word\nsecond line\n');
+    ws.put('b.txt', 'b\n');
+    const page = await launch();
+    await openFile(page, 'b.txt');
+    await openFile(page, 'a.txt');
+    const line = page.locator(LINES[engine]).first();
+    await expect(line).toContainText('chosen');
+    const at = async (what: Locator, dx: number) => {
+      const box = await what.boundingBox();
+      if (!box) throw new Error('not shown');
+      return [box.x + dx, box.y + box.height / 2] as const;
+    };
+    // Linux keeps what was selected last for the middle click.
+    await page.mouse.dblclick(...(await at(line, 20)));
+    await page.waitForTimeout(200);
+    const middle = async (x: number, y: number) => {
+      await page.mouse.click(x, y, { button: 'middle' });
+      await page.waitForTimeout(200);
+    };
+    await middle(...(await at(line, 60)));
+    await middle(...(await at(page.locator('.statusbar'), 300)));
+    await middle(...(await at(fileTab(page, 'b.txt'), 20)));
+    await expect(fileTab(page, 'b.txt')).toHaveCount(0); // it still closes a tab
+    await expect(unsavedTabs(page)).toHaveCount(0);
+
+    // A text box is pasted into, as everywhere on Linux.
+    await panel(page, 'input');
+    await page.mouse.dblclick(...(await at(line, 20)));
+    await page.waitForTimeout(200);
+    await page.locator(sel.stdin).click({ button: 'middle' });
+    await expect(page.locator(sel.stdin)).toHaveValue('chosen');
+    await expect(unsavedTabs(page)).toHaveCount(0);
+  });
+}

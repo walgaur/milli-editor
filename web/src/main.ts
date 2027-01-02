@@ -27,6 +27,7 @@ import { applyAppearance } from './theme/appearance';
 import { h } from './util/dom';
 import { installHints } from './util/hints';
 import { APP_NAME } from './util/logo';
+import { installMiddleClick } from './util/middleClick';
 
 function buildShell(root: HTMLElement): void {
   mountTopbar(root);
@@ -76,6 +77,7 @@ applyLocalSettings();
 applyLocalDock();
 applyAppearance(store);
 installHints(isShortcutLabel);
+installMiddleClick();
 void startSession({
   build: () => {
     installPrompts();
