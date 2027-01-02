@@ -28,14 +28,18 @@ type ui struct {
 	last    State    // Milli's state as last drawn
 	slotIDs []string // the program each slot shows
 	note    string   // a message shown in place of the status, e.g. after a failed start
-	working bool     // starting or stopping
-	failed  bool     // the last start failed (red), until Milli runs or is started again
-	resend  bool     // send everything again on the next draw
+	notedAt time.Time
+	working bool // starting or stopping
+	failed  bool // the last start failed (red), until Milli runs or is started again
+	resend  bool // send everything again on the next draw
 
 	// Owned by the draw goroutine.
 	drawn *frame
 	menu  menuCache
 }
+
+// noteFor is how long a message stays in the status line.
+const noteFor = 10 * time.Second
 
 // frame is everything a drawing depends on: the same frame is not drawn twice.
 type frame struct {
@@ -162,6 +166,10 @@ func (t *ui) draw() {
 	}
 	if st.Running {
 		t.failed = false
+	}
+	// Why Milli didn't start stays until it does; anything else was read by now.
+	if !t.working && !t.failed && time.Since(t.notedAt) > noteFor {
+		t.note = ""
 	}
 	t.last = st
 	t.slotIDs = t.slotIDs[:0]
@@ -370,11 +378,11 @@ func (t *ui) setWorking(on bool, note string) {
 	t.refresh()
 }
 
-// setNote shows a message in the status line until the state next changes.
+// setNote shows a message in the status line for noteFor, or until the state changes.
 func (t *ui) setNote(note string) {
 	t.o.Log.Warn("tray", "message", note)
 	t.mu.Lock()
-	t.note = note
+	t.note, t.notedAt = note, time.Now()
 	t.mu.Unlock()
 	t.refresh()
 }

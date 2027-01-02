@@ -55,16 +55,35 @@ func (c *Catalog) List(refresh bool) []api.Font {
 	return slices.Clone(c.fonts)
 }
 
-// scan reads every font file under dirs. A family counts as monospaced if any face is.
+// scan reads every font file under dirs, in linked folders too. A family counts as
+// monospaced if any face is.
 func scan(dirs []string) []api.Font {
 	families := map[string]*api.Font{}
-	seen := map[string]bool{}
-	for _, dir := range dirs {
-		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	seen := map[string]bool{} // files and folders, by their real path: links may go in circles
+	var walk func(dir string)
+	walk = func(dir string) {
+		root, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return
+		}
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil // unreadable entry: skip it, keep scanning
 			}
-			if d.IsDir() || !fontExts[strings.ToLower(filepath.Ext(path))] {
+			if d.Type()&fs.ModeSymlink != 0 {
+				if info, err := os.Stat(path); err == nil && info.IsDir() {
+					walk(path) // WalkDir doesn't follow links
+					return nil
+				}
+			}
+			if d.IsDir() {
+				if seen[path] {
+					return fs.SkipDir
+				}
+				seen[path] = true
+				return nil
+			}
+			if !fontExts[strings.ToLower(filepath.Ext(path))] {
 				return nil
 			}
 			if real, err := filepath.EvalSymlinks(path); err == nil {
@@ -87,6 +106,9 @@ func scan(dirs []string) []api.Font {
 			}
 			return nil
 		})
+	}
+	for _, dir := range dirs {
+		walk(dir)
 	}
 	out := make([]api.Font, 0, len(families))
 	for _, f := range families {

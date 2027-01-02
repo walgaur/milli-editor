@@ -252,3 +252,36 @@ func TestCatalogRenewsInBackground(t *testing.T) {
 		t.Fatal("the background scan didn't finish")
 	}
 }
+
+// Font folders that are links, or have linked folders in them (dotfiles), count too, and
+// links that go in a circle end.
+func TestScanFollowsLinks(t *testing.T) {
+	rec := func(v string) []byte { return encodeName([]nameRecord{{3, 1, 0x409, 1, v}}) }
+	font := func(dir, family string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, family+".ttf"), buildFont(map[string][]byte{"name": rec(family)}), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(to, at string) {
+		t.Helper()
+		if err := os.Symlink(to, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tmp := t.TempDir()
+	dotfiles, other := filepath.Join(tmp, "dotfiles"), filepath.Join(tmp, "other")
+	font(dotfiles, "Alpha")
+	font(other, "Beta")
+	link(other, filepath.Join(dotfiles, "more"))
+	link(dotfiles, filepath.Join(other, "back"))
+	link(dotfiles, filepath.Join(tmp, "fonts"))
+
+	got := scan([]string{filepath.Join(tmp, "fonts")})
+	if len(got) != 2 || got[0].Family != "Alpha" || got[1].Family != "Beta" {
+		t.Fatalf("scan = %+v", got)
+	}
+}

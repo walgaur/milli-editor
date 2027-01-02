@@ -67,6 +67,9 @@ func TestMilliState(t *testing.T) {
 	if err := m.StopRun("r1"); err != nil || stopped != "r1" {
 		t.Fatalf("StopRun: %v (stopped %q)", err, stopped)
 	}
+	if err := m.StopRun("ended-by-itself"); err != nil {
+		t.Fatalf("stopping a program that has just ended: %v", err)
+	}
 }
 
 func TestAPIBase(t *testing.T) {

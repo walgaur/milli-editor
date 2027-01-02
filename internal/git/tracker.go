@@ -119,7 +119,7 @@ func (t *Tracker) Status() api.GitStatus {
 
 // Subscribe returns a channel of statuses (the current one first) and a function to stop.
 func (t *Tracker) Subscribe() (<-chan api.GitStatus, func()) {
-	ch := make(chan api.GitStatus, 4)
+	ch := make(chan api.GitStatus, 1) // the latest one (refresh)
 	t.mu.Lock()
 	t.subs[ch] = struct{}{}
 	ch <- t.status
@@ -257,8 +257,10 @@ func (t *Tracker) refresh() {
 	t.mu.Unlock()
 	// Look for the repository when the folder changes, again while there is none but a
 	// .git has appeared (git init or a clone inside the open folder), and again when its
-	// git folder is gone (rm -rf .git; git status would find a repository further up).
-	if root != repoFor || (repo == nil && root != "" && gitEntryAbove(root)) || (repo != nil && !exists(repo.GitDir)) {
+	// git folder is gone (rm -rf .git; git status would find a repository further up), or the
+	// open folder, inside a repository so far, has become one itself (git init).
+	if root != repoFor || (repo == nil && root != "" && gitEntryAbove(root)) ||
+		(repo != nil && (!exists(repo.GitDir) || repo.Top != root && exists(filepath.Join(root, ".git")))) {
 		repo = nil
 		if root != "" {
 			found, err := Find(ctx, root)
@@ -309,9 +311,10 @@ func (t *Tracker) refresh() {
 	}
 	for _, ch := range subs {
 		select {
-		case ch <- status:
-		default: // a slow subscriber gets the next one
+		case <-ch: // one it hasn't read yet: only the latest counts
+		default:
 		}
+		ch <- status // never waits: only refresh sends, one at a time
 	}
 }
 

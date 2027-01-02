@@ -114,14 +114,27 @@ func (m *Milli) runs(addr instance.Address, token string) []Program {
 	return out
 }
 
-// StopRun stops one program, as the Stop button in the editor does.
+// StopRun stops one program, as the Stop button in the editor does. One that has just ended
+// by itself is fine too.
 func (m *Milli) StopRun(id string) error {
 	addr, token, ok := m.where()
 	if !ok {
 		return errors.New("it isn't running")
 	}
-	return m.call(addr, token, http.MethodPost, "/run/"+url.PathEscape(id)+"/stop", nil)
+	err := m.call(addr, token, http.MethodPost, "/run/"+url.PathEscape(id)+"/stop", nil)
+	if refused, ok := errors.AsType[*statusError](err); ok && refused.code == http.StatusNotFound {
+		return nil
+	}
+	return err
 }
+
+// statusError is an answer of Milli's that isn't a success.
+type statusError struct {
+	code   int
+	status string
+}
+
+func (e *statusError) Error() string { return "milli answered " + e.status }
 
 // call calls the running Milli's API; out, when not nil, receives the JSON answer.
 func (m *Milli) call(addr instance.Address, token, method, path string, out any) error {
@@ -136,7 +149,7 @@ func (m *Milli) call(addr instance.Address, token, method, path string, out any)
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {
-		return fmt.Errorf("milli answered %s", res.Status)
+		return &statusError{res.StatusCode, res.Status}
 	}
 	if out == nil {
 		return nil
@@ -161,7 +174,7 @@ func (m *Milli) Start() error {
 	if st := service.Status(); st.Installed() && st != service.Unknown {
 		return service.Control("start")
 	}
-	logPath, err := serveLogPath()
+	logPath, err := m.serveLogPath()
 	if err != nil {
 		return err
 	}
@@ -223,18 +236,10 @@ func keepLastLog(path string) {
 	}
 }
 
-// serveLogPath is where a Milli started by the tray writes its log:
-// $XDG_STATE_HOME/milli/serve.log, by default ~/.local/state/milli/serve.log.
-func serveLogPath() (string, error) {
-	base := os.Getenv("XDG_STATE_HOME")
-	if !filepath.IsAbs(base) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		base = filepath.Join(home, ".local", "state")
-	}
-	dir := filepath.Join(base, "milli")
+// serveLogPath is where a Milli started by the tray writes its log: serve.log in the state
+// folder, which is made again if it's gone.
+func (m *Milli) serveLogPath() (string, error) {
+	dir := m.store.StateDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}

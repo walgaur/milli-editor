@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -600,5 +601,42 @@ func TestTrackerKeepsItsShareDuringBursts(t *testing.T) {
 			t.Fatal("git status never ran after the burst")
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// A folder inside a repository that becomes one of its own (git init) gets its own status.
+func TestTrackerGitInitInsideARepo(t *testing.T) {
+	needGit(t)
+	top, _ := filepath.EvalSymlinks(t.TempDir())
+	gitIn(t, top, "init", "-q")
+	write(t, filepath.Join(top, ".gitignore"), "new/\n")
+	dir := filepath.Join(top, "new")
+	write(t, filepath.Join(dir, "a.c"), "int a;\n")
+	tr := NewTracker(func() string { return dir }, nil, func() (<-chan api.FSEvent, func()) { return nil, func() {} }, slog.New(slog.DiscardHandler))
+	defer tr.Close()
+	if st := tr.Refresh(); !st.Repo || len(st.Files) != 0 {
+		t.Fatalf("ignored by the repository above: %+v", st)
+	}
+	gitIn(t, dir, "init", "-q")
+	if st := tr.Refresh(); st.Files["a.c"] != Untracked {
+		t.Fatalf("after git init: %+v", st)
+	}
+}
+
+// A page that hasn't read its statuses for a while finds the latest one.
+func TestTrackerSlowPageGetsTheLatest(t *testing.T) {
+	needGit(t)
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	gitIn(t, dir, "init", "-q")
+	tr := NewTracker(func() string { return dir }, nil, func() (<-chan api.FSEvent, func()) { return nil, func() {} }, slog.New(slog.DiscardHandler))
+	defer tr.Close()
+	statuses, stop := tr.Subscribe()
+	defer stop()
+	for i := range 8 {
+		write(t, filepath.Join(dir, fmt.Sprintf("f%d.c", i)), "int a;\n")
+		tr.Refresh()
+	}
+	if st := <-statuses; len(st.Files) != 8 {
+		t.Fatalf("the page reads a status with %d files, want 8", len(st.Files))
 	}
 }
