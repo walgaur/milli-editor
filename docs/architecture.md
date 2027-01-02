@@ -1,6 +1,6 @@
 # How Milli works
 
-This is a map of Milli's backend for contributors: what runs, which package does what, and how a request, a run or a terminal travels through the code. For building, testing and releasing, see [development.md](development.md).
+This is a map of Milli for contributors: what runs, which package does what, how the page is put together, and how a request, a run or a terminal travels through the code. For building, testing and releasing, see [development.md](development.md).
 
 ## The big picture
 
@@ -74,6 +74,31 @@ flowchart TD
 | | `address` | Listening, local-address checks, the links printed for the user. |
 
 Every package starts with a doc comment that says what it does and how its files are split. Read that first.
+
+## The page
+
+Plain TypeScript, without a framework (`web/src`); Excalidraw alone brings React, and only once the board is shown. What belongs where, from the bottom up:
+
+| Folder | What's in it | Uses |
+|---|---|---|
+| `util/` | Small things without a store: `h()` makes elements, `keyed.ts` keeps lists in place, `floating.ts` and `modal.ts` open menus and dialogs, `motion.ts` moves things | types |
+| `api/` | The requests (`client.ts`) and the JSON shapes | nothing |
+| `engines/` | Monaco, CodeMirror and Ace behind one interface (`engine.ts`), each loaded when it's picked | `util`, types |
+| `dock/` (rules) | Where every tab is and what moving one does: `layout.ts`, `moves.ts`, `aim.ts`, `windows.ts`, `presets.ts`, `saved.ts`, `panels.ts`. Pure functions: a layout in, a new one out. Nothing of the page, so they're tested without a browser, also with thousands of random moves | nothing |
+| `state/` | The store (`appState.ts`) and everything that changes it: open files, saves, runs, test cases, terminals, settings. Never imports `components/` | `api`, `dock` (rules) |
+| `components/`, `dock/` (drawing) | What's on screen. Each part draws itself from the store with `store.select(what, show)`, which calls `show` at once and whenever `what` changes | everything |
+
+**Panes and tabs.** Everything you can move is a tab in a pane: a file (`f7`, a second view `f7~2`, its changes `f7^`), a panel (`:input`) or a terminal (`:term3`). The layout (`Dock` in `dock/moves.ts`) is a tree of splits with panes as its leaves, plus the drop-down and the floating windows.
+
+- Only `state/dock.ts` changes it, in three steps: a rule from `dock/moves.ts` makes the new layout, `tidy()` puts it in order (every tab in one pane, the keyboard in a pane that can be seen), and `commit()` puts it in the store together with the current file, and saves it.
+- `dock/view.ts` draws it: each pane gets its left, top, width and height. Elements never move in the page, so editors, scrolling and programs go on undisturbed. `row.ts` is a pane's row of tabs, `drag.ts` the dragging, `motion.ts` how panes and tabs glide to where they already are.
+- **The current file** (`activePath`) is the one whose tab was in front last in the code pane used last. Run runs it, and the run panels, the top bar and the status bar are about it. What means "on screen" instead asks `isVisible()`.
+
+**Panels** are parts (`components/part.ts`): an element, `focus()`, and `shown()` for what should load or draw only while it can be seen. They're made the first time they're shown, and then kept. Code is one `codePane.ts` for each pane, each with an editor view of its own; an open file's text and undo history are shared by its views (`state/documents.ts`).
+
+**What's remembered.** The layout is one piece of JSON that only the page understands (`state.toml`'s `layout`), with a layout for small and one for big windows; the server just keeps it, so a new value in it needs nothing there. Which pane shows which file belongs to the folder (`panes` beside its open files). A narrow window's one column is made from the wide layout, and kept only so that a reload doesn't change it.
+
+**Motion.** A change is made at once; `util/motion.ts` and `dock/motion.ts` then show it coming from where things were. `data-still` on the page stops all of it (the setting, or the system's). Anything that follows the pointer goes through `commitStill()`.
 
 ## Starting and stopping
 
@@ -255,6 +280,12 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
   5. Place it in its tab in `settings/view.ts`, and in the command bar (`commandBar/items.ts`) if it belongs there.
 
   Tests fail when a step is missed: a field without a rule (`TestRulesCoverEverySetting`), stale generated files (`TestRulesFile`), a setting without a catalog entry (`catalog.test.ts`), and the page putting settings right differently from the server (`settingsDefaults.test.ts`).
+- **A panel:**
+  1. Make its content in `web/src/components/`: a function that returns a `PartView`.
+  2. Add its name, icon and usual side to `web/src/dock/panels.ts`, and the function to `web/src/components/panels.ts` (the compiler asks for it).
+
+  It can then be dragged, floated, hidden, saved and put in place from the menus. A shortcut of its own goes in `state/keybindings.ts`, a button in `components/topbar.ts`.
+- **A ready-made layout:** one entry in `READY` in `web/src/dock/presets.ts`.
 - **An event on the stream:**
   1. Add its type to `internal/api`.
   2. Publish it. Use `pageHub.publish` for one page, or add a `pubsub.Latest` source to `pageEvents` for every page.
@@ -266,6 +297,6 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
 - Go tests sit next to their code.
   - `server_test.go` drives the real handler with fake services.
   - The runner and process tests run real programs. They skip languages whose compiler is missing, and test both memory-limit modes.
-- The page has unit tests (Vitest, `*.test.ts`).
+- The page has unit tests (Vitest, `*.test.ts`), without a browser: the rules of the dock, and `state/` against a made-up server (`web/src/testing/fakeServer.ts`).
 - `web/e2e` drives the real `milli` in Chrome with Playwright (`make e2e`; the main parts only: `make e2e-quick`). Each Playwright worker has a Milli of its own (`servers.ts`, `setup.ts`), since only one page may hold the editor at a time.
 - Run `make test` and `make lint` before sending a change.

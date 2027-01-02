@@ -1,6 +1,6 @@
 # Developing Milli
 
-How the backend fits together (packages, the life of a run, the event stream, files on disk, the security model) is in [architecture.md](architecture.md).
+How Milli fits together (packages, the page, the life of a run, the event stream, files on disk, the security model) is in [architecture.md](architecture.md).
 
 ## Build from source
 
@@ -74,6 +74,10 @@ internal/address/     listening, local-address checks, printed links
 internal/pubsub/      latest-value broadcaster (status bar, runs)
 internal/fsutil/      atomic writes, copies, binary detection
 web/                  TypeScript + Vite frontend (no framework)
+web/src/state/        the store and all that changes it: files, runs, test cases, terminals, settings
+web/src/dock/         panes and tabs: the rules of the layout, and drawing and dragging them
+web/src/components/   what's on screen: panels, bars, menus, dialogs, Settings
+web/src/styles/       one CSS file per component, over the values in web/src/theme/theme.css
 web/src/engines/      editor engines behind one interface: monaco, codemirror, ace
 web/src/board/        the drawing board: Excalidraw, the one React part, loaded when the board first shows
 web/e2e/              Playwright tests against the real binary
@@ -108,4 +112,4 @@ Settings and the language picker pick up new languages automatically.
 
 ## How it works
 
-See [architecture.md](architecture.md): the packages, starting and stopping, a request's path, the page's event stream, the life of a run, memory limits, terminals, files on disk, settings and the security model.
+See [architecture.md](architecture.md): the packages, the page, starting and stopping, a request's path, the page's event stream, the life of a run, memory limits, terminals, files on disk, settings and the security model.
