@@ -6,19 +6,23 @@ import { defineConfig, type Plugin } from 'vite';
  * Excalidraw's fonts, served by Milli itself at /excalidraw/fonts (board/view.ts points it
  * there): the page may have no internet, and its content security policy allows only
  * Milli's own fonts. Xiaolai (Chinese and Japanese, 13 MB) is left out; the browser draws
- * those characters with a font of its own. A font Milli doesn't have isn't looked for on
+ * those characters with a font of its own. Assistant, the board's buttons and menus, comes
+ * with its style sheet. A font Milli doesn't have isn't looked for on
  * esm.sh either (Excalidraw's fallback): the fallback is Milli too.
+ *
+ * Excalidraw's translations are left out as well (400 KB): Milli's board is in English.
  */
-function excalidrawFonts(): Plugin {
+function excalidrawParts(): Plugin {
   let outDir = 'dist';
   let build = false;
   const fallback = '`https://esm.sh/';
   return {
-    name: 'milli-excalidraw-fonts',
+    name: 'milli-excalidraw',
     configResolved: (config) => {
       outDir = config.build.outDir;
       build = config.command === 'build';
     },
+    load: (id) => (/\/@excalidraw\/excalidraw\/dist\/\w+\/locales\/(?!en-)/.test(id) ? 'export default {}' : null),
     transform: (code, id) => {
       if (!id.includes('/@excalidraw/excalidraw/dist/') || !code.includes('ASSETS_FALLBACK_URL')) return null;
       if (!code.includes(fallback)) throw new Error(`${id}: Excalidraw's font fallback has changed; see vite.config.ts`);
@@ -29,7 +33,7 @@ function excalidrawFonts(): Plugin {
       if (!build) return;
       cpSync('node_modules/@excalidraw/excalidraw/dist/prod/fonts', join(outDir, 'excalidraw', 'fonts'), {
         recursive: true,
-        filter: (src) => basename(src) !== 'Xiaolai',
+        filter: (src) => !['Xiaolai', 'Assistant'].includes(basename(src)),
       });
     },
   };
@@ -43,7 +47,7 @@ const apiOrigin = `http://localhost:${devPort}`;
 
 export default defineConfig({
   base: '/',
-  plugins: [excalidrawFonts()],
+  plugins: [excalidrawParts()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
