@@ -22,6 +22,11 @@ func OwnProgram() (string, error) { return os.Executable() }
 
 func helperAttr() *syscall.SysProcAttr { return &syscall.SysProcAttr{} }
 
+// Adopting the program's orphans needs Linux's prctl.
+func adoptOrphans() {}
+
+func endOrphans() {}
+
 // shrink and ownPeak read and reset the helper's memory through Linux's /proc
 // (measure_linux.go); elsewhere the peak keeps the helper's own memory in it.
 func shrink() {}

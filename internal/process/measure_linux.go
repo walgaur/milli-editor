@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // maxrssUnit: wait4's ru_maxrss is in kilobytes on Linux.
@@ -16,6 +17,36 @@ func OwnProgram() (string, error) { return "/proc/self/exe", nil }
 
 // helperAttr: the helper is killed when Milli dies (so is the program, through it).
 func helperAttr() *syscall.SysProcAttr { return &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL} }
+
+// adoptOrphans makes this process the new parent of every process below it whose own parent
+// ends.
+func adoptOrphans() {
+	const setChildSubreaper = 36 // PR_SET_CHILD_SUBREAPER, not in the syscall package
+	_, _, _ = syscall.Syscall(syscall.SYS_PRCTL, setChildSubreaper, 1, 0)
+}
+
+// endOrphans kills every process below this one. Several rounds: the children of one that's
+// killed come to this process, and one may have started another meanwhile.
+func endOrphans() {
+	self := os.Getpid()
+	for range 200 {
+		below, _ := descendants(self)
+		if len(below) <= 1 { // only itself
+			return
+		}
+		for _, pid := range below {
+			if pid != self {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+		time.Sleep(time.Millisecond)
+		for {
+			if pid, err := syscall.Wait4(-1, nil, syscall.WNOHANG, nil); pid <= 0 || err != nil {
+				break
+			}
+		}
+	}
+}
 
 // shrink lowers the helper's own peak memory before it starts the program, which shares
 // the helper's memory until it execs (and the kernel counts that towards the program's

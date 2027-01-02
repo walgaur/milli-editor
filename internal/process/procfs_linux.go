@@ -99,6 +99,35 @@ func residentBytes(pids []int) int64 {
 	return total
 }
 
+// sharedOutBytes is the resident memory of the given processes with what they share counted
+// once: each has its part of it (the kernel's Pss). It costs the kernel more than statm.
+func sharedOutBytes(pids []int) int64 {
+	var total int64
+	for _, pid := range pids {
+		if n, ok := proportional(pid); ok {
+			total += n
+		} else {
+			total += residentBytes([]int{pid})
+		}
+	}
+	return total
+}
+
+// proportional is a process's Pss; false if it's gone or the kernel doesn't say.
+func proportional(pid int) (int64, bool) {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/smaps_rollup")
+	if err != nil {
+		return 0, false
+	}
+	for line := range strings.Lines(string(data)) {
+		if rest, ok := strings.CutPrefix(line, "Pss:"); ok {
+			kb, err := strconv.ParseInt(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "kB")), 10, 64)
+			return kb * 1024, err == nil
+		}
+	}
+	return 0, false
+}
+
 // usageOf is the resident memory and CPU time of the given processes.
 func usageOf(pids []int) Usage {
 	var u Usage
@@ -108,6 +137,9 @@ func usageOf(pids []int) Usage {
 			u.MemoryBytes += st.RSSPages * pageSize
 			ticks += st.CPUTicks
 		}
+	}
+	if len(pids) > 1 {
+		u.MemoryBytes = sharedOutBytes(pids)
 	}
 	u.CPUTime = time.Duration(ticks) * time.Second / clockTicks
 	return u

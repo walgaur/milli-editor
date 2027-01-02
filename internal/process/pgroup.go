@@ -15,6 +15,7 @@ import (
 // from its first process), at a pace that adapts to how close it is to the limit.
 const (
 	pollFastest = 10 * time.Millisecond  // just after the start, and near the limit
+	pollShared  = 50 * time.Millisecond  // near the limit, when shared memory has to be told apart
 	pollSlowest = 250 * time.Millisecond // far below the limit
 	// Every so often all of /proc is scanned for the run's process group as well: a
 	// process whose parent exited is no longer below the run's first process.
@@ -103,15 +104,23 @@ func (t *pgroupTree) watch() {
 			t.scanGroup()
 			lastScan = time.Now()
 		}
-		used := residentBytes(t.members())
+		members := t.members()
+		used := residentBytes(members)
+		shared := used > t.limit
+		if shared { // maybe only because what processes share (after a fork) counts for each
+			used = sharedOutBytes(members)
+		}
 		if used > t.limit {
 			t.over.Store(true)
 			close(t.overCh)
 			return
 		}
-		if used < t.limit/2 {
+		switch {
+		case shared:
+			interval = pollShared
+		case used < t.limit/2:
 			interval = min(interval*3/2, pollSlowest)
-		} else {
+		default:
 			interval = pollFastest
 		}
 		timer.Reset(interval)
@@ -132,13 +141,21 @@ func (t *pgroupTree) overLimit() bool { return t.over.Load() }
 func (t *pgroupTree) leaderExited() { t.leaderGone.Store(true) }
 
 // kill sends SIGKILL to the run's process group and to every process of the run found
-// outside it (a child that started a session of its own).
+// outside it (a child that started a session of its own). The measuring helper goes last:
+// while it lives, the children of a killed process come to it, where they're found again.
 func (t *pgroupTree) kill() {
 	if t.pid == 0 {
 		return
 	}
-	for _, p := range t.members() {
-		_ = syscall.Kill(p, syscall.SIGKILL)
+	for range 50 {
+		members := t.members()
+		for _, p := range members {
+			_ = syscall.Kill(p, syscall.SIGKILL)
+		}
+		if len(members) == 0 || t.skip == 0 || t.leaderGone.Load() {
+			break
+		}
+		time.Sleep(time.Millisecond)
 	}
 	_ = syscall.Kill(-t.pid, syscall.SIGKILL)
 }

@@ -42,8 +42,15 @@ func exitStatus(ps *os.ProcessState) (code int, signal string) {
 	if ps == nil {
 		return -1, ""
 	}
-	if ws, ok := ps.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-		return 128 + int(ws.Signal()), ws.Signal().String()
+	if ws, ok := ps.Sys().(syscall.WaitStatus); ok {
+		return waitStatus(ws)
 	}
 	return ps.ExitCode(), ""
+}
+
+func waitStatus(ws syscall.WaitStatus) (code int, signal string) {
+	if ws.Signaled() {
+		return 128 + int(ws.Signal()), ws.Signal().String()
+	}
+	return ws.ExitStatus(), ""
 }

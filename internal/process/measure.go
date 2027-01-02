@@ -26,15 +26,19 @@ import (
 // binaries too). Packages initialized earlier only cost the helper their init work.
 const helperArg = "__milli_measure__"
 
+// adoptArg (after the stack size; "-" for no) has the helper keep hold of the program's
+// processes whose parent ended: see helperMain.
+const adoptArg = "adopt"
+
 // probeArg makes Milli's binary exit at once: cgroup_linux.go starts it so to check
 // that programs can be started in a cgroup.
 const probeArg = "__milli_probe__"
 
 func init() {
 	switch {
-	case len(os.Args) > 4 && os.Args[1] == helperArg:
+	case len(os.Args) > 5 && os.Args[1] == helperArg:
 		stack, _ := strconv.ParseInt(os.Args[2], 10, 64)
-		os.Exit(helperMain(stack, os.Args[3], os.Args[4:]))
+		os.Exit(helperMain(stack, os.Args[3] == adoptArg, os.Args[4], os.Args[5:]))
 	case len(os.Args) == 2 && os.Args[1] == probeArg:
 		os.Exit(0)
 	}
@@ -54,7 +58,11 @@ type report struct {
 
 // helperMain runs path with args (args[0] is the program's argv[0]) and writes a report
 // to fd 3. A stack size above 0 becomes the program's stack limit.
-func helperMain(stack int64, path string, args []string) int {
+//
+// With adopt (no cgroup holds the run's processes together), a process whose parent ended
+// becomes the helper's child rather than init's. So it's still below the run's first process,
+// where it's counted and can be stopped, and the helper ends the ones left at the end.
+func helperMain(stack int64, adopt bool, path string, args []string) int {
 	out := os.NewFile(3, "report")
 	if out == nil {
 		return 127
@@ -62,6 +70,9 @@ func helperMain(stack int64, path string, args []string) int {
 	syscall.CloseOnExec(3) // the program must not inherit it
 	setStack(stack)
 	noCoreDump()
+	if adopt {
+		adoptOrphans()
+	}
 	// A program may signal its whole process group, which this helper is in: it must live on
 	// to report. (A signal that's caught is back at its default in the program.)
 	signal.Notify(make(chan os.Signal, 1))
@@ -76,18 +87,29 @@ func helperMain(stack int64, path string, args []string) int {
 	// The program counts the helper's memory at the moment it started (see helperArg);
 	// the helper's peak right after is at least that.
 	floor := ownPeak()
-	_ = cmd.Wait()
+	ws, ru := waitFor(cmd.Process.Pid)
 	duration := time.Since(start)
-	code, killedBy := exitStatus(cmd.ProcessState)
-	var peak int64
-	if ru, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
-		peak = ru.Maxrss * maxrssUnit
-	}
+	code, killedBy := waitStatus(ws)
+	peak := ru.Maxrss * maxrssUnit
 	if killedBy == "" {
 		killedBy = "-"
 	}
 	fmt.Fprintf(out, "done %d %s %d %d %d\n", code, strings.ReplaceAll(killedBy, " ", "_"), duration.Nanoseconds(), peak, floor)
+	if adopt {
+		endOrphans()
+	}
 	return 0
+}
+
+// waitFor waits for the program to end. Adopted processes that end before it are cleared
+// away meanwhile.
+func waitFor(pid int) (ws syscall.WaitStatus, ru syscall.Rusage) {
+	for {
+		got, err := syscall.Wait4(-1, &ws, 0, &ru)
+		if got == pid || (err != nil && !errors.Is(err, syscall.EINTR)) {
+			return ws, ru
+		}
+	}
 }
 
 // parseReport reads the helper's report; ok is false if it has none (it was killed).
@@ -153,7 +175,7 @@ func noCoreDump() {
 // helperCommand returns the command that runs args through the helper, and the pipe the
 // helper reports on (the caller closes both ends). It returns a nil command if milli's
 // own binary can't be found; the program then runs directly, without a peak.
-func helperCommand(args []string, stack int64) (cmd *exec.Cmd, reportR, reportW *os.File, err error) {
+func helperCommand(args []string, stack int64, adopt bool) (cmd *exec.Cmd, reportR, reportW *os.File, err error) {
 	self, err := OwnProgram()
 	if err != nil {
 		return nil, nil, nil, nil
@@ -166,7 +188,11 @@ func helperCommand(args []string, stack int64) (cmd *exec.Cmd, reportR, reportW 
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("create report pipe: %w", err)
 	}
-	cmd = exec.Command(self, append([]string{helperArg, strconv.FormatInt(stack, 10), path}, args...)...)
+	orphans := "-"
+	if adopt {
+		orphans = adoptArg
+	}
+	cmd = exec.Command(self, append([]string{helperArg, strconv.FormatInt(stack, 10), orphans, path}, args...)...)
 	cmd.Args[0] = "milli" // what ps shows
 	cmd.ExtraFiles = []*os.File{reportW}
 	return cmd, reportR, reportW, nil

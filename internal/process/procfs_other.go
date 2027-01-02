@@ -11,6 +11,8 @@ func groupMembers(int) []int { return nil }
 
 func residentBytes([]int) int64 { return 0 }
 
+func sharedOutBytes([]int) int64 { return 0 }
+
 func usageOf([]int) Usage { return Usage{} }
 
 // ReadStat knows nothing of a process off Linux.
