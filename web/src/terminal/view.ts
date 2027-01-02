@@ -46,6 +46,13 @@ export interface TerminalView {
 /** Acks are sent once this much output was shown, or soon after the last output. */
 const ACK_BYTES = 128 << 10;
 const ACK_DELAY_MS = 30;
+/**
+ * A hidden tab's timers run about once a second or less, and xterm.js draws in timers: with
+ * more than this still to draw, new output is skipped until the tab is seen again, so the
+ * program doesn't wait for it. More than the recent output Milli sends (1 MB), less than what
+ * it lets a page be behind by (2 MB).
+ */
+const HIDDEN_BEHIND_BYTES = 1536 << 10;
 /** A large paste goes in pieces this big: Milli takes at most 1 MB in one message. */
 const INPUT_BYTES = 64 << 10;
 
@@ -154,6 +161,8 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
   // it (where is the cursor, which colours) were answered then. The shell would take a second
   // answer for typing, so nothing is sent until that output, the next to come, is through.
   let repeat: 'no' | 'next' | 'writing' = 'no';
+  let undrawn = 0; // bytes xterm.js has yet to draw
+  let skipping = false; // see HIDDEN_BEHIND_BYTES
 
   const send = (data: string | Uint8Array<ArrayBuffer>): void => {
     if (ws?.readyState === WebSocket.OPEN) ws.send(data);
@@ -181,6 +190,7 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
       retries = 0;
       unacked = 0;
       repeat = 'no';
+      skipping = false;
       // What it shows is replayed from the server: start clean, after what it has yet to draw
       // (a page that was far behind has more).
       term.write('', () => term.reset());
@@ -204,9 +214,17 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
         return;
       }
       const data = new Uint8Array(e.data as ArrayBuffer);
+      if (document.hidden && undrawn > HIDDEN_BEHIND_BYTES) skipping = true;
+      if (skipping) {
+        unacked += data.length;
+        if (unacked >= ACK_BYTES) flushAck();
+        return;
+      }
+      undrawn += data.length;
       const repeated = repeat === 'next';
       if (repeated) repeat = 'writing';
       term.write(data, () => {
+        undrawn -= data.length;
         if (ws !== socket) return; // from a connection before this one
         if (repeated) repeat = 'no';
         unacked += data.length;
@@ -227,6 +245,19 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
       setTimeout(connect, Math.min(4000, 300 * 2 ** retries));
     };
   }
+
+  function reconnect(): void {
+    if (!ws) return; // noticed after all: trying again already
+    ws.onopen = ws.onmessage = ws.onclose = null;
+    ws.close();
+    connect();
+  }
+
+  // Seen again after output was skipped: the recent output comes once more.
+  const seenAgain = (): void => {
+    if (!document.hidden && skipping) reconnect();
+  };
+  document.addEventListener('visibilitychange', seenAgain);
 
   term.onData((d) => {
     if (repeat === 'no') sendInput(encoder.encode(d));
@@ -278,14 +309,10 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
       search.clearDecorations();
       term.clearSelection();
     },
-    reconnect() {
-      if (!ws) return; // noticed after all: trying again already
-      ws.onopen = ws.onmessage = ws.onclose = null;
-      ws.close();
-      connect();
-    },
+    reconnect,
     dispose() {
       disposed = true;
+      document.removeEventListener('visibilitychange', seenAgain);
       flushAck();
       cancelAnimationFrame(fitFrame);
       ws?.close(1000);

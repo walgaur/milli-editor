@@ -520,3 +520,35 @@ test('a paste of more than 1 MB arrives whole', async ({ api, workspace: ws, lau
   await page.keyboard.press('Control+d');
   await expect.poll(() => fs.readFileSync(pasted, 'utf8') === text).toBe(true);
 });
+
+// Browsers run a hidden tab's timers once a second or less, and the terminal draws in timers.
+test('a program that prints a lot doesn’t wait for a hidden tab', async ({ api, workspace: ws, launch }) => {
+  await api.settings((s) => {
+    s.terminal = { ...s.terminal, enabled: true, shell: 'bash --norc --noprofile' };
+  });
+  const page = await launch();
+  await page.keyboard.press('Control+Backquote');
+  await expect(terminalScreen(page).first()).toBeVisible();
+  await terminalScreen(page).first().click();
+  // Playwright's tabs are never hidden: say it is, and slow its timers as a browser would.
+  const hide = (on: boolean) =>
+    page.evaluate((hidden) => {
+      const w = window as typeof window & { realTimeout?: typeof setTimeout };
+      w.realTimeout ??= window.setTimeout;
+      const real = w.realTimeout;
+      const slow = (f: () => void, ms = 0, ...rest: []) => real(f, Math.max(ms, 1000), ...rest);
+      window.setTimeout = (hidden ? slow : real) as typeof setTimeout;
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, on);
+  await type(page, 'sleep 1; seq 1 2000000; echo flooded > flood.txt\n');
+  await hide(true);
+  expect(await fileText(ws.dir, 'flood.txt', 12_000)).toBe('flooded');
+
+  // Seen again: once the recent output is drawn, typing works.
+  await hide(false);
+  await expect(async () => {
+    await type(page, 'echo back > back.txt\n');
+    expect(await fileText(ws.dir, 'back.txt', 1000)).toBe('back');
+  }).toPass({ timeout: 20_000 });
+});
