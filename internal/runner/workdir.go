@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"sync"
 	"syscall"
+
+	"milli/internal/fsutil"
 )
 
 // runsFolder is the folder that holds each run's own folder. The system's cleaner of /tmp
@@ -44,7 +46,7 @@ func (f *runsFolder) newRun() (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// Gone, or another user's in its place.
-	if f.lock != nil && !ownPrivateDir(f.dir, os.Getuid()) {
+	if f.lock != nil && !fsutil.Private(f.dir) {
 		if err := f.open(); err != nil {
 			return "", err
 		}
@@ -64,7 +66,7 @@ func runsRoot() (string, error) {
 	uid := os.Getuid()
 	dir := filepath.Join(os.TempDir(), "milli-runs-"+strconv.Itoa(uid))
 	err := os.Mkdir(dir, 0o700)
-	if err == nil || (errors.Is(err, fs.ErrExist) && ownPrivateDir(dir, uid)) {
+	if err == nil || (errors.Is(err, fs.ErrExist) && fsutil.Private(dir)) {
 		emptyDir(dir)
 		return dir, nil
 	}
@@ -76,17 +78,6 @@ func runsRoot() (string, error) {
 		return "", fmt.Errorf("create the runs folder: %w", err)
 	}
 	return dir, nil
-}
-
-// ownPrivateDir reports whether dir is a folder (not a symlink to one) owned by uid that
-// nobody else can read or write.
-func ownPrivateDir(dir string, uid int) bool {
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
-		return false
-	}
-	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int(st.Uid) == uid
 }
 
 // emptyDir removes everything inside dir, keeping dir itself. Something that can't be removed

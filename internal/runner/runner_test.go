@@ -653,3 +653,41 @@ func TestProgramEnvironment(t *testing.T) {
 		t.Fatalf("a set locale: %v", got)
 	}
 }
+
+// A kept build that's empty (a power cut before it reached the disk) isn't run: the code is
+// compiled again, and that build is kept in its place.
+func TestBuildCacheDropsADamagedBuild(t *testing.T) {
+	c := &buildCache{dir: t.TempDir()}
+	out := filepath.Join(t.TempDir(), "program")
+	if err := os.WriteFile(out, []byte("x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c.put("k", out, nil)
+	if err := os.Truncate(filepath.Join(c.dir, "k", "program"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.get("k", filepath.Join(t.TempDir(), "p")); ok {
+		t.Fatal("an empty program was used")
+	}
+	c.put("k", out, nil)
+	if _, ok := c.get("k", filepath.Join(t.TempDir(), "p")); !ok {
+		t.Fatal("the new build wasn't kept")
+	}
+}
+
+// A compiler's two output streams are written at the same time (for the race detector).
+func TestLogCaptureFromTwoStreams(t *testing.T) {
+	var l logCapture
+	var both sync.WaitGroup
+	for range 2 {
+		both.Go(func() {
+			for range 100 {
+				_, _ = l.Write([]byte("warning\n"))
+			}
+		})
+	}
+	both.Wait()
+	if l.buf.Len() != 200*len("warning\n") {
+		t.Fatalf("kept %d bytes", l.buf.Len())
+	}
+}

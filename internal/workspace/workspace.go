@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"milli/internal/api"
+	"milli/internal/fsutil"
 	"milli/internal/testcases"
 )
 
@@ -204,7 +205,7 @@ func (s *Service) useTemporary() (kept bool, err error) {
 	s.mu.Lock()
 	root := s.tempRoot
 	s.mu.Unlock()
-	if root == "" || !privateDir(root) { // none yet, or something deleted it
+	if root == "" || !fsutil.Private(root) { // none yet, or something deleted it
 		base, newRoot, ok := ownTemporary()
 		if !ok {
 			if base, newRoot, err = createTemporary(); err != nil {

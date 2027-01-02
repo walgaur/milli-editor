@@ -53,3 +53,11 @@ func TestVersionTimeoutIsntKept(t *testing.T) {
 		t.Fatalf("second scan = %v", got)
 	}
 }
+
+// A version check doesn't run where Milli was started: `go version` would read a go.mod there.
+func TestRunVersionFolder(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if line, ok, _ := runVersion(context.Background(), []string{"/bin/sh", "-c", "pwd -P"}); !ok || line != "/" {
+		t.Fatalf("it ran in %q", line)
+	}
+}

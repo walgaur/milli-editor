@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"milli/internal/fsutil"
 )
 
 // Temporary files: when no folder is chosen, files live in a private directory in the OS
@@ -61,11 +63,11 @@ func createTemporary() (base, root string, err error) {
 func ownTemporary() (base, root string, ok bool) {
 	matches, _ := filepath.Glob(filepath.Join(os.TempDir(), tempPrefix+"*"))
 	for _, dir := range matches {
-		if !privateDir(dir) {
+		if !fsutil.Private(dir) {
 			continue
 		}
 		owner := filepath.Join(dir, tempOwnerFile)
-		if info, err := os.Lstat(owner); err != nil || !info.Mode().IsRegular() || !ownedByMe(info) {
+		if info, err := os.Lstat(owner); err != nil || !info.Mode().IsRegular() || !fsutil.Mine(info) {
 			continue
 		}
 		data, err := os.ReadFile(owner)
@@ -73,7 +75,7 @@ func ownTemporary() (base, root string, ok bool) {
 			continue
 		}
 		files := filepath.Join(dir, tempFilesDir)
-		if !privateDir(files) {
+		if !fsutil.Private(files) {
 			continue
 		}
 		// The temp folder itself may be reached through a link (a symlinked /tmp): like
@@ -84,13 +86,6 @@ func ownTemporary() (base, root string, ok bool) {
 		return dir, files, true
 	}
 	return "", "", false
-}
-
-// privateDir reports whether dir is a folder (not a link) owned by this user that nobody
-// else can read or write (as os.MkdirTemp makes them).
-func privateDir(dir string) bool {
-	info, err := os.Lstat(dir)
-	return err == nil && info.IsDir() && info.Mode().Perm()&0o077 == 0 && ownedByMe(info)
 }
 
 // KeptTemporary reports whether this process has a temporary folder from before it
@@ -107,7 +102,7 @@ func DeleteTemporary(base string, pid int) error {
 		return nil
 	}
 	owner, err := os.ReadFile(filepath.Join(base, tempOwnerFile))
-	if !strings.HasPrefix(filepath.Base(base), tempPrefix) || !privateDir(base) ||
+	if !strings.HasPrefix(filepath.Base(base), tempPrefix) || !fsutil.Private(base) ||
 		err != nil || strings.TrimSpace(string(owner)) != strconv.Itoa(pid) {
 		return fmt.Errorf("%s isn't the temporary folder of process %d", base, pid)
 	}
@@ -138,7 +133,7 @@ func cleanStaleTemporary() {
 	matches, _ := filepath.Glob(filepath.Join(os.TempDir(), tempPrefix+"*"))
 	for _, base := range matches {
 		info, err := os.Lstat(base)
-		if err != nil || !info.IsDir() || !ownedByMe(info) {
+		if err != nil || !info.IsDir() || !fsutil.Mine(info) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(base, tempOwnerFile))

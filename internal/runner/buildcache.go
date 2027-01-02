@@ -76,11 +76,15 @@ func (c *buildCache) key(x execution, steps [][]string) string {
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
-// get copies a kept build to out (a program or a folder), and returns what its compiler printed.
+// get copies a kept build to out (a program or a folder), and returns what its compiler
+// printed. One that can't be used (a file in it is empty: a power cut came before it reached
+// the disk) is dropped, so the new build can take its place.
 func (c *buildCache) get(key, out string) (log []byte, ok bool) {
 	dir := filepath.Join(c.dir, key)
-	if err := copyTree(filepath.Join(dir, "program"), out); err != nil {
+	kept := filepath.Join(dir, "program")
+	if hasEmptyFile(kept) || copyTree(kept, out) != nil {
 		_ = os.RemoveAll(out) // half a folder
+		c.drop(key)
 		return nil, false
 	}
 	log, _ = os.ReadFile(filepath.Join(dir, "compile.log"))
@@ -167,6 +171,22 @@ func treeSize(path string) int64 {
 	return size
 }
 
+// hasEmptyFile reports whether a file, or one in a folder, has nothing in it.
+func hasEmptyFile(path string) bool {
+	empty := false
+	_ = filepath.WalkDir(path, func(_ string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() && info.Size() == 0 {
+			empty = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return empty
+}
+
 // copyTree copies a file or a folder of files, closed to other users.
 func copyTree(from, to string) error {
 	return filepath.WalkDir(from, func(path string, e fs.DirEntry, err error) error {
@@ -205,10 +225,16 @@ func copyFile(from, to string, mode os.FileMode) error {
 	return dst.Close()
 }
 
-// logCapture keeps the start of what a compiler prints (up to compileLogMax).
-type logCapture struct{ buf bytes.Buffer }
+// logCapture keeps the start of what a compiler prints (up to compileLogMax). Its two output
+// streams write at the same time.
+type logCapture struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
 
 func (l *logCapture) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if room := compileLogMax - l.buf.Len(); room > 0 {
 		l.buf.Write(p[:min(len(p), room)])
 	}

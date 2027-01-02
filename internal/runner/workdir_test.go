@@ -7,6 +7,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"milli/internal/fsutil"
 )
 
 func TestRunsRoot(t *testing.T) {
@@ -82,7 +84,7 @@ func TestRunsFolderComesBack(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !ownPrivateDir(filepath.Dir(dir), os.Getuid()) {
+		if !fsutil.Private(filepath.Dir(dir)) {
 			t.Fatalf("%s isn't private", filepath.Dir(dir))
 		}
 		return dir

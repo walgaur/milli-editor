@@ -64,11 +64,13 @@ const versionOutputMax = 64 << 10
 // runVersion runs a version command and returns the first line of its output. timedOut
 // says it didn't answer in time. The command runs in a process group of its own, which is
 // killed at the deadline, so a wrapper script whose child keeps the output open can't make
-// it wait forever.
+// it wait forever. It runs in /, not where Milli was started: `go version` in a project whose
+// go.mod asks for a newer Go tries to download that one first.
 func runVersion(ctx context.Context, args []string) (line string, ok, timedOut bool) {
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = "/"
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second // then the output pipe is closed, whoever holds it
