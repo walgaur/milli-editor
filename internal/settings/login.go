@@ -28,7 +28,7 @@ type Login struct {
 	Password *PasswordHash `toml:"password,omitempty"`
 	// NoPassword: set up without a password (signing in is pressing Sign in).
 	NoPassword bool `toml:"no_password,omitempty"`
-	// SignOut ends every session started before it: set whenever the password changes,
+	// SignOut ends every session that started without it there: set whenever the password changes,
 	// and by `milli signout`.
 	SignOut *SignOutMark `toml:"sign_out,omitempty"`
 }
@@ -52,6 +52,14 @@ type SignOutMark struct {
 	Reason api.SignedOutReason `toml:"reason"`
 }
 
+// ID tells one mark from another; no mark has one too ("none").
+func (m *SignOutMark) ID() string {
+	if m == nil {
+		return "none"
+	}
+	return m.At.UTC().Format(time.RFC3339Nano)
+}
+
 // SessionFile is session.toml.
 type SessionFile struct {
 	Current *Session `toml:"current,omitempty"`
@@ -67,6 +75,9 @@ type Session struct {
 	Started    time.Time `toml:"started"`
 	LastActive time.Time `toml:"last_active"`
 	IP         string    `toml:"ip"`
+	// SignOut is login.toml's sign-out mark when the session started (SignOutMark.ID); ""
+	// when an older Milli saved it.
+	SignOut string `toml:"sign_out,omitempty"`
 }
 
 // Ended is how a session ended.

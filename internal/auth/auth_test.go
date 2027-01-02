@@ -302,6 +302,49 @@ func TestSignOutReasons(t *testing.T) {
 	}
 }
 
+// Signing out from the command line works whatever the clock did since the sign-in, and a
+// mark from a clock that was ahead doesn't end later sign-ins. Nor after a restart.
+func TestSignOutWithAClockThatMoved(t *testing.T) {
+	store := storeIn(t)
+	setUp(t, store)
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	ss := newTestSessions(t, store, c, time.Hour)
+	signOut := func() {
+		t.Helper()
+		if err := store.UpdateLogin(func(l *settings.Login) error {
+			l.SignOut = &settings.SignOutMark{At: c.now(), Reason: api.SignedOutCommand}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 2 { // the first mark ever, then another
+		cookie := signInNow(t, ss, testPassword, "1.2.3.4")
+		c.add(-10 * time.Minute)
+		signOut()
+		if signedIn(t, ss, cookie) {
+			t.Errorf("%d: still signed in after a sign-out, with the clock set back", i)
+		}
+	}
+
+	c.add(5 * time.Hour)
+	signOut()
+	c.add(-5 * time.Hour)
+	cookie := signInNow(t, ss, testPassword, "1.2.3.4")
+	if !signedIn(t, ss, cookie) {
+		t.Error("signed out by a mark from before the sign-in, from a clock that was ahead")
+	}
+	if ss = newTestSessions(t, store, c, time.Hour); !signedIn(t, ss, cookie) {
+		t.Error("the same, after a restart")
+	}
+
+	// A session an older Milli saved, without the mark: the times decide.
+	ss.file.Current.SignOut = ""
+	if signedIn(t, ss, cookie) {
+		t.Error("an older Milli's session: the mark is later, and it's still signed in")
+	}
+}
+
 func TestClosedPageSignsOut(t *testing.T) {
 	store := storeIn(t)
 	setUp(t, store)

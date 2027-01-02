@@ -244,7 +244,7 @@ func (s *Sessions) expireLocked() {
 		return
 	}
 	l, err := s.store.Login()
-	if err == nil && l.SignOut != nil && l.SignOut.At.After(cur.Started) {
+	if err == nil && l.SignOut != nil && signedOutSince(cur, l.SignOut) {
 		s.endLocked(l.SignOut.Reason, "")
 		return
 	}
@@ -254,6 +254,15 @@ func (s *Sessions) expireLocked() {
 	if hasPassword && s.now().Sub(cur.LastActive) > s.signOutAfter() {
 		s.endLocked(api.SignedOutIdle, "")
 	}
+}
+
+// signedOutSince: the sign-out mark wasn't there yet when the session started. The two are
+// told apart, not their times compared: the computer's clock may have been set in between.
+func signedOutSince(cur *settings.Session, mark *settings.SignOutMark) bool {
+	if cur.SignOut == "" { // from an older Milli, which didn't write it down
+		return mark.At.After(cur.Started)
+	}
+	return cur.SignOut != mark.ID()
 }
 
 // SignIn checks the password (none when Milli was set up without one: whatever is typed
@@ -346,7 +355,7 @@ func (s *Sessions) startNewLocked(ip string, login settings.Login) (string, erro
 	s.ticket = nil
 	s.endLocked(api.SignedOutElsewhere, ip)
 	now := s.now().UTC()
-	s.file.Current = &settings.Session{IDHash: hashID(cookie), Started: now, LastActive: now, IP: ip}
+	s.file.Current = &settings.Session{IDHash: hashID(cookie), Started: now, LastActive: now, IP: ip, SignOut: login.SignOut.ID()}
 	s.startLocked(s.closedAfter)
 	s.saveLocked()
 	s.log.Info("signed in", "ip", ip, "password", login.Password != nil)
@@ -508,9 +517,7 @@ func (s *Sessions) Close() {
 func sameLogin(a, b settings.Login) bool {
 	samePassword := a.NoPassword == b.NoPassword && (a.Password == nil) == (b.Password == nil) &&
 		(a.Password == nil || *a.Password == *b.Password)
-	sameMark := (a.SignOut == nil) == (b.SignOut == nil) &&
-		(a.SignOut == nil || (a.SignOut.At.Equal(b.SignOut.At) && a.SignOut.Reason == b.SignOut.Reason))
-	return samePassword && sameMark
+	return samePassword && a.SignOut.ID() == b.SignOut.ID()
 }
 
 func hashID(cookie string) string {
