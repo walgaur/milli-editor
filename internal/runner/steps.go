@@ -63,6 +63,9 @@ func (r *Runner) execute(ctx context.Context, x execution) api.RunResult {
 		return failure(api.StatusInternalError, err.Error())
 	}
 	vars := language.Vars{Tool: x.tool, ToolDir: toolDir(x.tool), Flags: x.flags, Src: src, Out: outputPath(x.dir, x.plan.FileName), Entry: x.plan.Entry}
+	if x.def.Memory != nil {
+		vars.Memory = x.def.Memory(x.lim.MemoryLimitMB, x.flags, x.env)
+	}
 	if x.def.Helper != nil {
 		if vars.Helper, err = writeHelper(x.dir, x.def.Helper, x.req.Interactive); err != nil {
 			return failure(api.StatusInternalError, err.Error())

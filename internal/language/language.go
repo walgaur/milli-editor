@@ -31,6 +31,9 @@ const (
 	// PlaceholderHelper expands to the path of the language's Helper source (nothing if the
 	// language has none).
 	PlaceholderHelper = "{helper}"
+	// PlaceholderMemory expands to the flags that tell the program the run's memory limit
+	// (none, or several); Definition.Memory gives them.
+	PlaceholderMemory = "{memory}"
 )
 
 // siblingPrefix starts "{tool:NAME}": the program NAME in the folder of the one chosen
@@ -148,6 +151,10 @@ type Definition struct {
 	// Direct runs the source without building it, when the build can't do what's asked. nil
 	// if there's no such way.
 	Direct *Direct
+	// Memory gives the flags for {memory}: how much of the run's memory limit (in MB) the
+	// language's runtime may plan with, for one that decides that for itself when it starts.
+	// flags and env are the user's, which may say so already. nil for the rest.
+	Memory func(limitMB int, flags, env []string) []string
 	// Env holds extra KEY=VALUE environment variables for build and run steps.
 	Env []string
 	// Helper is compiled into every run via {helper}; nil if not needed.

@@ -104,6 +104,49 @@ func TestJavaDirect(t *testing.T) {
 	})
 }
 
+// Java may use most of the memory limit, not the quarter it would take for itself; a heap
+// size in the flags still counts.
+func TestJavaMemoryLimit(t *testing.T) {
+	requireToolchain(t, "java")
+	// It holds as many MB as it's told to, then says so.
+	const hold = `public class Main { public static void main(String[] a) {
+		int mb = new java.util.Scanner(System.in).nextInt();
+		byte[][] held = new byte[mb * 10][];
+		for (int i = 0; i < held.length; i++) { held[i] = new byte[100_000]; java.util.Arrays.fill(held[i], (byte) 1); }
+		System.out.print(held.length / 10);
+	} }`
+	for _, tt := range []struct {
+		name, flags, mb string
+		limit           int
+		direct, fits    bool
+	}{
+		{"half the limit", "", "500", 1024, false, true},
+		{"half the limit, straight from the source", "--add-modules java.base", "500", 1024, true, true},
+		{"more than the limit", "", "1100", 1024, false, false},
+		{"a heap of the user's", "-Xmx200m", "500", 1024, false, false},
+		{"a start size of the user's", "-Xms800m", "500", 1024, false, true},
+		{"a small limit", "", "20", 128, false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newTestRunner(t, func(s *api.Settings) {
+				s.Limits.MemoryLimitMB = tt.limit
+				s.Languages["java"] = api.LanguageSettings{Flags: tt.flags}
+			})
+			res := runBuffered(r, context.Background(), Request{FileName: "Main.java", Content: hold, Stdin: tt.mb})
+			if (res.CompileTimeMs == nil) != tt.direct {
+				t.Errorf("direct: want %v: %+v", tt.direct, res)
+			}
+			if tt.fits && (res.Status != api.StatusSuccess || res.Stdout != tt.mb) {
+				t.Errorf("it should fit: %+v", res)
+			}
+			// Java says so itself, with the line: it isn't killed.
+			if !tt.fits && (res.Status != api.StatusRuntimeError || !strings.Contains(res.Stderr, "OutOfMemoryError")) {
+				t.Errorf("it shouldn't fit: %+v", res)
+			}
+		})
+	}
+}
+
 // runnerFor is a runner with one language of the test's own.
 func runnerFor(t *testing.T, def language.Definition) *Runner {
 	t.Helper()

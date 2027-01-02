@@ -67,6 +67,12 @@ func TestExpand(t *testing.T) {
 			want:     []string{"/t/a.exe"},
 		},
 		{
+			name:     "the memory limit, before the flags",
+			template: []string{"{tool}", "{memory}", "{flags}", "{src}"},
+			vars:     Vars{Tool: []string{"java"}, Memory: []string{"-Xmx768m"}, Flags: []string{"-ea"}, Src: "a.java"},
+			want:     []string{"java", "-Xmx768m", "-ea", "a.java"},
+		},
+		{
 			name:     "helper included",
 			template: []string{"{tool}", "-x", "c", "{src}", "{helper}", "-o", "{out}"},
 			vars:     Vars{Tool: []string{"gcc"}, Src: "a.c", Helper: "h.c", Out: "a"},

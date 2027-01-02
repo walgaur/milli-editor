@@ -18,6 +18,7 @@ type Vars struct {
 	Entry   string
 	// Helper is the path of the language's helper source in the run's folder ("" = none).
 	Helper string
+	Memory []string // the flags for the run's memory limit
 }
 
 // Expand turns a command template into an argument array. Placeholders must be whole
@@ -52,6 +53,8 @@ func Expand(template []string, v Vars) ([]string, error) {
 			if v.Helper != "" {
 				args = append(args, v.Helper)
 			}
+		case PlaceholderMemory:
+			args = append(args, v.Memory...)
 		default:
 			if name, ok := siblingName(t); ok {
 				if v.ToolDir == "" {

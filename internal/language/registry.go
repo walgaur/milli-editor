@@ -10,7 +10,7 @@ import (
 
 // placeholders are the ones Expand knows (template.go).
 var placeholders = []string{PlaceholderTool, PlaceholderFlags, PlaceholderLibs, PlaceholderSrc,
-	PlaceholderOut, PlaceholderEntry, PlaceholderHelper}
+	PlaceholderOut, PlaceholderEntry, PlaceholderHelper, PlaceholderMemory}
 
 // Registry is the only way the rest of the code obtains language information.
 type Registry struct {
@@ -54,6 +54,9 @@ func NewRegistry(defs []Definition) (*Registry, error) {
 		}
 		if d.Prepare == nil && slices.Contains(slices.Concat(d.commands()...), PlaceholderEntry) {
 			return nil, fmt.Errorf("language %q: %s needs a Prepare that finds it", d.ID, PlaceholderEntry)
+		}
+		if d.Memory == nil && slices.Contains(slices.Concat(d.commands()...), PlaceholderMemory) {
+			return nil, fmt.Errorf("language %q: %s needs a Memory that gives its flags", d.ID, PlaceholderMemory)
 		}
 		if pattern := d.Toolchain.VersionPattern; pattern != "" {
 			re, err := regexp.Compile(pattern)

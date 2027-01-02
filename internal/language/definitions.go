@@ -138,15 +138,16 @@ func Definitions() []Definition {
 			// `java File.java` gives. The flags are for java (-Xss512m, -ea), not javac.
 			Build: [][]string{{Sibling("javac"), "-proc:none", "-Xdiags:verbose", "-Xlint:deprecation", "-Xlint:unchecked",
 				"-d", PlaceholderOut, PlaceholderSrc}},
-			Run:     []string{PlaceholderTool, PlaceholderFlags, "-cp", PlaceholderOut, PlaceholderEntry},
+			Run:     []string{PlaceholderTool, PlaceholderMemory, PlaceholderFlags, "-cp", PlaceholderOut, PlaceholderEntry},
 			Prepare: javaSource,
+			Memory:  javaMemory,
 			// Single-file source mode (Java 11+), for flags that both the compiler and the
 			// program need, in different ways: java sorts them out itself.
 			Direct: &Direct{
 				Flags: []string{"-cp", "-classpath", "--class-path", "-p", "--module-path", "--upgrade-module-path", "--add-modules",
 					"--limit-modules", "--add-exports", "--patch-module", "--enable-preview", "--source"},
 				Env:                 []string{"CLASSPATH"},
-				Run:                 []string{PlaceholderTool, PlaceholderFlags, PlaceholderSrc},
+				Run:                 []string{PlaceholderTool, PlaceholderMemory, PlaceholderFlags, PlaceholderSrc},
 				CompileFailedMarker: "error: compilation failed",
 			},
 			ToolNoun: "JDK", // it needs the compiler, which a bare Java runtime lacks
