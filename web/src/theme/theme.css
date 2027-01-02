@@ -172,10 +172,10 @@
   --z-hint: 1100;
 
   /* Motion. */
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  /* Closing fades and the context menu. util/modal.ts waits setTimeout(…, 120) for the
-     closing fade: keep it equal to this. */
-  --dur-fast: 120ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1); /* (in util/motion.ts too) */
+  --spring: cubic-bezier(0.3, 1.5, 0.5, 1); /* goes a little too far, and comes back */
+  --dur-fast: 120ms; /* menus */
+  --dur-press: 210ms; /* a button springs back, a switch slides */
   --dur-spin: 800ms; /* one turn of a spinner */
   --dur-pulse: 900ms; /* one half of a "running" pulse */
   /* Set from TypeScript (these are the values until then): the editor's font, colours,
@@ -191,12 +191,4 @@
   --term-font: var(--font-mono);
   --dur: 150ms;
   --dur-slow: 240ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --dur: 0ms;
-    --dur-slow: 0ms;
-  }
-  /* Animations and transitions themselves (whatever their duration token): base/motion.css. */
 }

@@ -25,6 +25,7 @@ import { arrowKeys, h } from '../util/dom';
 import { type Floating, openFloating, placeNear } from '../util/floating';
 import { formatClock } from '../util/format';
 import { type IconName, icon } from '../util/icons';
+import { animate, moves, slidingChoice } from '../util/motion';
 
 const TICK_MS = 250;
 const MINUTE = 60_000;
@@ -57,6 +58,20 @@ function sand(part: number): string {
   };
   const above = part < 1 ? heap(3 + part * 4.5, [3.3, 5.3, 7.5], false) : '';
   return above + (part > 0 ? heap(13.5 - part * 4.5, [9.7, 11.7, 13.5], true) : '');
+}
+
+/** The large time, one element for each digit: a new one comes up into its place. */
+function setDigits(el: HTMLElement, text: string): void {
+  const same = el.childElementCount === text.length;
+  if (!same) el.replaceChildren(...[...text].map((c) => h('span', { class: c === ':' ? 'timer-colon' : 'timer-digit', text: c })));
+  else
+    [...text].forEach((c, i) => {
+      const digit = el.children[i];
+      if (digit.textContent === c) return;
+      digit.textContent = c;
+      digit.className = c === ':' ? 'timer-colon' : 'timer-digit';
+      animate(digit, { opacity: ['0', '1'], translate: ['0 0.3em', '0 0'] }, 210);
+    });
 }
 
 /** A time as digits and colons, so the colons can be fainter. */
@@ -115,6 +130,7 @@ export function timerChip(barHidden: () => boolean): { el: HTMLElement; settle()
     ...halves.map((x) => x.el),
   ]);
   arrowKeys(switcher);
+  const slideHalf = slidingChoice();
 
   const big = h('span', { class: 'timer-big', attrs: { role: 'timer' } });
   const reset = h(
@@ -206,8 +222,12 @@ export function timerChip(barHidden: () => boolean): { el: HTMLElement; settle()
     if (timerOnly.contains(document.activeElement)) focusPanel(); // it's about to go
     half = clock;
     setPanelClock(half);
+    const was = panel.offsetHeight;
     look(clock);
     render();
+    animate(panel, { height: [`${was}px`, `${panel.offsetHeight}px`], overflow: ['hidden', 'hidden'] }, 150);
+    animate(big, { opacity: ['0', '1'], translate: ['0 3px', '0 0'] }, 150);
+    animate(timerOnly, { opacity: ['0', '1'], translate: ['0 -3px', '0 0'] }, 150);
   }
 
   function clear(): void {
@@ -287,7 +307,28 @@ export function timerChip(barHidden: () => boolean): { el: HTMLElement; settle()
     el.classList.toggle('over', r.over);
   }
 
+  /** What the bar showed last: which of the two, and whether it was started. */
+  let inBar = '';
+
   function render(): void {
+    const before = inBar && moves() ? toggle.getBoundingClientRect().x : 0;
+    draw();
+    const now = `${timer().shown} ${readClock(timer(), timer().shown).started}`;
+    if (before > 0 && now !== inBar) show(inBar, before);
+    inBar = now;
+  }
+
+  /** The icon slides to its place, and the time that came fades in; the one that was started shows it. */
+  function show(was: string, before: number): void {
+    const by = before - toggle.getBoundingClientRect().x;
+    if (by !== 0) animate(toggle, { translate: [`${by}px`, '0'] }, 180);
+    if (was.endsWith('true') || time.hidden) return;
+    animate(time, { opacity: ['0', '1'] }, 210);
+    if (timer().shown === 'timer') animate(glassIcon, { rotate: ['-180deg', '0deg'] }, 220);
+    else animate(watchIcon, { translate: ['0 0', '0 1px', '0 0'] }, 180);
+  }
+
+  function draw(): void {
     drawn = times();
     const { shown } = timer();
     const r = readClock(timer(), shown);
@@ -316,6 +357,7 @@ export function timerChip(barHidden: () => boolean): { el: HTMLElement; settle()
   }
 
   function renderPanel(): void {
+    slideHalf(halves.find((x) => x.id === half)?.el);
     for (const { id, el, other } of halves) {
       el.classList.toggle('active', id === half);
       el.setAttribute('aria-selected', String(id === half));
@@ -324,7 +366,7 @@ export function timerChip(barHidden: () => boolean): { el: HTMLElement; settle()
     }
     const r = readClock(timer(), half);
     setState(panel, r);
-    big.replaceChildren(...clockParts(r.text));
+    setDigits(big, r.text);
     reset.disabled = !r.started;
     setIcon(go, r.running ? 'pause' : 'play');
     go.title = withShortcut(verb(r), 'toggleTimer');

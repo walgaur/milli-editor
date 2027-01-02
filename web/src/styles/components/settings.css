@@ -80,6 +80,7 @@
 }
 
 .settings-tabs {
+  isolation: isolate; /* as .segmented's */
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -87,6 +88,7 @@
 }
 
 .settings-tab {
+  position: relative;
   display: flex;
   align-items: center;
   height: calc(32px + var(--ui-grow));
@@ -99,9 +101,6 @@
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    background-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
 }
 
 .settings-tab:hover {
@@ -109,15 +108,25 @@
 }
 
 .settings-tab.active {
-  background: var(--raised);
   color: var(--text);
+}
+
+.settings-tab.active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--raised);
   box-shadow: var(--shadow-sm);
 }
 
 .settings-tabs.searching .settings-tab.active {
-  background: none;
-  box-shadow: none;
   color: var(--muted);
+}
+
+.settings-tabs.searching .settings-tab.active::before {
+  display: none;
 }
 
 .settings-results {

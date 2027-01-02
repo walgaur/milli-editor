@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './fixtures';
-import { currentTab, fileTab, openFile, panel, panelDot, panelPane, panelTab, runButton, sel, stopButton } from './helpers';
+import { currentTab, fileTab, openFile, panel, panelDot, panelPane, panelTab, runButton, runEnded, sel } from './helpers';
 
 const casesFile = '.milli/tests/sum.py.toml';
 const input = 'textarea.case-input';
@@ -397,7 +397,7 @@ test('Copy copies the output as shown', async ({ workspace, launch }) => {
 
   // Tests: the selected case's output (once the first run has ended: its output can come
   // before it does, and a file runs once at a time).
-  await expect(stopButton(page)).toHaveCount(0);
+  await runEnded(page);
   await panel(page, 'tests');
   await page.keyboard.press('Control+Enter');
   await expect(page.locator('.case-pill').first()).not.toHaveAttribute('data-verdict', /none|queued|running/);

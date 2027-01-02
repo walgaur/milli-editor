@@ -149,6 +149,10 @@
   letter-spacing: -0.02em;
 }
 
+.timer-digit {
+  display: inline-block; /* it moves */
+}
+
 .timer-panel.paused .timer-big {
   color: var(--muted);
 }

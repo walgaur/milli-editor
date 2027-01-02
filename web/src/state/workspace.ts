@@ -318,12 +318,14 @@ export function nameAndFolder(rel: string): string {
 }
 
 /** Copies text to the clipboard and confirms with a toast. */
-export async function copyText(text: string, what: string): Promise<void> {
+export async function copyText(text: string, what: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     showToast(`${what} copied`, 'info');
+    return true;
   } catch {
     showToast(`Couldn't copy the ${what.toLowerCase()}`);
+    return false;
   }
 }
 

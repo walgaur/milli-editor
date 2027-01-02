@@ -9,6 +9,7 @@ import { effectiveLanguage } from '../state/languages';
 import { h } from '../util/dom';
 import { highlighted } from '../util/highlight';
 import { fileIcon, icon } from '../util/icons';
+import { leave } from '../util/motion';
 import { basename } from '../util/paths';
 import { claimPalette, releasePalette } from './paletteSlot';
 
@@ -256,6 +257,7 @@ function showQuickOpen(): void {
   function close(): void {
     if (!layer.isConnected) return;
     releasePalette(close);
+    leave(layer, 70);
     layer.remove();
     document.removeEventListener('pointerdown', onOutside, true);
     closeOpen = null;

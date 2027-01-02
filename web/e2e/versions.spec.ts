@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 import { LANGUAGE_NAMES } from '../src/api/languages.gen';
 import type { LanguageSettings } from '../src/api/types';
 import { type Api, expect, extraPython, test } from './fixtures';
-import { openFile, panel, runButton, stopButton, topbarOverflows } from './helpers';
+import { openFile, panel, runButton, runEnded, topbarOverflows } from './helpers';
 
 const LANGUAGES = Object.keys(LANGUAGE_NAMES).length;
 
@@ -13,7 +13,7 @@ const LATEST = '3.99.1';
 
 async function run(page: Page): Promise<string> {
   await runButton(page).click();
-  await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+  await runEnded(page);
   return (await page.locator('.output-body').allTextContents()).join('\n');
 }
 

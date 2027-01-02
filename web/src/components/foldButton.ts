@@ -3,6 +3,7 @@ import { store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
 import { h } from '../util/dom';
 import { icon } from '../util/icons';
+import { slideRest } from '../util/motion';
 
 type Fold = 'stdinCollapsed' | 'outputCollapsed';
 
@@ -13,7 +14,12 @@ export function foldButton(title: string, key: Fold): HTMLButtonElement {
       class: 'io-toggle',
       title: `Collapse or expand ${title}`,
       attrs: { type: 'button' },
-      on: { click: () => resizeLayout({ [key]: !store.get().layout[key] }) },
+      on: {
+        click: (e) =>
+          slideRest((e.currentTarget as Element).closest('.io-section')?.parentElement ?? null, () =>
+            resizeLayout({ [key]: !store.get().layout[key] }),
+          ),
+      },
     },
     [h('span', { class: 'io-chevron' }, [icon('chevronDown', 11)]), h('span', { class: 'io-title', text: title })],
   );

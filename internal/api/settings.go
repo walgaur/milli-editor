@@ -56,6 +56,9 @@ type EditorSettings struct {
 	// UIFontSize is the app's text size in px (9–28): menus, panels, buttons, tabs. The
 	// editor and the terminal have their own.
 	UIFontSize int `json:"uiFontSize" toml:"ui_font_size" comment:"Text size of the app itself (not the editor or terminal), 9 to 28"`
+	// Animations lets the page move and fade things; the system's setting for less motion
+	// turns that off too.
+	Animations bool `json:"animations" toml:"animations"`
 	// AutoSave saves edited files by themselves: "off", "delay" (AutoSaveDelay after the
 	// last change) or "focus" (when another file, tab or window is chosen).
 	AutoSave string `json:"autoSave" toml:"auto_save" comment:"\"off\", \"delay\" (a moment after you stop typing) or \"focus\" (when you switch to another file or window)"`

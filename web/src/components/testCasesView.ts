@@ -26,16 +26,20 @@ import {
   updateCase,
   useSavedCases,
 } from '../state/testcases';
-import { copyText } from '../state/workspace';
 import { h, scrollIntoRow, wheelScrollsSideways } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { icon } from '../util/icons';
+import { animate, slideRest } from '../util/motion';
 import { clamp, makeResizable } from '../util/resize';
 import { kilobytes, overTestLimit } from '../util/size';
 import { caseMark, summaryDetail, verdictOf } from './caseVerdicts';
+import { copyButton } from './copyButton';
 import { type MenuEntry, showMenu } from './menu';
 import type { PartView } from './part';
 import { statusLabel } from './runView';
+
+/** The verdicts whose dot has a colour. */
+const HAS_RESULT = new Set(['pass', 'fail', 'error', 'stopped']);
 
 export function createTests(resultPart: PartView): PartView {
   // --- The pills: one per case, then +, then the count (which shows them all) ---
@@ -71,16 +75,13 @@ export function createTests(resultPart: PartView): PartView {
   const copyButtons = new Map<HTMLTextAreaElement, HTMLButtonElement>();
   /** A field: its name and Copy over the box. */
   const field = (label: string, input: HTMLTextAreaElement): HTMLElement => {
-    const copy = h(
-      'button',
-      {
-        class: 'icon-btn case-copy',
-        title: `Copy the ${label.toLowerCase()}`,
-        attrs: { type: 'button', 'aria-label': `Copy the ${label.toLowerCase()}` },
-        on: { click: () => void copyText(input.value, label) },
-      },
-      [icon('copy', 13)],
-    );
+    const copy = copyButton({
+      label: `Copy the ${label.toLowerCase()}`,
+      what: label,
+      text: () => input.value,
+      class: 'case-copy',
+      size: 13,
+    });
     copyButtons.set(input, copy);
     return h('div', { class: 'case-field' }, [
       h('div', { class: 'case-field-head' }, [h('label', { class: 'case-field-label', text: label, attrs: { for: input.id } }), copy]),
@@ -185,7 +186,7 @@ export function createTests(resultPart: PartView): PartView {
   const cardFold = h('button', {
     class: 'icon-btn case-fold',
     attrs: { type: 'button' },
-    on: { click: () => setPanel({ cardFolded: !store.get().layout.casePanel.cardFolded }) },
+    on: { click: () => slideRest(scroller, () => setPanel({ cardFolded: !store.get().layout.casePanel.cardFolded })) },
   });
   // The case's own row, on top: fold, its number (and, folded, its note), ⋯ and Run.
   const foldedTitle = h('span', { class: 'case-folded-title' });
@@ -356,6 +357,7 @@ export function createTests(resultPart: PartView): PartView {
       pill.remove();
       pillOf.delete(id);
     }
+    const addAt = pillsPath === path && pillOf.size > 0 ? addBtn.getBoundingClientRect().x : 0;
     pillsPath = path;
     addBtn.disabled = e?.status !== 'ready' || e.cases.length >= MAX_TEST_CASES;
     addBtn.title = e && e.cases.length >= MAX_TEST_CASES ? `At most ${MAX_TEST_CASES} cases per file` : 'Add a test case';
@@ -370,19 +372,23 @@ export function createTests(resultPart: PartView): PartView {
       const active = c.id === e.selected;
       const r = o?.result;
       const peak = r ? formatPeak(r) : null;
+      const added = !pillOf.has(c.id);
       const pill = pillOf.get(c.id) ?? newPill(c.id);
       pill.className = `case-pill${active ? ' active' : ''}`;
       pill.title = `Case ${i + 1}: ${v.label}${r?.runTimeMs != null ? ` · ${formatMs(r.runTimeMs)}` : ''}${peak ? ` · ${peak}` : ''}${c.note ? `\n${c.note}` : ''}`;
-      if (pill.dataset.verdict !== v.kind || pill.textContent !== String(i + 1)) {
+      const before = pill.dataset.verdict;
+      if (before !== v.kind || pill.textContent !== String(i + 1)) {
         pill.dataset.verdict = v.kind;
         pill.replaceChildren(
           caseMark(v.kind) ?? h('span', { class: 'case-dot', attrs: { 'aria-hidden': 'true' } }),
           h('span', { text: String(i + 1) }),
         );
+        if (before && before !== v.kind && HAS_RESULT.has(v.kind)) animate(pill.children[0], { scale: ['1.9', '1'] }, 220);
       }
       pill.setAttribute('aria-selected', String(active));
       pill.tabIndex = active ? 0 : -1;
       if (pills.children[i] !== pill) pills.insertBefore(pill, pills.children[i] ?? null);
+      if (added && addAt) animate(pill, { opacity: ['0', '1'], scale: ['0.8', '1'] }, 150);
       if (active) {
         if (focused && document.activeElement !== pill) queueMicrotask(() => pill.focus({ preventScroll: true }));
         if (scrolledTo !== `${path}|${c.id}`) {
@@ -392,6 +398,8 @@ export function createTests(resultPart: PartView): PartView {
         }
       }
     });
+    const moved = addAt && addAt - addBtn.getBoundingClientRect().x;
+    if (moved) animate(addBtn, { translate: [`${moved}px`, '0'] }, 150);
     const { text, tone } = count(e);
     countText.replaceChildren(...text);
     countText.className = `case-count ${tone}`;

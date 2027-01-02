@@ -10,6 +10,7 @@ import { updateSettings } from '../../state/settings';
 import { ACCENT_PRESETS, EDITOR_ENGINES, FONT_SIZE_MAX, FONT_SIZE_MIN, STATUS_ITEMS, TERMINAL_THEMES } from '../../state/settingsDefaults';
 import { h } from '../../util/dom';
 import { icon } from '../../util/icons';
+import { slidingChoice } from '../../util/motion';
 import { colorThemeOptions, setColorTheme } from '../colorThemes';
 
 export type Syncers = (() => void)[];
@@ -61,12 +62,15 @@ export class Controls {
     labels: readonly string[],
     get: (s: Settings) => string,
     set: (draft: Settings, value: V) => void,
+    /** Around the change (it may be shown fading over). */
+    wrap: (change: () => void) => void = (change) => change(),
   ): HTMLElement {
+    const slide = slidingChoice();
     const buttons = values.map((v, i) =>
       h('button', {
         class: 'segment',
         text: labels[i] ?? v,
-        on: { click: () => updateSettings((d) => set(d, v)) },
+        on: { click: () => wrap(() => updateSettings((d) => set(d, v))) },
       }),
     );
     this.syncers.push(() => {
@@ -76,6 +80,7 @@ export class Controls {
         b.classList.toggle('active', on);
         b.setAttribute('aria-pressed', String(on));
       });
+      slide(buttons[(values as readonly string[]).indexOf(current)]);
     });
     return h('div', { class: 'segmented', attrs: { role: 'group' } }, buttons);
   }

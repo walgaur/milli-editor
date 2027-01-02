@@ -9,6 +9,7 @@ import { AUTO_SAVES, TAB_SIZES } from '../../state/settingsDefaults';
 import { h } from '../../util/dom';
 import { icon } from '../../util/icons';
 import { type Modal, openModal } from '../../util/modal';
+import { animate, fadeOver, slidingChoice } from '../../util/motion';
 import { confirmDialog } from '../confirmDialog';
 import { fontPicker } from '../fontPicker';
 import { layoutPictures, placesTable } from '../layouts';
@@ -42,6 +43,7 @@ export class SettingsView {
   private readonly noResults = h('div', { class: 'settings-no-results' });
   private readonly heading = h('h2', { class: 'settings-heading' });
   private readonly resetTabBtn: HTMLButtonElement;
+  private readonly slide = slidingChoice();
   private tab: SettingsTab;
 
   constructor(close: () => void, initialTab: SettingsTab) {
@@ -78,11 +80,13 @@ export class SettingsView {
           ['Light', 'Dark'],
           (s) => s.editor.theme,
           (d, v) => (d.editor.theme = v),
+          fadeOver,
         ),
       ),
       this.setting(SETTINGS.accent, this.c.accentPicker()),
       this.setting(SETTINGS.appFont, this.c.appFontSelect()),
       this.setting(SETTINGS.appFontSize),
+      this.setting(SETTINGS.animations),
     ]);
     const layouts = layoutPictures();
     const places = placesTable();
@@ -278,6 +282,7 @@ export class SettingsView {
   }
 
   private showTab(tab: SettingsTab): void {
+    const other = tab !== this.tab;
     this.tab = tab;
     rememberTab(tab);
     for (const [id, b] of this.tabButtons) {
@@ -295,6 +300,8 @@ export class SettingsView {
     this.body.scrollTop = 0;
     const active = this.tabButtons.get(tab);
     if (active) this.scrollTabIntoView(active);
+    this.slide(active);
+    if (other) animate(this.body, { opacity: ['0', '1'], translate: ['0 4px', '0 0'] }, 120);
   }
 
   private onTabKey(e: KeyboardEvent): void {

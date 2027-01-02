@@ -10,12 +10,17 @@
   justify-content: center;
   padding: 24px;
   background: var(--backdrop);
-  animation: fade-in var(--dur) var(--ease);
+  animation: fade-in 140ms var(--ease);
 }
 
 .modal-backdrop.closing {
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity 100ms var(--ease); /* util/modal.ts waits for it */
+}
+
+.modal-backdrop.closing > .modal {
+  scale: 0.99;
+  transition: scale 100ms var(--ease);
 }
 
 .modal {
@@ -26,7 +31,7 @@
   border-radius: var(--radius-dialog);
   background: var(--raised);
   box-shadow: var(--shadow-pop);
-  animation: pop-in var(--dur) var(--ease);
+  animation: dialog-in 140ms var(--ease);
 }
 
 .modal-header {

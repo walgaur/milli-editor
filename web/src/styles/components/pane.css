@@ -45,6 +45,7 @@
 }
 
 .tab-list {
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -146,12 +147,23 @@
   background: var(--accent);
 }
 
-/* A panel in front that shares its row is a pill, a little stronger where the keyboard is. */
-.panel-tab.front {
+/* A panel in front that shares its row is a pill, a little stronger where the keyboard is. (It and
+   the line are layers of their own: they slide from tab to tab, dock/motion.ts.) */
+/* (Not in a folded one: its names are buttons.) */
+.pane[data-folded=""] .panel-tab.front {
+  background: none;
+}
+
+.panel-tab.front::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: color-mix(in srgb, currentColor 9%, transparent);
 }
 
-.pane.focused .panel-tab.front {
+.pane.focused .panel-tab.front::before {
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
 
@@ -166,7 +178,8 @@
   cursor: default;
 }
 
-.pane-row.alone .panel-tab > .icon {
+.pane-row.alone .panel-tab > .icon,
+.pane .pane-row.alone .panel-tab.front::before {
   display: none;
 }
 
@@ -391,8 +404,11 @@
   display: none;
 }
 
+.pane:not([data-folded=""]) .panel-tab.front::before {
+  display: none;
+}
+
 .pane:not([data-folded=""]) .panel-tab.front:not(:hover) {
-  background: none;
   color: var(--muted);
 }
 
@@ -466,6 +482,9 @@
 
 .pane.floating {
   overflow: visible; /* its edges reach past it */
+}
+
+:is(.pane, .pane-card).floating {
   box-shadow:
     0 0 0 1px var(--ring),
     var(--shadow-pop);
@@ -551,6 +570,11 @@
   user-select: text;
 }
 
+/* They make room for what's held. */
+body.dragging [role="tab"] {
+  transition: transform var(--dur-fast) var(--ease);
+}
+
 body.dragging * {
   cursor: grabbing !important;
   user-select: none;
@@ -568,11 +592,14 @@ body.dragging * {
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--accent) 17%, transparent);
   pointer-events: none;
+  transition: 90ms var(--ease);
+  transition-property: left, top, width, height;
 }
 
 .drop-mark.free {
   border: 1.5px solid color-mix(in srgb, var(--accent) 60%, transparent);
   background: color-mix(in srgb, var(--accent) 9%, transparent);
+  transition: none; /* it follows the pointer */
 }
 
 /* The tab in the hand; its place in the row is left open. */
@@ -594,6 +621,19 @@ body.dragging * {
   color: var(--text);
   pointer-events: none;
   white-space: nowrap;
+  animation: lift 120ms var(--ease);
+}
+
+@keyframes lift {
+  from {
+    scale: 0.92;
+  }
+}
+
+/* An empty card, where a pane was or how big it was, on its way out (dock/motion.ts). */
+.pane-card {
+  position: absolute;
+  pointer-events: none;
 }
 
 [role="tab"].held {

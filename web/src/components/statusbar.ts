@@ -16,6 +16,7 @@ import { tabSizeChoices } from '../state/tabSize';
 import { h } from '../util/dom';
 import { type IconName, icon } from '../util/icons';
 import type { LineEnding } from '../util/lineEndings';
+import { fadeOver } from '../util/motion';
 import { colorThemeMenu } from './colorThemes';
 import { type MenuEntry, type MenuItem, showMenu, togglePicker } from './menu';
 import { runsStatus } from './runsStatus';
@@ -106,7 +107,7 @@ export function mountStatusbar(parent: HTMLElement): void {
   });
   const themeToggle = item('theme-toggle', '', () => {
     const next = store.get().settings.editor.theme === 'dark' ? 'light' : 'dark';
-    updateSettings((d) => (d.editor.theme = next));
+    fadeOver(() => updateSettings((d) => (d.editor.theme = next)));
   });
   const fontDown = h('button', {
     class: 'status-icon-btn',

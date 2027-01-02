@@ -103,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
     "statusBarHidden": [],
     "uiFont": "",
     "uiFontSize": 13,
+    "animations": true,
     "autoSave": "delay",
     "autoSaveDelay": 1000
   },
@@ -253,9 +254,9 @@ export interface Field {
 }
 
 /** Where each setting is in the document; and those that are numbers, and on/off switches. */
-export type SettingPath = 'editor.fontSize' | 'editor.theme' | 'editor.colorThemes' | 'editor.wordWrap' | 'editor.tabSize' | 'editor.engine' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.fontFamily' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'editor.accent' | 'editor.statusBarHidden' | 'editor.uiFont' | 'editor.uiFontSize' | 'editor.autoSave' | 'editor.autoSaveDelay' | 'languages' | 'limits.memoryLimitMB' | 'limits.timeLimitSec' | 'limits.outputLimitMB' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.shell' | 'terminal.fontFamily' | 'terminal.fontSize' | 'terminal.colorTheme' | 'terminal.cursorStyle' | 'terminal.cursorBlink' | 'terminal.copyOnSelect' | 'terminal.scrollback' | 'access.signOutAfter' | 'keybindings';
+export type SettingPath = 'editor.fontSize' | 'editor.theme' | 'editor.colorThemes' | 'editor.wordWrap' | 'editor.tabSize' | 'editor.engine' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.fontFamily' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'editor.accent' | 'editor.statusBarHidden' | 'editor.uiFont' | 'editor.uiFontSize' | 'editor.animations' | 'editor.autoSave' | 'editor.autoSaveDelay' | 'languages' | 'limits.memoryLimitMB' | 'limits.timeLimitSec' | 'limits.outputLimitMB' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.shell' | 'terminal.fontFamily' | 'terminal.fontSize' | 'terminal.colorTheme' | 'terminal.cursorStyle' | 'terminal.cursorBlink' | 'terminal.copyOnSelect' | 'terminal.scrollback' | 'access.signOutAfter' | 'keybindings';
 export type NumberPath = 'editor.fontSize' | 'editor.uiFontSize' | 'editor.autoSaveDelay' | 'limits.memoryLimitMB' | 'limits.timeLimitSec' | 'limits.outputLimitMB' | 'terminal.fontSize' | 'terminal.scrollback' | 'access.signOutAfter';
-export type TogglePath = 'editor.wordWrap' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.cursorBlink' | 'terminal.copyOnSelect';
+export type TogglePath = 'editor.wordWrap' | 'editor.smoothCaret' | 'editor.minimap' | 'editor.showSystemUsage' | 'editor.gitChanges' | 'editor.animations' | 'terminal.enabled' | 'terminal.allowRemote' | 'terminal.cursorBlink' | 'terminal.copyOnSelect';
 
 /** Every setting, in the order of the server's rules (a Go test checks none is missing). */
 export const FIELDS: readonly Field[] = [
@@ -340,6 +341,10 @@ export const FIELDS: readonly Field[] = [
     "kind": "number",
     "min": 9,
     "max": 28
+  },
+  {
+    "path": "editor.animations",
+    "kind": "toggle"
   },
   {
     "path": "editor.autoSave",
@@ -471,6 +476,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -518,6 +524,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -565,6 +572,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": null,
         "uiFont": "\"",
         "uiFontSize": 0,
+        "animations": false,
         "autoSave": "",
         "autoSaveDelay": 0
       },
@@ -608,6 +616,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 9,
+        "animations": false,
         "autoSave": "delay",
         "autoSaveDelay": 100
       },
@@ -661,6 +670,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         ],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -706,6 +716,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         ],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -751,6 +762,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -794,6 +806,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -839,6 +852,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -882,6 +896,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -927,6 +942,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -1001,6 +1017,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -1077,6 +1094,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 100,
+        "animations": true,
         "autoSave": "sometimes",
         "autoSaveDelay": 5
       },
@@ -1120,6 +1138,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 28,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 100
       },
@@ -1165,6 +1184,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },
@@ -1208,6 +1228,7 @@ export const NORMALIZE_EXAMPLES: { input: unknown; output: Settings }[] = [
         "statusBarHidden": [],
         "uiFont": "",
         "uiFontSize": 13,
+        "animations": true,
         "autoSave": "delay",
         "autoSaveDelay": 1000
       },

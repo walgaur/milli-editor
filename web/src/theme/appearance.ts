@@ -1,10 +1,10 @@
 // Applies Settings → Appearance to the page: light or dark, the accent colour (with the
-// text colour that reads best on it), and the app's font and its size.
+// text colour that reads best on it), the app's font and its size, and whether anything moves.
 import { DEFAULT_UI_FONT_SIZE } from '../state/settingsDefaults';
 import type { Store } from '../state/store';
 
 interface AppearanceSource {
-  settings: { editor: { theme: string; accent: string; uiFont: string; uiFontSize: number } };
+  settings: { editor: { theme: string; accent: string; uiFont: string; uiFontSize: number; animations: boolean } };
 }
 
 /** Text colour for an accent fill: whichever of near-black and white contrasts more. */
@@ -55,6 +55,11 @@ export function applyAppearance<S extends AppearanceSource>(store: Store<S>): vo
       root.style.setProperty('--app-font', appFontFamily(font));
     },
   );
+  // Nothing moves (util/motion.ts, styles/base/motion.css) when either says so.
+  const less = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const still = (): boolean => root.toggleAttribute('data-still', less.matches || !store.get().settings.editor.animations);
+  less.addEventListener('change', still);
+  store.select((s) => s.settings.editor.animations, still);
   // The app's text size: the theme's text sizes and the heights of what holds text grow
   // from --ui-scale (1 at the default 13 px). Icons, gaps and borders don't.
   store.select(

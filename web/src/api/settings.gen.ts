@@ -91,6 +91,11 @@ export interface EditorSettings {
    */
   uiFontSize: number;
   /**
+   * Animations lets the page move and fade things; the system's setting for less motion
+   * turns that off too.
+   */
+  animations: boolean;
+  /**
    * AutoSave saves edited files by themselves: "off", "delay" (AutoSaveDelay after the
    * last change) or "focus" (when another file, tab or window is chosen).
    */

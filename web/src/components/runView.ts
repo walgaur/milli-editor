@@ -7,12 +7,13 @@ import { type AppState, idleRun, type RunState, runOf, showToast, store } from '
 import { bindingFor, formatCombo } from '../state/keybindings';
 import { sendEOF, sendInput } from '../state/run';
 import { type OutputChunk, type OutputPanel, onConsole, outputOf } from '../state/runOutput';
-import { copyText } from '../state/workspace';
 import { clearChildren, h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { icon } from '../util/icons';
+import { animate } from '../util/motion';
 import { basename } from '../util/paths';
 import { perFrame } from '../util/perFrame';
+import { copyButton } from './copyButton';
 
 export type Tone = 'ok' | 'error' | 'warn' | 'muted' | 'running';
 
@@ -56,25 +57,14 @@ export interface RunView {
 }
 
 /** The output header's Copy button: copies what `text` gives (the output as shown). */
-export function copyOutputButton(text: () => string): HTMLButtonElement {
-  const button = h(
-    'button',
-    {
-      class: 'icon-btn output-copy',
-      title: 'Copy the output',
-      attrs: { type: 'button', 'aria-label': 'Copy the output' },
-      on: {
-        click: () => {
-          const t = text();
-          if (t) void copyText(t, 'Output');
-          else showToast('Nothing to copy yet: run the file first.', 'info');
-        },
-      },
-    },
-    [icon('copy')],
-  );
-  return button;
-}
+export const copyOutputButton = (text: () => string): HTMLButtonElement =>
+  copyButton({
+    label: 'Copy the output',
+    what: 'Output',
+    text,
+    class: 'output-copy',
+    none: () => showToast('Nothing to copy yet: run the file first.', 'info'),
+  });
 
 export function createRunView(panel: OutputPanel): RunView {
   const status = h('span', { class: 'run-status' });
@@ -252,6 +242,7 @@ export function createRunView(panel: OutputPanel): RunView {
   // Elapsed-time ticker while the shown run is going (declared before the first render below).
   let ticker: ReturnType<typeof setInterval> | undefined;
   let tickingFor = -1;
+  let wasRunning = false;
 
   // Another file became active: redraw its output.
   store.select(
@@ -283,6 +274,8 @@ export function createRunView(panel: OutputPanel): RunView {
     const s = runStatus(run);
     status.textContent = s.text;
     status.className = `run-status ${s.tone}`;
+    if (wasRunning && !run.running && run.result) animate(status, { opacity: ['0.35', '1'] }, 160);
+    wasRunning = run.running;
 
     const acceptsInput = run.running && run.interactive && run.stdinOpen && run.phase === 'running';
     showInput(run, acceptsInput);

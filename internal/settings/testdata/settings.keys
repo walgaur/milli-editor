@@ -3,6 +3,7 @@ access table
 access.sign_out_after int
 editor table
 editor.accent string
+editor.animations bool
 editor.auto_save string
 editor.auto_save_delay int
 editor.color_themes map[string]string

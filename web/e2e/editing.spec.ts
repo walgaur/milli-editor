@@ -358,6 +358,7 @@ test('a long file name scrolls while hovered, in Files and on its tab; the hint 
   ws.put(`cpp_toolkit/${long}`, 'int main() {}\n');
   ws.put('a.py', 'print(1)\n');
   const page = await launch();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.locator('.tree-name', { hasText: /^cpp_toolkit$/ }).click();
   await page.locator('.tree-name', { hasText: long }).click();
   const row = page.locator('.tree-row', { has: page.locator('.tree-name', { hasText: long }) });

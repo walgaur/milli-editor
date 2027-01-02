@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openFile, panel, runButton, stopButton, terminalScreen } from './helpers';
+import { openFile, panel, runButton, runEnded, terminalScreen } from './helpers';
 
 const out = process.env.MILLI_SHOTS ?? '';
 test.skip(!out, 'set MILLI_SHOTS to a folder to take screenshots');
@@ -58,12 +58,12 @@ for (const theme of ['dark', 'light'] as const) {
     await panel(page, 'input');
     await page.locator('.stdin-input:not(.case-input):not(.case-expected)').fill('5\n-1 -2 -3 -4 -5');
     await runButton(page).click();
-    await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+    await runEnded(page);
     await shot(page, `${theme}-main`);
     await panel(page, 'tests');
     await page.locator('textarea.case-input').fill('5\n-1 -2 -3 -4 -5');
     await runButton(page).click();
-    await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+    await runEnded(page);
     await shot(page, `${theme}-tests`);
     await panel(page, 'console');
     await shot(page, `${theme}-console`);

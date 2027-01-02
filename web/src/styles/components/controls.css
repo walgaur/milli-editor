@@ -14,10 +14,6 @@
   color: var(--text);
   font-weight: 500;
   white-space: nowrap;
-  transition:
-    background-color var(--dur) var(--ease),
-    border-color var(--dur) var(--ease),
-    opacity var(--dur) var(--ease);
 }
 
 .btn:hover:not(:disabled) {
@@ -77,9 +73,6 @@
   border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
-  transition:
-    background-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
 }
 
 .icon-btn:hover:not(:disabled) {
@@ -134,8 +127,10 @@
   text-align: right;
 }
 
-/* A few choices side by side: the chosen one sits raised. */
+/* A few choices side by side: the chosen one sits raised. (That's a layer of its own under the
+   words: it slides from one to the next, util/motion.ts slidingChoice.) */
 .segmented {
+  isolation: isolate;
   display: inline-flex;
   gap: 2px;
   padding: 2px;
@@ -144,6 +139,7 @@
 }
 
 .segment {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -157,9 +153,6 @@
   color: var(--muted);
   font: inherit;
   font-size: var(--fs-sm-plus);
-  transition:
-    background-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
 }
 
 .segment:hover {
@@ -167,8 +160,16 @@
 }
 
 .segment.active {
-  background: var(--chip);
   color: var(--text);
+}
+
+.segment.active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--chip);
   box-shadow: var(--shadow-sm);
 }
 
@@ -196,7 +197,7 @@
   border-radius: 50%;
   background: #fff;
   box-shadow: var(--shadow-knob);
-  transition: transform var(--dur) var(--ease);
+  transition: transform var(--dur-press) var(--spring);
 }
 
 .switch.on .switch-knob {

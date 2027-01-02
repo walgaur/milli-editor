@@ -5,24 +5,37 @@ import type { RunResult, TestCase } from '../api/types';
 import { activeFile, runOf, store } from '../state/appState';
 import { resizeLayout } from '../state/layout';
 import { type CaseOutcome, ensureCases, type FileCases, fileCases, type OutputSegment, onCasesChange } from '../state/testcases';
-import { copyText } from '../state/workspace';
 import { h } from '../util/dom';
 import { formatMs, formatPeak } from '../util/format';
 import { type IconName, icon } from '../util/icons';
+import { animate, slideRest } from '../util/motion';
 import { basename } from '../util/paths';
 import { perFrame } from '../util/perFrame';
 import { appendSegment, diffLines, lineCount, MAX_LINES_VIEW, scrollToFirst } from './caseLines';
 import { type Verdict, verdictOf } from './caseVerdicts';
+import { copyButton } from './copyButton';
 import { takesOut } from './panelHandle';
 import type { PartView } from './part';
 import { statusLabel } from './runView';
+
+/** The verdict of a run that just ended comes up, its mark with a small bounce, its tick drawn. */
+function arrives(head: HTMLElement | null): void {
+  if (!head) return;
+  animate(head, { opacity: ['0.35', '1'] }, 160);
+  const mark = head.querySelector('.case-verdict-mark');
+  if (mark) animate(mark, { scale: ['0.7', '1.08', '1'] }, 240);
+  const tick = head.classList.contains('ok') ? mark?.querySelector('path') : null;
+  if (!tick) return;
+  tick.setAttribute('pathLength', '1');
+  animate(tick, { strokeDasharray: ['0 1', '1 1'] }, 260);
+}
 
 export function createResult(): PartView {
   const el = h('div', { class: 'case-result', attrs: { tabindex: '-1' } });
   const fold = h('button', {
     class: 'icon-btn case-fold case-result-fold',
     attrs: { type: 'button' },
-    on: { click: () => setFolded(!store.get().layout.casePanel.resultFolded) },
+    on: { click: () => slideRest(el.closest('.cases-scroll'), () => setFolded(!store.get().layout.casePanel.resultFolded)) },
   });
   const compilePre = h('pre', { class: 'case-box-pre' });
 
@@ -141,6 +154,7 @@ export function createResult(): PartView {
     const state = `${path}|${c.id}|${o?.state ?? ''}`;
     const ended = o?.state === 'done' && shownState !== '' && shownState !== state && shownState.startsWith(`${path}|${c.id}|`);
     shownState = state;
+    if (ended) arrives(el.querySelector('.case-verdict'));
     if (ended || (!o && failure)) queueMicrotask(revealResult);
   }
 
@@ -240,16 +254,7 @@ export function createResult(): PartView {
 
   /** An output box: its name (stdout, stderr, the compiler's file), Copy, and what it holds. */
   function box(kind: string, title: string, content: HTMLElement, text: () => string, extra = '', head?: HTMLElement): HTMLElement {
-    const copy = h(
-      'button',
-      {
-        class: 'icon-btn case-copy output-copy',
-        title: `Copy ${title}`,
-        attrs: { type: 'button', 'aria-label': `Copy ${title}` },
-        on: { click: () => void copyText(text(), title) },
-      },
-      [icon('copy', 13)],
-    );
+    const copy = copyButton({ label: `Copy ${title}`, what: title, text, class: 'case-copy output-copy', size: 13 });
     return h('section', { class: `case-box ${kind} ${extra}`, attrs: { 'aria-label': title } }, [
       h('div', { class: 'case-box-head' }, [
         h('span', { class: 'case-box-name', text: title }),

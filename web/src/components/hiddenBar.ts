@@ -8,11 +8,14 @@ import { isInEditor } from '../state/editorBridge';
 import { withShortcut } from '../state/keybindings';
 import { isInTerminal } from '../state/terminal';
 import { h } from '../util/dom';
+import { animate, leave } from '../util/motion';
 
 /** How near the edge the pointer has to be, and for how long; and how long the bar stays after it. */
 const EDGE = 8;
 const REST_MS = 200;
 const STAY_MS = 250;
+/** As the panes take to follow it (dock/motion.ts). */
+const SLIDE_MS = 170;
 /** In a narrow window the bar is always there (state/dock.ts NARROW). */
 const WIDE = '(min-width: 760px)';
 
@@ -27,10 +30,15 @@ export function hiddenBar(app: HTMLElement, bar: HTMLElement, changed: () => voi
   const isHidden = (): boolean => app.classList.contains('bar-hidden');
   const isOut = (): boolean => app.classList.contains('bar-out');
   /** A menu of it is open. */
-  const inUse = (): boolean => bar.querySelector('[aria-expanded="true"]') !== null || document.querySelector('.context-menu') !== null;
+  const inUse = (): boolean =>
+    bar.querySelector('[aria-expanded="true"]') !== null || document.querySelector('.context-menu:not([inert])') !== null;
 
   const handle = h('button', { class: 'bar-handle', attrs: { type: 'button' }, on: { click: () => setBarHidden(false) } });
   app.append(handle);
+
+  const ABOVE = '0 -100%';
+  const slideIn = (ms: number): void => void animate(bar, { translate: [ABOVE, '0 0'] }, ms);
+  const slideOut = (ms: number): void => leave(bar, ms, { translate: ABOVE });
 
   function stopComing(): void {
     clearTimeout(coming);
@@ -40,10 +48,12 @@ export function hiddenBar(app: HTMLElement, bar: HTMLElement, changed: () => voi
     clearTimeout(going);
     going = undefined;
   }
-  function comeOut(): void {
+  function comeOut(slides = true): void {
     stopComing();
     stay();
-    if (isHidden()) app.classList.add('bar-out');
+    if (!isHidden() || isOut()) return;
+    app.classList.add('bar-out');
+    if (slides) slideIn(110);
   }
   function goSoon(): void {
     going ??= setTimeout(() => {
@@ -55,20 +65,26 @@ export function hiddenBar(app: HTMLElement, bar: HTMLElement, changed: () => voi
   function goBack(): void {
     stay();
     const inside = bar.contains(document.activeElement);
+    if (isOut() && isHidden()) slideOut(110);
     app.classList.remove('bar-out');
     if (inside && isHidden()) focusFront();
   }
 
-  function apply(): void {
+  function apply(slides: boolean): void {
     const on = store.get().barHidden && wide.matches;
     if (on === isHidden()) return;
-    app.classList.toggle('bar-hidden', on);
     stopComing();
+    if (slides && on) slideOut(SLIDE_MS);
+    else if (slides && !isOut()) slideIn(SLIDE_MS);
+    app.classList.toggle('bar-hidden', on);
     goBack();
     changed();
   }
-  store.select((s) => s.barHidden, apply);
-  wide.addEventListener('change', apply);
+  store.select(
+    (s) => s.barHidden,
+    (_, before) => apply(before !== undefined),
+  );
+  wide.addEventListener('change', () => apply(false));
   store.select(
     (s) => s.settings.keybindings,
     () => {
@@ -86,7 +102,7 @@ export function hiddenBar(app: HTMLElement, bar: HTMLElement, changed: () => voi
         if (atEdge || bar.contains(e.target as Node)) stay();
         else goSoon();
       } else if (!atEdge || e.buttons !== 0) stopComing();
-      else coming ??= setTimeout(comeOut, REST_MS);
+      else coming ??= setTimeout(() => comeOut(), REST_MS);
     },
     { capture: true, passive: true },
   );
@@ -117,7 +133,7 @@ export function hiddenBar(app: HTMLElement, bar: HTMLElement, changed: () => voi
   );
 
   return () => {
-    comeOut();
+    comeOut(false); // a menu is placed at one of its buttons right after this
     if (isHidden()) goSoon();
   };
 }

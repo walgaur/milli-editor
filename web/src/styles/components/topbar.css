@@ -11,6 +11,7 @@
   height: calc(52px + var(--ui-grow));
   padding: 0 14px 0 10px;
   flex: none;
+  background: var(--canvas); /* over the panes, while it's hidden and comes out */
 }
 
 .top-left,
@@ -139,7 +140,6 @@
   color: var(--text);
   font: inherit;
   white-space: nowrap;
-  transition: background-color var(--dur) var(--ease);
 }
 
 .island-seg:hover:not(:disabled),
@@ -236,9 +236,6 @@
   color: var(--on-accent);
   font: inherit;
   font-weight: 600;
-  transition:
-    filter var(--dur) var(--ease),
-    background-color var(--dur) var(--ease);
 }
 
 .btn-run:hover:not(:disabled),

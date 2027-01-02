@@ -1,6 +1,7 @@
 // The frame every modal dialog shares: the dimmed backdrop (a click on it dismisses the
 // dialog), Escape (only for the dialog on top), focus kept inside, and the closing fade.
 import { h, trapFocus } from './dom';
+import { moves } from './motion';
 
 export interface ModalOptions {
   /** Escape, or a click on the backdrop. */
@@ -41,7 +42,7 @@ export function openModal(dialog: HTMLElement, opts: ModalOptions): Modal {
       document.removeEventListener('keydown', onKey, true);
       releaseFocus();
       backdrop.classList.add('closing');
-      setTimeout(() => backdrop.remove(), 120);
+      setTimeout(() => backdrop.remove(), moves() ? 100 : 0); // modal.css
     },
   };
 }

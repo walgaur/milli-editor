@@ -70,10 +70,6 @@
   font-size: var(--fs-sm-plus);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition:
-    background-color var(--dur) var(--ease),
-    border-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
 }
 
 /* A press always lands on the button: its dot is replaced when the case's state changes. */
@@ -281,9 +277,6 @@
   font: inherit;
   font-size: var(--fs-sm);
   cursor: pointer;
-  transition:
-    color var(--dur) var(--ease),
-    border-color var(--dur) var(--ease);
 }
 
 .case-field[hidden],

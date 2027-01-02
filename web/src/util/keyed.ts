@@ -6,7 +6,7 @@ export interface Kept<T> {
   el: HTMLElement;
   /** Called when it's new, and at every change of the list. */
   update?(item: T): void;
-  /** Its item has gone, and its element with it. */
+  /** Its item has gone: its element goes right after this. */
   removed?(): void;
 }
 
@@ -25,8 +25,8 @@ export function keyedList<T>(
     for (const [k, one] of kept) {
       if (keys.has(k)) continue;
       kept.delete(k);
-      one.el.remove();
       one.removed?.();
+      one.el.remove();
     }
     // Only what isn't in its place is put there: moving an element takes its focus away and
     // starts its animation again.

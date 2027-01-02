@@ -3,6 +3,7 @@
 // press on the button it belongs to doesn't: that button's click toggles it), Escape closes
 // it and puts focus back, and menus also close when the window resizes, loses focus or
 // scrolls.
+import { leave } from './motion';
 
 /** How a floating surface was closed. */
 export type CloseReason = 'escape' | 'outside' | 'window' | 'code';
@@ -46,6 +47,7 @@ export function openFloating(el: HTMLElement, opts: FloatingOptions = {}): Float
     document.removeEventListener('scroll', onWindow, true);
     window.removeEventListener('resize', onResize);
     const hadFocus = el.contains(document.activeElement);
+    leave(el, 80);
     el.remove();
     anchor?.setAttribute('aria-expanded', 'false');
     // Escape (or focus left behind in it): back to the button, or where focus was before.
@@ -92,9 +94,10 @@ export function openFloating(el: HTMLElement, opts: FloatingOptions = {}): Float
 
 /** Places `el` at a point (a right-click), kept inside the window. */
 export function placeAt(el: HTMLElement, x: number, y: number): void {
-  const r = el.getBoundingClientRect();
-  el.style.left = `${Math.max(4, Math.min(x, window.innerWidth - r.width - 4))}px`;
-  el.style.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
+  const [left, top] = [Math.min(x, window.innerWidth - el.offsetWidth - 4), Math.min(y, window.innerHeight - el.offsetHeight - 4)];
+  el.style.left = `${Math.max(4, left)}px`;
+  el.style.top = `${Math.max(4, top)}px`;
+  el.style.transformOrigin = `${left < x ? 'right' : 'left'} ${top < y ? 'bottom' : 'top'}`; // it comes out of that point
 }
 
 /**
@@ -109,4 +112,6 @@ export function placeNear(el: HTMLElement, anchor: HTMLElement, side: 'above' | 
   else el.style.right = `${Math.max(8, Math.min(window.innerWidth - a.right, window.innerWidth - el.offsetWidth - 8))}px`;
   if (side === 'below') el.style.top = `${a.bottom + gap}px`;
   else el.style.bottom = `${window.innerHeight - a.top + gap}px`;
+  el.style.transformOrigin = `${align === 'start' ? 'left' : 'right'} ${side === 'below' ? 'top' : 'bottom'}`; // the corner at it
+  el.style.setProperty('--rise', side === 'below' ? '-3px' : '3px');
 }

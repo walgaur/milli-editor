@@ -56,12 +56,27 @@ export const onKeyboard = keyboard.on;
 /** Puts the keyboard back in the pane it was in last. */
 export const focusFront = (): void => keyboard.emit(true);
 
+/** The change being made is one by hand, or not by the user at all. */
+let still = false;
+/** Whether the layout's change is shown moving (dock/view.ts). */
+export const glides = (): boolean => !still;
+
 /** The one way a layout changes: with the current file, so nobody sees one without the other. */
 function commit(next: Dock, more: Partial<AppState> = {}): void {
   if (next === dock() && Object.keys(more).length === 0) return;
   const current = next.current ? fileById(fileOf(next.current)) : undefined;
   store.set({ ...more, dock: next, activePath: current?.path ?? null });
   persist();
+}
+
+/** The same, for what's drawn where it is at once: it follows the pointer, or it's what was saved. */
+function commitStill(next: Dock): void {
+  still = true;
+  try {
+    commit(next);
+  } finally {
+    still = false;
+  }
 }
 
 /** The same, and the keyboard goes where the change put it. */
@@ -246,7 +261,7 @@ export function putBackWindow(pane: PaneId): void {
 
 /** Drags a window's edges by this much from where they were in `from`. */
 export function dragWindowEdge(from: Dock, pane: PaneId, grip: Grip, dx: number, dy: number): void {
-  commit(resizeWindow(from, desk, pane, grip, dx, dy));
+  commitStill(resizeWindow(from, desk, pane, grip, dx, dy));
 }
 
 // ---------------------------------------------------------------- terminals
@@ -285,7 +300,7 @@ export function putTerminals(tab: TerminalKey, where: Place): void {
 export function setDropHeight(px: number): void {
   const percent = Math.round((px / Math.max(1, desk.box.h)) * 1000) / 10;
   const { drop } = dock();
-  commit({ ...dock(), drop: { ...drop, height: Math.min(DROP_HEIGHT.most, Math.max(DROP_HEIGHT.least, percent)) } });
+  commitStill({ ...dock(), drop: { ...drop, height: Math.min(DROP_HEIGHT.most, Math.max(DROP_HEIGHT.least, percent)) } });
 }
 
 // ---------------------------------------------------------------- panes
@@ -322,7 +337,7 @@ export function maximizePane(pane: PaneId = dock().max || dock().focus): void {
 
 /** Moves a divider by `by` pixels from where it was in `from`. */
 export function moveDivider(from: Dock, divider: Divider, by: number, inDrop = false): void {
-  commit(moves.resize(from, desk, divider, by, inDrop));
+  commitStill(moves.resize(from, desk, divider, by, inDrop));
 }
 
 export function evenDivider(divider: Divider, inDrop = false): void {
@@ -461,7 +476,7 @@ function restore(file?: FileKey): void {
   if (current && fileById(current)) next = moves.setCurrent(next, desk, current);
   // The keyboard stays with its panel, if that can still be seen; else it goes to the code.
   const pane = tab && !isFileTab(tab) ? moves.paneOf(next, tab) : undefined;
-  commit(moves.focus(next, pane && next.panes[pane].front === tab && moves.isSeen(next, pane) ? pane : next.code));
+  commitStill(moves.focus(next, pane && next.panes[pane].front === tab && moves.isSeen(next, pane) ? pane : next.code));
 }
 
 /** With the terminals there are: one made while the other layout was shown gets its tab here too. */

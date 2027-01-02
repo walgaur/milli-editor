@@ -2,11 +2,11 @@
 // a stopped run, and per test case.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openFile, panel, runButton, sel, stopButton } from './helpers';
+import { openFile, panel, runButton, runEnded, sel, stopButton } from './helpers';
 
 async function run(page: Page): Promise<void> {
   await runButton(page).click();
-  await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+  await runEnded(page);
 }
 
 /** The run's details, from the output header's tooltip ("…, peak memory 4.2 MB, …"). */

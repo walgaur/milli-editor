@@ -110,6 +110,12 @@ export const SETTINGS = {
     hint: 'Menus, panels, buttons and tabs. The editor and the terminal each have their own size.',
     keywords: 'ui interface text bigger smaller zoom menus scale',
   }),
+  animations: toggle('editor.animations', {
+    tab: 'appearance',
+    label: 'Animations',
+    hint: 'Off too while your system asks for less motion.',
+    keywords: 'motion movement transitions effects reduced',
+  }),
 
   // Layout (kept with the panes, not among the settings)
   layouts: other(null, {

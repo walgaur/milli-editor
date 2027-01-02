@@ -142,6 +142,7 @@ func Defaults(langDefaults map[string]string) api.Settings {
 			Engine:          "monaco",
 			ShowSystemUsage: true,
 			GitChanges:      true,
+			Animations:      true,
 			Accent:          defaultAccent,
 			StatusBarHidden: []string{},
 			AutoSave:        "delay", // a sign-out (which clears the page) or a closed tab loses nothing
@@ -268,6 +269,7 @@ var rules = []rule{
 	statusBarRule,
 	text("editor.uiFont", fontFamily, func(s *api.Settings) *string { return &s.Editor.UIFont }),
 	number("editor.uiFontSize", Rules.UIFontSize, func(s *api.Settings) *int { return &s.Editor.UIFontSize }),
+	toggle("editor.animations"),
 	choice("editor.autoSave", Rules.AutoSaves, func(s *api.Settings) *string { return &s.Editor.AutoSave }),
 	number("editor.autoSaveDelay", Rules.AutoSaveDelay, func(s *api.Settings) *int { return &s.Editor.AutoSaveDelay }),
 	languagesRule,

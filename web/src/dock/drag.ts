@@ -6,6 +6,7 @@ import { store } from '../state/appState';
 import { openFileAt } from '../state/codeFiles';
 import { aimAt, canArrange, dropHeld, windowHeld, windowsNow } from '../state/dock';
 import { h } from '../util/dom';
+import { animate, moves, sendOff } from '../util/motion';
 import type { Held, TabRows, Target } from './aim';
 import type { PaneId, Rect, TabKey } from './layout';
 import { paneOf, shownTabs } from './moves';
@@ -28,7 +29,6 @@ const NEW_FILE: TabKey = 'f0';
 
 export function initDragging(dock: HTMLElement): void {
   const mark = h('div', { class: 'drop-mark', attrs: { 'aria-hidden': 'true' } });
-  const ghost = h('div', { class: 'drag-ghost', attrs: { 'aria-hidden': 'true' } });
 
   dock.addEventListener('pointerdown', (down) => {
     if (down.button !== 0 || down.pointerType === 'touch' || !canArrange()) return;
@@ -109,6 +109,7 @@ export function initDragging(dock: HTMLElement): void {
     let rows = rowsOf(dock, origin);
     let drawing = 0;
     let ended = false;
+    const ghost = h('div', { class: 'drag-ghost', attrs: { 'aria-hidden': 'true' } }); // (the last one may still be on its way)
     const own = windowHeld(held);
     const carried = own ? dock.querySelector<HTMLElement>(`.pane[data-pane="${own}"]`) : null;
     dock.setPointerCapture(first.pointerId);
@@ -130,7 +131,7 @@ export function initDragging(dock: HTMLElement): void {
       if (rect) setRect(mark, rect);
       if (carried && to?.kind === 'float') setRect(carried, to.rect);
       ghost.hidden = moves;
-      ghost.style.transform = `translate(${at.x + 12}px, ${at.y + 10}px)`;
+      ghost.style.translate = `${at.x + 12}px ${at.y + 10}px`;
       makeRoom(to);
     }
 
@@ -198,22 +199,48 @@ export function initDragging(dock: HTMLElement): void {
       for (const [type, listener] of listeners) window.removeEventListener(type, listener as EventListener, true);
       dock.removeEventListener('lostpointercapture', lost);
       if (dock.hasPointerCapture(first.pointerId)) dock.releasePointerCapture(first.pointerId);
+      // Dropped while everything's still where it's seen: it goes on from there (dock/motion.ts).
+      const dropped = drop && to !== null;
+      if (dropped && to && held.path === undefined) dropHeld(held, to);
       document.body.classList.remove('dragging');
       for (const el of dock.querySelectorAll<HTMLElement>('[role=tab]')) {
         el.classList.remove('held');
+        if (!dropped && el.style.transform) animate(el, { transform: [el.style.transform, 'none'] }, 120);
         el.style.transform = '';
       }
       for (const pane of rows.keys()) listOf(pane)?.style.removeProperty('padding-right');
       mark.remove();
-      ghost.remove();
+      land(dropped);
       if (carried) {
         carried.classList.remove('carried');
         const at = own && windowsNow().get(own);
-        if (at) setRect(carried, at);
+        if (at && dropped) setRect(carried, at);
+        else if (at) putBack(carried, at);
       }
-      if (!drop || !to) return;
-      if (held.path === undefined) dropHeld(held, to);
-      else void openFileAt(held.path, held, to);
+      if (dropped && to && held.path !== undefined) void openFileAt(held.path, held, to);
+    }
+
+    /** What's in the hand goes to its tab, or back to where it was taken, and fades into it. */
+    function land(dropped: boolean): void {
+      const tab = tabOf(held.front);
+      // (A file from Files has no tab yet.)
+      if (ghost.hidden || !moves() || (dropped && !tab)) {
+        ghost.remove();
+        return;
+      }
+      const r = tab?.getBoundingClientRect();
+      const there = r && r.width > 0 ? `${r.x}px ${r.y}px` : `${first.clientX}px ${first.clientY}px`;
+      const ms = dropped ? 150 : 180;
+      if (tab) animate(tab, { opacity: ['0', '0', '1'], offset: [0, 0.5, 1] }, ms);
+      ghost.style.animation = 'none';
+      sendOff(ghost, ms, { translate: [ghost.style.translate, there], opacity: ['1', '1', '0'] });
+    }
+
+    /** A window that was carried goes back. */
+    function putBack(window: HTMLElement, at: Rect): void {
+      const by = `${Number.parseFloat(window.style.left) - at.x}px ${Number.parseFloat(window.style.top) - at.y}px`;
+      setRect(window, at);
+      animate(window, { translate: [by, '0 0'] }, 180);
     }
 
     const listeners: [string, (e: never) => void][] = [

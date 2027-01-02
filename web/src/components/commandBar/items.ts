@@ -154,6 +154,7 @@ export const ITEMS: Item[] = [
     ...texts(SETTINGS.appFontSize),
     ...numberOf(SETTINGS.appFontSize),
   },
+  toggleOf(SETTINGS.animations),
   {
     kind: 'choice',
     ...texts(SETTINGS.colorTheme),

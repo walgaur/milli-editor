@@ -5,6 +5,7 @@
 import { dismissToast, store, type Toast } from '../state/appState';
 import { h } from '../util/dom';
 import { type Kept, keyedList } from '../util/keyed';
+import { leave } from '../util/motion';
 
 const NOTICE_MS = 4500;
 /** Errors stay longer: they may need reading. */
@@ -50,5 +51,13 @@ function note(toast: Toast): Kept<Toast> {
   el.addEventListener('mouseenter', stop); // held while read
   el.addEventListener('mouseleave', start);
   start();
-  return { el, removed: stop };
+  return {
+    el,
+    removed() {
+      stop();
+      // (Said again, it's the new one that's seen.)
+      const again = store.get().toasts.some((t) => t.message === toast.message && t.kind === toast.kind);
+      if (!again) leave(el, 110, { opacity: '0', translate: '0 4px' });
+    },
+  };
 }

@@ -11,6 +11,7 @@ import { cancelPreview } from '../../state/settings';
 import { h } from '../../util/dom';
 import { highlighted } from '../../util/highlight';
 import { fileIcon, icon } from '../../util/icons';
+import { leave } from '../../util/motion';
 import { claimPalette, releasePalette } from '../paletteSlot';
 import { findFiles, refreshFileList } from '../quickOpen';
 import { actionItems, fileItem, ITEMS, type Item, MAX_FILES, type Option, timerItem } from './items';
@@ -132,6 +133,7 @@ function showPalette(only: 'all' | 'settings'): void {
     if (!layer.isConnected) return;
     cancelPreview(); // left without choosing: the saved value comes back
     releasePalette(close);
+    leave(layer, 70);
     layer.remove();
     document.removeEventListener('pointerdown', onOutside, true);
     open = null;

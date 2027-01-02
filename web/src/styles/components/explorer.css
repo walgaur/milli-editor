@@ -110,9 +110,6 @@
   white-space: nowrap;
   user-select: none;
   color: var(--muted);
-  transition:
-    background-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
 }
 
 .tree-row:hover {

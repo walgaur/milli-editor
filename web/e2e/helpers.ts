@@ -170,6 +170,11 @@ export function stopButton(page: Page): Locator {
   return page.locator('.btn-run.running');
 }
 
+/** Waits until the current file's program has ended (Stop comes a moment after the start only). */
+export async function runEnded(page: Page): Promise<void> {
+  await expect(page.locator('.btn-run[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+}
+
 /** A button at either end of the top bar. */
 export function topButton(page: Page, name: 'Files' | 'Terminal' | 'Board' | 'Layout' | 'Settings' | 'Log out'): Locator {
   return page.locator(`.top-btn[aria-label="${name}"]`);

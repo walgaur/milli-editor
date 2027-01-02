@@ -1,4 +1,5 @@
-/* Motion: every @keyframes, the one spinner, and the one reduced-motion block. */
+/* Motion: every @keyframes, the one spinner, how buttons move, and the one rule that stops it all.
+   What moves by what happened (panes, tabs, results) is in util/motion.ts and dock/motion.ts. */
 
 @keyframes fade-in {
   from {
@@ -6,17 +7,34 @@
   }
 }
 
-@keyframes pop-in {
+/* Menus and small panels: out of their button (util/floating.ts sets which way that is). */
+@keyframes menu-in {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(4px);
+    scale: 0.97;
+    translate: 0 var(--rise, -3px);
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@keyframes command-in {
+  from {
+    opacity: 0;
+    scale: 0.985;
+    translate: 0 -4px;
   }
 }
 
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    translate: 0 8px;
   }
 }
 
@@ -59,28 +77,95 @@
   animation: spin var(--dur-spin) linear infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
+/* ---------- Buttons ---------- */
+
+/* Hovering shows at once and fades out; a press gives a little, and springs back. */
+:is(
+  .btn,
+  .icon-btn,
+  .island-seg,
+  .btn-run,
+  .run-more,
+  .run-split,
+  .segment,
+  .settings-tab,
+  .tree-row,
+  .case-pill,
+  .case-add-note,
+  .layout-pick,
+  .place,
+  .menu-picture
+) {
+  transition:
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    filter var(--dur) var(--ease),
+    opacity var(--dur) var(--ease),
+    scale var(--dur-press) var(--spring);
+}
+
+:is(
+  .btn,
+  .icon-btn,
+  .island-seg,
+  .btn-run,
+  .run-more,
+  .run-split,
+  .segment,
+  .settings-tab,
+  .tree-row,
+  .case-pill,
+  .case-add-note,
+  .layout-pick,
+  .place,
+  .menu-picture
+):hover {
+  transition-duration: 0s, 0s, 0s, 0s, 0s, var(--dur-press);
+}
+
+:is(.btn, .icon-btn, .place, .menu-picture, .case-pill, .case-add-note):active:not(:disabled) {
+  scale: 0.95;
+  transition-duration: 0s, 0s, 0s, 0s, 0s, 60ms;
+}
+
+:is(.island-seg, .run-split, .layout-pick):active:not(:disabled) {
+  scale: 0.98;
+  transition-duration: 0s, 0s, 0s, 0s, 0s, 60ms;
+}
+
+/* ---------- Light to dark, and back ---------- */
+
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
+/* ---------- Nothing moves (theme/appearance.ts says when) ---------- */
+
+:root[data-still] {
   *,
   *::before,
   *::after {
-    /* Not 0: with 0ms, transitionend and animationend never fire. */
+    /* Not 0: animationend fires then too. */
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* None, not a very short one: that would be one of everything, and what's read or focused right
+       after a change (a theme's colours, the terminal) would still be as it was before. */
+    transition-property: none !important;
   }
 }
 
 /* A long name (Files, tabs) scrolls while hovered (util/marquee.ts): the text moves to its end and back,
-   pausing at each end. Not with reduced motion: the tooltip has the full name. */
+   pausing at each end. Not when nothing moves: the tooltip has the full name. */
 .marquee {
   text-overflow: clip;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .marquee > .marquee-text {
-    display: inline-block;
-    animation: marquee var(--marquee-time, 4s) ease-in-out infinite alternate;
-  }
+:root:not([data-still]) .marquee > .marquee-text {
+  display: inline-block;
+  animation: marquee var(--marquee-time, 4s) ease-in-out infinite alternate;
 }
 
 @keyframes marquee {

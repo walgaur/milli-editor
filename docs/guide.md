@@ -166,6 +166,7 @@ bob 50
   - Ace: its 48 bundled themes. CodeMirror: One Dark plus the [@uiw theme pack](https://github.com/uiwjs/react-codemirror/tree/master/themes).
 - **Font** (Settings → Appearance): any font installed on your computer, monospaced ones first. Used for the editor, input and output.
 - **App font and App font size** (Settings → Appearance): the font and text size of Milli itself (menus, panels, buttons, tabs), 9 to 28 px, 13 by default. Rows, tabs and buttons grow to fit bigger text; icons and spacing stay as they are, and the editor and the terminal keep their own sizes. Easier on the eyes than zooming the browser, which makes everything bigger.
+- **Animations** (Settings → Appearance): panes, tabs, menus and results move a little, so you see where things went. It never holds anything up: the change is made at once, and then shown moving. Nothing moves when your system asks for less motion.
 - **Live preview:** arrowing through themes, Light/Dark or fonts shows each one right away. Enter keeps it; Escape puts the saved one back.
 - **Minimap** and **Smooth caret** are in Settings → Editor.
 

@@ -15,6 +15,7 @@ import { showOrHideTerminals } from '../state/terminal';
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, type IconName, icon } from '../util/icons';
 import { logo } from '../util/logo';
+import { swapped } from '../util/motion';
 import { basename } from '../util/paths';
 import { hiddenBar } from './hiddenBar';
 import { layoutMenu } from './layouts';
@@ -23,6 +24,9 @@ import { openSettings } from './settings';
 import { logOut } from './signIn';
 import { timerChip } from './timer';
 import { workspaceSwitcher } from './workspaceHeader';
+
+/** Stop takes Run's place only when a program has run this long: a fast one doesn't make it flicker. */
+const STOP_AFTER_MS = 140;
 
 export function mountTopbar(parent: HTMLElement): void {
   const iconBtn = (name: IconName, label: string, onClick: () => void): HTMLButtonElement => {
@@ -57,7 +61,11 @@ export function mountTopbar(parent: HTMLElement): void {
   const runIcon = h('span', { class: 'run-icon' });
   const runLabel = h('span', { class: 'run-label', text: 'Run' });
   const runKey = h('span', { class: 'run-key' });
-  const runBtn = h('button', { class: 'btn-run', attrs: { type: 'button' }, on: { click: toggleRun } }, [runIcon, runLabel, runKey]);
+  // (A second press while it still says Run, a double-click say, doesn't stop what the first one started.)
+  const press = (): void => {
+    if (activeRun().running === runBtn.classList.contains('running')) toggleRun();
+  };
+  const runBtn = h('button', { class: 'btn-run', attrs: { type: 'button' }, on: { click: press } }, [runIcon, runLabel, runKey]);
   // For compiled languages: Run starts the program built before when the file didn't change.
   const runMore = h(
     'button',
@@ -121,6 +129,7 @@ export function mountTopbar(parent: HTMLElement): void {
     (on) => settingsBtn.classList.toggle('on', on),
   );
 
+  let stopTimer: ReturnType<typeof setTimeout> | undefined;
   // Drawn again only when something it shows changed (not on every store change: STDIN
   // typing, panel dragging and run output change the store many times a second).
   store.select(
@@ -138,6 +147,15 @@ export function mountTopbar(parent: HTMLElement): void {
     return path ? effectiveLanguage(path) : undefined;
   }
 
+  /** Whether Stop is in Run's place by now. */
+  function stopShown(path: string, startedAt: number): boolean {
+    clearTimeout(stopTimer);
+    const left = startedAt + STOP_AFTER_MS - performance.now();
+    if (left <= 0) return true;
+    stopTimer = setTimeout(() => store.get().activePath === path && render(store.get()), left);
+    return false;
+  }
+
   function render(s: AppState): void {
     const file = activeFile();
     const ready = file?.status === 'ready';
@@ -150,6 +168,7 @@ export function mountTopbar(parent: HTMLElement): void {
       clearChildren(fileIconSlot);
       if (file) fileIconSlot.append(fileIcon(lang?.id));
       fileName.textContent = file ? basename(file.path) : 'Nothing open';
+      swapped(fileName);
       fileBtn.classList.toggle('dim', !file);
       fileBtn.classList.toggle('overridden', !!override);
       fileBtn.title = !file
@@ -165,17 +184,20 @@ export function mountTopbar(parent: HTMLElement): void {
     fileBtn.classList.toggle('attention', run.needsLanguage);
 
     // Run/Stop is about the active file; another file may be the one running.
-    const running = run.running;
+    const running = run.running && stopShown(file?.path ?? '', run.startedAt);
     runBtn.disabled = !running && !ready;
     runMore.hidden = running || lang?.kind !== 'compiled';
     runMore.disabled = !ready;
     runBtn.classList.toggle('running', running);
+    runBtn.setAttribute('aria-busy', String(run.running)); // from the start, though it may still say Run
     runLabel.textContent = running ? 'Stop' : 'Run';
     runBtn.title = running ? `Stop ${file ? basename(file.path) : 'the program'}` : withShortcut('Run the active file', 'run');
     if (runIcon.dataset.icon !== String(running)) {
       runIcon.dataset.icon = String(running);
       clearChildren(runIcon);
       runIcon.append(icon(running ? 'stop' : 'play'));
+      swapped(runIcon);
+      swapped(runLabel);
     }
   }
 

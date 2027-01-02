@@ -15,6 +15,7 @@ import {
   dropNow,
   evenDivider,
   focusPane,
+  glides,
   layoutNow,
   maximizePane,
   moveDivider,
@@ -26,11 +27,13 @@ import {
 import { isInEditor } from '../state/editorBridge';
 import { isInTerminal } from '../state/terminal';
 import { h } from '../util/dom';
+import { moves } from '../util/motion';
 import { basename } from '../util/paths';
 import { makeResizable } from '../util/resize';
 import { fontChanged } from '../util/textWidth';
 import { initDragging } from './drag';
 import type { Divider, PaneId, Placed, Rect, TabKey } from './layout';
+import { createGliding, seen as seenPane, type View } from './motion';
 import { type Dock, fileOf, holderOf, inDrop, isFileTab, isTerminal, isTextTab, type Pane, paneOf, seenTabs, shownTabs } from './moves';
 import { PANELS, type PanelId } from './panels';
 import { createRow, type Row, tabsKey } from './row';
@@ -68,6 +71,7 @@ export function mountDock(parent: HTMLElement): void {
   /** What goes with its tab: a file's changes, a terminal. */
   const own = new Map<TabKey, PartView & { dispose(): void }>();
   let seen = new Set<PartView>();
+  const gliding = createGliding(el);
 
   // ---------------------------------------------------------------- what a tab shows
 
@@ -98,8 +102,19 @@ export function mountDock(parent: HTMLElement): void {
 
   // ---------------------------------------------------------------- drawing
 
-  function draw(): void {
+  /** The panes as they can be seen on the page (its dock being `d`), but for a drop-down on its way. */
+  function view(d: Dock, dropToo: boolean): View {
+    const shown = [...panes].filter(([id, { el: one }]) => d.panes[id] && !one.hidden && (dropToo || one.parentElement === el));
+    return new Map(shown.map(([id, p]) => [id, seenPane(p.el, p.grips.length > 0, d.max === id, d.panes[id].front)]));
+  }
+
+  /** Draws the layout; `before`, if it's shown moving, is what it was (and `up` how far the dock came up since). */
+  function draw(before?: Dock, up = 0): void {
     const d = store.get().dock;
+    const dropToo = before?.drop.open === true && d.drop.open;
+    const was = before && moves() ? view(before, dropToo) : null;
+    if (!was) gliding.stop();
+    for (const one of was?.values() ?? []) one.rect.y += up;
     const ids = Object.keys(d.panes) as PaneId[];
     const main = layoutNow();
     const down = dropNow();
@@ -189,6 +204,7 @@ export function mountDock(parent: HTMLElement): void {
     drawDividers(main.dividers);
     drawDropDividers(down.dividers);
     editor.setCurrent(panes.get(d.code)?.code ?? null);
+    if (was) gliding.run(was, view(d, dropToo));
     keepKeyboard();
   }
 
@@ -381,12 +397,18 @@ export function mountDock(parent: HTMLElement): void {
 
   // ---------------------------------------------------------------- the room there is
 
+  let drawn: { top: number; barHidden: boolean } | null = null;
   function measure(): void {
     const box = { x: 0, y: 0, w: el.clientWidth, h: el.clientHeight };
     if (box.w === 0) return;
     const scale = Number.parseFloat(document.documentElement.style.getPropertyValue('--ui-scale')) || 1;
+    const was = drawn;
+    drawn = { top: el.getBoundingClientRect().top, barHidden: store.get().barHidden };
+    const before = store.get().dock;
     setDesk({ box, row: Math.round(ROW + (scale - 1) * 19) }, window.innerWidth);
-    draw();
+    // The top bar that hides or comes back takes the panes along.
+    if (was && was.barHidden !== drawn.barHidden) draw(before, was.top - drawn.top);
+    else draw();
   }
 
   store.select(
@@ -396,7 +418,10 @@ export function mountDock(parent: HTMLElement): void {
       measure();
     },
   );
-  store.select((s) => s.dock, draw);
+  store.select(
+    (s) => s.dock,
+    (_, before) => draw(glides() ? before : undefined),
+  );
   store.select(tabsKey, drawRows);
   store.select(
     (s) => [s.languages, s.overrides, s.settings.keybindings] as const,

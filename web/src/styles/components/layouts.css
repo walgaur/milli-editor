@@ -9,7 +9,7 @@
   overflow-y: auto;
   padding: 12px;
   border-radius: 10px;
-  animation: pop-in var(--dur-fast) var(--ease);
+  animation: menu-in var(--dur-fast) var(--ease);
 }
 
 .layout-menu .menu-separator {
@@ -288,7 +288,6 @@ button.layout-name:is(:hover, :focus-visible) {
   inset: 0 0 auto;
   z-index: var(--z-bar);
   display: grid;
-  background: var(--canvas);
   box-shadow: var(--shadow-pop);
 }
 

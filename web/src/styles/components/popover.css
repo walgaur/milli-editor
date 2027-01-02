@@ -27,7 +27,7 @@
   overflow-y: auto;
   padding: 6px;
   border-radius: var(--radius-control);
-  animation: fade-in var(--dur) var(--ease);
+  animation: menu-in var(--dur-fast) var(--ease);
 }
 
 .popup-title {
@@ -108,7 +108,7 @@
   color: var(--text);
   font-size: var(--fs-sm-plus);
   font-variant-numeric: tabular-nums;
-  animation: pop-in var(--dur) var(--ease);
+  animation: menu-in var(--dur-fast) var(--ease);
 }
 
 /* The running-programs panel is a .sys-panel too: wider, and it scrolls. */
@@ -140,7 +140,7 @@
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  animation: pop-in var(--dur-fast) var(--ease);
+  animation: menu-in var(--dur-fast) var(--ease);
 }
 
 .menu-heading {
@@ -257,7 +257,7 @@
   box-shadow: var(--shadow-pop);
   line-height: 1.45;
   cursor: pointer;
-  animation: toast-in var(--dur-slow) var(--ease);
+  animation: toast-in 160ms var(--ease);
 }
 
 /* A toast with a button (e.g. "Reload" after an update): text and button side by side. */
@@ -301,7 +301,7 @@
   padding: 12px;
   border-radius: var(--radius-card);
   outline: none; /* it has the keys while it's open */
-  animation: pop-in var(--dur) var(--ease);
+  animation: menu-in var(--dur-fast) var(--ease);
 }
 
 /* ---------- Hints (util/hints.ts) ---------- */

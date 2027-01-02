@@ -21,6 +21,8 @@ export default defineConfig({
     channel: process.env.MILLI_E2E_BROWSER ? undefined : 'chrome',
     launchOptions: process.env.MILLI_E2E_BROWSER ? { executablePath: process.env.MILLI_E2E_BROWSER } : {},
     viewport: { width: 1280, height: 800 },
+    // Nothing moves, so nothing is measured on its way (motion.spec.ts has it on; MILLI_E2E_MOTION=1 for all).
+    contextOptions: { reducedMotion: process.env.MILLI_E2E_MOTION ? 'no-preference' : 'reduce' },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

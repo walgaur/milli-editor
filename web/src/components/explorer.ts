@@ -26,6 +26,7 @@ import {
 import { clearChildren, h } from '../util/dom';
 import { fileIcon, folderIcon, icon } from '../util/icons';
 import { marqueeName, marqueeOnHover } from '../util/marquee';
+import { animate, moves } from '../util/motion';
 import { basename, dirname, isWithin, validateName } from '../util/paths';
 import { showChanges } from './changes';
 import { confirmDialog } from './confirmDialog';
@@ -39,9 +40,16 @@ const OVERSCAN = 12;
 
 /** A row of the tree, before it's drawn. */
 type Item =
-  | { kind: 'entry'; entry: TreeEntry; depth: number }
+  | { kind: 'entry'; entry: TreeEntry; depth: number; open: boolean }
   | { kind: 'input'; depth: number; type: 'newFile' | 'newFolder' }
   | { kind: 'loading'; depth: number };
+
+/** How long the rows take to make room. */
+const ROW_MS = 150;
+
+/** Where each entry is in the list, and whether it's an open folder. */
+const placesOf = (items: readonly Item[]): Map<string, { at: number; open: boolean }> =>
+  new Map(items.flatMap((it, at) => (it.kind === 'entry' ? [[it.entry.path, { at, open: it.open }]] : [])));
 
 /** What the inline name input is doing, if anything. */
 type InlineEdit = { kind: 'newFile' | 'newFolder'; dir: string } | { kind: 'rename'; path: string; type: TreeEntry['type'] };
@@ -89,6 +97,10 @@ export function createFiles(): PartView {
   let pressed = false;
   /** Something changed meanwhile. */
   let waiting = false;
+  /** The folder the rows are of. */
+  let shownRoot: string | undefined;
+  /** Where the rows were before they changed last, and when that was (they may be drawn again while they move). */
+  let change: { at: number; was: ReturnType<typeof placesOf> } | null = null;
 
   function targetDir(): string {
     return selectedDir;
@@ -150,6 +162,7 @@ export function createFiles(): PartView {
     }
     waiting = false;
     const { tree: state, workspace } = store.get();
+    const before = items;
     items = [];
     if (workspace) {
       if (edit && edit.kind !== 'rename' && edit.dir === '') items.push({ kind: 'input', depth: 0, type: edit.kind });
@@ -163,13 +176,41 @@ export function createFiles(): PartView {
       return;
     }
     if (listBody.parentNode !== tree) tree.replaceChildren(listBody);
+    // (Not when another folder comes, or this one for the first time.)
+    if (shownRoot !== workspace?.root) change = null;
+    else if (moves()) noteChange(before);
+    shownRoot = workspace?.root;
     paint();
+  }
+
+  /** Notes what the rows are about to come from, if that's not what they are. */
+  function noteChange(before: readonly Item[]): void {
+    const was = placesOf(before);
+    const now = placesOf(items);
+    const same =
+      was.size === now.size && [...now].every(([path, { at, open }]) => was.get(path)?.at === at && was.get(path)?.open === open);
+    if (was.size > 0 && !same) change = { at: performance.now(), was };
+  }
+
+  /** Shows a row come, or slide to its place, as far as that has got. */
+  function showMoving(row: HTMLElement, item: Item, at: number): void {
+    const gone = change ? performance.now() - change.at : ROW_MS;
+    if (!change || gone >= ROW_MS || item.kind !== 'entry') return;
+    const was = change.was.get(item.entry.path);
+    const arrow = row.querySelector('.tree-chevron');
+    const moving = [
+      !was && animate(row, { opacity: ['0', '1'], translate: ['0 -6px', '0 0'] }, 130),
+      was && was.at !== at && animate(row, { translate: [`0 ${(was.at - at) * rowHeight}px`, '0 0'] }, ROW_MS),
+      was && was.open !== item.open && arrow && animate(arrow, { rotate: [item.open ? '-90deg' : '90deg', '0deg'] }, ROW_MS),
+    ];
+    for (const one of moving) if (one) one.currentTime = gone;
   }
 
   function addEntry(entry: TreeEntry, depth: number): void {
     const state = store.get().tree;
-    items.push({ kind: 'entry', entry, depth });
-    if (entry.type !== 'dir' || state.expanded[entry.path] !== true) return;
+    const open = entry.type === 'dir' && state.expanded[entry.path] === true;
+    items.push({ kind: 'entry', entry, depth, open });
+    if (!open) return;
     if (edit && edit.kind !== 'rename' && edit.dir === entry.path) items.push({ kind: 'input', depth: depth + 1, type: edit.kind });
     const children = state.children[entry.path];
     if (children) for (const child of children) addEntry(child, depth + 1);
@@ -192,7 +233,11 @@ export function createFiles(): PartView {
     listBody.style.height = `${items.length * rowHeight}px`;
     listWindow.style.transform = `translateY(${start * rowHeight}px)`;
     clearChildren(listWindow);
-    for (let i = start; i < end; i++) listWindow.append(drawItem(items[i]));
+    for (let i = start; i < end; i++) {
+      const row = drawItem(items[i]);
+      listWindow.append(row);
+      showMoving(row, items[i], i);
+    }
     if (hadFocus) input.focus();
     else if (focusedRow && focusedPath !== null) listWindow.querySelector<HTMLElement>(`[data-path="${CSS.escape(focusedPath)}"]`)?.focus();
     rendering = false;
