@@ -16,6 +16,7 @@ import (
 
 	"github.com/creack/pty"
 
+	"milli/internal/api"
 	"milli/internal/process"
 )
 
@@ -357,7 +358,7 @@ func (s *Session) updateInfo() {
 	att := s.att
 	s.mu.Unlock()
 	if changed && att != nil {
-		att.control(infoMessage{Type: "info", Title: title, Cwd: cwd})
+		att.control(api.TerminalMessage{Type: api.TerminalSaysInfo, Title: title, Cwd: cwd})
 	}
 }
 

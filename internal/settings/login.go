@@ -2,6 +2,8 @@ package settings
 
 import (
 	"time"
+
+	"milli/internal/api"
 )
 
 // Signing in lives in two files, each written by one side only, so neither overwrites the
@@ -46,19 +48,9 @@ type PasswordHash struct {
 
 // SignOutMark says when (and why) every session was ended from the command line.
 type SignOutMark struct {
-	At     time.Time `toml:"at"`
-	Reason string    `toml:"reason"` // one of the SignedOut… reasons
+	At     time.Time           `toml:"at"`
+	Reason api.SignedOutReason `toml:"reason"`
 }
-
-// Why a session ended (Ended.Reason, SignOutMark.Reason); the page explains each.
-const (
-	SignedOutElsewhere = "elsewhere" // a newer sign-in replaced it
-	SignedOutIdle      = "idle"      // unused for longer than the setting allows
-	SignedOutLogOut    = "logout"    // Log out on the page
-	SignedOutClosed    = "closed"    // no page had it open for a while
-	SignedOutCommand   = "command"   // `milli signout`
-	SignedOutPassword  = "password"  // the password changed
-)
 
 // SessionFile is session.toml.
 type SessionFile struct {
@@ -79,10 +71,10 @@ type Session struct {
 
 // Ended is how a session ended.
 type Ended struct {
-	IDHash string    `toml:"id_hash"`
-	Reason string    `toml:"reason"`
-	At     time.Time `toml:"at"`
-	IP     string    `toml:"ip,omitempty"` // for SignedOutElsewhere: where the new sign-in came from
+	IDHash string              `toml:"id_hash"`
+	Reason api.SignedOutReason `toml:"reason"`
+	At     time.Time           `toml:"at"`
+	IP     string              `toml:"ip,omitempty"` // for api.SignedOutElsewhere: where the new sign-in came from
 }
 
 // Login reads login.toml (empty when there is none). It is parsed again only when it

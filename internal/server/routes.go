@@ -84,7 +84,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		if allowed := allowedMethods(mux, r); len(allowed) > 0 {
 			w.Header().Set("Allow", strings.Join(allowed, ", "))
-			writeError(w, http.StatusMethodNotAllowed, api.CodeMethod,
+			writeError(w, http.StatusMethodNotAllowed, api.CodeMethodNotAllowed,
 				r.Method+" isn't allowed here; use "+strings.Join(allowed, " or "))
 			return
 		}

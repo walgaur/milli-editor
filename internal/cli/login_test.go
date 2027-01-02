@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"milli/internal/api"
 	"milli/internal/auth"
 	"milli/internal/settings"
 )
@@ -159,7 +160,7 @@ func TestSetup(t *testing.T) {
 	if cfg.Host != "" || cfg.PublicURL != "" || cfg.Port != 8080 {
 		t.Errorf("config: %+v", cfg)
 	}
-	if l.Password == nil || l.NoPassword || l.SignOut == nil || l.SignOut.Reason != settings.SignedOutPassword {
+	if l.Password == nil || l.NoPassword || l.SignOut == nil || l.SignOut.Reason != api.SignedOutPassword {
 		t.Errorf("login: %+v", l)
 	}
 	if strings.Contains(out.String(), "Warning") || !strings.Contains(out.String(), "Anyone signed in to Milli was signed out") {

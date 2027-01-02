@@ -8,7 +8,7 @@ type RunRequest struct {
 	Stdin    string `json:"stdin"`
 	// Interactive keeps the program's stdin open after Stdin, so more input can be sent
 	// with POST /run/{id}/stdin while it runs.
-	Interactive bool `json:"interactive"`
+	Interactive bool `json:"interactive,omitempty"`
 	// Path is the file's workspace-relative path and Client the browser tab's id; both are
 	// shown in the list of running programs. A tab runs one program at a time.
 	Path   string `json:"path,omitempty"`
@@ -20,38 +20,52 @@ type RunRequest struct {
 	Rebuild bool `json:"rebuild,omitempty"`
 }
 
-// Types of run event. A run's events reach the page that started it as "run" events on
-// its event stream (GET /events; see PageRunEvent).
+// RunEventType is what a run event says. A run's events reach the page that started it as
+// "run" events on its event stream (GET /events; see PageRunEvent).
+type RunEventType string
+
+// Types of run event.
 const (
-	RunEventStarted = "started" // first event; carries the run id
-	RunEventPhase   = "phase"   // "compiling" or "running"
-	RunEventOutput  = "output"  // a chunk of compile output, stdout or stderr
-	RunEventResult  = "result"  // last event; output fields are empty (already streamed)
+	RunEventStarted RunEventType = "started" // first event; carries the run id
+	RunEventPhase   RunEventType = "phase"   // "compiling" or "running"
+	RunEventOutput  RunEventType = "output"  // a chunk of compile output, stdout or stderr
+	RunEventResult  RunEventType = "result"  // last event; output fields are empty (already streamed)
 	// Test case runs: each case starts with "caseStart", its output events carry Case, and
 	// it ends with "caseResult" (Result without output fields). The final "result" carries
 	// the compile step and the overall status.
-	RunEventCaseStart  = "caseStart"
-	RunEventCaseResult = "caseResult"
+	RunEventCaseStart  RunEventType = "caseStart"
+	RunEventCaseResult RunEventType = "caseResult"
 )
 
-// Run phases and output streams in run events.
+// RunPhase is what a run is doing.
+type RunPhase string
+
+// Run phases.
 const (
-	PhaseCompiling = "compiling"
-	PhaseRunning   = "running"
-	StreamCompile  = "compile"
-	StreamStdout   = "stdout"
-	StreamStderr   = "stderr"
+	PhaseCompiling RunPhase = "compiling"
+	PhaseRunning   RunPhase = "running"
 )
 
-// RunEvent is one step of a run: it started, changed phase, printed output, or ended.
+// OutputStream is where a run's output came from.
+type OutputStream string
+
+// Output streams.
+const (
+	StreamCompile OutputStream = "compile"
+	StreamStdout  OutputStream = "stdout"
+	StreamStderr  OutputStream = "stderr"
+)
+
+// RunEvent is one step of a run: it started, changed phase, printed output, or ended. Which
+// fields each type carries is written out for the page in web/src/api/types.ts.
 type RunEvent struct {
-	Type   string     `json:"type"`
-	ID     string     `json:"id,omitempty"`
-	Phase  string     `json:"phase,omitempty"`
-	Stream string     `json:"stream,omitempty"`
-	Data   string     `json:"data,omitempty"`
-	Result *RunResult `json:"result,omitempty"`
-	Case   *int       `json:"case,omitempty"` // test case index (test case runs)
+	Type   RunEventType `json:"type"`
+	ID     string       `json:"id,omitempty"`
+	Phase  RunPhase     `json:"phase,omitempty"`
+	Stream OutputStream `json:"stream,omitempty"`
+	Data   string       `json:"data,omitempty"`
+	Result *RunResult   `json:"result,omitempty"`
+	Case   *int         `json:"case,omitempty"` // test case index (test case runs)
 }
 
 // RunList is the response of GET /runs and each "runs" event of GET /events: every run in
@@ -63,15 +77,15 @@ type RunList struct {
 
 // RunInfo describes a run in progress.
 type RunInfo struct {
-	ID          string `json:"id"`
-	File        string `json:"file"`      // source file name
-	Path        string `json:"path"`      // workspace-relative path ("" if unknown)
-	Folder      string `json:"folder"`    // the open folder when it started
-	Client      string `json:"client"`    // the browser tab that started it
-	StartedAt   int64  `json:"startedAt"` // Unix ms
-	Phase       string `json:"phase"`     // "compiling", "running" or "" (starting / between steps)
-	Interactive bool   `json:"interactive"`
-	Cases       int    `json:"cases"` // test cases (test case runs)
+	ID          string   `json:"id"`
+	File        string   `json:"file"`            // source file name
+	Path        string   `json:"path"`            // workspace-relative path ("" if unknown)
+	Folder      string   `json:"folder"`          // the open folder when it started
+	Client      string   `json:"client"`          // the browser tab that started it
+	StartedAt   int64    `json:"startedAt"`       // Unix ms
+	Phase       RunPhase `json:"phase,omitempty"` // none while starting, and between steps
+	Interactive bool     `json:"interactive"`
+	Cases       int      `json:"cases"` // test cases (test case runs)
 	// Resource use of its compiler or program now. CPUPercent is like top: 100 = one core.
 	CPUPercent       float64 `json:"cpuPercent"`
 	MemoryBytes      int64   `json:"memoryBytes"`
@@ -93,32 +107,35 @@ type PageRunEvent struct {
 // StdinRequest is the body of POST /run/{id}/stdin.
 type StdinRequest struct {
 	Data string `json:"data"`
-	EOF  bool   `json:"eof"` // close the program's stdin after Data
+	EOF  bool   `json:"eof,omitempty"` // close the program's stdin after Data
 }
+
+// RunStatus is how a run, or one of its test cases, ended.
+type RunStatus string
 
 // Run statuses.
 const (
-	StatusSuccess             = "success"
-	StatusCompileError        = "compile_error"
-	StatusRuntimeError        = "runtime_error"
-	StatusStopped             = "stopped"
-	StatusMemoryLimitExceeded = "memory_limit_exceeded"
-	StatusTimeLimitExceeded   = "time_limit_exceeded"
-	StatusOutputLimitExceeded = "output_limit_exceeded"
-	StatusToolchainMissing    = "toolchain_missing"
-	StatusInvalidRequest      = "invalid_request"
-	StatusInternalError       = "internal_error"
+	StatusSuccess             RunStatus = "success"
+	StatusCompileError        RunStatus = "compile_error"
+	StatusRuntimeError        RunStatus = "runtime_error"
+	StatusStopped             RunStatus = "stopped"
+	StatusMemoryLimitExceeded RunStatus = "memory_limit_exceeded"
+	StatusTimeLimitExceeded   RunStatus = "time_limit_exceeded"
+	StatusOutputLimitExceeded RunStatus = "output_limit_exceeded"
+	StatusToolchainMissing    RunStatus = "toolchain_missing"
+	StatusInvalidRequest      RunStatus = "invalid_request"
+	StatusInternalError       RunStatus = "internal_error"
 )
 
 // RunResult is how a run (or one test case) ended. In "result" and "caseResult" events the
 // output fields are empty: the output has already arrived as "output" events.
 type RunResult struct {
-	Status        string `json:"status"`
-	CompileOutput string `json:"compileOutput"`
-	Stdout        string `json:"stdout"`
-	Stderr        string `json:"stderr"`
-	ExitCode      *int   `json:"exitCode"`
-	CompileTimeMs *int64 `json:"compileTimeMs"`
+	Status        RunStatus `json:"status"`
+	CompileOutput string    `json:"compileOutput"`
+	Stdout        string    `json:"stdout"`
+	Stderr        string    `json:"stderr"`
+	ExitCode      *int      `json:"exitCode"`
+	CompileTimeMs *int64    `json:"compileTimeMs"`
 	// BuildReused: the code was built before unchanged, so that build ran (no compile).
 	BuildReused bool   `json:"buildReused"`
 	RunTimeMs   *int64 `json:"runTimeMs"`

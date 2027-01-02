@@ -8,6 +8,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { type ILink, type ITheme, Terminal } from '@xterm/xterm';
 import { terminalSocketURL } from '../api/client';
+import { TERMINAL_TAKEN, type TerminalMessage, type TerminalRequest } from '../api/types';
 
 export interface ViewOptions {
   fontFamily: string;
@@ -47,7 +48,6 @@ const ACK_BYTES = 128 << 10;
 const ACK_DELAY_MS = 30;
 /** A large paste goes in pieces this big: Milli takes at most 1 MB in one message. */
 const INPUT_BYTES = 64 << 10;
-const CLOSE_TAKEN = 4001;
 
 /**
  * A path printed by a compiler, grep or ls: main.cpp:12:5, ./src/a.py, src/x.h:3, …
@@ -161,13 +161,14 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
   const sendInput = (data: Uint8Array<ArrayBuffer>): void => {
     for (let i = 0; i < data.length; i += INPUT_BYTES) send(data.subarray(i, i + INPUT_BYTES));
   };
+  const ask = (request: TerminalRequest): void => send(JSON.stringify(request));
   const flushAck = (): void => {
     clearTimeout(ackTimer);
     ackTimer = undefined;
-    if (unacked > 0) send(JSON.stringify({ type: 'ack', bytes: unacked }));
+    if (unacked > 0) ask({ type: 'ack', bytes: unacked });
     unacked = 0;
   };
-  const sendSize = (): void => send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+  const sendSize = (): void => ask({ type: 'resize', cols: term.cols, rows: term.rows });
 
   function connect(): void {
     if (disposed || ended) return;
@@ -186,7 +187,7 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
     };
     socket.onmessage = (e) => {
       if (typeof e.data === 'string') {
-        let msg: { type?: string; title?: string; cwd?: string; again?: boolean; code?: number };
+        let msg: TerminalMessage;
         try {
           msg = JSON.parse(e.data);
         } catch {
@@ -213,7 +214,7 @@ export function createTerminalView(sessionId: string, options: ViewOptions, even
     };
     socket.onclose = (e) => {
       if (ws === socket) ws = null;
-      if (disposed || ended || e.code === CLOSE_TAKEN) return;
+      if (disposed || ended || e.code === TERMINAL_TAKEN) return;
       // Not even opened: the terminal is gone (milli restarted) or not allowed.
       if (!opened && retries >= 2) {
         ended = true;

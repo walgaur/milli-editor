@@ -20,7 +20,7 @@ make build          # frontend + a self-contained binary at bin/milli
 | `make e2e-quick` | Only the main parts, in well under a minute after the build: typing, saving, running and colours in each editor, test cases, the terminal, the board (the tests tagged `@quick`) |
 | `scripts/speed.sh` | Compares how fast two builds load, change files and type, in turns, about a minute each (`web/e2e/speed.spec.ts`, which `make e2e` leaves out). Run it without arguments to see how |
 | `make lint` | `gofmt`, `go vet`, staticcheck, `golangci-lint` if installed, and for the frontend Biome and knip (unused files, exports and dependencies) |
-| `make rules` | After a change in `internal/api`, `internal/settings/rules.go` or `internal/language/definitions.go`: writes the page's copies of the settings rules and types (`web/src/state/settingsRules.gen.ts`, `web/src/api/settings.gen.ts`), the list of languages (`web/src/api/languages.gen.ts`) and the check of its other API types (`web/src/api/shapes.gen.ts`); a test fails when they're stale |
+| `make rules` | After a change in `internal/api`, `internal/settings/rules.go` or `internal/language/definitions.go`: writes the page's copies of the API types (`web/src/api/types.gen.ts`), the settings rules (`web/src/state/settingsRules.gen.ts`) and the list of languages (`web/src/api/languages.gen.ts`); a test fails when they're stale |
 | `make snapshot` | Full local dry run of a GitHub release (binaries, `.tar.gz`, `.rpm`, `.deb`) into `dist/`. Needs [goreleaser](https://goreleaser.com/install/) |
 
 `milli serve --web-dir web/dist` (or `MILLI_WEB_DIR`) serves the frontend from a folder instead of the embedded copy.
@@ -51,7 +51,7 @@ internal/cli/         cobra commands; serve.go starts Milli, build.go wires the 
 internal/about/       what Milli is and how it was built (version, commit, source), for About and `milli about`
 internal/update/      restarting in place when the binary is replaced by an upgrade
 internal/server/      HTTP API and the page: routes, middleware, thin handlers, the event stream
-internal/api/         JSON request/response/event shapes (mirrored in web/src/api/types.ts)
+internal/api/         JSON request/response/event shapes (`make rules` writes the page's copy)
 internal/runner/      a run from start to finish: work folder, compile, run, test cases, events
 internal/process/     process trees with memory limits: a cgroup per run, or /proc polling
 internal/toolchain/   finding compilers/interpreters and their versions; the language list

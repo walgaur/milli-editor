@@ -82,7 +82,7 @@ Plain TypeScript, without a framework (`web/src`); Excalidraw alone brings React
 | Folder | What's in it | Uses |
 |---|---|---|
 | `util/` | Small things without a store: `h()` makes elements, `keyed.ts` keeps lists in place, `floating.ts` and `modal.ts` open menus and dialogs, `motion.ts` moves things | types |
-| `api/` | The requests (`client.ts`) and the JSON shapes | nothing |
+| `api/` | The requests (`client.ts`) and the JSON types, written from Go's by `make rules` | nothing |
 | `engines/` | Monaco, CodeMirror and Ace behind one interface (`engine.ts`), each loaded when it's picked | `util`, types |
 | `dock/` (rules) | Where every tab is and what moving one does: `layout.ts`, `moves.ts`, `aim.ts`, `windows.ts`, `presets.ts`, `saved.ts`, `panels.ts`. Pure functions: a layout in, a new one out. Nothing of the page, so they're tested without a browser, also with thousands of random moves | nothing |
 | `state/` | The store (`appState.ts`) and everything that changes it: open files, saves, runs, test cases, terminals, settings. Never imports `components/` | `api`, `dock` (rules) |
@@ -95,6 +95,8 @@ Plain TypeScript, without a framework (`web/src`); Excalidraw alone brings React
 - **The current file** (`activePath`) is the one whose tab was in front last in the code pane used last. Run runs it, and the run panels, the top bar and the status bar are about it. What means "on screen" instead asks `isVisible()`.
 
 **Panels** are parts (`components/part.ts`): an element, `focus()`, and `shown()` for what should load or draw only while it can be seen. They're made the first time they're shown, and then kept. Code is one `codePane.ts` for each pane, each with an editor view of its own; an open file's text and undo history are shared by its views (`state/documents.ts`).
+
+**Actions.** Everything a shortcut can do is one entry in `actions.ts`: its name, icon, search words, default shortcut, when it's offered, and what it does. The keyboard (`state/keybindings.ts`), the command bar, Settings → Keyboard, the top bar and the menus all read that list. `main.ts` hands it to `state/actionRegistry.ts`, where the components look it up: `actions.ts` uses the components, so they can't import it.
 
 **What's remembered.** The layout is one piece of JSON that only the page understands (`state.toml`'s `layout`), with a layout for small and one for big windows; the server just keeps it, so a new value in it needs nothing there. Which pane shows which file belongs to the folder (`panes` beside its open files). A narrow window's one column is made from the wide layout, and kept only so that a reload doesn't change it.
 
@@ -244,7 +246,7 @@ Saves and Milli's own files go through `fsutil.WriteFile` (or `WriteFileIn`, `Wr
 The rules for each setting (range, choices, list limits, defaults) are written once, in `internal/settings/rules.go`:
 
 - `Validate` and `Normalize` are derived from them. Every setting has one rule, with its path in the document ("editor.fontSize") and its kind: number, choice, text, on/off, or special (a list or map with its own checks). Normalize clamps numbers, falls back to the default for an unknown choice, and filters lists, so a hand edit is never fatal.
-- `make rules` writes the page's copies: the rules and defaults (`web/src/state/settingsRules.gen.ts`), and the settings types with their doc comments (`web/src/api/settings.gen.ts`, from `internal/api/settings.go`). A Go test fails when either file is stale.
+- `make rules` writes the page's copies: the rules and defaults (`web/src/state/settingsRules.gen.ts`), and the types (`web/src/api/types.gen.ts`). A Go test fails when either file is stale.
 
 Each read of the settings carries a `version` (a hash of the file). A save with an outdated version gets 409. The page then reloads the settings and applies its unsaved changes again, so a hand edit to `settings.toml` is never overwritten by an older copy in the page.
 
@@ -267,29 +269,30 @@ Each read of the settings carries a `version` (a hash of the file). A save with 
 ## How to add…
 
 - **An endpoint:**
-  1. Add the types to `internal/api` and mirror them in `web/src/api/types.ts`, then run `make rules`. The TypeScript compiler then checks the page's copy has the same fields (`web/src/api/shapes.gen.ts`); a request body the client builds inline goes in `builtInline` in `internal/api/shapes_test.go` instead.
+  1. Add the types to `internal/api`, with doc comments, and run `make rules`: the page gets them (`web/src/api/types.gen.ts`). `internal/api/doc.go` says how to write what may be missing, and words from a fixed list.
   2. Write a handler in the matching `server/handlers_*.go`, with `answer` or `withBody`.
   3. Add one line to `routes.go`.
-  4. Add a function in `web/src/api/client.ts`.
-  5. If the handler returns a new error, map it in `server/errors.go`.
+  4. Add a function in `web/src/api/client.ts`, with its request body checked against its type (`satisfies`).
+  5. If the handler returns a new error, map it in `server/errors.go`. A new error code is a constant in `internal/api/errors.go`; `make rules` gives it to the page.
 - **A setting:**
   1. Add the field to `api.Settings`, with a doc comment and a `comment` tag (the comment in `settings.toml`).
   2. Add its rule to `rules` in `settings/rules.go`, and its default to `Defaults` unless it's the zero value.
-  3. Run `make rules`: the page gets its type, its rule and its default.
+  3. Run `make rules`: the page gets its type, its rule and its default. (A choice with a type of its own on the page is listed in `choices` in `internal/api/types_gen_test.go`.)
   4. Add its entry to `SETTINGS` in `web/src/components/settings/catalog.ts` (which setting, which tab, label, hint, search words). Its tab's Reset then resets it.
   5. Place it in its tab in `settings/view.ts`, and in the command bar (`commandBar/items.ts`) if it belongs there.
 
-  Tests fail when a step is missed: a field without a rule (`TestRulesCoverEverySetting`), stale generated files (`TestRulesFile`), a setting without a catalog entry (`catalog.test.ts`), and the page putting settings right differently from the server (`settingsDefaults.test.ts`).
+  Tests fail when a step is missed: a field without a rule (`TestRulesCoverEverySetting`), stale generated files (`TestRulesFile`, `TestTypesFile`), a setting without a catalog entry (`catalog.test.ts`), and the page putting settings right differently from the server (`settingsDefaults.test.ts`).
+- **An action:** one entry in `APP_ACTIONS` in `web/src/actions.ts` (or `EDITOR_ACTIONS` for what an engine does by itself; the compiler then asks each engine for it). It's then in the command bar and in Settings → Keyboard, and has its shortcut if it has a `key`. Without one the user can still give it one. A button for it is one line in `components/topbar.ts`.
 - **A panel:**
   1. Make its content in `web/src/components/`: a function that returns a `PartView`.
   2. Add its name, icon and usual side to `web/src/dock/panels.ts`, and the function to `web/src/components/panels.ts` (the compiler asks for it).
 
-  It can then be dragged, floated, hidden, saved and put in place from the menus. A shortcut of its own goes in `state/keybindings.ts`, a button in `components/topbar.ts`.
+  It can then be dragged, floated, hidden, saved and put in place from the menus. For a shortcut of its own, add an action.
 - **A ready-made layout:** one entry in `READY` in `web/src/dock/presets.ts`.
 - **An event on the stream:**
-  1. Add its type to `internal/api`.
+  1. Add its name (`PageEventName`) and its type to `internal/api`, and run `make rules`.
   2. Publish it. Use `pageHub.publish` for one page, or add a `pubsub.Latest` source to `pageEvents` for every page.
-  3. Handle it in `web/src/state/events.ts`.
+  3. Listen for it in `openPageEvents` (`web/src/api/client.ts`) and handle it in `web/src/state/pageEvents.ts`.
 - **A language:** see [development.md](development.md#adding-a-language).
 
 ## Tests

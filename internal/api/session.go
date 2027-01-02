@@ -28,13 +28,23 @@ type SessionStatus struct {
 
 // SessionEnded is how a browser's session ended.
 type SessionEnded struct {
-	// Reason: "elsewhere" (opened in another browser), "idle" (unused too long), "logout",
-	// "closed" (no page had it open), "command" (`milli signout`), "password" (changed
-	// from the command line).
-	Reason string    `json:"reason"`
-	At     time.Time `json:"at"`
-	IP     string    `json:"ip,omitempty"` // "elsewhere": where the new sign-in came from
+	Reason SignedOutReason `json:"reason"`
+	At     time.Time       `json:"at"`           // an ISO time in JSON
+	IP     string          `json:"ip,omitempty"` // "elsewhere": where the new sign-in came from
 }
+
+// SignedOutReason is why a browser was signed out.
+type SignedOutReason string
+
+// Reasons for a sign-out.
+const (
+	SignedOutElsewhere SignedOutReason = "elsewhere" // a newer sign-in, in another browser, replaced it
+	SignedOutIdle      SignedOutReason = "idle"      // unused for longer than the setting allows
+	SignedOutLogOut    SignedOutReason = "logout"    // Log out on the page
+	SignedOutClosed    SignedOutReason = "closed"    // no page had it open for a while
+	SignedOutCommand   SignedOutReason = "command"   // `milli signout`
+	SignedOutPassword  SignedOutReason = "password"  // the password changed, from the command line
+)
 
 // SignInRequest is the body of POST /session: signing in.
 type SignInRequest struct {
@@ -53,7 +63,7 @@ type SignInResult struct {
 type TakeOver struct {
 	Ticket string    `json:"ticket"`
 	IP     string    `json:"ip"`    // where the other browser signed in from
-	Since  time.Time `json:"since"` // when it signed in
+	Since  time.Time `json:"since"` // when it signed in (an ISO time in JSON)
 }
 
 // TakeOverRequest is the body of POST /session/takeover.

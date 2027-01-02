@@ -1,7 +1,7 @@
 // What the page remembers of its layout has to be named where it's saved and where it's
 // loaded: a field forgotten in one of them would be lost without a word.
 import { expect, it, vi } from 'vitest';
-import type { State } from '../api/types';
+import type { State, StatePatch } from '../api/types';
 import type { FakeServer } from '../testing/fakeServer';
 
 const server = vi.hoisted(() => ({ fake: undefined as unknown as FakeServer }));
@@ -11,8 +11,21 @@ vi.mock('../api/client', async (importOriginal) => {
   return server.fake.client(await importOriginal<typeof import('../api/client')>());
 });
 
-const { DEFAULT_LAYOUT, setLayout, store } = await import('./appState');
+const { DEFAULT_LAYOUT, DEFAULT_TIMER, setLayout, store } = await import('./appState');
 const { applyServerState, flushLayout, resizeLayout } = await import('./layout');
+
+/** The state of a Milli that was never used. */
+const emptyState: State = {
+  ...DEFAULT_LAYOUT,
+  lastFolder: '',
+  recentFolders: [],
+  recentFiles: {},
+  expandedFolders: {},
+  openFiles: {},
+  languageOverrides: {},
+  layout: '',
+  timer: DEFAULT_TIMER,
+};
 
 /** Another value of the same kind. */
 function changed(value: unknown): unknown {
@@ -30,7 +43,7 @@ it.each(Object.keys(DEFAULT_LAYOUT) as (keyof typeof DEFAULT_LAYOUT)[])('%s is s
   return vi.waitFor(() => {
     expect(server.fake.patches).toHaveLength(1);
     setLayout(DEFAULT_LAYOUT);
-    applyServerState(server.fake.patches[0] as State);
+    applyServerState({ ...emptyState, ...(server.fake.patches[0] as StatePatch) });
     expect(store.get().layout).toEqual(wanted);
   });
 });

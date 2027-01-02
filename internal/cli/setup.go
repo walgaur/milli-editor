@@ -283,7 +283,7 @@ func saveSetup(store *settings.Store, ans setupAnswers, before settings.Config, 
 		switch {
 		case ans.password != nil || ans.noPassword:
 			setLoginPassword(l, ans.password)
-			l.SignOut = signOutMark(settings.SignedOutPassword)
+			l.SignOut = signOutMark(api.SignedOutPassword)
 		case !l.SetUp():
 			return errors.New("the password changed meanwhile: run `milli setup` again")
 		}

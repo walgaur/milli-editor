@@ -67,7 +67,7 @@ func TestStartWaitsForAStoppedRun(t *testing.T) {
 func TestStartRegistersBeforeReturning(t *testing.T) {
 	requireToolchain(t, "python")
 	r := newTestRunner(t, nil)
-	result := make(chan string, 1)
+	result := make(chan api.RunStatus, 1)
 	id, err := r.Start(context.Background(), Request{FileName: "wait.py", Content: "input()\n", Interactive: true, Client: "c"},
 		func(e api.RunEvent) {
 			if e.Type == api.RunEventResult {

@@ -93,12 +93,21 @@ type CasePanel struct {
 	ResultFolded bool `json:"resultFolded" toml:"result_folded"`
 }
 
+// Clock is one of the top bar's two clocks.
+type Clock string
+
+// The two clocks.
+const (
+	ClockStopwatch Clock = "stopwatch"
+	ClockTimer     Clock = "timer"
+)
+
 // Timer is the top bar's stopwatch and timer: each has its own time, and one of them runs at
 // a time. It keeps when that was started, not a running count, so it carries on across
 // reloads and restarts. Times are milliseconds.
 type Timer struct {
-	// Shown is the one the top bar shows, "stopwatch" or "timer": only it can be running.
-	Shown string `json:"shown" toml:"shown"`
+	// Shown is the one the top bar shows: only it can be running.
+	Shown Clock `json:"shown" toml:"shown"`
 	// StartedAt is when it was last started (Unix milliseconds); 0 while paused.
 	StartedAt int64 `json:"startedAt" toml:"started_at"`
 	// Stopwatch and Timer are the times counted before StartedAt.

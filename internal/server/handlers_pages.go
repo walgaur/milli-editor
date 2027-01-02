@@ -62,11 +62,11 @@ func (s *Server) pageEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	// A page connecting without the editor (it was taken while the page was away) is told.
 	checked := client == ""
-	streamSSE(w, r, func(send func(string, any) bool) bool {
+	streamSSE(w, r, func(send func(api.PageEventName, any) bool) bool {
 		if !checked {
 			checked = true
 			if !s.pages.holdEditor(client) {
-				send("taken", struct{}{})
+				send(api.PageEventTaken, struct{}{})
 				return false
 			}
 		}
@@ -76,16 +76,16 @@ func (s *Server) pageEvents(w http.ResponseWriter, r *http.Request) {
 		case <-replaced: // the page opened another
 			return false
 		case ev := <-fsEvents:
-			return send("fs", ev)
+			return send(api.PageEventFS, ev)
 		case l := <-runLists:
-			return send("runs", l)
+			return send(api.PageEventRuns, l)
 		case st := <-samples:
-			return send("system", st)
+			return send(api.PageEventSystem, st)
 		case on := <-systemWish:
 			setSystem(on)
 			return true
 		case st := <-gitStatus:
-			return send("git", st)
+			return send(api.PageEventGit, st)
 		case <-notify:
 			events := s.pages.drain(stream)
 			for i, e := range events {
@@ -139,7 +139,7 @@ func (s *Server) pageClaim(r *http.Request, req api.ClaimRequest) (int, any, err
 		return 0, nil, errOpenElsewhere
 	}
 	if prev != "" {
-		s.pages.publish(prev, "taken", struct{}{})
+		s.pages.publish(prev, api.PageEventTaken, struct{}{})
 		s.pageLeft(prev)
 	}
 	return 0, nil, nil
@@ -163,7 +163,7 @@ func (s *Server) pageHandoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if owner != "" {
-		s.pages.publish(owner, "handoff", struct{}{})
+		s.pages.publish(owner, api.PageEventHandoff, struct{}{})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

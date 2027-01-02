@@ -96,7 +96,7 @@ func (s *Server) connectTerminal(w http.ResponseWriter, r *http.Request) {
 	// The library would refuse a request that isn't a WebSocket handshake in plain text.
 	if !isWebSocket(r) {
 		w.Header().Set("Upgrade", "websocket")
-		writeError(w, http.StatusUpgradeRequired, api.CodeUpgrade, "connect to a terminal with a WebSocket")
+		writeError(w, http.StatusUpgradeRequired, api.CodeUpgradeRequired, "connect to a terminal with a WebSocket")
 		return
 	}
 	// checkOrigin has already checked the Origin (it allows the public URL, which the

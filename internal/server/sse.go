@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"milli/internal/api"
 )
 
 // sseHeartbeat: a "ping" event sent this often keeps an idle event stream from being closed
@@ -20,7 +22,7 @@ const sseRetry = time.Second
 // streamSSE answers with a Server-Sent Events stream: next is called repeatedly to wait
 // for the next event and send it (as JSON in a "data:" line) until it returns false.
 // Pings keep idle connections alive.
-func streamSSE(w http.ResponseWriter, r *http.Request, next func(send func(event string, v any) bool) bool) {
+func streamSSE(w http.ResponseWriter, r *http.Request, next func(send func(event api.PageEventName, v any) bool) bool) {
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
@@ -60,7 +62,7 @@ func streamSSE(w http.ResponseWriter, r *http.Request, next func(send func(event
 			}
 		}
 	}()
-	send := func(event string, v any) bool {
+	send := func(event api.PageEventName, v any) bool {
 		data, err := json.Marshal(v) // json.RawMessage passes through as is
 		if err != nil {
 			return true // skip it

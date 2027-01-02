@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"milli/internal/api"
 	"milli/internal/auth"
 	"milli/internal/settings"
 )
@@ -42,7 +43,7 @@ func (a *app) passwordCmd() *cobra.Command {
 			}
 			if err := store.UpdateLogin(func(l *settings.Login) error {
 				setLoginPassword(l, hash)
-				l.SignOut = signOutMark(settings.SignedOutPassword)
+				l.SignOut = signOutMark(api.SignedOutPassword)
 				return nil
 			}); err != nil {
 				return err
@@ -70,7 +71,7 @@ func (a *app) signoutCmd() *cobra.Command {
 				return err
 			}
 			if err := store.UpdateLogin(func(l *settings.Login) error {
-				l.SignOut = signOutMark(settings.SignedOutCommand)
+				l.SignOut = signOutMark(api.SignedOutCommand)
 				return nil
 			}); err != nil {
 				return err
@@ -92,7 +93,7 @@ func (a *app) loginTools(cmd *cobra.Command) (*settings.Store, *prompter, error)
 }
 
 // signOutMark signs out every session started before now.
-func signOutMark(reason string) *settings.SignOutMark {
+func signOutMark(reason api.SignedOutReason) *settings.SignOutMark {
 	return &settings.SignOutMark{At: time.Now().UTC(), Reason: reason}
 }
 

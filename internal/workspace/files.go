@@ -46,9 +46,9 @@ func (f Files) Tree(rel string) (api.TreeResult, string, error) {
 		if slices.Contains(hiddenInTree, e.Name()) || fsutil.IsTemp(e.Name()) {
 			continue
 		}
-		typ := "file"
+		typ := api.EntryFile
 		if isDirEntry(abs, e) {
-			typ = "dir"
+			typ = api.EntryDir
 		}
 		out.Entries = append(out.Entries, api.TreeEntry{
 			Name: e.Name(),
@@ -58,7 +58,7 @@ func (f Files) Tree(rel string) (api.TreeResult, string, error) {
 	}
 	slices.SortFunc(out.Entries, func(a, b api.TreeEntry) int {
 		if a.Type != b.Type {
-			if a.Type == "dir" {
+			if a.Type == api.EntryDir {
 				return -1
 			}
 			return 1

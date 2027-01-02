@@ -11,12 +11,12 @@ import (
 // streamFlushInterval batches output into at most ~60 events per second.
 const streamFlushInterval = 16 * time.Millisecond
 
-var streamNames = [...]string{StreamCompile: api.StreamCompile, StreamStdout: api.StreamStdout, StreamStderr: api.StreamStderr}
+var streamNames = [...]api.OutputStream{StreamCompile: api.StreamCompile, StreamStdout: api.StreamStdout, StreamStderr: api.StreamStderr}
 
 // pendingChunk is output (or another event) waiting for the next flush.
 type pendingChunk struct {
-	event  string // "" = output; otherwise RunEventPhase, RunEventCaseStart or RunEventCaseResult
-	phase  string
+	event  api.RunEventType // "" = output; otherwise RunEventPhase, RunEventCaseStart or RunEventCaseResult
+	phase  api.RunPhase
 	stream Stream
 	data   []byte
 	kase   int // test case index, -1 = none
@@ -59,7 +59,7 @@ func (s *eventObserver) Output(stream Stream, p []byte) {
 	s.signal()
 }
 
-func (s *eventObserver) Phase(phase string) {
+func (s *eventObserver) Phase(phase api.RunPhase) {
 	s.mu.Lock()
 	s.pending = append(s.pending, pendingChunk{event: api.RunEventPhase, phase: phase, kase: -1})
 	s.mu.Unlock()

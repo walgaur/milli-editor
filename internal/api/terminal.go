@@ -23,3 +23,45 @@ type NewTerminalRequest struct {
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
 }
+
+// TerminalTaken is the WebSocket close code when another page took the terminal over.
+const TerminalTaken = 4001
+
+// TerminalMessageType says what a terminal tells its page.
+type TerminalMessageType string
+
+// What a terminal tells its page.
+const (
+	TerminalSaysInfo TerminalMessageType = "info" // what runs in it, and where: Title, Cwd, Again
+	TerminalSaysExit TerminalMessageType = "exit" // the shell ended: Code
+)
+
+// TerminalMessage is a text message from a terminal to its page, as JSON. (Binary messages
+// are what the terminal prints; internal/terminal/ws.go describes the whole protocol.)
+type TerminalMessage struct {
+	Type  TerminalMessageType `json:"type"`
+	Title string              `json:"title,omitempty"`
+	Cwd   string              `json:"cwd,omitempty"` // the shell's folder
+	// Again: a page was sent the recent output that follows before. This one doesn't answer
+	// the questions programs asked in it once more.
+	Again bool `json:"again,omitempty"`
+	Code  int  `json:"code,omitempty"`
+}
+
+// TerminalRequestType says what a page asks of its terminal.
+type TerminalRequestType string
+
+// What a page asks of its terminal.
+const (
+	TerminalResize TerminalRequestType = "resize" // its new size: Cols, Rows
+	TerminalAck    TerminalRequestType = "ack"    // it has shown that many more bytes: Bytes
+)
+
+// TerminalRequest is a text message from a page to its terminal, as JSON. (Binary messages
+// are keystrokes.)
+type TerminalRequest struct {
+	Type  TerminalRequestType `json:"type"`
+	Cols  int                 `json:"cols,omitempty"`
+	Rows  int                 `json:"rows,omitempty"`
+	Bytes int64               `json:"bytes,omitempty"`
+}

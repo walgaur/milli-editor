@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"milli/internal/api"
 	"milli/internal/settings"
 )
 
@@ -166,7 +167,7 @@ func TestSignIn(t *testing.T) {
 	if ctx.Err() == nil {
 		t.Error("the old session's context isn't cancelled: its connections stay open")
 	}
-	if _, _, ended := ss.Check(first); ended == nil || ended.Reason != settings.SignedOutElsewhere || ended.IP != "5.6.7.8" {
+	if _, _, ended := ss.Check(first); ended == nil || ended.Reason != api.SignedOutElsewhere || ended.IP != "5.6.7.8" {
 		t.Errorf("old page told %+v", ended)
 	}
 	if _, err := ss.TakeOver(res.Ticket, "5.6.7.8"); err != ErrTicketExpired {
@@ -255,7 +256,7 @@ func TestSignOutReasons(t *testing.T) {
 		t.Helper()
 		return signInNow(t, ss, testPassword, "1.2.3.4")
 	}
-	reason := func(cookie string) string {
+	reason := func(cookie string) api.SignedOutReason {
 		t.Helper()
 		_, ok, ended := ss.Check(cookie)
 		if ok || ended == nil {
@@ -273,13 +274,13 @@ func TestSignOutReasons(t *testing.T) {
 		t.Fatal("signed out although used 20 minutes ago")
 	}
 	c.add(11 * time.Minute)
-	if got := reason(cookie); got != settings.SignedOutIdle {
+	if got := reason(cookie); got != api.SignedOutIdle {
 		t.Errorf("unused: %s", got)
 	}
 
 	// Log out.
 	cookie = signIn()
-	if !ss.LogOut(cookie) || reason(cookie) != settings.SignedOutLogOut {
+	if !ss.LogOut(cookie) || reason(cookie) != api.SignedOutLogOut {
 		t.Error("Log out")
 	}
 
@@ -287,12 +288,12 @@ func TestSignOutReasons(t *testing.T) {
 	cookie = signIn()
 	c.add(time.Second)
 	if err := store.UpdateLogin(func(l *settings.Login) error {
-		l.SignOut = &settings.SignOutMark{At: c.now(), Reason: settings.SignedOutCommand}
+		l.SignOut = &settings.SignOutMark{At: c.now(), Reason: api.SignedOutCommand}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := reason(cookie); got != settings.SignedOutCommand {
+	if got := reason(cookie); got != api.SignedOutCommand {
 		t.Errorf("milli signout: %s", got)
 	}
 	c.add(time.Second)
@@ -319,7 +320,7 @@ func TestClosedPageSignsOut(t *testing.T) {
 	}
 	release()
 	time.Sleep(150 * time.Millisecond)
-	if _, ok, ended := ss.Check(cookie); ok || ended == nil || ended.Reason != settings.SignedOutClosed {
+	if _, ok, ended := ss.Check(cookie); ok || ended == nil || ended.Reason != api.SignedOutClosed {
 		t.Errorf("no page for a while: ok=%v ended=%+v", ok, ended)
 	}
 }
@@ -386,7 +387,7 @@ func TestSignInRacingAPasswordChange(t *testing.T) {
 	time.Sleep(20 * time.Millisecond) // the password check takes far longer than this
 	if err := store.UpdateLogin(func(l *settings.Login) error {
 		l.Password = h
-		l.SignOut = &settings.SignOutMark{At: c.now(), Reason: settings.SignedOutPassword}
+		l.SignOut = &settings.SignOutMark{At: c.now(), Reason: api.SignedOutPassword}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

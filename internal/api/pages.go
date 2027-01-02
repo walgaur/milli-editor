@@ -23,3 +23,18 @@ type ClaimRequest struct {
 type PageSystemRequest struct {
 	On bool `json:"on"`
 }
+
+// PageEventName names an event on a page's event stream (GET /events).
+type PageEventName string
+
+// Events on a page's event stream. The last four are about the page itself.
+const (
+	PageEventFS      PageEventName = "fs"      // a change in the open folder (FSEvent)
+	PageEventRuns    PageEventName = "runs"    // the runs in progress (RunList)
+	PageEventSystem  PageEventName = "system"  // system usage (SystemStats), while the page wants it
+	PageEventGit     PageEventName = "git"     // the folder's changes since the last commit (GitStatus)
+	PageEventRun     PageEventName = "run"     // a step of a run it started (PageRunEvent)
+	PageEventTaken   PageEventName = "taken"   // another page took the editor over
+	PageEventHandoff PageEventName = "handoff" // unsaved edits from the page that had the editor can be collected
+	PageEventPing    PageEventName = "ping"    // nothing new: the connection is alive
+)

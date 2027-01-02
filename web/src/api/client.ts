@@ -1,10 +1,14 @@
 // Typed API client: one function per /api/v1 endpoint. All fetch logic lives here.
 import type {
   About,
+  AttachTestCases,
   Board,
   BoardVersion,
   BrowseResult,
+  ClaimRequest,
   Diagnostics,
+  DuplicateRequest,
+  DuplicateResult,
   ErrorBody,
   FileContent,
   FileList,
@@ -14,12 +18,18 @@ import type {
   GitOriginal,
   GitStatus,
   Language,
+  MakeFolderRequest,
+  MakeFolderResult,
   MoveWorkspaceRequest,
+  NewTerminalRequest,
   OpenWorkspaceRequest,
   OrphanCases,
+  PageEventName,
   PageRunEvent,
+  PageSystemRequest,
   PathRequest,
   RenameRequest,
+  RevealRequest,
   RunList,
   RunRequest,
   RunStarted,
@@ -29,21 +39,21 @@ import type {
   SaveStdin,
   SessionStatus,
   Settings,
+  SignInRequest,
   SignInResult,
   State,
   StatePatch,
   StdinRequest,
   StdinTexts,
   SystemStats,
+  TakeOverRequest,
   TerminalInfo,
   TerminalList,
   TestCases,
   TreeResult,
   Workspace,
 } from './types';
-import { ErrorCode } from './types';
-
-const BASE = '/api/v1';
+import { API_PREFIX, ErrorCode, PAGE_HEADER } from './types';
 
 /** An API failure carrying the HTTP status and the server's error code. */
 export class ApiError extends Error {
@@ -117,7 +127,7 @@ async function request<T>(method: Method, path: string, body?: unknown, headers?
     method,
     credentials: 'same-origin',
     // The server only accepts changes from the page that has the editor.
-    headers: { Accept: 'application/json', 'X-Milli-Page': CLIENT_ID, ...headers },
+    headers: { Accept: 'application/json', [PAGE_HEADER]: CLIENT_ID, ...headers },
   };
   if (body !== undefined) {
     init.headers = { ...init.headers, 'Content-Type': 'application/json' };
@@ -128,7 +138,7 @@ async function request<T>(method: Method, path: string, body?: unknown, headers?
 
   let res: Response;
   try {
-    res = await fetch(BASE + path, init);
+    res = await fetch(API_PREFIX + path, init);
   } catch {
     throw new ApiError(0, ErrorCode.Unreachable, 'Cannot reach the milli server. Is it still running?');
   }
@@ -185,12 +195,12 @@ export function getSession(): Promise<SessionStatus> {
  * signed in, answers with a ticket for takeOver.
  */
 export function signIn(password: string): Promise<SignInResult> {
-  return request('POST', '/session', { password });
+  return request('POST', '/session', { password } satisfies SignInRequest);
 }
 
 /** "Open it here": ends the other browser's session and signs this one in. */
 export function takeOver(ticket: string): Promise<SignInResult> {
-  return request('POST', '/session/takeover', { ticket });
+  return request('POST', '/session/takeover', { ticket } satisfies TakeOverRequest);
 }
 
 /** Log out (the session ends on the server). */
@@ -230,7 +240,7 @@ export function getOrphanCases(): Promise<OrphanCases> {
 
 /** Gives the test cases of a file that's gone to another file. */
 export function attachTestCases(from: string, to: string): Promise<void> {
-  return request('POST', '/cases/attach', { from, to });
+  return request('POST', '/cases/attach', { from, to } satisfies AttachTestCases);
 }
 
 // The drawing board (.milli/board.excalidraw in the open folder)
@@ -297,7 +307,7 @@ export function getTerminals(): Promise<TerminalList> {
 }
 
 export function newTerminal(cwd: string, cols: number, rows: number): Promise<TerminalInfo> {
-  return request('POST', '/terminals', { cwd, cols, rows });
+  return request('POST', '/terminals', { cwd, cols, rows } satisfies NewTerminalRequest);
 }
 
 export function closeTerminal(id: string): Promise<void> {
@@ -307,7 +317,7 @@ export function closeTerminal(id: string): Promise<void> {
 /** The WebSocket address that connects this page to a terminal. */
 export function terminalSocketURL(id: string): string {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${location.host}${BASE}/terminals/${encodeURIComponent(id)}/connect?page=${encodeURIComponent(CLIENT_ID)}`;
+  return `${proto}//${location.host}${API_PREFIX}/terminals/${encodeURIComponent(id)}/connect?page=${encodeURIComponent(CLIENT_ID)}`;
 }
 
 // Run
@@ -339,12 +349,12 @@ export function moveTemporaryFiles(path: string, overwrite = false): Promise<Wor
 
 /** Creates a folder (the folder picker's New Folder); returns its absolute path. */
 export async function makeFolder(parent: string, name: string): Promise<string> {
-  return (await request<{ path: string }>('POST', '/browse/folder', { parent, name })).path;
+  return (await request<MakeFolderResult>('POST', '/browse/folder', { parent, name } satisfies MakeFolderRequest)).path;
 }
 
 /** Shows a workspace path ("" = the folder) in the OS file manager. */
 export function reveal(path: string): Promise<void> {
-  return request('POST', '/fs/reveal', { path } satisfies PathRequest);
+  return request('POST', '/fs/reveal', { path } satisfies RevealRequest);
 }
 
 export function browse(path: string): Promise<BrowseResult> {
@@ -378,7 +388,7 @@ export function createDir(path: string): Promise<void> {
 
 /** Copies a file or folder next to itself ("_copy" name); returns the copy's path. */
 export async function duplicateEntry(path: string): Promise<string> {
-  return (await request<{ path: string }>('POST', '/fs/duplicate', { path } satisfies PathRequest)).path;
+  return (await request<DuplicateResult>('POST', '/fs/duplicate', { path } satisfies DuplicateRequest)).path;
 }
 
 /** Every file in the open folder (relative paths), for quick open. */
@@ -426,10 +436,10 @@ export interface PageEventHandlers {
  * returns a function that closes it.
  */
 export function openPageEvents(system: boolean, on: PageEventHandlers): () => void {
-  const source = new EventSource(`${BASE}/events?client=${encodeURIComponent(CLIENT_ID)}&system=${system ? 1 : 0}`, {
+  const source = new EventSource(`${API_PREFIX}/events?client=${encodeURIComponent(CLIENT_ID)}&system=${system ? 1 : 0}`, {
     withCredentials: true,
   });
-  const listen = <T>(name: string, fn: (v: T) => void): void => {
+  const listen = <T>(name: PageEventName, fn: (v: T) => void): void => {
     source.addEventListener(name, (msg) => {
       on.heard();
       let value: T;
@@ -457,7 +467,7 @@ export function openPageEvents(system: boolean, on: PageEventHandlers): () => vo
 
 /** Switches system usage on or off on this page's open event stream (404: it has none). */
 export function setPageSystem(on: boolean): Promise<void> {
-  return request('POST', `/pages/${encodeURIComponent(CLIENT_ID)}/system`, { on });
+  return request('POST', `/pages/${encodeURIComponent(CLIENT_ID)}/system`, { on } satisfies PageSystemRequest);
 }
 
 /**
@@ -465,7 +475,7 @@ export function setPageSystem(on: boolean): Promise<void> {
  * delivers while the page unloads.
  */
 export function closePage(): void {
-  const url = `${BASE}/pages/${encodeURIComponent(CLIENT_ID)}/close`;
+  const url = `${API_PREFIX}/pages/${encodeURIComponent(CLIENT_ID)}/close`;
   if (!navigator.sendBeacon?.(url)) {
     void fetch(url, { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
   }
@@ -476,7 +486,7 @@ export function closePage(): void {
  * with open_elsewhere while another page has it; with it, that page loses it.
  */
 export function claimEditor(takeover: boolean): Promise<void> {
-  return request('POST', `/pages/${encodeURIComponent(CLIENT_ID)}/claim`, { takeover });
+  return request('POST', `/pages/${encodeURIComponent(CLIENT_ID)}/claim`, { takeover } satisfies ClaimRequest);
 }
 
 /** Leaves this page's unsaved edits for the page that took the editor over. */

@@ -70,15 +70,15 @@ export function applyServerState(state: State): void {
     stdinCollapsed: state.stdinCollapsed === true,
     outputCollapsed: state.outputCollapsed === true,
     casesAllShown: state.casesAllShown === true,
-    caseHeights: { ...DEFAULT_LAYOUT.caseHeights, ...(state.caseHeights ?? {}) },
-    casePanel: { ...DEFAULT_LAYOUT.casePanel, ...(state.casePanel ?? {}) },
+    caseHeights: { ...DEFAULT_LAYOUT.caseHeights, ...state.caseHeights },
+    casePanel: { ...DEFAULT_LAYOUT.casePanel, ...state.casePanel },
   });
   store.set({
-    overrides: { ...(state.languageOverrides ?? {}) },
-    recentFiles: { ...(state.recentFiles ?? {}) },
-    expandedFolders: { ...(state.expandedFolders ?? {}) },
-    openFiles: { ...(state.openFiles ?? {}) },
-    timer: { ...DEFAULT_TIMER, ...state.timer, length: state.timer?.length || DEFAULT_TIMER.length },
+    overrides: { ...state.languageOverrides },
+    recentFiles: { ...state.recentFiles },
+    expandedFolders: { ...state.expandedFolders },
+    openFiles: { ...state.openFiles },
+    timer: { ...DEFAULT_TIMER, ...state.timer, length: state.timer.length || DEFAULT_TIMER.length },
   });
   applyDock(state);
 }

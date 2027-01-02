@@ -109,7 +109,7 @@ func TestWatcherIgnoresFoldersOfAnotherRoot(t *testing.T) {
 
 // watched opens root with a watcher and returns the service and a function that waits for an
 // event about path, whatever else comes first.
-func watched(t *testing.T, root string) (*Service, func(typ, path string)) {
+func watched(t *testing.T, root string) (*Service, func(typ api.FSEventType, path string)) {
 	t.Helper()
 	w, err := NewWatcher(slog.New(slog.DiscardHandler))
 	must(t, err)
@@ -118,7 +118,7 @@ func watched(t *testing.T, root string) (*Service, func(typ, path string)) {
 	must(t, svc.Open(root))
 	events, unsubscribe := w.Subscribe()
 	t.Cleanup(unsubscribe)
-	return svc, func(typ, path string) {
+	return svc, func(typ api.FSEventType, path string) {
 		t.Helper()
 		deadline := time.After(3 * time.Second)
 		for {

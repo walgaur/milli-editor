@@ -99,7 +99,7 @@ func (s *Server) rename(_ *http.Request, in api.RenameRequest) (int, any, error)
 // duplicate copies a file or folder next to itself and answers with the copy's path.
 func (s *Server) duplicate(_ *http.Request, in api.DuplicateRequest) (int, any, error) {
 	dst, err := s.cfg.Workspace.Duplicate(in.Path)
-	return http.StatusCreated, api.DuplicateRequest{Path: dst}, err
+	return http.StatusCreated, api.DuplicateResult{Path: dst}, err
 }
 
 func (s *Server) deleteEntry(w http.ResponseWriter, r *http.Request) {

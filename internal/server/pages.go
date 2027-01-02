@@ -66,7 +66,7 @@ func (st *pageStream) wake() {
 }
 
 type queuedEvent struct {
-	name string
+	name api.PageEventName
 	data json.RawMessage
 }
 
@@ -134,7 +134,7 @@ func (h *pageHub) armLocked(client string, p *page) {
 
 // publish queues an event for a page that is there (one that is gone gets nothing, and
 // isn't brought back).
-func (h *pageHub) publish(client, name string, v any) {
+func (h *pageHub) publish(client string, name api.PageEventName, v any) {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return

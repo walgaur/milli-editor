@@ -8,10 +8,12 @@ import (
 	"sync/atomic"
 
 	"github.com/coder/websocket"
+
+	"milli/internal/api"
 )
 
 // The WebSocket protocol. Binary messages are terminal data: output to the page,
-// keystrokes from it. Text messages are JSON:
+// keystrokes from it. Text messages are JSON (api.TerminalRequest, api.TerminalMessage):
 //
 //	page → milli: {"type":"resize","cols":120,"rows":30}  {"type":"ack","bytes":65536}
 //	milli → page: {"type":"info","title":"vim","cwd":"/home/a"}  {"type":"exit","code":0}
@@ -21,32 +23,6 @@ import (
 //
 // The page acks output once it has shown it; milli stops reading the terminal while more
 // than highWater bytes are unacked, so a flood (`yes`) can't swamp the page.
-
-// CloseTaken is the close code when another page took the terminal over.
-const CloseTaken websocket.StatusCode = 4001
-
-// Text messages, as JSON.
-type (
-	// infoMessage tells the page what runs in the terminal and its shell's folder.
-	infoMessage struct {
-		Type  string `json:"type"` // "info"
-		Title string `json:"title"`
-		Cwd   string `json:"cwd"`
-		Again bool   `json:"again,omitempty"`
-	}
-	// exitMessage tells the page the shell ended, and how.
-	exitMessage struct {
-		Type string `json:"type"` // "exit"
-		Code int    `json:"code"`
-	}
-	// pageMessage is what a page sends: "resize" (Cols, Rows) or "ack" (Bytes shown).
-	pageMessage struct {
-		Type  string `json:"type"`
-		Cols  int    `json:"cols"`
-		Rows  int    `json:"rows"`
-		Bytes int64  `json:"bytes"`
-	}
-)
 
 // attachment is the page connected to a terminal (one at a time).
 type attachment struct {
@@ -88,7 +64,7 @@ func (a *attachment) send(data []byte) {
 }
 
 // control queues a control message; dropped if the page isn't reading them.
-func (a *attachment) control(msg any) {
+func (a *attachment) control(msg api.TerminalMessage) {
 	b, err := json.Marshal(msg)
 	if err != nil {
 		return
@@ -165,12 +141,12 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 		write := func(typ websocket.MessageType, b []byte) bool {
 			return conn.Write(ctx, typ, b) == nil
 		}
-		writeJSON := func(msg any) bool {
+		writeJSON := func(msg api.TerminalMessage) bool {
 			b, err := json.Marshal(msg)
 			return err == nil && write(websocket.MessageText, b)
 		}
 		title, cwd := s.Info()
-		if !writeJSON(infoMessage{Type: "info", Title: title, Cwd: cwd, Again: again}) {
+		if !writeJSON(api.TerminalMessage{Type: api.TerminalSaysInfo, Title: title, Cwd: cwd, Again: again}) {
 			return
 		}
 		if len(history) > 0 {
@@ -200,7 +176,7 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 					return
 				}
 			case <-a.gone:
-				conn.Close(CloseTaken, "the terminal is open in another tab")
+				conn.Close(api.TerminalTaken, "the terminal is open in another tab")
 				return
 			case <-s.done:
 				// Everything read was queued before done: send it, then say how it ended.
@@ -221,7 +197,7 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 					conn.Close(websocket.StatusGoingAway, "milli is stopping")
 					return
 				}
-				writeJSON(exitMessage{Type: "exit", Code: s.exitStatus()})
+				writeJSON(api.TerminalMessage{Type: api.TerminalSaysExit, Code: s.exitStatus()})
 				conn.Close(websocket.StatusNormalClosure, "exited")
 				return
 			case <-ctx.Done():
@@ -241,12 +217,12 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 			s.input(data)
 			continue
 		}
-		var msg pageMessage
+		var msg api.TerminalRequest
 		if json.Unmarshal(data, &msg) != nil {
 			continue
 		}
 		switch msg.Type {
-		case "resize":
+		case api.TerminalResize:
 			_ = s.resize(msg.Cols, msg.Rows)
 			// The page's first size after it attached: a full-screen program draws itself
 			// again, cleanly (what the replay shows of it may be in pieces).
@@ -256,7 +232,7 @@ func (s *Session) Serve(ctx context.Context, conn *websocket.Conn, client string
 					go s.redraw()
 				}
 			}
-		case "ack":
+		case api.TerminalAck:
 			a.ack(msg.Bytes)
 		}
 	}

@@ -1,5 +1,5 @@
 // Package language holds the declarative language definitions (definitions.go) and the
-// registry through which the rest of Milli gets them. It has no other dependencies and
+// registry through which the rest of Milli gets them. It depends only on api and
 // touches nothing on disk.
 package language
 
@@ -7,15 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-)
 
-// Kind tells whether a language has a build step (Definition.Kind).
-type Kind string
-
-// Language kinds.
-const (
-	Compiled    Kind = "compiled"
-	Interpreted Kind = "interpreted"
+	"milli/internal/api"
 )
 
 // Template placeholders. Command templates are argument arrays, never shell strings.
@@ -227,12 +220,12 @@ func (d *Direct) wanted(flags, env []string) bool {
 // Compiled reports whether the language has a build step.
 func (d Definition) Compiled() bool { return len(d.Build) > 0 }
 
-// Kind is Compiled or Interpreted.
-func (d Definition) Kind() Kind {
+// Kind is api.Compiled or api.Interpreted.
+func (d Definition) Kind() api.LanguageKind {
 	if d.Compiled() {
-		return Compiled
+		return api.Compiled
 	}
-	return Interpreted
+	return api.Interpreted
 }
 
 // commands are all the command templates of the definition.

@@ -19,7 +19,7 @@ func TestRunStdinAPI(t *testing.T) {
 	tests := []struct {
 		path, body string
 		status     int
-		code       string
+		code       api.ErrorCode
 	}{
 		{"/api/v1/run/r1/stdin", `{"data":"x\n"}`, http.StatusNoContent, ""},
 		{"/api/v1/run/nope/stdin", `{"data":"x"}`, http.StatusNotFound, api.CodeRunNotFound},

@@ -219,7 +219,7 @@ func do(t *testing.T, s *Server, r req) *httptest.ResponseRecorder {
 	return rec
 }
 
-func errCode(t *testing.T, rec *httptest.ResponseRecorder) string {
+func errCode(t *testing.T, rec *httptest.ResponseRecorder) api.ErrorCode {
 	t.Helper()
 	var body api.ErrorBody
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {

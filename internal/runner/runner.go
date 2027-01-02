@@ -166,7 +166,7 @@ func (r *Runner) Run(ctx context.Context, req Request, obs Observer) api.RunResu
 	return res
 }
 
-func failure(status, msg string) api.RunResult {
+func failure(status api.RunStatus, msg string) api.RunResult {
 	return api.RunResult{Status: status, Message: msg}
 }
 

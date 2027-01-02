@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,11 +22,11 @@ const javaSum = "import java.util.*;\nclass Node { int v; }\npublic class Main {
 type caseSink struct {
 	bufferSink
 	results []api.RunResult
-	phases  []string
+	phases  []api.RunPhase
 }
 
 func (c *caseSink) CaseResult(_ int, res api.RunResult) { c.results = append(c.results, res) }
-func (c *caseSink) Phase(p string)                      { c.phases = append(c.phases, p) }
+func (c *caseSink) Phase(p api.RunPhase)                { c.phases = append(c.phases, p) }
 
 // Java is compiled once for all the cases; a compile error is one compile error, not a
 // failure per case; and the same code again isn't compiled at all.
@@ -42,8 +43,8 @@ func TestJavaCompilesOnce(t *testing.T) {
 	if res.Status != api.StatusSuccess || res.CompileTimeMs == nil || res.BuildReused {
 		t.Fatalf("result: %+v", res)
 	}
-	if got := strings.Join(sink.phases, " "); got != api.PhaseCompiling+" "+api.PhaseRunning {
-		t.Errorf("phases: %s", got)
+	if !slices.Equal(sink.phases, []api.RunPhase{api.PhaseCompiling, api.PhaseRunning}) {
+		t.Errorf("phases: %v", sink.phases)
 	}
 	if out := sink.String(StreamStdout); out != "3\n7\n" || len(sink.results) != 3 {
 		t.Fatalf("cases: %q %+v", out, sink.results)

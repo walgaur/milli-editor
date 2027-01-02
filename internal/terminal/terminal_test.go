@@ -23,6 +23,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/creack/pty"
 
+	"milli/internal/api"
 	"milli/internal/testenv"
 )
 
@@ -197,15 +198,15 @@ func TestReattachReplays(t *testing.T) {
 	p2 := connect(t, s, "page-2", true)
 	p2.waitFor("the replay", outputHas("before-reload"))
 	<-p1.done
-	if p1.code != CloseTaken {
-		t.Errorf("first page closed with %v, want %v", p1.code, CloseTaken)
+	if p1.code != api.TerminalTaken {
+		t.Errorf("first page closed with %v, want %v", p1.code, api.TerminalTaken)
 	}
 	p2.send("echo after\r")
 	p2.waitFor("live output", outputHas("after"))
 
 	m.Detach("page-2")
 	<-p2.done
-	if p2.code != CloseTaken {
+	if p2.code != api.TerminalTaken {
 		t.Errorf("detached page closed with %v", p2.code)
 	}
 }

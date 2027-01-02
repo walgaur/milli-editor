@@ -2,11 +2,11 @@ package api
 
 // Language is one entry of GET /languages.
 type Language struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Extensions   []string `json:"extensions"`
-	Kind         string   `json:"kind"` // "compiled" | "interpreted"
-	DefaultFlags string   `json:"defaultFlags"`
+	ID           string       `json:"id"`
+	Name         string       `json:"name"`
+	Extensions   []string     `json:"extensions"`
+	Kind         LanguageKind `json:"kind"`
+	DefaultFlags string       `json:"defaultFlags"`
 	// Starter is the code a new file starts with; {name} in it is the file's name without
 	// its extension.
 	Starter   string `json:"starter"`
@@ -29,6 +29,15 @@ type Language struct {
 	// Skipped are the folders skipped, in the order set, each with how many it hides.
 	Skipped []SkippedFolder `json:"skipped"`
 }
+
+// LanguageKind tells whether a language has a build step.
+type LanguageKind string
+
+// Language kinds.
+const (
+	Compiled    LanguageKind = "compiled"
+	Interpreted LanguageKind = "interpreted"
+)
 
 // SkippedFolder is one of the folders a language skips, with how many programs it hides.
 type SkippedFolder struct {

@@ -34,7 +34,7 @@ func (s *Server) runStart(_ *http.Request, in api.RunRequest) (int, any, error) 
 	started.Add(1)
 	id, err := s.cfg.Runner.Start(s.runCtx, req, func(e api.RunEvent) {
 		started.Wait()
-		s.pages.publish(in.Client, "run", api.PageRunEvent{Run: id, RunEvent: e})
+		s.pages.publish(in.Client, api.PageEventRun, api.PageRunEvent{Run: id, RunEvent: e})
 	})
 	started.Done()
 	if err != nil {

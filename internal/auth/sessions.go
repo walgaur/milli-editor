@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"milli/internal/api"
 	"milli/internal/settings"
 )
 
@@ -176,13 +177,13 @@ func (s *Sessions) armLocked(wait time.Duration) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.live == l && l.pages == 0 {
-			s.endLocked(settings.SignedOutClosed, "")
+			s.endLocked(api.SignedOutClosed, "")
 		}
 	})
 }
 
 // endLocked ends the current session, saying why (and, for a newer sign-in, from where).
-func (s *Sessions) endLocked(reason, ip string) {
+func (s *Sessions) endLocked(reason api.SignedOutReason, ip string) {
 	if s.file.Current == nil {
 		return
 	}
@@ -251,7 +252,7 @@ func (s *Sessions) expireLocked() {
 	// nothing. (When login.toml can't be read, it might have one.)
 	hasPassword := err != nil || l.Password != nil
 	if hasPassword && s.now().Sub(cur.LastActive) > s.signOutAfter() {
-		s.endLocked(settings.SignedOutIdle, "")
+		s.endLocked(api.SignedOutIdle, "")
 	}
 }
 
@@ -343,7 +344,7 @@ func (s *Sessions) startNewLocked(ip string, login settings.Login) (string, erro
 		return "", err
 	}
 	s.ticket = nil
-	s.endLocked(settings.SignedOutElsewhere, ip)
+	s.endLocked(api.SignedOutElsewhere, ip)
 	now := s.now().UTC()
 	s.file.Current = &settings.Session{IDHash: hashID(cookie), Started: now, LastActive: now, IP: ip}
 	s.startLocked(s.closedAfter)
@@ -414,7 +415,7 @@ func (s *Sessions) LogOut(cookie string) bool {
 	if !s.matchLocked(cookie) {
 		return false
 	}
-	s.endLocked(settings.SignedOutLogOut, "")
+	s.endLocked(api.SignedOutLogOut, "")
 	return true
 }
 

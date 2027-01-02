@@ -161,8 +161,8 @@ func cleanState(st api.State) api.State {
 
 // cleanTimer keeps the stopwatch's and the timer's values in range.
 func cleanTimer(t api.Timer) api.Timer {
-	if t.Shown != "timer" {
-		t.Shown = "stopwatch"
+	if t.Shown != api.ClockTimer {
+		t.Shown = api.ClockStopwatch
 	}
 	t.StartedAt = max(t.StartedAt, 0)
 	for _, ms := range []*int64{&t.Stopwatch, &t.Timer, &t.Length} {

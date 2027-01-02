@@ -19,7 +19,7 @@ import (
 var errorCodes = []struct {
 	errs   []error
 	status int
-	code   string
+	code   api.ErrorCode
 }{
 	{[]error{errBadRequest, settings.ErrInvalid, workspace.ErrNotTemporary, workspace.ErrNoFolder, workspace.ErrNotDir, workspace.ErrIsDir,
 		testcases.ErrTooMany, testcases.ErrBadID, terminal.ErrEnded}, http.StatusBadRequest, api.CodeBadRequest},
@@ -47,7 +47,7 @@ var errorCodes = []struct {
 // errors don't cover).
 type apiError struct {
 	status int
-	code   string
+	code   api.ErrorCode
 	msg    string
 }
 

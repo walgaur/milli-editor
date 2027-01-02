@@ -25,7 +25,7 @@ type Observer interface {
 	// Output is a chunk of output (p is only valid during the call).
 	Output(stream Stream, p []byte)
 	// Phase: compiling or running starts (api.PhaseCompiling, api.PhaseRunning).
-	Phase(phase string)
+	Phase(phase api.RunPhase)
 	// CaseStart and CaseResult bracket test case i of a test case run: output in between
 	// belongs to it.
 	CaseStart(i int)
@@ -87,7 +87,7 @@ type strippingObserver struct {
 }
 
 func (s *strippingObserver) Output(stream Stream, p []byte) { s.next.Output(stream, s.strip.bytes(p)) }
-func (s *strippingObserver) Phase(phase string)             { s.next.Phase(phase) }
+func (s *strippingObserver) Phase(phase api.RunPhase)       { s.next.Phase(phase) }
 func (s *strippingObserver) CaseStart(i int)                { s.next.CaseStart(i) }
 func (s *strippingObserver) CaseResult(i int, res api.RunResult) {
 	res.Message = s.strip.string(res.Message)

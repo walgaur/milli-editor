@@ -46,7 +46,7 @@ type RunInfo struct {
 
 // ActiveProcess is a run's compiler or program running now, with a probe for its use.
 type ActiveProcess struct {
-	Phase            string // api.PhaseCompiling or api.PhaseRunning
+	Phase            api.RunPhase
 	Started          time.Time
 	MemoryLimitBytes int64 // 0 = none
 	probe            func() (process.Usage, error)
@@ -279,7 +279,7 @@ func (t *runTable) notifyLocked() {
 // track returns a process.Spec Watch hook that lists a run's compiler or program as
 // running once it has started, and a func to call when it's done. Runs not started with
 // Start aren't listed.
-func (r *Runner) track(runID, phase string, memLimit int64) (watch func(func() (process.Usage, error)), done func()) {
+func (r *Runner) track(runID string, phase api.RunPhase, memLimit int64) (watch func(func() (process.Usage, error)), done func()) {
 	a := &ActiveProcess{Phase: phase, MemoryLimitBytes: memLimit}
 	t := &r.runs
 	watch = func(probe func() (process.Usage, error)) {

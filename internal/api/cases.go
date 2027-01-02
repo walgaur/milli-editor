@@ -30,7 +30,7 @@ type TestCases struct {
 	Version string `json:"version"`
 	// File is where they're kept, relative to the open folder (".milli/tests/a.cpp.toml"),
 	// or "" in Milli's data folder (the temporary files).
-	File string `json:"file"`
+	File string `json:"file,omitempty"`
 }
 
 // SavedTestCases is the response of PUT /cases: the version of what was saved.

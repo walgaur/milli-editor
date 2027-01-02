@@ -166,7 +166,7 @@ func TestSignInWithPassword(t *testing.T) {
 		t.Errorf("old session still works: %d", rec.Code)
 	}
 	if st := sessionStatus(t, s, req{session: first}); st.SignedIn || st.Ended == nil ||
-		st.Ended.Reason != settings.SignedOutElsewhere || st.Ended.IP != "198.51.100.7" {
+		st.Ended.Reason != api.SignedOutElsewhere || st.Ended.IP != "198.51.100.7" {
 		t.Errorf("old browser told %+v / %+v", st, st.Ended)
 	}
 
@@ -175,7 +175,7 @@ func TestSignInWithPassword(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("log out: %d", rec.Code)
 	}
-	if st := sessionStatus(t, s, req{session: second}); st.SignedIn || st.Ended == nil || st.Ended.Reason != settings.SignedOutLogOut {
+	if st := sessionStatus(t, s, req{session: second}); st.SignedIn || st.Ended == nil || st.Ended.Reason != api.SignedOutLogOut {
 		t.Errorf("after logging out: %+v", st)
 	}
 	if rec := do(t, s, req{method: "GET", path: "/api/v1/languages", session: second}); rec.Code != 401 {
@@ -517,7 +517,7 @@ func TestSignInTooManyAttempts(t *testing.T) {
 	}
 	rec := do(t, s, req{method: "POST", path: "/api/v1/session", body: `{"password":"` + testPassword + `"}`, noCookie: true})
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "1" ||
-		!strings.Contains(rec.Body.String(), api.CodeTooMany) {
+		!strings.Contains(rec.Body.String(), string(api.CodeTooMany)) {
 		t.Fatalf("after too many wrong passwords: %d %q %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body)
 	}
 }

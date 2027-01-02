@@ -43,7 +43,7 @@ type Watcher struct {
 	gen       int             // changes with the root; a folder listed for an older root isn't watched
 	wanted    map[string]bool // the folders asked for, there or not
 	subs      map[chan api.FSEvent]*subscriber
-	pending   map[string]string // rel path → event type, sent after batchWindow
+	pending   map[string]api.FSEventType // rel path → event type, sent after batchWindow
 	timer     *time.Timer
 	limitOnce sync.Once
 }
@@ -58,7 +58,7 @@ func NewWatcher(log *slog.Logger) (*Watcher, error) {
 	if err != nil {
 		return nil, fmt.Errorf("start file watcher: %w", err)
 	}
-	w := &Watcher{fsw: fsw, log: log, wanted: map[string]bool{}, subs: map[chan api.FSEvent]*subscriber{}, pending: map[string]string{}}
+	w := &Watcher{fsw: fsw, log: log, wanted: map[string]bool{}, subs: map[chan api.FSEvent]*subscriber{}, pending: map[string]api.FSEventType{}}
 	go w.loop()
 	return w, nil
 }
@@ -69,7 +69,7 @@ func (w *Watcher) SetRoot(root string) {
 	w.root = root
 	w.gen++
 	w.wanted = map[string]bool{}
-	w.pending = map[string]string{}
+	w.pending = map[string]api.FSEventType{}
 	w.mu.Unlock()
 	for _, p := range w.fsw.WatchList() {
 		_ = w.fsw.Remove(p)
@@ -180,7 +180,7 @@ func (w *Watcher) loop() {
 }
 
 func (w *Watcher) handle(ev fsnotify.Event) {
-	var typ string
+	var typ api.FSEventType
 	switch {
 	case ev.Has(fsnotify.Create):
 		typ = api.EventCreated
@@ -222,7 +222,7 @@ func (w *Watcher) overflow() {
 
 // eventOrder sends deletions before creations so a rename (old deleted, new created)
 // is applied in a sensible order by clients.
-var eventOrder = map[string]int{api.EventDeleted: 0, api.EventCreated: 1, api.EventChanged: 2}
+var eventOrder = map[api.FSEventType]int{api.EventDeleted: 0, api.EventCreated: 1, api.EventChanged: 2}
 
 func (w *Watcher) flush() {
 	w.mu.Lock()

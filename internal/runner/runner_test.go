@@ -64,7 +64,7 @@ func TestRunValidation(t *testing.T) {
 	tests := []struct {
 		name string
 		req  Request
-		want string
+		want api.RunStatus
 	}{
 		{"empty name", Request{FileName: ""}, api.StatusInvalidRequest},
 		{"path in name", Request{FileName: "../x.c"}, api.StatusInvalidRequest},
@@ -86,7 +86,7 @@ func TestRunCases(t *testing.T) {
 		name   string
 		lang   string
 		req    Request
-		status string
+		status api.RunStatus
 		check  func(t *testing.T, res api.RunResult)
 	}{
 		{
@@ -427,7 +427,7 @@ type bufferSink struct {
 	streams [3]bytes.Buffer
 }
 
-func (b *bufferSink) Phase(string)                  {}
+func (b *bufferSink) Phase(api.RunPhase)            {}
 func (b *bufferSink) CaseStart(int)                 {}
 func (b *bufferSink) CaseResult(int, api.RunResult) {}
 
@@ -536,7 +536,7 @@ func TestRebuild(t *testing.T) {
 		s.Languages["cpp"] = cpp
 	})
 	r.builds = &buildCache{dir: t.TempDir()}
-	check := func(what string, rebuild bool, status, stdout string, reused bool) {
+	check := func(what string, rebuild bool, status api.RunStatus, stdout string, reused bool) {
 		t.Helper()
 		res := runBuffered(r, context.Background(), Request{
 			FileName: "a.cpp", Rebuild: rebuild,

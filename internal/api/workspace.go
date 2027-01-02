@@ -78,10 +78,19 @@ type TreeResult struct {
 
 // TreeEntry is a file or directory in a TreeResult.
 type TreeEntry struct {
-	Name string `json:"name"`
-	Path string `json:"path"` // relative to the root, always "/"-separated
-	Type string `json:"type"` // "file" | "dir"
+	Name string    `json:"name"`
+	Path string    `json:"path"` // relative to the root, always "/"-separated
+	Type EntryType `json:"type"`
 }
+
+// EntryType says whether an entry is a file or a folder.
+type EntryType string
+
+// Entry types.
+const (
+	EntryFile EntryType = "file"
+	EntryDir  EntryType = "dir"
+)
 
 // FileContent is returned by GET /fs/file?path=.
 type FileContent struct {
@@ -112,9 +121,14 @@ type PathRequest struct {
 	Path string `json:"path"`
 }
 
-// DuplicateRequest is the body of POST /fs/duplicate; the response carries the copy's path.
+// DuplicateRequest is the body of POST /fs/duplicate.
 type DuplicateRequest struct {
 	Path string `json:"path"`
+}
+
+// DuplicateResult is returned by POST /fs/duplicate.
+type DuplicateResult struct {
+	Path string `json:"path"` // the copy's
 }
 
 // RenameRequest is the body of POST /fs/rename.
@@ -123,20 +137,23 @@ type RenameRequest struct {
 	To   string `json:"to"`
 }
 
-// Kinds of file change, sent as "fs" events on GET /events.
+// FSEventType is what happened to a file, sent as "fs" events on GET /events.
+type FSEventType string
+
+// Kinds of file change.
 const (
-	EventCreated = "created"
-	EventChanged = "changed"
-	EventDeleted = "deleted"
+	EventCreated FSEventType = "created"
+	EventChanged FSEventType = "changed"
+	EventDeleted FSEventType = "deleted"
 	// EventResync says changes were missed (many files changed at once, faster than the
 	// page read them): the page lists its folders and checks its open files again.
-	EventResync = "resync"
+	EventResync FSEventType = "resync"
 )
 
 // FSEvent is one change in the open folder. Path is relative and "/"-separated. A rename
 // arrives as "deleted" for the old path and "created" for the new one (the file watcher
 // can't pair them reliably).
 type FSEvent struct {
-	Type string `json:"type"`
-	Path string `json:"path"`
+	Type FSEventType `json:"type"`
+	Path string      `json:"path"`
 }

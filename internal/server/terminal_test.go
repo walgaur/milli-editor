@@ -99,7 +99,7 @@ func TestTerminals(t *testing.T) {
 	}
 	for {
 		if _, _, err := c.Read(ctx); err != nil {
-			if websocket.CloseStatus(err) != terminal.CloseTaken {
+			if websocket.CloseStatus(err) != api.TerminalTaken {
 				t.Fatalf("closed with %v", err)
 			}
 			break

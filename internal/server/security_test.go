@@ -16,7 +16,7 @@ func TestSecurityMiddleware(t *testing.T) {
 		name     string
 		r        req
 		status   int
-		wantCode string
+		wantCode api.ErrorCode
 	}{
 		{"api with cookie", req{method: "GET", path: "/api/v1/languages"}, 200, ""},
 		{"127.0.0.1 host", req{method: "GET", path: "/api/v1/languages", host: "127.0.0.1:7070"}, 200, ""},
@@ -136,7 +136,8 @@ func TestWrongMethodAndPath(t *testing.T) {
 	for _, c := range []struct {
 		method, path string
 		status       int
-		code, allow  string
+		code         api.ErrorCode
+		allow        string
 	}{
 		{"DELETE", "/api/v1/languages", 405, "method_not_allowed", "GET, HEAD"},
 		{"GET", "/api/v1/fs/file", 200, "", ""},

@@ -92,7 +92,7 @@ func (r *streamRecorder) emit(e api.RunEvent) {
 	}
 }
 
-func (r *streamRecorder) output(stream string) string {
+func (r *streamRecorder) output(stream api.OutputStream) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var b strings.Builder
